@@ -56,6 +56,8 @@ class AppState {
 }
 
 export const app = new AppState();
+// The browser sample exposes the state so e2e tests can check numbers against the items.
+if (app.sample) (globalThis as unknown as { __timestack?: unknown }).__timestack = app;
 let range = { from: '', to: '' };
 
 // ------------------------------------------------------------ lookups
