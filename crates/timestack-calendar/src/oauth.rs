@@ -40,7 +40,14 @@ impl Provider {
             token_url: "https://oauth2.googleapis.com/token".into(),
             client_id: client_id.into(),
             client_secret: client_secret.map(str::to_owned),
-            scopes: vec!["openid", "email", "https://www.googleapis.com/auth/calendar"],
+            scopes: vec![
+                "openid",
+                "email",
+                "https://www.googleapis.com/auth/calendar",
+                "https://www.googleapis.com/auth/gmail.modify",
+                "https://www.googleapis.com/auth/gmail.send",
+                "https://www.googleapis.com/auth/gmail.settings.basic",
+            ],
         }
     }
 
@@ -53,7 +60,16 @@ impl Provider {
             token_url: "https://login.microsoftonline.com/common/oauth2/v2.0/token".into(),
             client_id: client_id.into(),
             client_secret: None,
-            scopes: vec!["openid", "email", "offline_access", "User.Read", "Calendars.ReadWrite"],
+            scopes: vec![
+                "openid",
+                "email",
+                "offline_access",
+                "User.Read",
+                "Calendars.ReadWrite",
+                "Mail.ReadWrite",
+                "Mail.Send",
+                "MailboxSettings.ReadWrite",
+            ],
         }
     }
 }

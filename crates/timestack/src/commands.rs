@@ -479,3 +479,27 @@ pub fn open_url(url: String) -> Res<()> {
     }
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(msg)
 }
+
+/// Answers an invitation: `yes`, `maybe` or `no`.
+#[tauri::command]
+pub fn mail_invite(app: tauri::AppHandle, id: Id, answer: String) -> Res<Option<Item>> {
+    crate::mail::answer_invite(&app, &id, &answer)
+}
+
+#[tauri::command]
+pub async fn mail_unsubscribe(app: tauri::AppHandle, id: Id) -> Res<String> {
+    crate::mail::unsubscribe(&app, &id).await
+}
+
+/// Automatic replies on Gmail and Outlook mailboxes; returns the problems.
+#[tauri::command]
+pub async fn mail_auto_reply(
+    app: tauri::AppHandle,
+    on: bool,
+    from: String,
+    to: String,
+    message: String,
+    accounts: Vec<String>,
+) -> Res<Vec<String>> {
+    Ok(crate::mail::set_auto_reply(&app, on, &from, &to, &message, &accounts).await)
+}

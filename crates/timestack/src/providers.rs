@@ -44,6 +44,16 @@ pub fn provider(kind: AccountKind) -> Option<oauth::Provider> {
     Some(p)
 }
 
+/// The mail API's base for an account kind.
+pub fn mail_base(kind: AccountKind) -> String {
+    match (kind, mock()) {
+        (AccountKind::Google, Some(m)) => format!("{m}gmail/"),
+        (_, Some(m)) => format!("{m}graph/"),
+        (AccountKind::Google, None) => timestack_mail::gmail::BASE.to_owned(),
+        _ => timestack_mail::graph::BASE.to_owned(),
+    }
+}
+
 fn api_base(kind: AccountKind) -> String {
     match (kind, mock()) {
         (AccountKind::Google, Some(m)) => format!("{m}google/"),
@@ -99,7 +109,7 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
         space,
         synced: 0,
         error: None,
-        mail: false,
+        mail: true,
         smtp: String::new(),
     };
     {
@@ -171,8 +181,14 @@ fn rfc3339(d: jiff::civil::Date, tz: &TimeZone) -> String {
 }
 
 /// One sync of a Google account: the calendar list, then each calendar's
-/// events changed since the last sync (all of them once a day).
+/// events changed since the last sync (all of them once a day), then mail.
 pub async fn sync_google(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let n = sync_google_calendars(app, account).await?;
+    let m = if account.mail { crate::mail::sync_gmail(app, account).await? } else { 0 };
+    Ok(n + m)
+}
+
+async fn sync_google_calendars(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = access_token(app, account).await?;
     let client = google::Client::new(&token, &api_base(AccountKind::Google)).map_err(|e| e.to_string())?;
     let tz = TimeZone::system();
@@ -218,8 +234,14 @@ pub async fn sync_google(app: &AppHandle, account: &Account) -> Result<usize, St
     Ok(total)
 }
 
-/// One sync of a Microsoft account through delta links.
+/// One sync of a Microsoft account through delta links: calendars, then mail.
 pub async fn sync_microsoft(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let n = sync_microsoft_calendars(app, account).await?;
+    let m = if account.mail { crate::mail::sync_graph(app, account).await? } else { 0 };
+    Ok(n + m)
+}
+
+async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = access_token(app, account).await?;
     let client = graph::Client::new(&token, &api_base(AccountKind::Microsoft)).map_err(|e| e.to_string())?;
     let tz = TimeZone::system();

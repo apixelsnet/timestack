@@ -1,0 +1,340 @@
+//! Gmail API: messages as raw MIME, changes through history, labels for
+//! read, starred and folders, sending, and the vacation responder.
+//!
+//! Feature doc: docs/features/14-mail-accounts-and-reading.md
+
+use serde::Deserialize;
+
+use crate::{MailError, Result, USER_AGENT, b64, json, ok};
+
+/// The API's base address; tests point it at a mock server.
+pub const BASE: &str = "https://gmail.googleapis.com/gmail/v1/users/me/";
+
+/// A message's place and labels.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GMessage {
+    /// Its ID.
+    pub id: String,
+    /// Its conversation.
+    #[serde(default)]
+    pub thread_id: String,
+    /// Labels such as INBOX, UNREAD, STARRED.
+    #[serde(default)]
+    pub label_ids: Vec<String>,
+    /// The raw message in URL-safe base64, when asked for.
+    #[serde(default)]
+    pub raw: Option<String>,
+}
+
+impl GMessage {
+    /// The folder its labels mean.
+    #[must_use]
+    pub fn folder(&self) -> &'static str {
+        let has = |l: &str| self.label_ids.iter().any(|x| x == l);
+        if has("TRASH") {
+            "trash"
+        } else if has("SPAM") {
+            "spam"
+        } else if has("DRAFT") {
+            "drafts"
+        } else if has("INBOX") {
+            "inbox"
+        } else if has("SENT") {
+            "sent"
+        } else {
+            "archive"
+        }
+    }
+
+    /// Not read yet.
+    #[must_use]
+    pub fn unread(&self) -> bool {
+        self.label_ids.iter().any(|x| x == "UNREAD")
+    }
+
+    /// Starred.
+    #[must_use]
+    pub fn starred(&self) -> bool {
+        self.label_ids.iter().any(|x| x == "STARRED")
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct List {
+    #[serde(default)]
+    messages: Vec<GMessage>,
+    #[serde(default)]
+    next_page_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Wrapped {
+    message: GMessage,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryEntry {
+    #[serde(default)]
+    messages_added: Vec<Wrapped>,
+    #[serde(default)]
+    messages_deleted: Vec<Wrapped>,
+    #[serde(default)]
+    labels_added: Vec<Wrapped>,
+    #[serde(default)]
+    labels_removed: Vec<Wrapped>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryPage {
+    #[serde(default)]
+    history: Vec<HistoryEntry>,
+    #[serde(default)]
+    history_id: Option<String>,
+    #[serde(default)]
+    next_page_token: Option<String>,
+}
+
+/// What changed since a history ID.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// New messages.
+    pub added: Vec<String>,
+    /// Removed messages.
+    pub deleted: Vec<String>,
+    /// Messages whose labels changed.
+    pub relabeled: Vec<String>,
+    /// The history ID for the next sync.
+    pub history_id: String,
+}
+
+/// A Gmail connection with an access token.
+pub struct Client {
+    http: reqwest::Client,
+    base: String,
+    token: String,
+}
+
+impl Client {
+    /// A client for one access token.
+    ///
+    /// # Errors
+    /// When the HTTP client cannot start.
+    pub fn new(token: &str, base: &str) -> Result<Self> {
+        let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build()?;
+        Ok(Self { http, base: base.to_owned(), token: token.to_owned() })
+    }
+
+    fn get(&self, path: &str) -> reqwest::RequestBuilder {
+        self.http.get(format!("{}{path}", self.base)).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT)
+    }
+
+    fn post(&self, path: &str) -> reqwest::RequestBuilder {
+        self.http.post(format!("{}{path}", self.base)).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT)
+    }
+
+    /// The account's address and its current history ID.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn profile(&self) -> Result<(String, String)> {
+        let v: serde_json::Value = json(self.get("profile").send().await?).await?;
+        let email = v.get("emailAddress").and_then(|x| x.as_str()).unwrap_or_default().to_owned();
+        let hid = v
+            .get("historyId")
+            .and_then(|x| x.as_str().map(str::to_owned).or_else(|| x.as_u64().map(|n| n.to_string())))
+            .unwrap_or_default();
+        Ok((email, hid))
+    }
+
+    /// IDs of messages matching a Gmail search, such as `newer_than:90d`.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn list(&self, query: &str, max: usize) -> Result<Vec<String>> {
+        let mut out = Vec::new();
+        let mut page: Option<String> = None;
+        loop {
+            let mut req = self.get("messages").query(&[("q", query), ("maxResults", "500"), ("includeSpamTrash", "true")]);
+            if let Some(p) = &page {
+                req = req.query(&[("pageToken", p)]);
+            }
+            let l: List = json(req.send().await?).await?;
+            out.extend(l.messages.into_iter().map(|m| m.id));
+            page = l.next_page_token;
+            if page.is_none() || out.len() >= max {
+                out.truncate(max);
+                return Ok(out);
+            }
+        }
+    }
+
+    /// A message with its raw form and labels.
+    ///
+    /// # Errors
+    /// When the token is refused or the message is gone.
+    pub async fn get_raw(&self, id: &str) -> Result<(GMessage, Vec<u8>)> {
+        let m: GMessage = json(self.get(&format!("messages/{id}")).query(&[("format", "raw")]).send().await?).await?;
+        let raw =
+            m.raw.as_deref().and_then(b64::decode).ok_or_else(|| MailError::Format("the message has no raw form".into()))?;
+        Ok((m, raw))
+    }
+
+    /// A message's labels only.
+    ///
+    /// # Errors
+    /// When the token is refused or the message is gone.
+    pub async fn labels(&self, id: &str) -> Result<GMessage> {
+        json(self.get(&format!("messages/{id}")).query(&[("format", "minimal")]).send().await?).await
+    }
+
+    /// Changes since `start`. `None` when the history is too old: sync again from scratch.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn history(&self, start: &str) -> Result<Option<Changes>> {
+        let mut out = Changes::default();
+        let mut page: Option<String> = None;
+        loop {
+            let mut req = self.get("history").query(&[("startHistoryId", start)]);
+            if let Some(p) = &page {
+                req = req.query(&[("pageToken", p)]);
+            }
+            let resp = req.send().await?;
+            if resp.status().as_u16() == 404 {
+                return Ok(None);
+            }
+            let h: HistoryPage = json(resp).await?;
+            for e in h.history {
+                out.added.extend(e.messages_added.into_iter().map(|w| w.message.id));
+                out.deleted.extend(e.messages_deleted.into_iter().map(|w| w.message.id));
+                out.relabeled.extend(e.labels_added.into_iter().chain(e.labels_removed).map(|w| w.message.id));
+            }
+            if let Some(id) = h.history_id {
+                out.history_id = id;
+            }
+            page = h.next_page_token;
+            if page.is_none() {
+                out.added.dedup();
+                out.relabeled.sort();
+                out.relabeled.dedup();
+                return Ok(Some(out));
+            }
+        }
+    }
+
+    /// Adds and removes labels.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn modify(&self, id: &str, add: &[&str], remove: &[&str]) -> Result<()> {
+        ok(self
+            .post(&format!("messages/{id}/modify"))
+            .json(&serde_json::json!({ "addLabelIds": add, "removeLabelIds": remove }))
+            .send()
+            .await?)
+        .await
+    }
+
+    /// Moves a message to Trash.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn trash(&self, id: &str) -> Result<()> {
+        ok(self.post(&format!("messages/{id}/trash")).send().await?).await
+    }
+
+    /// Sends a raw message; Gmail keeps the sent copy.
+    ///
+    /// # Errors
+    /// When Gmail refuses.
+    pub async fn send(&self, raw: &[u8]) -> Result<()> {
+        ok(self.post("messages/send").json(&serde_json::json!({ "raw": b64::encode_url(raw) })).send().await?).await
+    }
+
+    /// Turns the vacation responder on (between two times, Unix ms) or off.
+    ///
+    /// # Errors
+    /// When Gmail refuses.
+    pub async fn vacation(&self, on: bool, subject: &str, html: &str, from_ms: i64, to_ms: i64) -> Result<()> {
+        let body = serde_json::json!({
+            "enableAutoReply": on, "responseSubject": subject, "responseBodyHtml": html,
+            "startTime": from_ms.to_string(), "endTime": to_ms.to_string(), "restrictToContacts": false, "restrictToDomain": false,
+        });
+        let req = self
+            .http
+            .put(format!("{}settings/vacation", self.base))
+            .bearer_auth(&self.token)
+            .header(reqwest::header::USER_AGENT, USER_AGENT);
+        ok(req.json(&body).send().await?).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    fn serve(routes: Vec<(&'static str, u16, String)>) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut s = stream.unwrap();
+                let mut buf = vec![0u8; 65536];
+                let n = s.read(&mut buf).unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let line = req.lines().next().unwrap_or("").to_owned();
+                log.lock().unwrap().push(req.clone());
+                let (status, body) =
+                    routes.iter().find(|(p, _, _)| line.contains(p)).map_or((404, "{}".to_owned()), |(_, s, b)| (*s, b.clone()));
+                let resp = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                s.write_all(resp.as_bytes()).unwrap();
+            }
+        });
+        (base, seen)
+    }
+
+    #[tokio::test]
+    async fn lists_reads_history_labels_and_sends() {
+        let raw = b64::encode_url(b"From: a@x.com\r\nSubject: Hi\r\n\r\nBody");
+        let (base, seen) = serve(vec![
+            ("GET /profile", 200, r#"{"emailAddress":"ana@gmail.com","historyId":"100"}"#.into()),
+            ("GET /messages?", 200, r#"{"messages":[{"id":"g1","threadId":"t1"},{"id":"g2","threadId":"t2"}]}"#.into()),
+            ("GET /messages/g1?format=raw", 200, format!(r#"{{"id":"g1","threadId":"t1","labelIds":["INBOX","UNREAD"],"raw":"{raw}"}}"#)),
+            ("GET /history?startHistoryId=100", 200, r#"{"history":[{"messagesAdded":[{"message":{"id":"g3"}}],"labelsRemoved":[{"message":{"id":"g1"}}]},{"messagesDeleted":[{"message":{"id":"g2"}}]}],"historyId":"120"}"#.into()),
+            ("GET /history?startHistoryId=1&", 404, "{}".into()),
+            ("POST /messages/g1/modify", 200, "{}".into()),
+            ("POST /messages/send", 200, r#"{"id":"g9"}"#.into()),
+        ]);
+        let c = Client::new("t", &base).unwrap();
+        assert_eq!(c.profile().await.unwrap(), ("ana@gmail.com".into(), "100".into()), "profile");
+        assert_eq!(c.list("newer_than:90d", 10).await.unwrap(), ["g1", "g2"], "ids");
+        let (m, bytes) = c.get_raw("g1").await.unwrap();
+        assert_eq!((m.folder(), m.unread(), m.starred()), ("inbox", true, false), "labels");
+        assert!(String::from_utf8(bytes).unwrap().contains("Subject: Hi"), "raw decoded");
+        let ch = c.history("100").await.unwrap().unwrap();
+        assert_eq!(
+            (ch.added, ch.deleted, ch.relabeled, ch.history_id),
+            (vec!["g3".to_owned()], vec!["g2".to_owned()], vec!["g1".to_owned()], "120".to_owned()),
+            "changes"
+        );
+        assert!(c.history("1").await.unwrap().is_none(), "too old");
+        c.modify("g1", &["STARRED"], &["UNREAD"]).await.unwrap();
+        c.send(b"raw").await.unwrap();
+        let log = seen.lock().unwrap().join("\n");
+        assert!(log.contains(r#""addLabelIds":["STARRED"]"#), "modify body");
+        assert!(log.contains(r#""raw":"cmF3""#), "send body is base64url");
+    }
+}

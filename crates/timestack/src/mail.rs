@@ -18,7 +18,7 @@ use timestack_core::{Account, AccountKind, CalendarId, Id, SpaceId, now_ms};
 use timestack_mail::compose::{self, Draft};
 use timestack_mail::imap::{self, Conn};
 use timestack_mail::parse::{self, Parsed};
-use timestack_mail::{clean, extract, smtp, stacks};
+use timestack_mail::{clean, extract, gmail, graph, rules, smtp, stacks};
 use timestack_store::Outgoing;
 
 use crate::app::AppState;
@@ -97,17 +97,25 @@ fn path_of(app: &AppHandle, account: &Account, role: &str) -> Option<String> {
     folders(app, account).into_iter().find(|(_, r)| r == role).map(|(p, _)| p)
 }
 
-fn message_from(account: &Account, role: &str, path: &str, uid: u32, p: &Parsed, seen: bool, flagged: bool) -> (Message, String) {
+fn message_from(
+    account: &Account,
+    role: &str,
+    key: &str,
+    remote: String,
+    p: &Parsed,
+    seen: bool,
+    flagged: bool,
+) -> (Message, String) {
     let tz = TimeZone::system();
     let today = jiff::ZonedDateTime::now().date();
     let stack = stacks::classify(p);
     let html = if p.html.is_empty() { clean::text_to_html(&p.text) } else { clean::clean(&p.html) };
     let m = Message {
-        id: Id::from_string(item_id(&CalendarId::new(account.id.as_str()), &format!("{path}/{uid}"))),
+        id: Id::from_string(item_id(&CalendarId::new(account.id.as_str()), key)),
         account: account.id.clone(),
         folder: role.to_owned(),
-        remote: format!("{path}\n{uid}"),
-        thread: if p.thread.is_empty() { format!("{path}/{uid}") } else { p.thread.clone() },
+        remote,
+        thread: if p.thread.is_empty() { key.to_owned() } else { p.thread.clone() },
         message_id: p.message_id.clone(),
         from: p.from.clone(),
         to: p.to.clone(),
@@ -163,7 +171,243 @@ pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, Stri
     }
     conn.logout().await;
     notify_new(app, account, &fresh_inbox);
+    run_pending(app).await;
     ensure_watcher(app, account);
+    Ok(total)
+}
+
+/// What to do with an incoming message.
+enum Intake {
+    /// Store it, then apply these server actions (from rules).
+    Keep(Box<Message>, Vec<String>),
+    /// From a blocked sender: to Trash, not stored.
+    Blocked,
+}
+
+/// The screener, rules and automatic replies for an incoming message.
+fn intake(
+    app: &AppHandle,
+    account: &Account,
+    mut m: Message,
+    p: &Parsed,
+    role: &str,
+    first: bool,
+    screener_on: bool,
+) -> Result<Intake, String> {
+    match role {
+        "sent" => with_store(app, |s| {
+            for c in m.to.iter().chain(&m.cc) {
+                s.allow_if_new(&c.address)?;
+            }
+            Ok(())
+        })?,
+        "inbox" if first => with_store(app, |s| s.allow_if_new(&m.from.address))?,
+        "inbox" => {
+            let verdict = with_store(app, |s| s.sender_verdict(&m.from.address))?;
+            if verdict.as_deref() == Some("block") {
+                return Ok(Intake::Blocked);
+            }
+            m.screened = screener_on && verdict.is_none() && m.from.address != account.user;
+            auto_reply(app, account, &m, p);
+        }
+        _ => {}
+    }
+    let mut actions = Vec::new();
+    if role == "inbox" && !m.screened {
+        let rules: Vec<rules::Rule> =
+            settings(app).get("mailRules").and_then(|r| serde_json::from_value(r.clone()).ok()).unwrap_or_default();
+        let (acts, stack, mute) = rules::apply(&rules, &m);
+        if let Some(st) = stack {
+            m.stack = st;
+        }
+        m.muted |= mute;
+        actions = acts;
+    }
+    Ok(Intake::Keep(Box::new(m), actions))
+}
+
+static PENDING: Mutex<Vec<(Id, String)>> = Mutex::new(Vec::new());
+
+fn pending_actions(_app: &AppHandle, id: &Id, actions: Vec<String>) {
+    if let Ok(mut p) = PENDING.lock() {
+        p.extend(actions.into_iter().map(|a| (id.clone(), a)));
+    }
+}
+
+async fn run_pending(app: &AppHandle) {
+    let list: Vec<(Id, String)> = PENDING.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
+    for (id, act) in list {
+        if let Err(e) = action(app, std::slice::from_ref(&id), &act).await {
+            tracing::warn!("rule {act}: {e}");
+        }
+    }
+}
+
+/// While automatic replies are on for this IMAP mailbox, answers a person's
+/// first email in the period (Gmail and Outlook answer on their servers).
+fn auto_reply(app: &AppHandle, account: &Account, m: &Message, p: &Parsed) {
+    if account.kind != AccountKind::Imap
+        || p.list
+        || m.from.address == account.user
+        || m.stack != timestack_core::mail::Stack::People
+    {
+        return;
+    }
+    let s = settings(app);
+    let Some(ooo) = s.get("ooo").filter(|o| o.get("on").and_then(serde_json::Value::as_bool) == Some(true)) else { return };
+    let today = jiff::ZonedDateTime::now().date().to_string();
+    let field = |k: &str| ooo.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+    let (from, to, text) = (field("from"), field("to"), field("msg"));
+    if (!from.is_empty() && today < from) || (!to.is_empty() && today > to) {
+        return;
+    }
+    if ooo.get("mbs").and_then(|b| b.get(account.id.as_str())).and_then(serde_json::Value::as_bool) == Some(false) {
+        return;
+    }
+    let key = format!("ooo:{}:{}:{from}", account.id, m.from.address);
+    if with_store(app, |st| st.meta(&key)).ok().flatten().is_some() {
+        return;
+    }
+    let draft = DraftIn {
+        account: account.id.clone(),
+        to: m.from.address.clone(),
+        cc: String::new(),
+        subject: format!("Automatic reply: {}", m.subject),
+        html: format!("<p>{}</p>", text.replace('&', "&amp;").replace('<', "&lt;").replace('\n', "<br>")),
+        in_reply_to: m.message_id.clone(),
+        send_at: None,
+        files: Vec::new(),
+        calendar: None,
+    };
+    if queue(app, &draft).is_ok() {
+        let _ = with_store(app, |st| st.set_meta(&key, Some("1")));
+    }
+}
+
+fn mail_since(app: &AppHandle) -> (i64, String) {
+    let days = offline_days(app);
+    let date = jiff::ZonedDateTime::now().date().saturating_sub(jiff::Span::new().days(days));
+    (days, format!("{date}T00:00:00Z"))
+}
+
+/// One sync of a Gmail mailbox: everything from the offline period the first
+/// time, then the changes since the last history ID.
+pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let token = crate::providers::access_token(app, account).await?;
+    let c = gmail::Client::new(&token, &crate::providers::mail_base(account.kind)).map_err(|e| e.to_string())?;
+    let key = format!("gmail:{}", account.id);
+    let screener_on = settings(app).get("screener").and_then(serde_json::Value::as_bool).unwrap_or(true);
+    let stored = with_store(app, |s| s.meta(&key))?;
+    let changes = match &stored {
+        Some(h) => c.history(h).await.map_err(|e| e.to_string())?,
+        None => None,
+    };
+    let (ids, deleted, relabeled, next, first) = match changes {
+        Some(ch) => (ch.added, ch.deleted, ch.relabeled, ch.history_id, false),
+        None => {
+            let (_, hid) = c.profile().await.map_err(|e| e.to_string())?;
+            let (days, _) = mail_since(app);
+            (
+                c.list(&format!("newer_than:{days}d"), 2000).await.map_err(|e| e.to_string())?,
+                Vec::new(),
+                Vec::new(),
+                hid,
+                stored.is_none(),
+            )
+        }
+    };
+    let local = |gid: &str| Id::from_string(item_id(&CalendarId::new(account.id.as_str()), gid));
+    let mut fresh = Vec::new();
+    for gid in &ids {
+        let Ok((g, raw)) = c.get_raw(gid).await else { continue };
+        let Some(p) = parse::parse(&raw) else { continue };
+        let role = g.folder();
+        let (m, html) = message_from(account, role, gid, gid.clone(), &p, !g.unread(), g.starred());
+        match intake(app, account, m, &p, role, first, screener_on)? {
+            Intake::Blocked => {
+                let _ = c.trash(gid).await;
+            }
+            Intake::Keep(m, actions) => {
+                let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(&raw)))?;
+                if role == "inbox" && !first {
+                    fresh.push(saved);
+                }
+                pending_actions(app, &m.id, actions);
+            }
+        }
+    }
+    for gid in &deleted {
+        with_store(app, |s| s.delete_message(&local(gid)))?;
+    }
+    for gid in &relabeled {
+        if let (Ok(g), Some(mut m)) = (c.labels(gid).await, with_store(app, |s| s.message(&local(gid)))?) {
+            m.folder = g.folder().to_owned();
+            m.unread = g.unread();
+            m.starred = g.starred();
+            with_store(app, |s| s.update_message(&m))?;
+        }
+    }
+    if !next.is_empty() {
+        with_store(app, |s| s.set_meta(&key, Some(&next)))?;
+    }
+    notify_new(app, account, &fresh);
+    run_pending(app).await;
+    Ok(ids.len() + deleted.len() + relabeled.len())
+}
+
+/// One sync of an Outlook mailbox: each well-known folder through its delta link.
+pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let token = crate::providers::access_token(app, account).await?;
+    let c = graph::Client::new(&token, &crate::providers::mail_base(account.kind)).map_err(|e| e.to_string())?;
+    let screener_on = settings(app).get("screener").and_then(serde_json::Value::as_bool).unwrap_or(true);
+    let (_, since) = mail_since(app);
+    let local = |oid: &str| Id::from_string(item_id(&CalendarId::new(account.id.as_str()), oid));
+    let mut total = 0;
+    let mut fresh = Vec::new();
+    for (wk, role) in graph::FOLDERS {
+        let key = format!("graphmail:{}:{wk}", account.id);
+        let link = with_store(app, |s| s.meta(&key))?;
+        let first = link.is_none();
+        let delta = match c.delta(wk, &since, link.as_deref()).await {
+            Ok(d) => d,
+            Err(e) if e.to_string() == "410" => c.delta(wk, &since, None).await.map_err(|e| e.to_string())?,
+            Err(e) => {
+                tracing::warn!(folder = wk, "outlook mail: {e}");
+                continue;
+            }
+        };
+        total += delta.changed.len() + delta.removed.len();
+        for oid in &delta.removed {
+            with_store(app, |s| s.delete_message(&local(oid)))?;
+        }
+        for ms in &delta.changed {
+            if let Some(mut m) = with_store(app, |s| s.message(&local(&ms.id)))? {
+                m.unread = !ms.is_read;
+                m.starred = ms.flagged();
+                m.folder = role.to_owned();
+                with_store(app, |s| s.update_message(&m))?;
+                continue;
+            }
+            let Ok(raw) = c.mime(&ms.id).await else { continue };
+            let Some(p) = parse::parse(&raw) else { continue };
+            let (m, html) = message_from(account, role, &ms.id, ms.id.clone(), &p, ms.is_read, ms.flagged());
+            match intake(app, account, m, &p, role, first, screener_on)? {
+                Intake::Blocked => {
+                    let _ = c.move_to(&ms.id, "deleteditems").await;
+                }
+                Intake::Keep(m, actions) => {
+                    let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(&raw)))?;
+                    if role == "inbox" && !first {
+                        fresh.push(saved);
+                    }
+                    pending_actions(app, &m.id, actions);
+                }
+            }
+        }
+        with_store(app, |s| s.set_meta(&key, Some(&delta.link)))?;
+    }
+    notify_new(app, account, &fresh);
+    run_pending(app).await;
     Ok(total)
 }
 
@@ -202,33 +446,22 @@ async fn sync_folder(
             last = last.max(f.uid);
             let Some(raw) = f.raw.as_deref() else { continue };
             let Some(p) = parse::parse(raw) else { continue };
-            let (mut m, html) = message_from(account, role, path, f.uid, &p, f.seen, f.flagged);
-            match role {
-                "sent" => {
-                    with_store(app, |s| {
-                        for c in m.to.iter().chain(&m.cc) {
-                            s.allow_if_new(&c.address)?;
-                        }
-                        Ok(())
-                    })?;
-                }
-                "inbox" if first => with_store(app, |s| s.allow_if_new(&m.from.address))?,
-                "inbox" => {
-                    let verdict = with_store(app, |s| s.sender_verdict(&m.from.address))?;
-                    if verdict.as_deref() == Some("block") {
-                        if let Some(trash) = path_of(app, account, "trash") {
-                            let _ = conn.move_to(f.uid, &trash).await;
-                            conn.select(path).await.map_err(|e| e.to_string())?;
-                        }
-                        continue;
+            let (m, html) =
+                message_from(account, role, &format!("{path}/{}", f.uid), format!("{path}\n{}", f.uid), &p, f.seen, f.flagged);
+            match intake(app, account, m, &p, role, first, screener_on)? {
+                Intake::Blocked => {
+                    if let Some(trash) = path_of(app, account, "trash") {
+                        let _ = conn.move_to(f.uid, &trash).await;
+                        conn.select(path).await.map_err(|e| e.to_string())?;
                     }
-                    m.screened = screener_on && verdict.is_none() && m.from.address != account.user;
                 }
-                _ => {}
-            }
-            let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(raw)))?;
-            if role == "inbox" && !first {
-                fresh.push(saved);
+                Intake::Keep(m, actions) => {
+                    let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(raw)))?;
+                    if role == "inbox" && !first {
+                        fresh.push(saved);
+                    }
+                    pending_actions(app, &m.id, actions);
+                }
             }
         }
     }
@@ -380,7 +613,23 @@ async fn send_one(app: &AppHandle, o: &Outgoing) -> Result<(), String> {
             }
             Ok(())
         }
-        _ => Err("Sending from this account arrives with Gmail and Outlook mail.".to_owned()),
+        AccountKind::Google => {
+            let token = crate::providers::access_token(app, &account).await?;
+            gmail::Client::new(&token, &crate::providers::mail_base(account.kind))
+                .map_err(|e| e.to_string())?
+                .send(&o.raw)
+                .await
+                .map_err(|e| e.to_string())
+        }
+        AccountKind::Microsoft => {
+            let token = crate::providers::access_token(app, &account).await?;
+            graph::Client::new(&token, &crate::providers::mail_base(account.kind))
+                .map_err(|e| e.to_string())?
+                .send_mime(&o.raw)
+                .await
+                .map_err(|e| e.to_string())
+        }
+        _ => Err("This account does not send mail.".to_owned()),
     }
 }
 
@@ -475,6 +724,10 @@ pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String
     for (acct, msgs) in by_account {
         let Some(account) = accounts.iter().find(|a| a.id.as_str() == acct) else { continue };
         let server_side = matches!(act, "read" | "unread" | "star" | "unstar" | "archive" | "trash" | "spam" | "inbox");
+        if server_side && matches!(account.kind, AccountKind::Google | AccountKind::Microsoft) {
+            web_action(app, account, &msgs, act).await?;
+            continue;
+        }
         let mut conn = if server_side && account.kind == AccountKind::Imap {
             let server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
             Some(imap::connect(&server, &account.user, &password(app, account)?).await.map_err(|e| e.to_string())?)
@@ -556,4 +809,187 @@ pub async fn screen(app: &AppHandle, id: &Id, verdict: &str) -> Result<(), Strin
         let ids: Vec<Id> = same.into_iter().map(|x| x.id).collect();
         action(app, &ids, "trash").await
     }
+}
+
+/// Read, star and folder changes for Gmail and Outlook mail.
+async fn web_action(app: &AppHandle, account: &Account, msgs: &[Message], act: &str) -> Result<(), String> {
+    let token = crate::providers::access_token(app, account).await?;
+    let base = crate::providers::mail_base(account.kind);
+    for m in msgs {
+        let id = m.remote.as_str();
+        let result = if account.kind == AccountKind::Google {
+            let c = gmail::Client::new(&token, &base).map_err(|e| e.to_string())?;
+            match act {
+                "read" => c.modify(id, &[], &["UNREAD"]).await,
+                "unread" => c.modify(id, &["UNREAD"], &[]).await,
+                "star" => c.modify(id, &["STARRED"], &[]).await,
+                "unstar" => c.modify(id, &[], &["STARRED"]).await,
+                "archive" => c.modify(id, &[], &["INBOX"]).await,
+                "trash" => c.trash(id).await,
+                "spam" => c.modify(id, &["SPAM"], &["INBOX"]).await,
+                _ => c.modify(id, &["INBOX"], &["TRASH", "SPAM"]).await,
+            }
+        } else {
+            let c = graph::Client::new(&token, &base).map_err(|e| e.to_string())?;
+            match act {
+                "read" => c.patch(id, &serde_json::json!({ "isRead": true })).await,
+                "unread" => c.patch(id, &serde_json::json!({ "isRead": false })).await,
+                "star" => c.patch(id, &serde_json::json!({ "flag": { "flagStatus": "flagged" } })).await,
+                "unstar" => c.patch(id, &serde_json::json!({ "flag": { "flagStatus": "notFlagged" } })).await,
+                "archive" => c.move_to(id, "archive").await,
+                "trash" => c.move_to(id, "deleteditems").await,
+                "spam" => c.move_to(id, "junkemail").await,
+                _ => c.move_to(id, "inbox").await,
+            }
+        };
+        result.map_err(|e| e.to_string())?;
+        let mut m = m.clone();
+        match act {
+            "read" => m.unread = false,
+            "unread" => m.unread = true,
+            "star" => m.starred = true,
+            "unstar" => m.starred = false,
+            folder => {
+                m.folder = folder.to_owned();
+                m.screened = false;
+            }
+        }
+        with_store(app, |s| s.update_message(&m))?;
+    }
+    Ok(())
+}
+
+/// Answers an invitation by email and, for yes or maybe, adds it to the calendar.
+pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<timestack_core::Item>, String> {
+    let m = with_store(app, |s| s.message(id))?.ok_or_else(|| "That email is gone.".to_owned())?;
+    let s = m.suggestion.clone().filter(|s| s.kind == "invite").ok_or_else(|| "That email is not an invitation.".to_owned())?;
+    let account = with_store(app, |st| st.accounts())?
+        .into_iter()
+        .find(|a| a.id == m.account)
+        .ok_or_else(|| "The account is gone.".to_owned())?;
+    let word = match answer {
+        "yes" => "Accepted",
+        "maybe" => "Tentative",
+        _ => "Declined",
+    };
+    let draft = DraftIn {
+        account: account.id.clone(),
+        to: s.organizer.clone(),
+        cc: String::new(),
+        subject: format!("{word}: {}", s.title),
+        html: format!("<p>{word}: {}</p>", s.title.replace('&', "&amp;").replace('<', "&lt;")),
+        in_reply_to: m.message_id.clone(),
+        send_at: None,
+        files: Vec::new(),
+        calendar: Some(extract::invite_reply(&s, &account.user, answer)),
+    };
+    queue(app, &draft)?;
+    if answer == "no" {
+        return Ok(None);
+    }
+    let date = s.date.parse::<jiff::civil::Date>().map_err(|e| e.to_string())?;
+    let mut it =
+        timestack_core::Item::new(Id::generate().map_err(|e| e.to_string())?, s.title.clone(), CalendarId::local(), date);
+    it.start = s.start;
+    it.end = s.end;
+    it.location = s.location.clone();
+    it.space = account.space.clone();
+    it.from_email = true;
+    it.remote = Some(timestack_core::Remote { uid: s.uid.clone(), href: String::new(), etag: String::new(), recurring: false });
+    let it = with_store(app, |st| st.put_item(&it))?;
+    Ok(Some(it))
+}
+
+/// Unsubscribes from a list: one-click (RFC 8058) for web addresses, else
+/// the page opens; an email for mailto addresses. Then archives the email.
+pub async fn unsubscribe(app: &AppHandle, id: &Id) -> Result<String, String> {
+    let m = with_store(app, |s| s.message(id))?.ok_or_else(|| "That email is gone.".to_owned())?;
+    let target = m.unsubscribe.clone().ok_or_else(|| "This email has no unsubscribe address.".to_owned())?;
+    let said = if let Some(mail) = target.strip_prefix("mailto:") {
+        let (addr, query) = mail.split_once('?').unwrap_or((mail, ""));
+        let subject = query.split('&').find_map(|kv| kv.strip_prefix("subject=")).unwrap_or("unsubscribe").replace("%20", " ");
+        queue(
+            app,
+            &DraftIn {
+                account: m.account.clone(),
+                to: addr.to_owned(),
+                cc: String::new(),
+                subject,
+                html: "<p>unsubscribe</p>".into(),
+                in_reply_to: String::new(),
+                send_at: None,
+                files: Vec::new(),
+                calendar: None,
+            },
+        )?;
+        "Sent the unsubscribe email.".to_owned()
+    } else if target.starts_with("https://") {
+        let http = reqwest::Client::builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
+        let ok = http
+            .post(&target)
+            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body("List-Unsubscribe=One-Click")
+            .send()
+            .await
+            .is_ok_and(|r| r.status().is_success());
+        if ok {
+            "Unsubscribed.".to_owned()
+        } else {
+            tauri_plugin_opener::open_url(&target, None::<&str>).map_err(|e| e.to_string())?;
+            "The sender's unsubscribe page is open in your browser.".to_owned()
+        }
+    } else {
+        return Err("This unsubscribe address is not a web or mail address.".to_owned());
+    };
+    let _ = action(app, std::slice::from_ref(id), "archive").await;
+    Ok(said)
+}
+
+/// Turns automatic replies on or off on Gmail and Outlook mailboxes (IMAP
+/// mailboxes are answered by TimeStack while it runs). Returns the problems.
+pub async fn set_auto_reply(app: &AppHandle, on: bool, from: &str, to: &str, text: &str, only: &[String]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let tz = TimeZone::system();
+    let ms = |d: &str, end: bool| -> i64 {
+        d.parse::<jiff::civil::Date>()
+            .ok()
+            .map(|d| if end { d.saturating_add(jiff::Span::new().days(1)) } else { d })
+            .and_then(|d| tz.to_timestamp(d.at(0, 0, 0, 0)).ok())
+            .map_or(0, |t| t.as_millisecond())
+    };
+    let (start, end) = (ms(from, false), ms(to, true));
+    let iso =
+        |t: i64| jiff::Timestamp::from_millisecond(t).map(|t| t.strftime("%Y-%m-%dT%H:%M:%S").to_string()).unwrap_or_default();
+    for account in with_store(app, |s| s.accounts())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|a| a.mail && matches!(a.kind, AccountKind::Google | AccountKind::Microsoft))
+    {
+        if !only.is_empty() && !only.iter().any(|o| o == account.id.as_str()) {
+            continue;
+        }
+        let result = async {
+            let token = crate::providers::access_token(app, &account).await?;
+            let base = crate::providers::mail_base(account.kind);
+            let html = format!("<p>{}</p>", text.replace('&', "&amp;").replace('<', "&lt;").replace('\n', "<br>"));
+            if account.kind == AccountKind::Google {
+                gmail::Client::new(&token, &base)
+                    .map_err(|e| e.to_string())?
+                    .vacation(on, "Away", &html, start, end)
+                    .await
+                    .map_err(|e| e.to_string())
+            } else {
+                graph::Client::new(&token, &base)
+                    .map_err(|e| e.to_string())?
+                    .auto_reply(on, &html, &iso(start), &iso(end))
+                    .await
+                    .map_err(|e| e.to_string())
+            }
+        }
+        .await;
+        if let Err(e) = result {
+            problems.push(format!("{}: {e}", account.name));
+        }
+    }
+    problems
 }
