@@ -36,6 +36,7 @@ export function tauriBackend(): Backend {
     importIcs: (text, space) => invoke('import_ics', { text, space }),
     removeAccount: (id) => invoke('remove_account', { id }),
     syncNow: () => invoke('sync_now'),
+    signIn: (provider, space) => invoke('sign_in', { provider, space }),
     onCommand: (handler) => { void listen<string>('command', (e) => handler(e.payload)); },
     onDataChanged: (handler) => { void listen('data-changed', () => handler()); },
     startCommand: () => window.__TIMESTACK_CMD__ ?? null,

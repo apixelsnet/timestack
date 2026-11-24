@@ -11,3 +11,15 @@ Phase 1.
 
 ## Done when
 A Microsoft 365 and an Outlook.com account both sync both ways.
+
+## Result (2026-11-25) — Microsoft calendars
+Code: `crates/timestack-calendar/src/graph.rs`, `oauth.rs`; `crates/timestack/src/providers.rs` (`sync_microsoft`); UI: Add account › Microsoft 365 or Outlook.com.
+- Sign-in: `crates/timestack-calendar/src/oauth.rs` (PKCE S256, loopback redirect on `127.0.0.1:<free port>` with state check and a 5-minute limit, code exchange, refresh) and `crates/timestack/src/providers.rs`. The browser opens the provider's page; the refresh token goes to Windows Credential Manager, access tokens stay in memory and are refreshed a minute before they end. A refresh token the provider withdrew shows "Sign in again" under the account.
+- Client IDs are set when TimeStack is built (`TIMESTACK_GOOGLE_CLIENT_ID`, `TIMESTACK_GOOGLE_CLIENT_SECRET`, `TIMESTACK_MS_CLIENT_ID`, passed through by `build/remote-build.sh`); a build without one says so in the Add account dialog. Registering the clients (Google Cloud "Desktop app", Microsoft Entra "Mobile and desktop" with `http://127.0.0.1` redirect) is the owner's step; this build has none.
+- `TIMESTACK_MOCK_PROVIDER=http://127.0.0.1:<port>/` points sign-in and both APIs at a test server (only local addresses are accepted).
+- New events made in TimeStack are stored under the provider's ID once it answers, so the next sync does not read them twice (the same fix now applies to CalDAV).
+- Sync: `/me/calendars`, then `calendarView/delta` per calendar in UTC with 200 events a page; the delta link is kept (`meta`), so later syncs read only changes and removals; an expired link (410) starts again. Series masters are left out (their times come as occurrences); occurrences and exceptions are read-only here.
+- Writes: PATCH `/me/events/<id>`, POST to the calendar, DELETE.
+
+Verified: Rust test with a mock Graph (email, calendar color, delta over two pages with a removal, timed and all-day mapping, the next delta link, the write body). The release exe against a mock Microsoft: sign-in (email from Graph `/me` when the ID token has none), sync, event shown.
+Not verified: a real Microsoft 365 or Outlook.com account; Outlook mail (14).

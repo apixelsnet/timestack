@@ -107,7 +107,7 @@ export function sampleBackend(): Backend {
   return {
     kind: 'sample',
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
-      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, accounts: db.accounts, dbBytes: JSON.stringify(db).length }),
+      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, accounts: db.accounts, providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length }),
     ready: async () => {},
     itemsBetween: async (from, to) => expand(db.items, from, to).sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
@@ -198,6 +198,19 @@ export function sampleBackend(): Backend {
       save();
     },
     syncNow: async () => { for (const a of db.accounts) a.synced = Date.now(); save(); return []; },
+    signIn: async (provider, space) => {
+      await wait(300);
+      const aid = id(), google = provider === 'google', user = google ? 'ana.sample@gmail.com' : 'ana@contoso.com';
+      const acc: Account = { id: aid, kind: provider, name: google ? 'Google' : 'Microsoft', url: '', user, space, synced: Date.now(), error: null };
+      db.accounts.push(acc);
+      const cid = `${aid}:main`, today = todayKey();
+      db.calendars.push({ id: cid, name: google ? user : 'Calendar', source: provider, account: user, color: google ? '#039BE5' : '#0F6CBD', space, visible: true, readOnly: false, remote: google ? user : 'AAMk' });
+      const title = google ? 'Dentist (Google)' : 'Quarterly review (Outlook)';
+      db.items.push({ id: `${cid}~1`, kind: 'event', title, calendar: cid, space: null, date: addKey(today, 2), endDate: null, start: H(google ? 11 : 15), end: H(google ? 12 : 16),
+        icon: google ? 'health' : 'meet', location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null,
+        remote: { uid: 'p1', href: '', etag: '"1"', recurring: false } });
+      save(); return acc;
+    },
     onCommand: () => {},
     onDataChanged: () => {},
     startCommand: () => new URLSearchParams(location.search).get('cmd'),

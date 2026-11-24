@@ -1,0 +1,311 @@
+//! Google and Microsoft: sign-in, tokens and calendar sync.
+//!
+//! The client IDs are set when TimeStack is built (`TIMESTACK_GOOGLE_CLIENT_ID`,
+//! `TIMESTACK_GOOGLE_CLIENT_SECRET`, `TIMESTACK_MS_CLIENT_ID`); a build
+//! without them offers no sign-in. `TIMESTACK_MOCK_PROVIDER` (a local
+//! address) points both providers at a test server for end-to-end runs.
+//!
+//! Feature doc: docs/features/04-google.md, docs/features/05-microsoft.md
+
+use std::time::Duration;
+
+use jiff::tz::TimeZone;
+use tauri::{AppHandle, Manager};
+use timestack_calendar::{google, graph, map, oauth};
+use timestack_core::{Account, AccountKind, Calendar, CalendarId, Color, Id, Item, Source, SpaceId, now_ms};
+
+use crate::app::AppState;
+use crate::sync::{ensure_calendar, with_store};
+
+fn mock() -> Option<String> {
+    std::env::var("TIMESTACK_MOCK_PROVIDER")
+        .ok()
+        .filter(|m| m.starts_with("http://127.0.0.1:"))
+        .map(|m| if m.ends_with('/') { m } else { format!("{m}/") })
+}
+
+/// The provider's sign-in setup, when this build has one.
+pub fn provider(kind: AccountKind) -> Option<oauth::Provider> {
+    let mut p = match kind {
+        AccountKind::Google => {
+            let id = option_env!("TIMESTACK_GOOGLE_CLIENT_ID").map(str::to_owned).or_else(|| mock().map(|_| "mock".into()))?;
+            oauth::Provider::google(&id, option_env!("TIMESTACK_GOOGLE_CLIENT_SECRET"))
+        }
+        AccountKind::Microsoft => {
+            let id = option_env!("TIMESTACK_MS_CLIENT_ID").map(str::to_owned).or_else(|| mock().map(|_| "mock".into()))?;
+            oauth::Provider::microsoft(&id)
+        }
+        _ => return None,
+    };
+    if let Some(m) = mock() {
+        p.auth_url = format!("{m}auth");
+        p.token_url = format!("{m}token");
+    }
+    Some(p)
+}
+
+fn api_base(kind: AccountKind) -> String {
+    match (kind, mock()) {
+        (AccountKind::Google, Some(m)) => format!("{m}google/"),
+        (_, Some(m)) => format!("{m}graph/"),
+        (AccountKind::Google, None) => google::BASE.to_owned(),
+        _ => graph::BASE.to_owned(),
+    }
+}
+
+/// Which providers this build can sign in to.
+pub fn available() -> serde_json::Value {
+    serde_json::json!({ "google": provider(AccountKind::Google).is_some(), "microsoft": provider(AccountKind::Microsoft).is_some() })
+}
+
+/// Signs in through the browser and adds the account.
+pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>) -> Result<Account, String> {
+    let p = provider(kind).ok_or_else(|| "Sign-in for this provider is not set up in this build of TimeStack.".to_owned())?;
+    let lb = oauth::Loopback::bind().await.map_err(|e| e.to_string())?;
+    let redirect = lb.redirect.clone();
+    let pkce = oauth::Pkce::new().map_err(|e| e.to_string())?;
+    let state = oauth::random_token().map_err(|e| e.to_string())?;
+    let link = oauth::auth_link(&p, &redirect, &pkce, &state, None).map_err(|e| e.to_string())?;
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
+    let wait = tokio::spawn({
+        let state = state.clone();
+        async move { lb.code(&state, Duration::from_secs(300)).await }
+    });
+    if mock().is_some() {
+        // The test server answers the sign-in page with the redirect at once.
+        let _ = http.get(link.as_str()).send().await;
+    } else {
+        tauri_plugin_opener::open_url(link.as_str(), None::<&str>).map_err(|e| e.to_string())?;
+    }
+    let code = wait.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    let tokens = oauth::exchange(&http, &p, &code, &redirect, &pkce).await.map_err(|e| e.to_string())?;
+    let refresh =
+        tokens.refresh_token.clone().ok_or_else(|| format!("{} did not give TimeStack lasting access; try again.", p.name))?;
+    let email = match tokens.email() {
+        Some(e) => e,
+        None if kind == AccountKind::Microsoft => graph::Client::new(&tokens.access_token, &api_base(kind))
+            .map_err(|e| e.to_string())?
+            .me()
+            .await
+            .map_err(|e| e.to_string())?,
+        None => String::new(),
+    };
+    let account = Account {
+        id: Id::generate().map_err(|e| e.to_string())?,
+        kind,
+        name: p.name.to_owned(),
+        url: String::new(),
+        user: email,
+        space,
+        synced: 0,
+        error: None,
+    };
+    {
+        let state = app.state::<AppState>();
+        state.secrets.set(&account.secret_key(), &refresh).map_err(|e| e.to_string())?;
+        if let Ok(mut t) = state.tokens.lock() {
+            t.insert(account.id.to_string(), (tokens.access_token.clone(), now_ms() + tokens.expires_in.unwrap_or(3000) * 1000));
+        }
+    }
+    with_store(app, |s| s.put_account(&account))?;
+    Ok(account)
+}
+
+/// A valid access token: the cached one, or a new one from the refresh token.
+pub async fn access_token(app: &AppHandle, account: &Account) -> Result<String, String> {
+    let key = account.id.to_string();
+    {
+        let state = app.state::<AppState>();
+        if let Some((t, until)) = state.tokens.lock().ok().and_then(|m| m.get(&key).cloned())
+            && until - 60_000 > now_ms()
+        {
+            return Ok(t);
+        }
+    }
+    let p = provider(account.kind).ok_or_else(|| "Sign-in is not set up in this build.".to_owned())?;
+    let refresh = {
+        let state = app.state::<AppState>();
+        state
+            .secrets
+            .get(&account.secret_key())
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Sign in again: the account's access is missing.".to_owned())?
+    };
+    let http = reqwest::Client::new();
+    let tokens = oauth::refresh(&http, &p, &refresh).await.map_err(|e| match e {
+        timestack_calendar::CalendarError::Auth => "Sign in again: access was withdrawn or expired.".to_owned(),
+        other => other.to_string(),
+    })?;
+    let state = app.state::<AppState>();
+    if let Some(r) = &tokens.refresh_token {
+        state.secrets.set(&account.secret_key(), r).map_err(|e| e.to_string())?;
+    }
+    if let Ok(mut t) = state.tokens.lock() {
+        t.insert(key, (tokens.access_token.clone(), now_ms() + tokens.expires_in.unwrap_or(3000) * 1000));
+    }
+    Ok(tokens.access_token)
+}
+
+fn short(id: &str) -> String {
+    map::item_id(&CalendarId::new("c"), id).trim_start_matches("c~").chars().take(10).collect()
+}
+
+fn calendar(account: &Account, remote_id: &str, name: String, color: Option<Color>, read_only: bool) -> Calendar {
+    Calendar {
+        id: CalendarId::new(format!("{}:{}", account.id, short(remote_id))),
+        name,
+        source: if account.kind == AccountKind::Google { Source::Google } else { Source::Microsoft },
+        account: account.user.clone(),
+        color,
+        space: account.space.clone(),
+        visible: true,
+        read_only,
+        remote: remote_id.to_owned(),
+    }
+}
+
+fn rfc3339(d: jiff::civil::Date, tz: &TimeZone) -> String {
+    tz.to_timestamp(d.at(0, 0, 0, 0)).map(|t| t.to_string()).unwrap_or_default()
+}
+
+/// One sync of a Google account: the calendar list, then each calendar's
+/// events changed since the last sync (all of them once a day).
+pub async fn sync_google(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let token = access_token(app, account).await?;
+    let client = google::Client::new(&token, &api_base(AccountKind::Google)).map_err(|e| e.to_string())?;
+    let tz = TimeZone::system();
+    let (from, to) = crate::sync::window();
+    let (tmin, tmax) = (rfc3339(from, &tz), rfc3339(to, &tz));
+    let mut total = 0;
+    for gc in client.calendars().await.map_err(|e| e.to_string())? {
+        if gc.access_role == "freeBusyReader" {
+            continue;
+        }
+        let color = gc.background_color.as_deref().and_then(|c| c.to_uppercase().parse::<Color>().ok());
+        let read_only = !matches!(gc.access_role.as_str(), "owner" | "writer");
+        let cal = ensure_calendar(app, calendar(account, &gc.id, gc.summary.clone(), color, read_only))?;
+        let key = format!("sync:{}", cal.id);
+        let last: Option<(i64, String)> = with_store(app, |s| s.meta(&key))?
+            .and_then(|v| v.split_once('|').map(|(a, b)| (a.parse().unwrap_or(0), b.to_owned())));
+        let started = jiff::Timestamp::now().to_string();
+        match last.clone().filter(|(at, _)| now_ms() - at < 86_400_000) {
+            Some((_, since)) => {
+                let changed = client.events(&gc.id, &tmin, &tmax, Some(&since)).await.map_err(|e| e.to_string())?;
+                total += changed.len();
+                with_store(app, |s| {
+                    for ev in &changed {
+                        match google::to_item(ev, &cal.id, &tz) {
+                            Some(it) => s.put_item_quiet(&it)?,
+                            None => s.delete_item_quiet(&Id::from_string(map::item_id(&cal.id, &ev.id)))?,
+                        }
+                    }
+                    Ok(())
+                })?;
+            }
+            None => {
+                let all = client.events(&gc.id, &tmin, &tmax, None).await.map_err(|e| e.to_string())?;
+                let items: Vec<Item> = all.iter().filter_map(|e| google::to_item(e, &cal.id, &tz)).collect();
+                total += with_store(app, |s| s.replace_calendar_items(&cal.id, &items))?;
+                with_store(app, |s| s.set_meta(&key, Some(&format!("{}|{started}", now_ms()))))?;
+                continue;
+            }
+        }
+        let first = last.map_or(now_ms(), |(at, _)| at);
+        with_store(app, |s| s.set_meta(&key, Some(&format!("{first}|{started}"))))?;
+    }
+    Ok(total)
+}
+
+/// One sync of a Microsoft account through delta links.
+pub async fn sync_microsoft(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let token = access_token(app, account).await?;
+    let client = graph::Client::new(&token, &api_base(AccountKind::Microsoft)).map_err(|e| e.to_string())?;
+    let tz = TimeZone::system();
+    let (from, to) = crate::sync::window();
+    let (start, end) = (rfc3339(from, &tz), rfc3339(to, &tz));
+    let mut total = 0;
+    for mc in client.calendars().await.map_err(|e| e.to_string())? {
+        let color = mc.hex_color.as_deref().and_then(|c| c.to_uppercase().parse::<Color>().ok());
+        let cal = ensure_calendar(app, calendar(account, &mc.id, mc.name.clone(), color, !mc.can_edit))?;
+        let key = format!("delta:{}", cal.id);
+        let link = with_store(app, |s| s.meta(&key))?;
+        let delta = match client.delta(&mc.id, &start, &end, link.as_deref()).await {
+            Err(timestack_calendar::CalendarError::Status(410)) => None,
+            other => Some(other.map_err(|e| e.to_string())?),
+        };
+        let (delta, fresh) = match delta {
+            Some(d) => (d, link.is_none()),
+            None => (client.delta(&mc.id, &start, &end, None).await.map_err(|e| e.to_string())?, true),
+        };
+        total += delta.changed.len() + delta.removed.len();
+        with_store(app, |s| {
+            if fresh {
+                let items: Vec<Item> = delta.changed.iter().filter_map(|e| graph::to_item(e, &cal.id, &tz)).collect();
+                s.replace_calendar_items(&cal.id, &items)?;
+            } else {
+                for ev in &delta.changed {
+                    match graph::to_item(ev, &cal.id, &tz) {
+                        Some(it) => s.put_item_quiet(&it)?,
+                        None => s.delete_item_quiet(&Id::from_string(map::item_id(&cal.id, &ev.id)))?,
+                    }
+                }
+                for id in &delta.removed {
+                    s.delete_item_quiet(&Id::from_string(map::item_id(&cal.id, id)))?;
+                }
+            }
+            s.set_meta(&key, Some(&delta.link))
+        })?;
+    }
+    Ok(total)
+}
+
+/// Sends an item to Google or Microsoft. A new event comes back with the
+/// provider's ID; the item is stored under that, and returned.
+pub async fn push(app: &AppHandle, cal: &Calendar, account: &Account, item: &Item) -> Result<Option<Item>, String> {
+    if item.remote.as_ref().is_some_and(|r| r.recurring) {
+        return Err(format!("This event repeats in {}; change it there.", account.name));
+    }
+    let token = access_token(app, account).await?;
+    let tz = TimeZone::system();
+    let existing = item.remote.as_ref().map(|r| r.uid.clone()).filter(|u| !u.is_empty());
+    let saved = if account.kind == AccountKind::Google {
+        let client = google::Client::new(&token, &api_base(account.kind)).map_err(|e| e.to_string())?;
+        let etag = item.remote.as_ref().map(|r| r.etag.clone()).unwrap_or_default();
+        let ev =
+            client.put(&cal.remote, existing.as_deref(), &etag, &google::body(item, &tz)).await.map_err(|e| e.to_string())?;
+        google::to_item(&ev, &cal.id, &tz)
+    } else {
+        let client = graph::Client::new(&token, &api_base(account.kind)).map_err(|e| e.to_string())?;
+        let ev = client.put(&cal.remote, existing.as_deref(), &graph::body(item, &tz)).await.map_err(|e| e.to_string())?;
+        graph::to_item(&ev, &cal.id, &tz)
+    };
+    let Some(mut fresh) = saved else { return Ok(None) };
+    fresh.space.clone_from(&item.space);
+    fresh.repeat.clone_from(&item.repeat);
+    with_store(app, |s| {
+        if fresh.id != item.id {
+            s.delete_item_quiet(&item.id)?;
+        }
+        s.put_item_quiet(&fresh)
+    })?;
+    Ok(Some(fresh))
+}
+
+/// Deletes an event at Google or Microsoft.
+pub async fn push_delete(app: &AppHandle, cal: &Calendar, account: &Account, item: &Item) -> Result<(), String> {
+    let Some(uid) = item.remote.as_ref().map(|r| r.uid.clone()).filter(|u| !u.is_empty()) else { return Ok(()) };
+    let token = access_token(app, account).await?;
+    if account.kind == AccountKind::Google {
+        google::Client::new(&token, &api_base(account.kind))
+            .map_err(|e| e.to_string())?
+            .delete(&cal.remote, &uid)
+            .await
+            .map_err(|e| e.to_string())
+    } else {
+        graph::Client::new(&token, &api_base(account.kind))
+            .map_err(|e| e.to_string())?
+            .delete(&uid)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}

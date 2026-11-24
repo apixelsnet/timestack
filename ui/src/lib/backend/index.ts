@@ -35,6 +35,7 @@ export interface Backend {
   importIcs(text: string, space: string | null): Promise<number>;
   removeAccount(id: string): Promise<void>;
   syncNow(): Promise<string[]>;
+  signIn(provider: 'google' | 'microsoft', space: string | null): Promise<Account>;
   onCommand(handler: (command: string) => void): void;
   onDataChanged(handler: () => void): void;
   startCommand(): string | null;

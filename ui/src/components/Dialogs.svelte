@@ -66,6 +66,16 @@
       err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'That did not work.';
     } finally { busy = false; }
   }
+  async function signIn() {
+    if (pick !== 'google' && pick !== 'microsoft') return;
+    err = ''; busy = true;
+    try {
+      const a = await backend.signIn(pick, space || null);
+      await reloadData();
+      toast(`Signed in to ${a.name} as ${a.user}. Your calendars are syncing.`);
+      close();
+    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'Sign-in did not finish.'; } finally { busy = false; }
+  }
   async function importFile(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
@@ -113,7 +123,12 @@
         {#if pick === null}
           {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => (pick = k)}><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl">›</div></button>{/each}
         {:else if pick === 'google' || pick === 'microsoft'}
-          <p class="callout" style="margin:0">{pick === 'google' ? 'Google' : 'Microsoft'} sign-in is not available in this build yet.</p>
+          {#if app.providers[pick]}
+            <p style="margin:0">Your browser opens {pick === 'google' ? 'Google' : 'Microsoft'}’s sign-in page. After you allow TimeStack, come back here; your calendars appear in a moment.</p>
+            <div class="form"><label for="a-sp2">Space</label><select id="a-sp2" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></div>
+          {:else}
+            <p class="callout" style="margin:0">{pick === 'google' ? 'Google' : 'Microsoft'} sign-in is not set up in this build of TimeStack: the build needs its client ID ({pick === 'google' ? 'TIMESTACK_GOOGLE_CLIENT_ID' : 'TIMESTACK_MS_CLIENT_ID'}). Calendar links and CalDAV accounts work without it.</p>
+          {/if}
         {:else}
           <div class="form">
             {#if pick === 'caldav'}
@@ -140,6 +155,7 @@
       {#if habit || cd}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" onclick={save}>Save</button>
       {:else if del}<button class="btn" onclick={close}>Cancel</button><button class="btn" onclick={() => { close(); void deleteItem(del, false); }}>This time</button><button class="btn primary" onclick={() => { close(); void deleteItem(del, true); }}>Every time</button>
       {:else if pick === 'caldav' || pick === 'ics'}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={addCal}>{busy ? 'Connecting…' : pick === 'ics' ? 'Subscribe' : 'Add account'}</button>
+      {:else if (pick === 'google' || pick === 'microsoft') && app.providers[pick]}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={signIn}>{busy ? 'Waiting for the browser…' : `Sign in with ${pick === 'google' ? 'Google' : 'Microsoft'}`}</button>
       {:else}<button class="btn" onclick={close}>Close</button>{/if}
     </div>
   </div>

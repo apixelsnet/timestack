@@ -82,6 +82,7 @@ export interface Bootstrap {
   habits: Habit[];
   countdowns: Countdown[];
   accounts: Account[];
+  providers: { google: boolean; microsoft: boolean };
   dbBytes: number;
 }
 

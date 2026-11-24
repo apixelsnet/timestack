@@ -25,8 +25,14 @@ tar --exclude=./target --exclude=./dist --exclude=./.git --exclude=./.claude --e
 echo "==> build image"
 ssh "$host" "docker build -q -t timestack-build $remote/src/build >/dev/null"
 
+# Sign-in client IDs (docs/features/04-google.md, 05-microsoft.md), when set.
+provider_env=""
+for name in TIMESTACK_GOOGLE_CLIENT_ID TIMESTACK_GOOGLE_CLIENT_SECRET TIMESTACK_MS_CLIENT_ID; do
+  if [ -n "${!name:-}" ]; then provider_env+=" -e $name=$(printf %q "${!name}")"; fi
+done
+
 run() {
-  ssh "$host" "docker run --rm \
+  ssh "$host" "docker run --rm$provider_env \
     -v \$HOME/$remote/src:/src -v \$HOME/$remote/target:/target -e CARGO_TARGET_DIR=/target \
     -v timestack-cargo:/usr/local/cargo/registry -v timestack-xwin:/xwin-cache -v timestack-npm:/root/.npm \
     -w /src timestack-build bash -c '$1'"

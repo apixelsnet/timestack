@@ -41,6 +41,7 @@ pub struct Bootstrap {
     habits: Vec<Habit>,
     countdowns: Vec<Countdown>,
     accounts: Vec<Account>,
+    providers: serde_json::Value,
     db_bytes: i64,
 }
 
@@ -58,6 +59,7 @@ pub fn bootstrap(state: tauri::State<'_, AppState>) -> Res<Bootstrap> {
         habits: s.habits().map_err(msg)?,
         countdowns: s.countdowns().map_err(msg)?,
         accounts: s.accounts().map_err(msg)?,
+        providers: crate::providers::available(),
         db_bytes: s.size_bytes().unwrap_or(0),
     })
 }
@@ -83,9 +85,9 @@ pub fn open_tasks(state: tauri::State<'_, AppState>) -> Res<Vec<Item>> {
 #[tauri::command]
 pub async fn save_item(app: tauri::AppHandle, item: Item) -> Res<Item> {
     let saved = sync::with_store(&app, |s| s.put_item(&item))?;
-    sync::push(&app, &saved).await.map_err(|e| format!("Saved on this PC, but the server did not take the change: {e}"))?;
-    let latest = sync::with_store(&app, |s| s.item(&saved.id))?;
-    Ok(latest.unwrap_or(saved))
+    let pushed =
+        sync::push(&app, &saved).await.map_err(|e| format!("Saved on this PC, but the server did not take the change: {e}"))?;
+    Ok(pushed.unwrap_or(saved))
 }
 
 /// Deletes an item, or one time of a repeating item; a CalDAV event also on its server.
@@ -288,4 +290,17 @@ pub fn remove_account(state: tauri::State<'_, AppState>, id: Id) -> Res<()> {
 #[tauri::command]
 pub async fn sync_now(app: tauri::AppHandle) -> Res<Vec<String>> {
     Ok(sync::sync_all(&app).await)
+}
+
+/// Signs in to Google or Microsoft in the browser and syncs the new account.
+#[tauri::command]
+pub async fn sign_in(app: tauri::AppHandle, provider: String, space: Option<SpaceId>) -> Res<Account> {
+    let kind = match provider.as_str() {
+        "google" => AccountKind::Google,
+        "microsoft" => AccountKind::Microsoft,
+        _ => return Err("Unknown provider.".to_owned()),
+    };
+    let account = crate::providers::sign_in(&app, kind, space).await?;
+    sync::sync_account(&app, account.clone()).await?;
+    Ok(account)
 }

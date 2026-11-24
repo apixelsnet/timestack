@@ -4,10 +4,14 @@
 //!
 //! Feature doc: docs/features/06-caldav-and-ics.md
 
+mod b64;
 pub mod caldav;
 pub mod feed;
+pub mod google;
+pub mod graph;
 pub mod ics;
 pub mod map;
+pub mod oauth;
 mod xml;
 
 /// What can go wrong talking to a calendar server.
@@ -31,6 +35,15 @@ pub enum CalendarError {
     /// No calendars were found at the address.
     #[error("no calendars found at that address")]
     NoCalendars,
+    /// The answer was not the JSON expected.
+    #[error("unexpected answer from the server: {0}")]
+    Json(#[from] serde_json::Error),
+    /// Sign-in did not finish.
+    #[error("sign-in did not finish: {0}")]
+    SignIn(String),
+    /// The server says the event changed there since it was read.
+    #[error("the event changed on the server; it will be read again")]
+    Conflict,
 }
 
 /// Result of a calendar call.
