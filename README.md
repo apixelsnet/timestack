@@ -15,10 +15,12 @@ All your calendars and mail, sorted into spaces. A native Windows app in Rust: a
 | **Command palette** over actions, events, tasks, spaces and settings | **Ctrl+K** |
 | **Focus timer**, **habits** with streaks and one-click planning into free time, **countdowns** | Today |
 | **Tray agent**: starts with Windows (quietly or with the window), single instance | Settings › General |
+| **Accounts**: iCloud, Fastmail, Nextcloud and other CalDAV servers (two-way), calendar links (.ics, webcal), and .ics file imports | Settings › Accounts |
+| **Repeating events**: every day, weekday, week, 2 weeks, month (date or nth weekday), year; delete one time or all | Event editor |
 | `timestack add …` and `timestack agenda [--days N]` from any terminal | Command line |
 | Light and dark themes, accent color, density, text size, reduced motion, stronger borders, rebindable shortcuts | Settings |
 
-Everything is stored in one SQLite database in `%LOCALAPPDATA%\TimeStack`. No account, no telemetry.
+Everything is stored in one SQLite database in `%LOCALAPPDATA%\TimeStack`; passwords for accounts are kept in Windows Credential Manager. No telemetry.
 
 ## Command line
 
@@ -31,7 +33,9 @@ timestack --version            Show the version
 
 ## Building
 
-The Rust code is built in a container (`build/Dockerfile`): `bash build/remote-build.sh` runs `build/ci.sh` (front end, format, clippy for Linux and Windows, cargo deny, tests, docs, the Windows release build) on a build server and copies `dist/timestack.exe` back. The front end alone: `cd ui && npm ci && npm run dev` serves the window in a browser with sample data. See [CONTRIBUTING.md](CONTRIBUTING.md).
+The Rust code is built in a container (`build/Dockerfile`): `bash build/remote-build.sh` runs `build/ci.sh` (front end, format, clippy for Linux and Windows, cargo deny, tests, docs, the Windows release build) on a build server and copies `dist/timestack.exe` back. The front end alone: `cd ui && npm ci && npm run dev` serves the window in a browser with sample data.
+
+Tests: `cargo test` in the container (part of `build/ci.sh`), `cd ui && npm run e2e` (Playwright against the sample backend, fixed clock), and `npm run e2e:app` (Playwright driving the built `dist/timestack.exe` over WebView2's remote debugging, on a scratch data folder). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Support
 

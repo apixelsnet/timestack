@@ -35,6 +35,24 @@ export interface Item {
   estimate: number | null;
   fromEmail: boolean;
   updated: number;
+  repeat: string | null;
+  skip: string[];
+  series: string | null;
+  remote: Remote | null;
+}
+
+export interface Remote { uid: string; href: string; etag: string; recurring: boolean }
+
+export type AccountKind = 'caldav' | 'ics' | 'google' | 'microsoft' | 'imap';
+export interface Account {
+  id: string;
+  kind: AccountKind;
+  name: string;
+  url: string;
+  user: string;
+  space: string | null;
+  synced: number;
+  error: string | null;
 }
 
 export interface Calendar {
@@ -46,6 +64,7 @@ export interface Calendar {
   space: string | null;
   visible: boolean;
   readOnly: boolean;
+  remote: string;
 }
 
 export interface Habit { id: string; title: string; space: string; perWeek: number; minutes: number; done: string[] }
@@ -62,6 +81,7 @@ export interface Bootstrap {
   calendars: Calendar[];
   habits: Habit[];
   countdowns: Countdown[];
+  accounts: Account[];
   dbBytes: number;
 }
 

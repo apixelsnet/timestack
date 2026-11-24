@@ -5,7 +5,7 @@ set -euo pipefail
 
 target=x86_64-pc-windows-msvc
 locked=--locked
-linux_crates=(-p timestack-core -p timestack-store -p timestack-win)
+linux_crates=(-p timestack-core -p timestack-store -p timestack-win -p timestack-os -p timestack-calendar)
 
 step() { printf '\n==> %s\n' "$*"; }
 

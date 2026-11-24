@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, settingsChanged, saveSpace, activeSpaceNow, toast, fail, saveUi } from '../lib/state.svelte';
+  import { app, settingsChanged, saveSpace, activeSpaceNow, toast, fail, saveUi, reloadData } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
@@ -141,6 +141,15 @@
     } catch (e) { fail(e); }
   }
   const open = (url: string) => { backend.openLink(url).catch(fail); };
+  let syncing = $state(false);
+  async function syncAll() {
+    syncing = true;
+    try { const problems = await backend.syncNow(); await reloadData(); toast(problems.length ? problems.join(' ') : 'Everything is up to date.'); } catch (e) { fail(e); } finally { syncing = false; }
+  }
+  async function removeAccount(id: string, name: string) {
+    try { await backend.removeAccount(id); await reloadData(); toast(`Removed ${name} and its calendars.`); } catch (e) { fail(e); }
+  }
+  function ago(ms: number) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; }
   const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 </script>
 
@@ -272,10 +281,15 @@
       <div class="srow"><div class="tx"><b>Show other spaces as busy</b><span>Inside a space, events from the others appear as gray busy time with no details.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.busyOthers} onchange={changed} aria-label="Show other spaces as busy" /></div></div>
     </div>
   {:else if app.section === 'accounts'}
-    <h2>Accounts</h2><p class="sintro">Your connected accounts, and the space each calendar belongs to.</p>
-    <div class="sgroup"><div class="srow"><div class="tx"><b>Add an account</b><span>Google, Microsoft 365 or Outlook.com, iCloud, or any IMAP mailbox and CalDAV calendar.</span></div><div class="ctl"><button type="button" class="btn primary" onclick={() => (app.dialog = { kind: 'account' })}>Add account</button></div></div></div>
+    <h2>Accounts</h2><p class="sintro">Your connected accounts, and the space each calendar belongs to. Calendars sync every 2 minutes; calendar links every hour.</p>
+    <div class="sgroup"><div class="srow"><div class="tx"><b>Add an account</b><span>Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any CalDAV server, a calendar link, or a calendar file.</span></div><div class="ctl"><button type="button" class="btn" disabled={syncing} onclick={syncAll}>{syncing ? 'Syncing…' : 'Sync now'}</button><button type="button" class="btn primary" onclick={() => (app.dialog = { kind: 'account' })}>Add account</button></div></div>
+      {#each app.accounts as a (a.id)}
+        <div class="srow acct-row"><div class="tx"><b>{a.name}</b><span>{a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind}{a.user ? ' · ' + a.user : ''} · {a.error ? 'Problem: ' + a.error : a.synced ? `Synced ${ago(a.synced)}` : 'Not synced yet'}</span></div>
+          <div class="ctl"><button type="button" class="btn ghost" onclick={() => removeAccount(a.id, a.name)}>Remove</button></div></div>
+      {/each}
+    </div>
     <table class="stbl"><thead><tr><th>Calendar</th><th>Account</th><th>Space</th></tr></thead><tbody>
-      {#each app.calendars as c (c.id)}<tr><td><span class="dot {c.space ? 'sp-' + c.space : ''}"></span> {c.name}</td><td>{c.source === 'local' ? 'TimeStack' : c.account}<small>{c.source === 'local' ? 'on this PC' : c.source}</small></td>
+      {#each app.calendars as c (c.id)}<tr><td><span class="dot {c.space ? 'sp-' + c.space : ''}" style={c.color && !c.space ? `--c:${c.color}` : ''}></span> {c.name}</td><td>{c.source === 'local' ? 'TimeStack' : c.account}<small>{c.source === 'local' ? 'on this PC' : c.source === 'ics' ? 'link, read-only' : c.source}</small></td>
         <td>{#if c.source === 'local'}<span style="color:var(--muted);font-size:12.5px">Each event keeps the space it was added in</span>{:else}<select class="ssel" aria-label="Space for {c.name}" value={c.space ?? ''} onchange={(e) => { c.space = (e.target as HTMLSelectElement).value || null; backend.saveCalendar($state.snapshot(c)).catch(fail); }}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>{/if}</td></tr>{/each}
     </tbody></table>
   {:else if app.section === 'calset'}

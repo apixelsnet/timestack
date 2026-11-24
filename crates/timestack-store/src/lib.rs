@@ -17,8 +17,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use timestack_core::id::RandomError;
 use timestack_core::item::local_calendar;
+use timestack_core::recur::Rule;
 use timestack_core::space::default_spaces;
-use timestack_core::{Calendar, Countdown, Habit, Id, Item, Space, SpaceId, now_ms};
+use timestack_core::{Account, Calendar, CalendarId, Countdown, Habit, Id, Item, Space, SpaceId, now_ms};
 
 /// What can go wrong with the database.
 #[derive(Debug, thiserror::Error)]
@@ -50,6 +51,7 @@ enum Kind {
     Calendar,
     Habit,
     Countdown,
+    Account,
 }
 
 impl Kind {
@@ -59,6 +61,7 @@ impl Kind {
             Self::Calendar => "calendar",
             Self::Habit => "habit",
             Self::Countdown => "countdown",
+            Self::Account => "account",
         }
     }
 }
@@ -87,6 +90,55 @@ fn read_all<T: DeserializeOwned>(rows: impl Iterator<Item = rusqlite::Result<Str
         out.push(serde_json::from_str(&row?)?);
     }
     Ok(out)
+}
+
+fn write_item(tx: &rusqlite::Transaction<'_>, item: &Item, data: &str, device: &str) -> Result<()> {
+    tx.execute(
+        "INSERT INTO items(id,date,end_date,start,calendar,space,kind,title,notes,location,data,updated,device,deleted,recurring)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,0,?14)
+         ON CONFLICT(id) DO UPDATE SET date=excluded.date, end_date=excluded.end_date, start=excluded.start,
+           calendar=excluded.calendar, space=excluded.space, kind=excluded.kind, title=excluded.title,
+           notes=excluded.notes, location=excluded.location, data=excluded.data, updated=excluded.updated,
+           device=excluded.device, deleted=0, recurring=excluded.recurring",
+        params![
+            item.id.as_str(),
+            item.date.to_string(),
+            item.end_date.map(|d| d.to_string()),
+            item.start,
+            item.calendar.as_str(),
+            item.space.as_ref().map(SpaceId::as_str),
+            item.kind.name(),
+            item.title,
+            item.notes,
+            item.location,
+            data,
+            item.updated,
+            device,
+            i64::from(item.repeat.is_some()),
+        ],
+    )?;
+    Ok(())
+}
+
+/// The times of a repeating item between two days. Each time has the ID
+/// `<series>@<day>` and points back to its series.
+fn expand(series: &Item, from: Date, to: Date) -> Vec<Item> {
+    let Some(rule) = series.repeat.as_deref().and_then(|r| Rule::parse(r).ok()) else {
+        return vec![series.clone()];
+    };
+    let span = series.end_date.map_or(0, |e| (e - series.date).get_days());
+    let first = from.saturating_sub(jiff::Span::new().days(i64::from(span)));
+    rule.days(series.date, first, to, &series.skip, 1000)
+        .into_iter()
+        .map(|day| {
+            let mut it = series.clone();
+            it.id = Id::from_string(format!("{}@{day}", series.id));
+            it.series = Some(series.id.clone());
+            it.date = day;
+            it.end_date = series.end_date.map(|_| day.saturating_add(jiff::Span::new().days(i64::from(span))));
+            it
+        })
+        .collect()
 }
 
 /// The database.
@@ -309,6 +361,66 @@ impl Store {
         self.delete_record(Kind::Countdown, id.as_str())
     }
 
+    // ------------------------------------------------------------ accounts
+
+    /// Accounts.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn accounts(&self) -> Result<Vec<Account>> {
+        self.records(Kind::Account)
+    }
+
+    /// Adds or changes an account.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_account(&mut self, account: &Account) -> Result<()> {
+        self.put_record(Kind::Account, account.id.as_str(), account)
+    }
+
+    /// Records a sync result on an account without logging it for device
+    /// sync (it changes every few minutes).
+    ///
+    /// # Errors
+    /// When SQLite fails or the account cannot be read.
+    pub fn set_account_status(&mut self, account: &Account) -> Result<()> {
+        let data = serde_json::to_string(account)?;
+        self.conn.execute(
+            "UPDATE records SET data=?3 WHERE kind=?1 AND id=?2 AND deleted=0",
+            params![Kind::Account.name(), account.id.as_str(), data],
+        )?;
+        Ok(())
+    }
+
+    /// Writes an item a provider owns without logging it for device sync.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_item_quiet(&mut self, item: &Item) -> Result<()> {
+        let data = serde_json::to_string(item)?;
+        let tx = self.conn.transaction()?;
+        write_item(&tx, item, &data, &self.device)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Removes an account with its calendars and their items. The calendar
+    /// IDs of an account start with its ID.
+    ///
+    /// # Errors
+    /// When the account does not exist or SQLite fails.
+    pub fn delete_account(&mut self, id: &Id) -> Result<()> {
+        self.delete_record(Kind::Account, id.as_str())?;
+        let prefix = format!("{id}:");
+        let cals: Vec<Calendar> = self.calendars()?.into_iter().filter(|c| c.id.as_str().starts_with(&prefix)).collect();
+        for c in cals {
+            self.delete_record(Kind::Calendar, c.id.as_str())?;
+            self.conn.execute("UPDATE items SET deleted=1, updated=?2 WHERE calendar=?1", params![c.id.as_str(), now_ms()])?;
+        }
+        Ok(())
+    }
+
     // ------------------------------------------------------------ items
 
     /// Adds or changes an item, stamps its `updated` time and returns it.
@@ -317,38 +429,50 @@ impl Store {
     /// When SQLite fails.
     pub fn put_item(&mut self, item: &Item) -> Result<Item> {
         let mut item = item.clone();
+        // One time of a repeating item is saved as the item that repeats.
+        if let Some(series) = item.series.take()
+            && let Some(master) = self.item(&series)?
+        {
+            item.id = series;
+            item.date = master.date;
+            item.end_date = master.end_date;
+            item.skip = master.skip;
+            if item.repeat.is_none() {
+                item.repeat = master.repeat;
+            }
+        }
         item.updated = now_ms();
         let data = serde_json::to_string(&item)?;
         let tx = self.conn.transaction()?;
-        tx.execute(
-            "INSERT INTO items(id,date,end_date,start,calendar,space,kind,title,notes,location,data,updated,device,deleted)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,0)
-             ON CONFLICT(id) DO UPDATE SET date=excluded.date, end_date=excluded.end_date, start=excluded.start,
-               calendar=excluded.calendar, space=excluded.space, kind=excluded.kind, title=excluded.title,
-               notes=excluded.notes, location=excluded.location, data=excluded.data, updated=excluded.updated,
-               device=excluded.device, deleted=0",
-            params![
-                item.id.as_str(),
-                item.date.to_string(),
-                item.end_date.map(|d| d.to_string()),
-                item.start,
-                item.calendar.as_str(),
-                item.space.as_ref().map(SpaceId::as_str),
-                item.kind.name(),
-                item.title,
-                item.notes,
-                item.location,
-                data,
-                item.updated,
-                self.device,
-            ],
-        )?;
+        write_item(&tx, &item, &data, &self.device)?;
         tx.execute(
             "INSERT INTO change_log(entity,id,op,at,device,data) VALUES('item',?1,'put',?2,?3,?4)",
             params![item.id.as_str(), item.updated, self.device, data],
         )?;
         tx.commit()?;
         Ok(item)
+    }
+
+    /// Replaces every item of a calendar that a provider owns with `items`:
+    /// new and changed ones are written, those no longer there are marked
+    /// deleted. Not logged for device sync: the provider is the source.
+    /// Returns how many items the calendar has now.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn replace_calendar_items(&mut self, calendar: &CalendarId, items: &[Item]) -> Result<usize> {
+        let at = now_ms();
+        let tx = self.conn.transaction()?;
+        tx.execute("UPDATE items SET deleted=1, updated=?2 WHERE calendar=?1 AND deleted=0", params![calendar.as_str(), at])?;
+        for it in items {
+            let mut it = it.clone();
+            it.calendar = calendar.clone();
+            it.updated = at;
+            let data = serde_json::to_string(&it)?;
+            write_item(&tx, &it, &data, &self.device)?;
+        }
+        tx.commit()?;
+        Ok(items.len())
     }
 
     /// One item.
@@ -371,6 +495,12 @@ impl Store {
             params![id.as_str(), now_ms(), self.device],
         )?;
         if n == 0 {
+            // One time of a repeating item: `<series>@<day>`.
+            if let Some((series, day)) = id.as_str().split_once('@')
+                && let Ok(day) = day.parse::<Date>()
+            {
+                return self.skip_once(&Id::from_string(series), day);
+            }
             return Err(StoreError::NotFound(format!("item {id}")));
         }
         self.log("item", id.as_str(), "delete", None)
@@ -382,11 +512,42 @@ impl Store {
     /// When SQLite fails or a record cannot be read.
     pub fn items_between(&self, from: Date, to: Date) -> Result<Vec<Item>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT data FROM items WHERE deleted=0 AND date<=?2 AND COALESCE(end_date,date)>=?1
+            "SELECT data FROM items WHERE deleted=0 AND recurring=0 AND date<=?2 AND COALESCE(end_date,date)>=?1
              ORDER BY date, start IS NOT NULL, start, title",
         )?;
         let rows = stmt.query_map(params![from.to_string(), to.to_string()], |r| r.get::<_, String>(0))?;
-        read_all(rows)
+        let mut out: Vec<Item> = read_all(rows)?;
+        let mut stmt = self.conn.prepare_cached("SELECT data FROM items WHERE deleted=0 AND recurring=1 AND date<=?1")?;
+        let rows = stmt.query_map([to.to_string()], |r| r.get::<_, String>(0))?;
+        let series: Vec<Item> = read_all(rows)?;
+        for s in &series {
+            out.extend(expand(s, from, to));
+        }
+        out.sort_by(|a, b| (a.date, a.start.is_some(), a.start, &a.title).cmp(&(b.date, b.start.is_some(), b.start, &b.title)));
+        Ok(out)
+    }
+
+    /// The item that repeats, for one of its times.
+    ///
+    /// # Errors
+    /// When SQLite fails or the record cannot be read.
+    pub fn series_of(&self, item: &Item) -> Result<Option<Item>> {
+        match &item.series {
+            Some(id) => self.item(id),
+            None => Ok(None),
+        }
+    }
+
+    /// Removes one time of a repeating item.
+    ///
+    /// # Errors
+    /// When the series does not exist or SQLite fails.
+    pub fn skip_once(&mut self, series: &Id, day: Date) -> Result<()> {
+        let mut s = self.item(series)?.ok_or_else(|| StoreError::NotFound(format!("item {series}")))?;
+        if !s.skip.contains(&day) {
+            s.skip.push(day);
+        }
+        self.put_item(&s).map(|_| ())
     }
 
     /// Tasks not done, by day.

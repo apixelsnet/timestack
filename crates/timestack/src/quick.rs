@@ -21,25 +21,14 @@ pub fn item_from(q: &QuickAdd, id: Id, spaces: &[Space], fallback: Option<&Space
     if title.is_empty() {
         title = "New event".to_owned();
     }
-    Item {
-        id,
-        kind: if q.task { ItemKind::Task } else { ItemKind::Event },
-        title,
-        calendar: CalendarId::local(),
-        space: named.or_else(|| fallback.cloned()),
-        date: q.date,
-        end_date: None,
-        start: q.start,
-        end: q.end(),
-        icon: if q.task { Icon::Task } else { Icon::Meet },
-        location: String::new(),
-        notes: String::new(),
-        tags: Vec::new(),
-        done: false,
-        estimate: if q.task && q.minutes > 0 { Some(q.minutes) } else { None },
-        from_email: false,
-        updated: 0,
-    }
+    let mut item = Item::new(id, title, CalendarId::local(), q.date);
+    item.kind = if q.task { ItemKind::Task } else { ItemKind::Event };
+    item.space = named.or_else(|| fallback.cloned());
+    item.start = q.start;
+    item.end = q.end();
+    item.icon = if q.task { Icon::Task } else { Icon::Meet };
+    item.estimate = if q.task && q.minutes > 0 { Some(q.minutes) } else { None };
+    item
 }
 
 /// "Tue, Nov 24, 12:30–13:30" for messages.

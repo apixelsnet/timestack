@@ -11,6 +11,7 @@ mod cli;
 mod commands;
 mod paths;
 mod quick;
+mod sync;
 
 use std::process::ExitCode;
 

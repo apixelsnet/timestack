@@ -1,0 +1,22 @@
+[package]
+name = "timestack-calendar"
+description = "Calendars from elsewhere: iCalendar files and links, CalDAV servers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+timestack-core.workspace = true
+jiff.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

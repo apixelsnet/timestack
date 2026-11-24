@@ -2,14 +2,14 @@
 // this keeps what is on screen and asks the backend for the rest.
 // Feature doc: docs/features/03-window-shell.md
 import { backend } from './backend';
-import { defaultSettings, type Calendar, type Countdown, type Habit, type Item, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type Calendar, type Countdown, type Habit, type Item, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account' } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account' } | { kind: 'delete'; item: Item } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -28,6 +28,7 @@ class AppState {
   calendars = $state<Calendar[]>([]);
   habits = $state<Habit[]>([]);
   countdowns = $state<Countdown[]>([]);
+  accounts = $state<Account[]>([]);
   settings = $state<Settings>(defaultSettings());
   items = $state<Item[]>([]);
   cal = $state({
@@ -107,6 +108,7 @@ export async function load() {
     app.calendars = b.calendars;
     app.habits = b.habits;
     app.countdowns = b.countdowns;
+    app.accounts = b.accounts;
     restoreUi();
     app.nav = app.settings.startView;
     if (app.settings.calView !== 'last') app.cal.view = app.settings.calView;
@@ -117,6 +119,7 @@ export async function load() {
     const cmd = backend.startCommand();
     if (cmd) runCommand(cmd);
     backend.onCommand(runCommand);
+    backend.onDataChanged(() => { void reloadData(); });
     setInterval(tick, 20_000);
   } catch (e) {
     app.error = typeof e === 'string' ? e : e instanceof Error ? e.message : 'TimeStack could not read its data.';
@@ -146,6 +149,15 @@ function tick() {
 export function runCommand(cmd: string) {
   if (cmd === 'quick') openQuick('');
   else if (cmd === 'today') app.nav = 'today';
+}
+
+/** Reads accounts, calendars and items again, after a sync. */
+export async function reloadData() {
+  const b = await backend.bootstrap();
+  app.accounts = b.accounts;
+  app.calendars = b.calendars;
+  app.dbBytes = b.dbBytes;
+  await refresh();
 }
 
 /** Loads the items around the calendar's cursor and today. */
@@ -206,7 +218,7 @@ export async function newItem(x: Partial<Item>): Promise<Item> {
   const id = await backend.newId();
   const space = x.space !== undefined ? x.space : app.space !== 'all' ? app.space : null;
   return { id, kind: 'event', title: '', calendar: 'local', space, date: app.today, endDate: null, start: null, end: null, icon: 'meet', location: '', notes: '',
-    tags: [], done: false, estimate: null, fromEmail: false, updated: 0, ...x };
+    tags: [], done: false, estimate: null, fromEmail: false, updated: 0, repeat: null, skip: [], series: null, remote: null, ...x };
 }
 export async function saveItem(it: Item, message?: string) {
   try {
@@ -216,12 +228,13 @@ export async function saveItem(it: Item, message?: string) {
     return saved;
   } catch (e) { fail(e); return null; }
 }
-export async function deleteItem(it: Item) {
+export async function deleteItem(it: Item, all = false) {
   try {
-    await backend.deleteItem(it.id);
+    await backend.deleteItem(all && it.series ? it.series : it.id);
     if (app.cal.sel === it.id) app.cal.sel = null;
     await refresh();
-    toast(`Deleted “${it.title}”.`, { action: 'Undo', fn: () => { void saveItem(it); } });
+    if (it.series) toast(all ? `Deleted every “${it.title}”.` : `Removed “${it.title}” on ${parseKey(it.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}.`);
+    else toast(`Deleted “${it.title}”.`, { action: 'Undo', fn: () => { void saveItem(it); } });
   } catch (e) { fail(e); }
 }
 export async function toggleDone(it: Item) { await saveItem({ ...it, done: !it.done }); }

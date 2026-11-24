@@ -1,0 +1,226 @@
+//! Keeps accounts' calendars in the database: every 2 minutes for CalDAV,
+//! every hour for calendar links. Changes made in TimeStack to a CalDAV
+//! event go back to the server at once.
+//!
+//! Feature doc: docs/features/06-caldav-and-ics.md
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use tauri::{AppHandle, Emitter, Manager};
+use timestack_calendar::{caldav, feed, ics, map};
+use timestack_core::{Account, AccountKind, Calendar, CalendarId, Color, Item, Remote, Source, now_ms};
+use timestack_store::Store;
+
+use crate::app::AppState;
+
+/// Days kept before today and after it for calendars that sync.
+const DAYS_BACK: i64 = 60;
+const DAYS_AHEAD: i64 = 400;
+
+/// Runs a closure on the database.
+pub fn with_store<T>(app: &AppHandle, f: impl FnOnce(&mut Store) -> timestack_store::Result<T>) -> Result<T, String> {
+    let state = app.state::<AppState>();
+    let mut store = state.store.lock().map_err(|_| "The database is not available.".to_owned())?;
+    f(&mut store).map_err(|e| e.to_string())
+}
+
+fn window() -> (Date, Date) {
+    let today = jiff::ZonedDateTime::now().date();
+    (today.saturating_sub(jiff::Span::new().days(DAYS_BACK)), today.saturating_add(jiff::Span::new().days(DAYS_AHEAD)))
+}
+
+/// Starts the background loop.
+pub fn start(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        loop {
+            let due: Vec<Account> =
+                with_store(&app, |s| s.accounts()).unwrap_or_default().into_iter().filter(|a| a.sync_due(now_ms())).collect();
+            for account in due {
+                let _ = sync_account(&app, account).await;
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+}
+
+/// Syncs every account now.
+pub async fn sync_all(app: &AppHandle) -> Vec<String> {
+    let mut problems = Vec::new();
+    for account in with_store(app, |s| s.accounts()).unwrap_or_default() {
+        let name = account.name.clone();
+        if let Err(e) = sync_account(app, account).await {
+            problems.push(format!("{name}: {e}"));
+        }
+    }
+    problems
+}
+
+/// Syncs one account, records the result on it and tells the window.
+pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize, String> {
+    let result = match account.kind {
+        AccountKind::Ics => sync_ics(app, &account).await,
+        AccountKind::CalDav => sync_caldav(app, &account).await,
+        AccountKind::Google | AccountKind::Microsoft | AccountKind::Imap => Ok(0),
+    };
+    account.synced = now_ms();
+    account.error = result.as_ref().err().cloned();
+    if let Err(e) = &result {
+        tracing::warn!(account = %account.name, "sync failed: {e}");
+    }
+    with_store(app, |s| s.set_account_status(&account))?;
+    let _ = app.emit("data-changed", ());
+    result
+}
+
+fn ensure_calendar(app: &AppHandle, cal: Calendar) -> Result<Calendar, String> {
+    with_store(app, |s| {
+        let existing = s.calendars()?.into_iter().find(|c| c.id == cal.id);
+        let merged = match existing {
+            // Keep what the user chose: space, visibility.
+            Some(old) => Calendar { space: old.space, visible: old.visible, color: old.color.or(cal.color), ..cal },
+            None => cal,
+        };
+        s.put_calendar(&merged)?;
+        Ok(merged)
+    })
+}
+
+async fn sync_ics(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let url = feed::normalize(&account.url).map_err(|e| e.to_string())?;
+    let http = reqwest::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
+    let Some((text, _)) = feed::fetch(&http, &url, None).await.map_err(|e| e.to_string())? else { return Ok(0) };
+    let cal = ensure_calendar(app, calendar_for(account, "main", account.name.clone(), None, true))?;
+    let (from, to) = window();
+    let items = map::to_items(&ics::parse(&text), &cal.id, &TimeZone::system(), from, to, &HashMap::new());
+    with_store(app, |s| s.replace_calendar_items(&cal.id, &items))
+}
+
+/// The calendar record for one of an account's calendars.
+pub fn calendar_for(account: &Account, key: &str, name: String, color: Option<Color>, read_only: bool) -> Calendar {
+    Calendar {
+        id: CalendarId::new(format!("{}:{key}", account.id)),
+        name,
+        source: if account.kind == AccountKind::Ics { Source::Ics } else { Source::CalDav },
+        account: if account.user.is_empty() { account.name.clone() } else { account.user.clone() },
+        color,
+        space: account.space.clone(),
+        visible: true,
+        read_only,
+        remote: String::new(),
+    }
+}
+
+fn password(app: &AppHandle, account: &Account) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    state
+        .secrets
+        .get(&account.secret_key())
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "The password is missing; remove the account and add it again.".to_owned())
+}
+
+/// A short key for a calendar's address.
+fn key_of(url: &str) -> String {
+    map::item_id(&CalendarId::new("c"), url).trim_start_matches("c~").chars().take(10).collect()
+}
+
+async fn sync_caldav(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let base = url::Url::parse(&account.url).map_err(|e| e.to_string())?;
+    let client = caldav::Client::new(&account.user, &password(app, account)?).map_err(|e| e.to_string())?;
+    let remote = client.discover(&base).await.map_err(|e| e.to_string())?;
+    let tz = TimeZone::system();
+    let (from, to) = window();
+    let ts = |d: Date| tz.to_timestamp(d.at(0, 0, 0, 0)).map_err(|e| e.to_string());
+    let (from_ts, to_ts) = (ts(from)?, ts(to)?);
+    let mut total = 0;
+    for rc in remote {
+        let color = rc.color.as_deref().and_then(|c| c.parse::<Color>().ok());
+        let mut cal = calendar_for(account, &key_of(rc.url.as_str()), rc.name.clone(), color, false);
+        cal.remote = rc.url.to_string();
+        let cal = ensure_calendar(app, cal)?;
+        let resources = client.events(&rc.url, from_ts, to_ts).await.map_err(|e| e.to_string())?;
+        let mut events = Vec::new();
+        let mut origins = HashMap::new();
+        for r in resources {
+            for ev in ics::parse(&r.ics) {
+                origins.insert(ev.uid.clone(), map::Origin { href: r.url.to_string(), etag: r.etag.clone() });
+                events.push(ev);
+            }
+        }
+        let items = map::to_items(&events, &cal.id, &tz, from, to, &origins);
+        total += with_store(app, |s| s.replace_calendar_items(&cal.id, &items))?;
+    }
+    Ok(total)
+}
+
+/// Finds the account a calendar belongs to.
+fn account_of(app: &AppHandle, cal: &Calendar) -> Result<Account, String> {
+    let id = cal.id.as_str().split(':').next().unwrap_or_default().to_owned();
+    with_store(app, |s| s.accounts())?
+        .into_iter()
+        .find(|a| a.id.as_str() == id)
+        .ok_or_else(|| "The account of this calendar is gone.".to_owned())
+}
+
+/// Sends a change to a CalDAV event to its server and records the new
+/// version. Items of other calendars are left alone.
+pub async fn push(app: &AppHandle, item: &Item) -> Result<(), String> {
+    let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(()) };
+    if cal.source != Source::CalDav {
+        return Ok(());
+    }
+    if item.remote.as_ref().is_some_and(|r| r.recurring) {
+        return Err(format!("This event repeats on {}; change it there.", cal.account));
+    }
+    let account = account_of(app, &cal)?;
+    let client = caldav::Client::new(&account.user, &password(app, &account)?).map_err(|e| e.to_string())?;
+    let mut remote = item.remote.clone().unwrap_or_else(|| Remote {
+        uid: format!("{}@timestack", item.id),
+        href: String::new(),
+        etag: String::new(),
+        recurring: false,
+    });
+    let href = if remote.href.is_empty() {
+        url::Url::parse(&cal.remote).and_then(|u| u.join(&format!("{}.ics", item.id))).map_err(|e| e.to_string())?
+    } else {
+        url::Url::parse(&remote.href).map_err(|e| e.to_string())?
+    };
+    let out = ics::Out {
+        uid: &remote.uid,
+        summary: &item.title,
+        location: &item.location,
+        description: &item.notes,
+        date: item.date,
+        end_date: item.end_date,
+        times: item.start.zip(item.end),
+        rrule: item.repeat.as_deref(),
+        exdates: &item.skip,
+    };
+    let text = ics::write(&[out], &TimeZone::system(), jiff::ZonedDateTime::now().datetime());
+    let etag = client
+        .put(&href, text, Some(&remote.etag).filter(|e| !e.is_empty()).map(String::as_str))
+        .await
+        .map_err(|e| e.to_string())?;
+    remote.href = href.to_string();
+    remote.etag = etag;
+    let mut saved = item.clone();
+    saved.remote = Some(remote);
+    with_store(app, |s| s.put_item_quiet(&saved))
+}
+
+/// Deletes a CalDAV event on its server.
+pub async fn push_delete(app: &AppHandle, item: &Item) -> Result<(), String> {
+    let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(()) };
+    let Some(remote) = item.remote.as_ref().filter(|r| !r.href.is_empty()) else { return Ok(()) };
+    if cal.source != Source::CalDav {
+        return Ok(());
+    }
+    let account = account_of(app, &cal)?;
+    let client = caldav::Client::new(&account.user, &password(app, &account)?).map_err(|e| e.to_string())?;
+    let href = url::Url::parse(&remote.href).map_err(|e| e.to_string())?;
+    client.delete(&href, &remote.etag).await.map_err(|e| e.to_string())
+}

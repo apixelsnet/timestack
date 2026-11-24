@@ -5,17 +5,20 @@
 //!
 //! Feature doc: docs/features/01-foundation.md
 
+pub mod account;
 pub mod color;
 pub mod day;
 pub mod id;
 pub mod item;
 pub mod quickadd;
+pub mod recur;
 pub mod settings;
 pub mod space;
 
+pub use account::{Account, AccountKind};
 pub use color::Color;
 pub use id::Id;
-pub use item::{Calendar, CalendarId, Countdown, Habit, Icon, Item, ItemKind, Source};
+pub use item::{Calendar, CalendarId, Countdown, Habit, Icon, Item, ItemKind, Remote, Source};
 pub use space::{HourRange, Preset, Schedule, Space, SpaceId};
 
 /// Milliseconds since the Unix epoch, for `updated` times and IDs.

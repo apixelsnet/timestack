@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { Bootstrap, Calendar, Countdown, Habit, Item, QuickAdd, Settings, Space } from '../types';
+import type { Account, Bootstrap, Calendar, Countdown, Habit, Item, QuickAdd, Settings, Space } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -29,7 +29,14 @@ export interface Backend {
   deleteCountdown(id: string): Promise<void>;
   openLink(url: string): Promise<void>;
   openDataFolder(): Promise<void>;
+  accounts(): Promise<Account[]>;
+  addCalDav(url: string, user: string, password: string, space: string | null): Promise<Account>;
+  addIcs(url: string, name: string, space: string | null): Promise<Account>;
+  importIcs(text: string, space: string | null): Promise<number>;
+  removeAccount(id: string): Promise<void>;
+  syncNow(): Promise<string[]>;
   onCommand(handler: (command: string) => void): void;
+  onDataChanged(handler: () => void): void;
   startCommand(): string | null;
 }
 

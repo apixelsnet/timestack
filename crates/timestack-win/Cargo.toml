@@ -7,9 +7,12 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[dependencies]
+timestack-os.workspace = true
+
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true
-features = ["Win32_System_Console"]
+features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_Console"]
 
 [lints]
 workspace = true

@@ -14,6 +14,8 @@ repository = "https://github.com/apixelsnet/timestack"
 timestack-core = { path = "crates/timestack-core" }
 timestack-store = { path = "crates/timestack-store" }
 timestack-win = { path = "crates/timestack-win" }
+timestack-os = { path = "crates/timestack-os" }
+timestack-calendar = { path = "crates/timestack-calendar" }
 anyhow = "1.0.105"
 getrandom = { version = "0.3", features = ["std"] }
 jiff = { version = "1", features = ["serde"] }
@@ -21,6 +23,9 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "charset", "json", "form", "query"] }
+tokio = { version = "1.54", features = ["rt", "macros", "time", "sync"] }
+url = "2.5"
 tracing = "0.1.44"
 tracing-appender = "0.2.5"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter"] }

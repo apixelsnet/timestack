@@ -7,13 +7,15 @@ use std::sync::MutexGuard;
 
 use jiff::civil::Date;
 use serde::Serialize;
+use tauri::Manager;
+use timestack_calendar::{caldav, feed, ics, map};
 use timestack_core::quickadd::{self, QuickAdd};
 use timestack_core::settings::AgentSettings;
-use timestack_core::{Calendar, Countdown, Habit, Id, Item, Space, SpaceId};
+use timestack_core::{Account, AccountKind, Calendar, CalendarId, Countdown, Habit, Id, Item, Space, SpaceId};
 use timestack_store::Store;
 
 use crate::app::{self, AppState};
-use crate::quick;
+use crate::{quick, sync};
 
 type Res<T> = Result<T, String>;
 
@@ -38,6 +40,7 @@ pub struct Bootstrap {
     calendars: Vec<Calendar>,
     habits: Vec<Habit>,
     countdowns: Vec<Countdown>,
+    accounts: Vec<Account>,
     db_bytes: i64,
 }
 
@@ -54,6 +57,7 @@ pub fn bootstrap(state: tauri::State<'_, AppState>) -> Res<Bootstrap> {
         calendars: s.calendars().map_err(msg)?,
         habits: s.habits().map_err(msg)?,
         countdowns: s.countdowns().map_err(msg)?,
+        accounts: s.accounts().map_err(msg)?,
         db_bytes: s.size_bytes().unwrap_or(0),
     })
 }
@@ -75,14 +79,24 @@ pub fn open_tasks(state: tauri::State<'_, AppState>) -> Res<Vec<Item>> {
     store(&state)?.open_tasks().map_err(msg)
 }
 
+/// Saves an item; a CalDAV event also goes to its server.
 #[tauri::command]
-pub fn save_item(state: tauri::State<'_, AppState>, item: Item) -> Res<Item> {
-    store(&state)?.put_item(&item).map_err(msg)
+pub async fn save_item(app: tauri::AppHandle, item: Item) -> Res<Item> {
+    let saved = sync::with_store(&app, |s| s.put_item(&item))?;
+    sync::push(&app, &saved).await.map_err(|e| format!("Saved on this PC, but the server did not take the change: {e}"))?;
+    let latest = sync::with_store(&app, |s| s.item(&saved.id))?;
+    Ok(latest.unwrap_or(saved))
 }
 
+/// Deletes an item, or one time of a repeating item; a CalDAV event also on its server.
 #[tauri::command]
-pub fn delete_item(state: tauri::State<'_, AppState>, id: Id) -> Res<()> {
-    store(&state)?.delete_item(&id).map_err(msg)
+pub async fn delete_item(app: tauri::AppHandle, id: Id) -> Res<()> {
+    let item = sync::with_store(&app, |s| s.item(&id))?;
+    sync::with_store(&app, |s| s.delete_item(&id))?;
+    if let Some(it) = item {
+        sync::push_delete(&app, &it).await.map_err(|e| format!("Deleted on this PC, but the server did not take it: {e}"))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -186,4 +200,92 @@ pub fn open_link(url: String) -> Res<()> {
 #[tauri::command]
 pub fn open_data_folder(state: tauri::State<'_, AppState>) -> Res<()> {
     tauri_plugin_opener::open_path(state.data_dir.display().to_string(), None::<&str>).map_err(msg)
+}
+
+// ------------------------------------------------------------ accounts (docs/features/06-caldav-and-ics.md)
+
+#[tauri::command]
+pub fn accounts(state: tauri::State<'_, AppState>) -> Res<Vec<Account>> {
+    store(&state)?.accounts().map_err(msg)
+}
+
+fn new_account(kind: AccountKind, name: String, url: String, user: String, space: Option<SpaceId>) -> Res<Account> {
+    Ok(Account { id: Id::generate().map_err(msg)?, kind, name, url, user, space, synced: 0, error: None })
+}
+
+/// Signs in to a CalDAV server, keeps the password in the secret store and
+/// syncs its calendars.
+#[tauri::command]
+pub async fn add_caldav(
+    app: tauri::AppHandle,
+    url: String,
+    user: String,
+    password: String,
+    space: Option<SpaceId>,
+) -> Res<Account> {
+    let base = url::Url::parse(url.trim()).map_err(|_| "Type the server address, starting with https://.".to_owned())?;
+    let client = caldav::Client::new(user.trim(), &password).map_err(msg)?;
+    let found = client.discover(&base).await.map_err(msg)?;
+    let host = base.host_str().unwrap_or("CalDAV").trim_start_matches("caldav.").to_owned();
+    let name = if host.contains("icloud") {
+        "iCloud".to_owned()
+    } else if host.contains("fastmail") {
+        "Fastmail".to_owned()
+    } else {
+        host
+    };
+    let account = new_account(AccountKind::CalDav, name, base.to_string(), user.trim().to_owned(), space)?;
+    {
+        let state = app.state::<AppState>();
+        state.secrets.set(&account.secret_key(), &password).map_err(msg)?;
+    }
+    sync::with_store(&app, |s| s.put_account(&account))?;
+    tracing::info!(calendars = found.len(), "CalDAV account added");
+    sync::sync_account(&app, account.clone()).await?;
+    Ok(account)
+}
+
+/// Subscribes to a calendar link.
+#[tauri::command]
+pub async fn add_ics(app: tauri::AppHandle, url: String, name: String, space: Option<SpaceId>) -> Res<Account> {
+    let link = feed::normalize(&url).map_err(msg)?;
+    let name = if name.trim().is_empty() { link.host_str().unwrap_or("Calendar").to_owned() } else { name.trim().to_owned() };
+    let account = new_account(AccountKind::Ics, name, link.to_string(), String::new(), space)?;
+    sync::with_store(&app, |s| s.put_account(&account))?;
+    if let Err(e) = sync::sync_account(&app, account.clone()).await {
+        let _ = sync::with_store(&app, |s| s.delete_account(&account.id));
+        return Err(e);
+    }
+    Ok(account)
+}
+
+/// Adds the events of a calendar file to the "On this PC" calendar. Returns how many.
+#[tauri::command]
+pub fn import_ics(state: tauri::State<'_, AppState>, text: String, space: Option<SpaceId>) -> Res<usize> {
+    let events = ics::parse(&text);
+    if events.is_empty() {
+        return Err("No events found in that file.".to_owned());
+    }
+    let mut items = map::to_local_items(&events, &CalendarId::local(), &jiff::tz::TimeZone::system());
+    let mut s = store(&state)?;
+    for it in &mut items {
+        it.space.clone_from(&space);
+        s.put_item(it).map_err(msg)?;
+    }
+    Ok(items.len())
+}
+
+#[tauri::command]
+pub fn remove_account(state: tauri::State<'_, AppState>, id: Id) -> Res<()> {
+    let mut s = store(&state)?;
+    if let Some(a) = s.accounts().map_err(msg)?.into_iter().find(|a| a.id == id) {
+        state.secrets.delete(&a.secret_key()).map_err(msg)?;
+    }
+    s.delete_account(&id).map_err(msg)
+}
+
+/// Syncs every account now; returns the problems, if any.
+#[tauri::command]
+pub async fn sync_now(app: tauri::AppHandle) -> Res<Vec<String>> {
+    Ok(sync::sync_all(&app).await)
 }

@@ -4,10 +4,13 @@
   import { app, saveItem, deleteItem, spaceOf } from '../lib/state.svelte';
   import { fmtT } from '../lib/time';
   import { ICONS, type Item } from '../lib/types';
+  import { repeatChoices, describeRule } from '../lib/recur';
 
   // Feature doc: docs/features/20-event-editing-and-quick-add.md
   const start = app.editor as Item;
   const isNew = !app.items.some((i) => i.id === start.id);
+  const writable = app.calendars.filter((c) => !c.readOnly && (c.source === 'local' || c.source === 'caldav'));
+  const repeatsOn = start.remote?.recurring ?? false;
   let it = $state<Item>({ ...start, tags: [...start.tags] });
   let allDay = $state(start.start === null);
   let err = $state('');
@@ -32,12 +35,12 @@
     await saveItem(out, isNew ? `Added “${out.title}”.` : undefined);
     if (!isNew) app.cal.sel = out.id;
   }
-  async function remove() { app.editor = null; await deleteItem(start); }
+  async function remove() { app.editor = null; if (start.series) app.dialog = { kind: 'delete', item: start }; else await deleteItem(start); }
 </script>
 
 <div class="scrim" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) app.editor = null; }}>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edT" style="width:min(560px,100%)">
-    <div class="modal-h"><div><h3 id="edT">{isNew ? 'New event' : 'Edit'}</h3><p>Saved to {app.calendars.find((c) => c.id === it.calendar)?.name ?? 'this PC'}.</p></div></div>
+    <div class="modal-h"><div><h3 id="edT">{isNew ? 'New event' : 'Edit'}</h3><p>{start.series ? 'This event repeats: changes apply to every time.' : `Saved to ${app.calendars.find((c) => c.id === it.calendar)?.name ?? 'this PC'}.`}</p></div></div>
     <div class="modal-b">
       <div class="form">
         <label for="ed-title">Title</label><input id="ed-title" class="sinput" bind:this={title} bind:value={it.title} onkeydown={(e) => { if (e.key === 'Enter') void save(); }} />
@@ -51,6 +54,17 @@
           <div class="line"><select id="ed-from" class="ssel" value={it.start ?? 540} onchange={(e) => { const s = Number((e.target as HTMLSelectElement).value); const len = (it.end ?? 0) - (it.start ?? 0) || app.settings.evLen; it.start = s; it.end = Math.min(s + len, 1440); }}>{#each steps.slice(0, 96) as m (m)}<option value={m}>{t(m)}</option>{/each}</select>
             <span style="font-size:12.5px;color:var(--muted)">to</span>
             <select class="ssel" aria-label="End" value={it.end ?? 570} onchange={(e) => (it.end = Number((e.target as HTMLSelectElement).value))}>{#each steps.slice(1) as m (m)}<option value={m}>{t(m)}</option>{/each}</select></div>
+        {/if}
+        {#if !start.series}
+          <label for="ed-repeat">Repeat</label>
+          <select id="ed-repeat" class="ssel" value={it.repeat ?? ''} onchange={(e) => (it.repeat = (e.target as HTMLSelectElement).value || null)} disabled={repeatsOn}>
+            {#each repeatChoices(it.date) as [v, l] (v)}<option value={v}>{l}</option>{/each}
+            {#if it.repeat && !repeatChoices(it.date).some(([v]) => v === it.repeat)}<option value={it.repeat}>{describeRule(it.repeat)}</option>{/if}
+          </select>
+        {/if}
+        {#if isNew && writable.length > 1}
+          <label for="ed-cal">Calendar</label>
+          <select id="ed-cal" class="ssel" bind:value={it.calendar}>{#each writable as c (c.id)}<option value={c.id}>{c.name}{c.source !== 'local' ? ` (${c.account})` : ''}</option>{/each}</select>
         {/if}
         <label for="ed-space">Space</label>
         <select id="ed-space" class="ssel" value={it.space ?? ''} onchange={(e) => (it.space = (e.target as HTMLSelectElement).value || null)}><option value="">Every space</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>

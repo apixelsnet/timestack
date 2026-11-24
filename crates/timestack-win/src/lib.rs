@@ -5,6 +5,11 @@
 
 #[cfg(windows)]
 mod console;
+#[cfg(windows)]
+mod credentials;
+
+#[cfg(windows)]
+pub use credentials::CredentialManager;
 
 /// Connects standard output to the console of the terminal that started
 /// TimeStack, so `timestack add` and `timestack agenda` can print. The exe

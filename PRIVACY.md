@@ -2,4 +2,9 @@
 
 TimeStack keeps everything on your PC, in `%LOCALAPPDATA%\TimeStack`: the database (`timestack.db`) and the log (`logs\`). The window's own storage (WebView2) is in `%LOCALAPPDATA%\net.apixels.timestack`.
 
-TimeStack makes no network requests today. When account sign-in, mail, updates or AI arrive, this file will list each address TimeStack connects to and why. There is no telemetry.
+TimeStack connects only to the servers of accounts you add:
+
+- **CalDAV accounts** (iCloud, Fastmail, Nextcloud, others): the server address you entered, with your user name and app password, every 2 minutes and when you change an event there.
+- **Calendar links**: the link you subscribed to, every hour.
+
+Passwords are kept in Windows Credential Manager. Nothing else is sent anywhere, and there is no telemetry. When Google, Microsoft, mail, updates or AI arrive, they are listed here.

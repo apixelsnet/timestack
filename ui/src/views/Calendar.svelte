@@ -9,6 +9,7 @@
   import { DOW, MON, MONL, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
   import type { Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
+  import { describeRule } from '../lib/recur';
 
   const H0 = 7, H1 = 24;
   const ROW = $derived(app.settings.density === 'compact' ? 36 : 46);
@@ -79,7 +80,7 @@
   // drag to move (docs/features/20-event-editing-and-quick-add.md)
   let drag = $state<{ id: string; x: number; y: number; dx: number; dy: number; w: number; moved: boolean } | null>(null);
   function down(e: PointerEvent, it: Item) {
-    if (e.button !== 0 || calById(it.calendar)?.readOnly) return;
+    if (e.button !== 0 || calById(it.calendar)?.readOnly || it.remote?.recurring) return;
     const col = (e.currentTarget as HTMLElement).parentElement;
     drag = { id: it.id, x: e.clientX, y: e.clientY, dx: 0, dy: 0, w: col?.offsetWidth ?? 100, moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -238,16 +239,19 @@
         <div class="rows">
           <div class="row"><span>Calendar</span><span>{c?.name ?? it.calendar}</span></div>
           <div class="row"><span>Type</span><span>{it.kind === 'task' ? 'Task' : it.kind === 'focus' ? 'Focus block' : 'Event'}{it.estimate ? ' · ' + fmtDur(it.estimate) : ''}</span></div>
+          {#if it.repeat || it.remote?.recurring}<div class="row"><span>Repeats</span><span>{it.repeat ? describeRule(it.repeat) : 'Yes, on its calendar'}</span></div>{/if}
           {#if it.location}<div class="row"><span>Where</span><span>{it.location}</span></div>{/if}
           {#if it.notes}<div class="row"><span>Notes</span><span>{it.notes}</span></div>{/if}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? 'Mark not done' : 'Mark done'}</button>{/if}
-          {#if !c?.readOnly}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags] })}>Edit</button>{/if}
+          {#if !c?.readOnly && !it.remote?.recurring}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags], skip: [...it.skip] })}>Edit</button>{/if}
           <button class="btn" onclick={() => countdownFor(it)}>Count down</button>
-          {#if !c?.readOnly}<button class="btn ghost" style="color:var(--danger)" onclick={() => deleteItem(it)}>Delete</button>{/if}
+          {#if !c?.readOnly && !it.remote?.recurring}<button class="btn ghost" style="color:var(--danger)" onclick={() => { if (it.series) app.dialog = { kind: 'delete', item: it }; else void deleteItem(it); }}>Delete</button>{/if}
         </div>
-        {#if c && c.source !== 'local'}<p class="callout">Edits made here go back to {c.account || c.name}.</p>{/if}
+        {#if c && c.readOnly}<p class="callout">{c.name} is a subscribed calendar: it can’t be changed here.</p>
+        {:else if it.remote?.recurring}<p class="callout">This event repeats on {c?.account || c?.name}; change it there.</p>
+        {:else if c && c.source !== 'local'}<p class="callout">Edits made here go back to {c.account || c.name}.</p>{/if}
       </div>
     {/if}
   </aside>

@@ -30,7 +30,14 @@ export function tauriBackend(): Backend {
     deleteCountdown: (id) => invoke('delete_countdown', { id }),
     openLink: (url) => invoke('open_link', { url }),
     openDataFolder: () => invoke('open_data_folder'),
+    accounts: () => invoke('accounts'),
+    addCalDav: (url, user, password, space) => invoke('add_caldav', { url, user, password, space }),
+    addIcs: (url, name, space) => invoke('add_ics', { url, name, space }),
+    importIcs: (text, space) => invoke('import_ics', { text, space }),
+    removeAccount: (id) => invoke('remove_account', { id }),
+    syncNow: () => invoke('sync_now'),
     onCommand: (handler) => { void listen<string>('command', (e) => handler(e.payload)); },
+    onDataChanged: (handler) => { void listen('data-changed', () => handler()); },
     startCommand: () => window.__TIMESTACK_CMD__ ?? null,
   };
 }
