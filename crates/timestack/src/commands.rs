@@ -156,8 +156,15 @@ pub fn save_settings(app: tauri::AppHandle, state: tauri::State<'_, AppState>, s
     if !settings.is_object() {
         return Err("Settings must be an object.".to_owned());
     }
+    let before = state.agent_settings();
     store(&state)?.put_settings(&settings).map_err(msg)?;
-    app::sync_autostart(&app, AgentSettings::from_json(&settings).autostart);
+    let after = AgentSettings::from_json(&settings);
+    app::sync_autostart(&app, after.autostart);
+    if before.global_key != after.global_key
+        && let Some(problem) = app::register_shortcut(&app, &after.global_key)
+    {
+        return Err(problem);
+    }
     Ok(())
 }
 
@@ -303,4 +310,10 @@ pub async fn sign_in(app: tauri::AppHandle, provider: String, space: Option<Spac
     let account = crate::providers::sign_in(&app, kind, space).await?;
     sync::sync_account(&app, account.clone()).await?;
     Ok(account)
+}
+
+/// Shows a sample reminder the way Windows will.
+#[tauri::command]
+pub fn test_reminder(app: tauri::AppHandle) {
+    crate::reminders::test(&app);
 }

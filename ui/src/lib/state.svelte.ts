@@ -151,6 +151,11 @@ function tick() {
 export function runCommand(cmd: string) {
   if (cmd === 'quick') openQuick('');
   else if (cmd === 'today') app.nav = 'today';
+  else if (cmd.startsWith('open:')) {
+    const id = cmd.slice(5);
+    const it = app.items.find((i) => i.id === id || i.series === id);
+    if (it) openItem(it.id); else app.nav = 'calendar';
+  }
 }
 
 /** Reads accounts, calendars and items again, after a sync. */

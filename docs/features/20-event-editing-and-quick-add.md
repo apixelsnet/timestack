@@ -26,3 +26,6 @@ Code: `crates/timestack-core/src/recur.rs` (RRULE: DAILY, WEEKLY, MONTHLY, YEARL
 
 Verified: core tests (weekly days with COUNT, every other week with UNTIL and a skipped day, second Tuesday, last Friday, every third day, leap-day yearly, written back); store tests (expansion, skip, editing a time edits the series and keeps its days); e2e (a weekly sample event, removing one time; a new weekday event shows four times this week); release exe (a daily event from the editor).
 Not verified: resizing by dragging (not built).
+
+## Result (2026-11-25) — resize by dragging
+The bottom 6 px of an event in the day and week views changes its end in 15-minute steps ("“Lunch with Sam” now ends at 14:30"). Verified by e2e.

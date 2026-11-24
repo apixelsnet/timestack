@@ -672,3 +672,4 @@ html,body{margin:0; overflow:hidden}
 .modal-f{display:flex; gap:8px; justify-content:flex-end; align-items:center; padding:12px 20px 16px}
 .modal-f .grow{flex:1}
 .err-text{color:var(--danger); font-size:12.5px}
+.ev .grip{position:absolute; left:0; right:0; bottom:0; height:6px; cursor:ns-resize}

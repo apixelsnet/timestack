@@ -19,3 +19,7 @@ Code: `ui/src/components/Palette.svelte`, `ui/src/lib/keys.ts`, Settings › Key
 
 Verified in Chromium: "active hours" found Settings › Spaces and Enter opened it.
 Not verified: the global shortcut from any app (Ctrl+Alt+Space): the agent does not register it yet.
+
+## Result (2026-11-25) — quick add from any app
+Code: `tauri-plugin-global-shortcut` in `crates/timestack/src/app.rs` (`register_shortcut`), re-registered when Settings › Keyboard › Quick add from any app changes (a shortcut another app holds is reported).
+Verified: the release exe, Ctrl+Alt+Space sent through Windows (SendKeys) opened quick add while the calendar was showing.

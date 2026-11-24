@@ -78,11 +78,12 @@
   }
 
   // drag to move (docs/features/20-event-editing-and-quick-add.md)
-  let drag = $state<{ id: string; x: number; y: number; dx: number; dy: number; w: number; moved: boolean } | null>(null);
+  let drag = $state<{ id: string; x: number; y: number; dx: number; dy: number; w: number; moved: boolean; resize: boolean } | null>(null);
   function down(e: PointerEvent, it: Item) {
     if (e.button !== 0 || calById(it.calendar)?.readOnly || it.remote?.recurring) return;
-    const col = (e.currentTarget as HTMLElement).parentElement;
-    drag = { id: it.id, x: e.clientX, y: e.clientY, dx: 0, dy: 0, w: col?.offsetWidth ?? 100, moved: false };
+    const el = e.currentTarget as HTMLElement, col = el.parentElement;
+    const resize = e.clientY > el.getBoundingClientRect().bottom - 7;
+    drag = { id: it.id, x: e.clientX, y: e.clientY, dx: 0, dy: 0, w: col?.offsetWidth ?? 100, moved: false, resize };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
   function move(e: PointerEvent) {
@@ -95,12 +96,18 @@
     if (!d) return;
     if (!d.moved) { app.cal.sel = it.id; return; }
     const dMin = Math.round(((d.dy / ROW) * 60) / 15) * 15, dDay = app.cal.view === 'day' ? 0 : Math.round(d.dx / d.w);
+    if (d.resize) {
+      if (!dMin) return;
+      const end = Math.min(1440, Math.max((it.start ?? 0) + 15, (it.end ?? 0) + dMin));
+      await saveItem({ ...it, end }, `“${it.title}” now ends at ${t(end)}.`);
+      return;
+    }
     if (!dMin && !dDay) return;
     const len = (it.end ?? 0) - (it.start ?? 0);
     const start = Math.max(0, Math.min(1440 - len, (it.start ?? 0) + dMin));
     await saveItem({ ...it, date: addKey(it.date, dDay), start, end: start + len }, `Moved “${it.title}” to ${fmtDayKey(addKey(it.date, dDay))}, ${t(start)}.`);
   }
-  const dragStyle = (id: string) => (drag && drag.id === id && drag.moved ? `transform:translate(${app.cal.view === 'day' ? 0 : Math.round(drag.dx / drag.w) * drag.w}px, ${Math.round(((drag.dy / ROW) * 60) / 15) * 15 * (ROW / 60)}px);z-index:5` : '');
+  const dragStyle = (id: string, height: number) => (drag && drag.id === id && drag.moved && drag.resize ? `height:${Math.max(16, height + Math.round(((drag.dy / ROW) * 60) / 15) * 15 * (ROW / 60))}px;z-index:5` : drag && drag.id === id && drag.moved ? `transform:translate(${app.cal.view === 'day' ? 0 : Math.round(drag.dx / drag.w) * drag.w}px, ${Math.round(((drag.dy / ROW) * 60) / 15) * 15 * (ROW / 60)}px);z-index:5` : '');
 
   async function countdownFor(it: Item) {
     try {
@@ -184,10 +191,10 @@
                     <div class="ev busy" style="top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>Busy · {spaceName(spaceOf(it))}</span></span></div>
                   {:else}
                     <button class="ev sp-{spaceOf(it)} {it.kind === 'focus' ? 'focus' : ''} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''} {app.cal.sel === it.id ? 'sel' : ''} {drag?.id === it.id && drag.moved ? 'dragging' : ''}"
-                      style="top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id)}"
+                      style="top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id, ht)}"
                       aria-label="{it.title}, {t(it.start ?? 0)} to {t(it.end ?? 0)}"
                       onpointerdown={(e) => down(e, it)} onpointermove={move} onpointerup={() => up(it)} onkeydown={(e) => { if (e.key === 'Enter') app.cal.sel = it.id; }}>
-                      <span class="t"><Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} /><span>{it.title}</span></span><span class="w">{t(it.start ?? 0)}–{t(it.end ?? 0)}</span></button>
+                      <span class="t"><Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} /><span>{it.title}</span></span><span class="w">{t(it.start ?? 0)}–{t(it.end ?? 0)}</span><span class="grip" aria-hidden="true"></span></button>
                   {/if}
                 {/each}
                 {#if cl.length > 1 && app.cal.expanded.includes(ck)}<button class="collapse-btn" style="top:{Math.max(0, ((cs - H0 * 60) / 60) * ROW - 9)}px;right:6px" onclick={() => (app.cal.expanded = app.cal.expanded.filter((x) => x !== ck))}>Stack them</button>{/if}

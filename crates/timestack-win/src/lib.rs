@@ -7,9 +7,18 @@
 mod console;
 #[cfg(windows)]
 mod credentials;
+#[cfg(windows)]
+mod registry;
+#[cfg(windows)]
+pub mod toast;
 
 #[cfg(windows)]
 pub use credentials::CredentialManager;
+
+/// A Windows call failed.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("{0}")]
+pub struct WinError(pub String);
 
 /// Connects standard output to the console of the terminal that started
 /// TimeStack, so `timestack add` and `timestack agenda` can print. The exe

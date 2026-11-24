@@ -98,7 +98,7 @@
   const KEY_ROWS: [keyof Keys, string, string][] = [
     ['palette', 'Command palette', 'Search everything or run a command.'],
     ['quick', 'Quick add', 'Add an event or task in plain words, inside TimeStack.'],
-    ['global', 'Quick add from any app', 'Works while another app is in front. Registered by the tray agent.'],
+    ['global', 'Quick add from any app', 'Works while another app is in front, as long as TimeStack runs in the tray.'],
   ];
   const FIXED: [string, string][] = [['Esc', 'Close a dialog or the details pane'], ['0 to 9', 'Switch space (0 is All)'], ['↑ ↓ and Enter', 'Move and run in the command palette']];
   let rec = $state<keyof Keys | null>(null);
@@ -224,9 +224,8 @@
     <table class="stbl"><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody>{#each FIXED as [k, d] (k)}<tr><td><span class="kbd">{k}</span></td><td>{d}</td></tr>{/each}</tbody></table>
   {:else if app.section === 'notifications'}
     <h2>Notifications</h2><p class="sintro">TimeStack uses Windows notifications, so Focus and Do not disturb apply too.</p>
-    <div class="notyet"><Icon name="info" size={14} /><span>Reminders arrive with the <b>reminders</b> feature; these choices are kept until then.</span></div>
     <div class="sgroup"><h3>Events</h3>
-      <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.remind} onchange={changed} aria-label="Event reminders" /></div></div>
+      <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join. Missed while the PC slept: shown for 10 minutes after.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.remind} onchange={changed} aria-label="Event reminders" /></div></div>
       <div class="srow"><div class="tx"><b>Remind me</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.lead} onchange={changed} aria-label="Reminder time">{#each [[0, 'At the start'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.digestAt} onchange={changed} aria-label="Digest time">{#each ['06:30', '07:00', '07:30', '08:00', '08:30'] as v (v)}<option value={v}>{v}</option>{/each}</select><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.digest} onchange={changed} aria-label="Morning digest" /></div></div>
     </div>
@@ -235,6 +234,7 @@
         {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label="Quiet from">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:12.5px">to</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label="Quiet until">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
         <input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Quiet hours" /></div></div>
       <div class="srow"><div class="tx"><b>Sound</b></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.sound} onchange={changed} aria-label="Sound" /></div></div>
+      <div class="srow"><div class="tx"><b>Try it</b><span>Shows a sample reminder the way Windows will.</span></div><div class="ctl"><button type="button" class="btn" onclick={() => backend.testReminder().then(() => toast('Sent a test reminder.')).catch(fail)}>Send a test reminder</button></div></div>
     </div>
   {:else if app.section === 'spaces'}
     <h2>Spaces</h2><p class="sintro">Spaces split your calendars, mail and reminders into parts of your life. A space’s color is used for its events, dots and icons. Its <b>active hours</b> are when you are usually in it: TimeStack can switch to it then.</p>

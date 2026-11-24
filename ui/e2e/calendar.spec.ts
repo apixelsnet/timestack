@@ -76,3 +76,15 @@ test('other spaces show as busy inside a space', async ({ app }) => {
   await expect(app.locator('.ev.busy').first()).toContainText('Busy');
   await expect(app.locator('button.ev', { hasText: 'Standup' })).toHaveCount(0);
 });
+
+test('dragging the bottom edge changes the end', async ({ app }) => {
+  await nav(app, 'Calendar');
+  const ev = app.locator('button.ev', { hasText: 'Lunch with Sam' });
+  const box = await ev.boundingBox();
+  if (!box) throw new Error('no box');
+  await app.mouse.move(box.x + 20, box.y + box.height - 2);
+  await app.mouse.down();
+  await app.mouse.move(box.x + 20, box.y + box.height - 2 + 46, { steps: 5 });
+  await app.mouse.up();
+  await expect(app.locator('.toast')).toContainText('“Lunch with Sam” now ends at 14:30');
+});

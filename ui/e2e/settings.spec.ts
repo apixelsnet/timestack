@@ -67,3 +67,9 @@ test('text size and 12-hour time apply', async ({ app }) => {
   await app.locator('.rail .nav', { hasText: 'Today' }).click();
   await expect(app.locator('.next .w')).toContainText('AM');
 });
+
+test('a test reminder can be sent', async ({ app }) => {
+  await settings(app, 'Notifications');
+  await app.getByRole('button', { name: 'Send a test reminder' }).click();
+  await expect(app.locator('.toast')).toContainText('Sent a test reminder');
+});
