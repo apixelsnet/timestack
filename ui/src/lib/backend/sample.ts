@@ -317,6 +317,23 @@ export function sampleBackend(): Backend {
     mirrorCalendar: async (_account, name) => `sample-calendar-${name.replace(/\W+/g, '-').toLowerCase()}`,
     mirrorNow: async () => [],
     exportIcs: async (space) => `C:\\Users\\you\\Downloads\\TimeStack - ${space ? (db.spaces.find((s) => s.id === space)?.name ?? space) : 'All'} - ${todayKey()}.ics`,
+    importTasks: async (account, token, space) => {
+      await wait(200);
+      if (!account && token !== 'sample-token') throw new Error('Todoist did not accept that token.');
+      const src = account ? (db.accounts.find((a) => a.id === account)?.kind === 'google' ? 'gtask' : 'todo') : 'todoist';
+      const found: [string, string, string | null, number | null][] = src === 'todoist'
+        ? [['1', 'Edit the launch video', addKey(todayKey(), 2), 90], ['2', 'Mix the intro track', null, null]]
+        : [['1', src === 'gtask' ? 'Renew passport' : 'Buy stamps', addKey(todayKey(), 1), null], ['2', 'Call the plumber', null, null]];
+      let added = 0, skipped = 0;
+      for (const [rid, title, date, est] of found) {
+        const iid = `${src}:${rid}`;
+        if (db.items.some((i) => i.id === iid)) { skipped++; continue; }
+        db.items.push({ id: iid, kind: 'task', title, calendar: 'local', space, date: date ?? todayKey(), endDate: null, start: null, end: null, icon: 'task', location: '', notes: '', tags: [], done: false,
+          estimate: est, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null, remote: null });
+        added++;
+      }
+      save(); return { added, skipped };
+    },
     onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
     onDataChanged: () => {},

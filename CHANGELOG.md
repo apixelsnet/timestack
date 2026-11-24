@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **Import tasks** from Google Tasks, Microsoft To Do and Todoist (one-way; importing again adds only new ones).
 - **Live sync** of a space into a "TimeStack · Space" calendar at Google, Microsoft or CalDAV, and **busy holds** in another account's calendar; **Export .ics**.
 - **Spaces** with colors, day-by-day active hours (presets: Any time; Weekdays, 9 to 6; Evenings and weekends; Weekends only; Never), weekly goals, reordering, and switching on a schedule.
 - **Today**: progress ring, up next, the day's timeline with free time and stacks, tasks, habits, countdowns, the week's balance against goals, and wins.

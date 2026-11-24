@@ -46,6 +46,12 @@ const mock = createServer((req, res) => {
     const base = `http://127.0.0.1:${mock.address().port}/`;
     if (u.pathname === '/auth') { res.writeHead(302, { Location: `${u.searchParams.get('redirect_uri')}?code=c1&state=${u.searchParams.get('state')}` }); return res.end(); }
     if (u.pathname === '/token') return json({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600, id_token: `h.${b64({ email: 'e2e@example.com' })}.s` });
+    if (u.pathname === '/gtasks/users/@me/lists') return json({ items: [{ id: 'L1', title: 'My Tasks' }] });
+    if (u.pathname === '/gtasks/lists/L1/tasks') return json({ items: [{ id: 't1', title: 'E2E Google task', status: 'needsAction', due: `${tomorrow}T00:00:00.000Z` }] });
+    if (u.pathname === '/graph/me/todo/lists') return json({ value: [{ id: 'A', displayName: 'Errands' }] });
+    if (u.pathname === '/graph/me/todo/lists/A/tasks') return json({ value: [{ id: 'x1', title: 'E2E To Do task', status: 'notStarted' }] });
+    if (u.pathname === '/todoist/projects') return json({ results: [] });
+    if (u.pathname === '/todoist/tasks') { if (req.headers.authorization !== 'Bearer todo-e2e') return json({}, 401); return json({ results: [{ id: '8', content: 'E2E Todoist task', duration: { amount: 45, unit: 'minute' } }], next_cursor: null }); }
     if (u.pathname === '/google/calendars' && req.method === 'POST') return json({ id: 'mirror-cal' });
     if (u.pathname === '/graph/me/calendars/C1/events' && req.method === 'POST') { const b = JSON.parse(body || '{}'); return json({ id: 'hold1', subject: b.subject, start: b.start, end: b.end, changeKey: 'h' }); }
     if (u.pathname === '/google/users/me/calendarList') return json({ items: [{ id: 'e2e@example.com', summary: 'E2E Google', accessRole: 'owner', primary: true }] });
@@ -171,6 +177,18 @@ try {
   await page.locator('.toast', { hasText: 'shows as busy' }).waitFor({ timeout: 20000 }).catch(() => {});
   const hold = seen.find((l) => l.startsWith('POST /graph/me/calendars/C1/events')) ?? '';
   check('busy hold goes to Outlook without details', hold.includes('"Busy"') && !hold.includes('E2E lunch'), hold.slice(0, 120));
+  const imports = [];
+  for (const from of [/^Google Tasks/, /^Microsoft To Do/, /^Todoist/]) {
+    await page.getByLabel('Import from').selectOption(await page.getByLabel('Import from').locator('option', { hasText: from }).first().getAttribute('value'));
+    if (String(from).includes('Todoist')) await page.getByLabel('Todoist API token').fill('todo-e2e');
+    await page.getByRole('button', { name: 'Import tasks', exact: true }).click();
+    imports.push((await page.locator('.toast', { hasText: 'Imported' }).last().textContent({ timeout: 15000 }).catch(() => '')) ?? '');
+    await page.waitForTimeout(300);
+  }
+  const db = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
+  const titles = db.prepare("SELECT title FROM items WHERE title LIKE 'E2E % task'").all().map((r) => r.title).sort();
+  db.close();
+  check('tasks imported from Google Tasks, To Do and Todoist', titles.join(',') === 'E2E Google task,E2E To Do task,E2E Todoist task', `${titles.join(', ')} | ${imports.join(' | ')}`);
   await page.locator('.rail .nav', { hasText: 'Calendar' }).click();
   await page.getByRole('button', { name: 'Export .ics' }).click();
   const saved = (await page.locator('.toast', { hasText: 'Saved TimeStack' }).textContent({ timeout: 10000 }).catch(() => '')) ?? '';

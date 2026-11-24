@@ -49,6 +49,18 @@ pub fn calendar_base(kind: AccountKind) -> String {
     api_base(kind)
 }
 
+/// The task API's base for a source.
+pub fn tasks_base(source: timestack_calendar::tasks::Source) -> String {
+    use timestack_calendar::tasks::{GOOGLE_BASE, Source, TODOIST_BASE};
+    match (source, mock()) {
+        (Source::Google, Some(m)) => format!("{m}gtasks/"),
+        (Source::Todoist, Some(m)) => format!("{m}todoist/"),
+        (Source::Google, None) => GOOGLE_BASE.to_owned(),
+        (Source::Todoist, None) => TODOIST_BASE.to_owned(),
+        (Source::Microsoft, _) => api_base(AccountKind::Microsoft),
+    }
+}
+
 /// The mail API's base for an account kind.
 pub fn mail_base(kind: AccountKind) -> String {
     match (kind, mock()) {

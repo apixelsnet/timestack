@@ -55,6 +55,7 @@ export function tauriBackend(): Backend {
     mirrorCalendar: (account, name) => invoke('mirror_calendar', { account, name }),
     mirrorNow: () => invoke('mirror_now'),
     exportIcs: (space) => invoke('export_ics', { space }),
+    importTasks: (account, token, space) => invoke('import_tasks', { account, token, space }),
     onMail: (handler) => {
       void listen<string>('mail-sent', (e) => handler('sent', e.payload));
       void listen<string>('mail-error', (e) => handler('error', e.payload));

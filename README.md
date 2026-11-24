@@ -20,6 +20,7 @@ All your calendars and mail, sorted into spaces. A native Windows app in Rust: a
 | **Accounts**: Google and Microsoft 365 / Outlook.com (sign-in in the browser, two-way), iCloud, Fastmail, Nextcloud and other CalDAV servers (two-way), calendar links (.ics, webcal), and .ics file imports | Settings › Accounts |
 | **Live sync and busy holds**: keep a space's events in a "TimeStack · Space" calendar for your phone, or show them as Busy in another account's calendar | Settings › Accounts |
 | **Export .ics** of a space or of everything | Calendar › Share |
+| **Import tasks** from Google Tasks, Microsoft To Do and Todoist | Settings › Accounts |
 | **Repeating events**: every day, weekday, week, 2 weeks, month (date or nth weekday), year; delete one time or all | Event editor |
 | `timestack add …` and `timestack agenda [--days N]` from any terminal | Command line |
 | Light and dark themes, accent color, density, text size, reduced motion, stronger borders, rebindable shortcuts | Settings |

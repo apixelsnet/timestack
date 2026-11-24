@@ -12,6 +12,7 @@ pub mod graph;
 pub mod ics;
 pub mod map;
 pub mod oauth;
+pub mod tasks;
 mod xml;
 
 /// What can go wrong talking to a calendar server.
