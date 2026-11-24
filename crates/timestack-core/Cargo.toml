@@ -1,0 +1,18 @@
+[package]
+name = "timestack-core"
+description = "TimeStack's model: items, spaces, schedules, free time, stacks and quick add. No OS code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

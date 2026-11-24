@@ -1,0 +1,38 @@
+# TimeStack
+
+All your calendars and mail, sorted into spaces. A native Windows app in Rust: a small tray agent and a Tauri 2 window drawn by the WebView2 that Windows 11 already has.
+
+> **Preview.** TimeStack is being built in the open, feature by feature (`docs/features/`). Today it keeps your events, tasks, habits and countdowns on this PC; Google, Microsoft, iCloud and mail accounts come next.
+
+## What works now
+
+| Feature | Where |
+| --- | --- |
+| **Spaces**: Life, Work, Studio and your own, each with a color, active hours per day, a weekly goal, and auto-switch | Settings › Spaces, title bar |
+| **Today**: progress ring, up next, your day with free time and stacks, tasks, habits, countdowns, the week's balance, wins | Today |
+| **Calendar**: day, week, month and agenda; free time drawn; overlapping events stacked; load per day; drag to move; second time zone | Calendar |
+| **Quick add** in plain words: `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day` | **N**, the Add button, or the tray's New event |
+| **Command palette** over actions, events, tasks, spaces and settings | **Ctrl+K** |
+| **Focus timer**, **habits** with streaks and one-click planning into free time, **countdowns** | Today |
+| **Tray agent**: starts with Windows (quietly or with the window), single instance | Settings › General |
+| `timestack add …` and `timestack agenda [--days N]` from any terminal | Command line |
+| Light and dark themes, accent color, density, text size, reduced motion, stronger borders, rebindable shortcuts | Settings |
+
+Everything is stored in one SQLite database in `%LOCALAPPDATA%\TimeStack`. No account, no telemetry.
+
+## Command line
+
+```
+timestack                      Start TimeStack (tray icon and window)
+timestack add <words>          Add an event, such as: timestack add Lunch with Sam fri 12:30 #life
+timestack agenda [--days N]    Show the next N days (1 to 31, default 1)
+timestack --version            Show the version
+```
+
+## Building
+
+The Rust code is built in a container (`build/Dockerfile`): `bash build/remote-build.sh` runs `build/ci.sh` (front end, format, clippy for Linux and Windows, cargo deny, tests, docs, the Windows release build) on a build server and copies `dist/timestack.exe` back. The front end alone: `cd ui && npm ci && npm run dev` serves the window in a browser with sample data. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Support
+
+TimeStack is free and open source under the [Apache License 2.0](LICENSE). If it helps you, [star it on GitHub](https://github.com/apixelsnet/timestack) or [buy me a coffee](https://buymeacoffee.com/pixelsthecoder).

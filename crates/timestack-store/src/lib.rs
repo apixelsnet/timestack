@@ -1,0 +1,490 @@
+//! TimeStack's local database.
+//!
+//! Every record carries an `updated` time, the device that changed it, and
+//! a `deleted` mark instead of being erased; every write also adds a row to
+//! the change log, so a TimeStack account can later sync devices
+//! (docs/features/32-accounts-and-devices.md).
+//!
+//! Feature doc: docs/features/01-foundation.md
+
+mod schema;
+
+use std::path::Path;
+
+use jiff::civil::Date;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use timestack_core::id::RandomError;
+use timestack_core::item::local_calendar;
+use timestack_core::space::default_spaces;
+use timestack_core::{Calendar, Countdown, Habit, Id, Item, Space, SpaceId, now_ms};
+
+/// What can go wrong with the database.
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    /// SQLite reported an error.
+    #[error("database: {0}")]
+    Sql(#[from] rusqlite::Error),
+    /// A stored record could not be read or written as JSON.
+    #[error("record: {0}")]
+    Json(#[from] serde_json::Error),
+    /// No random source for a new ID.
+    #[error("no random source: {0}")]
+    Random(#[from] RandomError),
+    /// The database was written by a newer TimeStack.
+    #[error("the database is from a newer TimeStack (schema {0})")]
+    TooNew(i64),
+    /// The thing to change does not exist.
+    #[error("{0} not found")]
+    NotFound(String),
+}
+
+/// Result of a store call.
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// Kinds of records kept in the `records` table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Space,
+    Calendar,
+    Habit,
+    Countdown,
+}
+
+impl Kind {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Space => "space",
+            Self::Calendar => "calendar",
+            Self::Habit => "habit",
+            Self::Countdown => "countdown",
+        }
+    }
+}
+
+/// One entry of the change log.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    /// Order of the change on this device.
+    pub seq: i64,
+    /// What changed: `item`, `space`, `settings`…
+    pub entity: String,
+    /// The record's ID.
+    pub id: String,
+    /// `put` or `delete`.
+    pub op: String,
+    /// When, in Unix milliseconds.
+    pub at: i64,
+    /// The device that made the change.
+    pub device: String,
+}
+
+fn read_all<T: DeserializeOwned>(rows: impl Iterator<Item = rusqlite::Result<String>>) -> Result<Vec<T>> {
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(serde_json::from_str(&row?)?);
+    }
+    Ok(out)
+}
+
+/// The database.
+pub struct Store {
+    conn: Connection,
+    device: String,
+}
+
+impl Store {
+    /// Opens or creates the database at `path` and brings its schema up to date.
+    ///
+    /// # Errors
+    /// When the file cannot be opened, is from a newer version, or a migration fails.
+    pub fn open(path: &Path) -> Result<Self> {
+        Self::init(Connection::open(path)?)
+    }
+
+    /// A database in memory, for tests and the sample build.
+    ///
+    /// # Errors
+    /// When SQLite cannot start or a migration fails.
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> Result<Self> {
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        let fresh = schema::migrate(&mut conn)?;
+        let stored: Option<String> = conn.query_row("SELECT value FROM meta WHERE key='device'", [], |r| r.get(0)).optional()?;
+        let device = if let Some(d) = stored {
+            d
+        } else {
+            let d = Id::generate()?.to_string();
+            conn.execute("INSERT INTO meta(key,value) VALUES('device',?1)", [&d])?;
+            d
+        };
+        let mut store = Self { conn, device };
+        if fresh {
+            for s in default_spaces() {
+                store.put_space(&s)?;
+            }
+            store.put_calendar(&local_calendar())?;
+        }
+        Ok(store)
+    }
+
+    /// This device's ID.
+    #[must_use]
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
+    /// The schema version.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn schema_version(&self) -> Result<i64> {
+        Ok(self.conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
+    }
+
+    fn log(&self, entity: &str, id: &str, op: &str, data: Option<&str>) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO change_log(entity,id,op,at,device,data) VALUES(?1,?2,?3,?4,?5,?6)",
+            params![entity, id, op, now_ms(), self.device, data],
+        )?;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ records
+
+    fn put_record<T: Serialize>(&mut self, kind: Kind, id: &str, value: &T) -> Result<()> {
+        let data = serde_json::to_string(value)?;
+        let next: i64 =
+            self.conn.query_row("SELECT COALESCE(MAX(position),-1)+1 FROM records WHERE kind=?1", [kind.name()], |r| r.get(0))?;
+        let at = now_ms();
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO records(kind,id,data,position,updated,device,deleted) VALUES(?1,?2,?3,?4,?5,?6,0)
+             ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data, updated=excluded.updated,
+               device=excluded.device, deleted=0",
+            params![kind.name(), id, data, next, at, self.device],
+        )?;
+        tx.execute(
+            "INSERT INTO change_log(entity,id,op,at,device,data) VALUES(?1,?2,'put',?3,?4,?5)",
+            params![kind.name(), id, at, self.device, data],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn records<T: DeserializeOwned>(&self, kind: Kind) -> Result<Vec<T>> {
+        let mut stmt = self.conn.prepare_cached("SELECT data FROM records WHERE kind=?1 AND deleted=0 ORDER BY position, id")?;
+        let rows = stmt.query_map([kind.name()], |r| r.get::<_, String>(0))?;
+        read_all(rows)
+    }
+
+    fn delete_record(&mut self, kind: Kind, id: &str) -> Result<()> {
+        let n = self.conn.execute(
+            "UPDATE records SET deleted=1, updated=?3, device=?4 WHERE kind=?1 AND id=?2 AND deleted=0",
+            params![kind.name(), id, now_ms(), self.device],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound(format!("{} {id}", kind.name())));
+        }
+        self.log(kind.name(), id, "delete", None)
+    }
+
+    // ------------------------------------------------------------ spaces
+
+    /// Spaces in their order.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn spaces(&self) -> Result<Vec<Space>> {
+        self.records(Kind::Space)
+    }
+
+    /// Adds a space at the end, or changes one in place.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_space(&mut self, space: &Space) -> Result<()> {
+        self.put_record(Kind::Space, space.id.as_str(), space)
+    }
+
+    /// Deletes a space. Items and calendars of that space keep their data
+    /// and show under All.
+    ///
+    /// # Errors
+    /// When the space does not exist or SQLite fails.
+    pub fn delete_space(&mut self, id: &SpaceId) -> Result<()> {
+        self.delete_record(Kind::Space, id.as_str())
+    }
+
+    /// Puts the spaces in the given order.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn reorder_spaces(&mut self, ids: &[SpaceId]) -> Result<()> {
+        let at = now_ms();
+        let tx = self.conn.transaction()?;
+        for (pos, id) in ids.iter().enumerate() {
+            let pos = i64::try_from(pos).unwrap_or(i64::MAX);
+            tx.execute(
+                "UPDATE records SET position=?3, updated=?4, device=?5 WHERE kind=?1 AND id=?2",
+                params![Kind::Space.name(), id.as_str(), pos, at, self.device],
+            )?;
+        }
+        tx.commit()?;
+        self.log("space-order", "spaces", "put", Some(&serde_json::to_string(ids)?))
+    }
+
+    // ------------------------------------------------------------ calendars, habits, countdowns
+
+    /// Calendars.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn calendars(&self) -> Result<Vec<Calendar>> {
+        self.records(Kind::Calendar)
+    }
+
+    /// Adds or changes a calendar.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_calendar(&mut self, cal: &Calendar) -> Result<()> {
+        self.put_record(Kind::Calendar, cal.id.as_str(), cal)
+    }
+
+    /// Habits.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn habits(&self) -> Result<Vec<Habit>> {
+        self.records(Kind::Habit)
+    }
+
+    /// Adds or changes a habit.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_habit(&mut self, habit: &Habit) -> Result<()> {
+        self.put_record(Kind::Habit, habit.id.as_str(), habit)
+    }
+
+    /// Deletes a habit.
+    ///
+    /// # Errors
+    /// When it does not exist or SQLite fails.
+    pub fn delete_habit(&mut self, id: &Id) -> Result<()> {
+        self.delete_record(Kind::Habit, id.as_str())
+    }
+
+    /// Countdowns, soonest first.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn countdowns(&self) -> Result<Vec<Countdown>> {
+        let mut all: Vec<Countdown> = self.records(Kind::Countdown)?;
+        all.sort_by_key(|c| c.date);
+        Ok(all)
+    }
+
+    /// Adds or changes a countdown.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_countdown(&mut self, c: &Countdown) -> Result<()> {
+        self.put_record(Kind::Countdown, c.id.as_str(), c)
+    }
+
+    /// Deletes a countdown.
+    ///
+    /// # Errors
+    /// When it does not exist or SQLite fails.
+    pub fn delete_countdown(&mut self, id: &Id) -> Result<()> {
+        self.delete_record(Kind::Countdown, id.as_str())
+    }
+
+    // ------------------------------------------------------------ items
+
+    /// Adds or changes an item, stamps its `updated` time and returns it.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_item(&mut self, item: &Item) -> Result<Item> {
+        let mut item = item.clone();
+        item.updated = now_ms();
+        let data = serde_json::to_string(&item)?;
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO items(id,date,end_date,start,calendar,space,kind,title,notes,location,data,updated,device,deleted)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,0)
+             ON CONFLICT(id) DO UPDATE SET date=excluded.date, end_date=excluded.end_date, start=excluded.start,
+               calendar=excluded.calendar, space=excluded.space, kind=excluded.kind, title=excluded.title,
+               notes=excluded.notes, location=excluded.location, data=excluded.data, updated=excluded.updated,
+               device=excluded.device, deleted=0",
+            params![
+                item.id.as_str(),
+                item.date.to_string(),
+                item.end_date.map(|d| d.to_string()),
+                item.start,
+                item.calendar.as_str(),
+                item.space.as_ref().map(SpaceId::as_str),
+                item.kind.name(),
+                item.title,
+                item.notes,
+                item.location,
+                data,
+                item.updated,
+                self.device,
+            ],
+        )?;
+        tx.execute(
+            "INSERT INTO change_log(entity,id,op,at,device,data) VALUES('item',?1,'put',?2,?3,?4)",
+            params![item.id.as_str(), item.updated, self.device, data],
+        )?;
+        tx.commit()?;
+        Ok(item)
+    }
+
+    /// One item.
+    ///
+    /// # Errors
+    /// When SQLite fails or the record cannot be read.
+    pub fn item(&self, id: &Id) -> Result<Option<Item>> {
+        let data: Option<String> =
+            self.conn.query_row("SELECT data FROM items WHERE id=?1 AND deleted=0", [id.as_str()], |r| r.get(0)).optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+
+    /// Marks an item deleted.
+    ///
+    /// # Errors
+    /// When it does not exist or SQLite fails.
+    pub fn delete_item(&mut self, id: &Id) -> Result<()> {
+        let n = self.conn.execute(
+            "UPDATE items SET deleted=1, updated=?2, device=?3 WHERE id=?1 AND deleted=0",
+            params![id.as_str(), now_ms(), self.device],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound(format!("item {id}")));
+        }
+        self.log("item", id.as_str(), "delete", None)
+    }
+
+    /// Items on any day from `from` to `to`, both included, by day and start.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn items_between(&self, from: Date, to: Date) -> Result<Vec<Item>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT data FROM items WHERE deleted=0 AND date<=?2 AND COALESCE(end_date,date)>=?1
+             ORDER BY date, start IS NOT NULL, start, title",
+        )?;
+        let rows = stmt.query_map(params![from.to_string(), to.to_string()], |r| r.get::<_, String>(0))?;
+        read_all(rows)
+    }
+
+    /// Tasks not done, by day.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn open_tasks(&self) -> Result<Vec<Item>> {
+        let mut stmt = self.conn.prepare_cached("SELECT data FROM items WHERE deleted=0 AND kind='task' ORDER BY date, title")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        let all: Vec<Item> = read_all(rows)?;
+        Ok(all.into_iter().filter(|t| !t.done).collect())
+    }
+
+    /// Items whose title, notes or place contain every word of `query` as
+    /// word beginnings, best matches first.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn search(&self, query: &str, limit: u32) -> Result<Vec<Item>> {
+        let terms: Vec<String> = query
+            .split_whitespace()
+            .map(|w| w.chars().filter(|c| c.is_alphanumeric()).collect::<String>())
+            .filter(|w| !w.is_empty())
+            .map(|w| format!("\"{w}\"*"))
+            .collect();
+        if terms.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT i.data FROM items_fts f JOIN items i ON i.rowid=f.rowid
+             WHERE items_fts MATCH ?1 AND i.deleted=0 ORDER BY f.rank LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![terms.join(" "), limit], |r| r.get::<_, String>(0))?;
+        read_all(rows)
+    }
+
+    // ------------------------------------------------------------ settings
+
+    /// The window's settings object; an empty object before the first save.
+    ///
+    /// # Errors
+    /// When SQLite fails or the stored value cannot be read.
+    pub fn settings(&self) -> Result<serde_json::Value> {
+        let data: Option<String> =
+            self.conn.query_row("SELECT value FROM meta WHERE key='settings'", [], |r| r.get(0)).optional()?;
+        match data {
+            Some(d) => Ok(serde_json::from_str(&d)?),
+            None => Ok(serde_json::json!({})),
+        }
+    }
+
+    /// Replaces the settings object.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_settings(&mut self, value: &serde_json::Value) -> Result<()> {
+        let data = serde_json::to_string(value)?;
+        self.conn.execute(
+            "INSERT INTO meta(key,value) VALUES('settings',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [&data],
+        )?;
+        self.log("settings", "settings", "put", Some(&data))
+    }
+
+    /// Removes every setting, so the defaults apply again.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn reset_settings(&mut self) -> Result<()> {
+        self.conn.execute("DELETE FROM meta WHERE key='settings'", [])?;
+        self.log("settings", "settings", "delete", None)
+    }
+
+    // ------------------------------------------------------------ change log
+
+    /// Changes after `seq`, oldest first, at most `limit`.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn changes_since(&self, seq: i64, limit: u32) -> Result<Vec<Change>> {
+        let mut stmt =
+            self.conn.prepare_cached("SELECT seq,entity,id,op,at,device FROM change_log WHERE seq>?1 ORDER BY seq LIMIT ?2")?;
+        let rows = stmt.query_map(params![seq, limit], |r| {
+            Ok(Change { seq: r.get(0)?, entity: r.get(1)?, id: r.get(2)?, op: r.get(3)?, at: r.get(4)?, device: r.get(5)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<Change>>>()?)
+    }
+
+    /// Size of the database in bytes.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn size_bytes(&self) -> Result<i64> {
+        let pages: i64 = self.conn.pragma_query_value(None, "page_count", |r| r.get(0))?;
+        let size: i64 = self.conn.pragma_query_value(None, "page_size", |r| r.get(0))?;
+        Ok(pages * size)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,27 @@
+//! TimeStack's model, shared by the agent, the window and the command line.
+//!
+//! Nothing here calls the operating system beyond the clock and the random
+//! source, so every test runs on Linux.
+//!
+//! Feature doc: docs/features/01-foundation.md
+
+pub mod color;
+pub mod day;
+pub mod id;
+pub mod item;
+pub mod quickadd;
+pub mod settings;
+pub mod space;
+
+pub use color::Color;
+pub use id::Id;
+pub use item::{Calendar, CalendarId, Countdown, Habit, Icon, Item, ItemKind, Source};
+pub use space::{HourRange, Preset, Schedule, Space, SpaceId};
+
+/// Milliseconds since the Unix epoch, for `updated` times and IDs.
+#[must_use]
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}

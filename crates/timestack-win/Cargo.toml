@@ -1,0 +1,15 @@
+[package]
+name = "timestack-win"
+description = "Windows calls TimeStack makes outside Tauri, and all of its unsafe code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = ["Win32_System_Console"]
+
+[lints]
+workspace = true
