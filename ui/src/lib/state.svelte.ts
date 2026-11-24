@@ -164,12 +164,23 @@ export async function ensureRange() {
 
 // ------------------------------------------------------------ settings and spaces
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let savePending = false;
+function writeSettings() {
+  savePending = false;
+  backend.saveSettings($state.snapshot(app.settings) as Settings).catch(fail);
+}
 export function settingsChanged() {
   applyLook();
   autoSwitch();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { backend.saveSettings($state.snapshot(app.settings) as Settings).catch(fail); }, 250);
+  savePending = true;
+  saveTimer = setTimeout(writeSettings, 250);
 }
+/** Saves a change still waiting for its debounce, as the window closes. */
+export function flushSettings() {
+  if (savePending) { clearTimeout(saveTimer); writeSettings(); }
+}
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushSettings);
 
 /** The first space whose active hours contain now. */
 export function activeSpaceNow(): Space | undefined {

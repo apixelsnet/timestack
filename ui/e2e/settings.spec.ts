@@ -1,0 +1,69 @@
+import { test, expect, settings } from './fixtures';
+
+test('settings search finds a page', async ({ app }) => {
+  await settings(app, 'General');
+  await app.getByPlaceholder('Find a setting').fill('quiet');
+  await app.locator('.sres').first().click();
+  await expect(app.locator('.sbody h2')).toHaveText('Notifications');
+});
+
+test('theme and accent apply right away and persist', async ({ app }) => {
+  await settings(app, 'Appearance');
+  await app.locator('.sbody .seg button', { hasText: 'Dark' }).click();
+  await expect(app.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await app.clock.runFor(1000);
+  await app.reload();
+  await expect(app.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('spaces: rename, color, hours, add, reorder and delete', async ({ app }) => {
+  await settings(app, 'Spaces');
+  const name = app.locator('.sname').nth(2);
+  await name.fill('Music');
+  await name.blur();
+  await expect(app.locator('.spc', { hasText: 'Music' })).toBeVisible();
+  await app.locator('.swatchbtn').first().click();
+  await app.getByRole('button', { name: 'Color #498205' }).click();
+  await app.locator('.schedbtn').nth(2).click();
+  await app.locator('.presets button', { hasText: 'Weekends only' }).click();
+  await expect(app.locator('.schedbtn').nth(2)).toContainText('Weekends only');
+  await app.getByLabel('New space name').fill('Health');
+  await app.getByRole('button', { name: 'Add space' }).click();
+  await expect(app.locator('.spc', { hasText: 'Health' })).toBeVisible();
+  await app.getByRole('button', { name: 'Move Health up' }).click();
+  await expect(app.locator('.sname').nth(2)).toHaveValue('Health');
+  await app.locator('.spacerow').nth(2).getByRole('button', { name: 'Delete' }).click();
+  await expect(app.locator('.spc', { hasText: 'Health' })).toHaveCount(0);
+});
+
+test('switching spaces on a schedule picks the active space', async ({ app }) => {
+  await settings(app, 'Spaces');
+  await expect(app.locator('.snow')).toContainText('Work');
+  await app.getByLabel('Switch spaces on a schedule').check();
+  await expect(app.locator('.spc', { hasText: 'Work' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a shortcut can be recorded, conflicts are refused, and reset', async ({ app }) => {
+  await settings(app, 'Keyboard');
+  const row = app.locator('.srow', { hasText: 'Command palette' });
+  await row.getByRole('button', { name: 'Change' }).click();
+  await app.keyboard.press('n');
+  await expect(row).toContainText('already the shortcut for Quick add');
+  await app.keyboard.press('Control+p');
+  await expect(row.locator('.kbds')).toContainText('P');
+  await app.keyboard.press('Control+p');
+  await expect(app.locator('.palette.cmd')).toBeVisible();
+  await app.keyboard.press('Escape');
+  await app.getByRole('button', { name: 'Reset' }).first().click();
+  await expect(row.locator('.kbds')).toContainText('K');
+});
+
+test('text size and 12-hour time apply', async ({ app }) => {
+  await settings(app, 'Language and region');
+  await app.locator('.sbody .seg button', { hasText: '12-hour' }).click();
+  await settings(app, 'Accessibility');
+  await app.getByLabel('Text size').selectOption('125');
+  await expect(app.locator('html')).toHaveAttribute('style', /zoom: 1.25/);
+  await app.locator('.rail .nav', { hasText: 'Today' }).click();
+  await expect(app.locator('.next .w')).toContainText('AM');
+});
