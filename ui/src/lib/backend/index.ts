@@ -48,6 +48,9 @@ export interface Backend {
   mailScreen(id: string, verdict: 'allow' | 'block'): Promise<void>;
   mailAttachment(id: string, index: number): Promise<void>;
   mailToTask(id: string): Promise<Item>;
+  mailInvite(id: string, answer: 'yes' | 'maybe' | 'no'): Promise<Item | null>;
+  mailUnsubscribe(id: string): Promise<string>;
+  mailAutoReply(on: boolean, from: string, to: string, message: string, accounts: string[]): Promise<string[]>;
   onMail(handler: (event: 'sent' | 'error', detail: string) => void): void;
   onCommand(handler: (command: string) => void): void;
   onDataChanged(handler: () => void): void;

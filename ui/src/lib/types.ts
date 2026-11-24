@@ -161,7 +161,12 @@ export interface Settings {
   backupKeep: string;
   balTab: 'goals' | 'actual';
   focusMin: number;
+  mailRules: MailRule[];
+  ooo: { on: boolean; from: string; to: string; msg: string; mbs: Record<string, boolean> };
+  sigs: Record<string, string>;
 }
+
+export interface MailRule { field: 'from' | 'subject'; contains: string; then: string }
 
 export const KEY_DEFAULTS: Keys = { palette: 'Ctrl+K', quick: 'N', global: 'Ctrl+Alt+Space' };
 
@@ -175,5 +180,6 @@ export function defaultSettings(): Settings {
     aiUrl: {}, aiSpaces: {}, aiPreview: true, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', balTab: 'goals', focusMin: 25,
+    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {},
   };
 }

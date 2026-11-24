@@ -49,6 +49,16 @@ const mock = createServer((req, res) => {
     if (u.pathname === '/google/users/me/calendarList') return json({ items: [{ id: 'e2e@example.com', summary: 'E2E Google', accessRole: 'owner', primary: true }] });
     if (u.pathname.startsWith('/google/calendars/') && req.method === 'GET') return json({ items: [{ id: 'g1', status: 'confirmed', summary: 'Google e2e meeting', start: { dateTime: `${tomorrow}T10:00:00Z` }, end: { dateTime: `${tomorrow}T11:00:00Z` }, etag: '"1"' }] });
     if (u.pathname.startsWith('/google/calendars/')) { const b = JSON.parse(body || '{}'); return json({ id: req.method === 'POST' ? 'g2' : 'g1', status: 'confirmed', summary: b.summary, start: b.start, end: b.end, etag: '"2"' }); }
+    const mime = (from, subject) => `From: ${from}\r\nTo: e2e@example.com\r\nSubject: ${subject}\r\nDate: ${new Date().toUTCString()}\r\nMessage-ID: <${subject.replace(/\W/g, '')}@e2e>\r\n\r\nHello from the mock.\r\n`;
+    if (u.pathname === '/gmail/profile') return json({ emailAddress: 'e2e@example.com', historyId: '500' });
+    if (u.pathname === '/gmail/history') return json({ history: [], historyId: '501' });
+    if (u.pathname === '/gmail/messages' && req.method === 'GET') return json({ messages: [{ id: 'gm1', threadId: 'gt1' }] });
+    if (u.pathname === '/gmail/messages/gm1' && req.method === 'GET') return json({ id: 'gm1', threadId: 'gt1', labelIds: ['INBOX', 'UNREAD'], raw: Buffer.from(mime('Gmail Sender <gs@example.com>', 'Gmail e2e message')).toString('base64url') });
+    if (u.pathname.startsWith('/gmail/')) return json({});
+    if (u.pathname === '/graph/me/mailFolders/inbox/messages/delta') return json({ value: [{ id: 'om1', isRead: false }], '@odata.deltaLink': `${base}graph/mdelta2` });
+    if (u.pathname.includes('/mailFolders/') || u.pathname === '/graph/mdelta2') return json({ value: [], '@odata.deltaLink': `${base}graph/mdelta2` });
+    if (u.pathname === '/graph/me/messages/om1/$value') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(mime('Outlook Sender <os@example.com>', 'Outlook e2e message')); }
+    if (u.pathname.startsWith('/graph/me/messages/')) return json({});
     if (u.pathname === '/graph/me') return json({ mail: 'e2e@contoso.com' });
     if (u.pathname === '/graph/me/calendars') return json({ value: [{ id: 'C1', name: 'Outlook e2e', canEdit: true }] });
     if (u.pathname.endsWith('/calendarView/delta') || u.pathname === '/graph/delta2') return json({ value: u.pathname === '/graph/delta2' ? [] : [{ id: 'm1', subject: 'Outlook e2e meeting', type: 'singleInstance', start: { dateTime: `${tomorrow}T14:00:00.0000000`, timeZone: 'UTC' }, end: { dateTime: `${tomorrow}T15:00:00.0000000`, timeZone: 'UTC' }, changeKey: 'k' }], '@odata.deltaLink': `${base}graph/delta2` });
@@ -134,6 +144,17 @@ try {
   await page.getByRole('button', { name: 'Save' }).click();
   await page.waitForTimeout(800);
   check('edit goes to Google', seen.some((l) => l.startsWith('PATCH /google/calendars/') && l.includes('(moved)')));
+  await page.locator('.rail .nav', { hasText: 'Mail' }).click();
+  check('Gmail mail is read', await page.locator('.msg', { hasText: 'Gmail e2e message' }).waitFor({ timeout: 10000 }).then(() => true, () => false));
+  check('Outlook mail is read', (await page.locator('.msg', { hasText: 'Outlook e2e message' }).count()) === 1);
+  await page.locator('.msg', { hasText: 'Gmail e2e message' }).click();
+  await page.locator('.mread-bar').getByRole('button', { name: /Star/ }).click();
+  await page.waitForTimeout(800);
+  check('Gmail star and read go to Gmail', seen.some((l) => l.startsWith('POST /gmail/messages/gm1/modify') && l.includes('STARRED')) && seen.some((l) => l.includes('/gmail/messages/gm1/modify') && l.includes('UNREAD')));
+  await page.locator('.msg', { hasText: 'Outlook e2e message' }).click();
+  await page.locator('.mread-bar').getByRole('button', { name: 'Archive' }).click();
+  await page.waitForTimeout(800);
+  check('Outlook archive goes to Outlook', seen.some((l) => l.startsWith('POST /graph/me/messages/om1/move') && l.includes('archive')));
 
   // Reminders (26): Windows notification registration, a reminder 2 minutes out, links and the global shortcut.
   const reg = (k) => { try { execFileSync('reg', ['query', k], { stdio: 'ignore' }); return true; } catch { return false; } };
@@ -199,6 +220,7 @@ try {
     check('new mail arrives by IDLE, from a new sender into the Screener', screened);
     await page.locator('.fold', { hasText: 'All inboxes' }).click();
     await page.getByRole('button', { name: 'New mail' }).click();
+    await page.locator('#cFrom').selectOption({ label: `Test mail · ${me}` });
     await page.locator('#cTo').fill(me);
     await page.locator('#cSubj').fill('Round trip');
     await page.locator('#cBody').click();

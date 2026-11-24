@@ -49,6 +49,9 @@ export function tauriBackend(): Backend {
     mailScreen: (id, verdict) => invoke('mail_screen', { id, verdict }),
     mailAttachment: (id, index) => invoke('mail_attachment', { id, index }),
     mailToTask: (id) => invoke('mail_to_task', { id }),
+    mailInvite: (id, answer) => invoke('mail_invite', { id, answer }),
+    mailUnsubscribe: (id) => invoke('mail_unsubscribe', { id }),
+    mailAutoReply: (on, from, to, message, accounts) => invoke('mail_auto_reply', { on, from, to, message, accounts }),
     onMail: (handler) => {
       void listen<string>('mail-sent', (e) => handler('sent', e.payload));
       void listen<string>('mail-error', (e) => handler('error', e.payload));
