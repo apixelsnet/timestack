@@ -51,6 +51,9 @@ export interface Backend {
   mailInvite(id: string, answer: 'yes' | 'maybe' | 'no'): Promise<Item | null>;
   mailUnsubscribe(id: string): Promise<string>;
   mailAutoReply(on: boolean, from: string, to: string, message: string, accounts: string[]): Promise<string[]>;
+  mirrorCalendar(account: string, name: string): Promise<string>;
+  mirrorNow(): Promise<string[]>;
+  exportIcs(space: string | null): Promise<string>;
   onMail(handler: (event: 'sent' | 'error', detail: string) => void): void;
   onCommand(handler: (command: string) => void): void;
   onDataChanged(handler: () => void): void;

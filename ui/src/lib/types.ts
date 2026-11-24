@@ -164,7 +164,10 @@ export interface Settings {
   mailRules: MailRule[];
   ooo: { on: boolean; from: string; to: string; msg: string; mbs: Record<string, boolean> };
   sigs: Record<string, string>;
+  mirrors: Mirror[];
 }
+
+export interface Mirror { id: string; kind: 'live' | 'busy'; space: string; account: string; calendar: string; name: string }
 
 export interface MailRule { field: 'from' | 'subject'; contains: string; then: string }
 
@@ -180,6 +183,6 @@ export function defaultSettings(): Settings {
     aiUrl: {}, aiSpaces: {}, aiPreview: true, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', balTab: 'goals', focusMin: 25,
-    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {},
+    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [],
   };
 }

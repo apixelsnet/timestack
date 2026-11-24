@@ -503,3 +503,29 @@ pub async fn mail_auto_reply(
 ) -> Res<Vec<String>> {
     Ok(crate::mail::set_auto_reply(&app, on, &from, &to, &message, &accounts).await)
 }
+
+// ------------------------------------------------------------ live sync, holds, export (24, 25)
+
+/// Makes "TimeStack · <space>" at a Google or Microsoft account; returns the calendar ID.
+#[tauri::command]
+pub async fn mirror_calendar(app: tauri::AppHandle, account: Id, name: String) -> Res<String> {
+    let a = sync::with_store(&app, |s| s.accounts())?
+        .into_iter()
+        .find(|a| a.id == account)
+        .ok_or_else(|| "No such account.".to_owned())?;
+    crate::mirror::create_calendar(&app, &a, &name).await
+}
+
+/// Brings live sync and busy holds up to date now; returns the problems.
+#[tauri::command]
+pub async fn mirror_now(app: tauri::AppHandle) -> Res<Vec<String>> {
+    Ok(crate::mirror::run(&app).await)
+}
+
+/// Saves a space's events (or all) as an .ics file in Downloads and shows it.
+#[tauri::command]
+pub fn export_ics(app: tauri::AppHandle, space: Option<String>) -> Res<String> {
+    let path = crate::mirror::export(&app, space.as_deref())?;
+    let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
+    Ok(path.display().to_string())
+}

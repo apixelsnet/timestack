@@ -10,7 +10,7 @@
 
   const h12 = $derived(app.settings.h12);
   const t = (m: number) => fmtT(m, h12);
-  const visible = (it: Item) => calById(it.calendar)?.visible !== false && inSpace(spaceOf(it));
+  const visible = (it: Item) => calById(it.calendar)?.visible !== false && inSpace(spaceOf(it)) && it.notes !== 'Held by TimeStack';
   const list = $derived(app.items.filter((it) => it.date <= app.today && (it.endDate ?? it.date) >= app.today && visible(it)));
   const timed = $derived(list.filter((it) => it.start !== null && it.end !== null).sort((a, b) => (a.start ?? 0) - (b.start ?? 0) || (a.end ?? 0) - (b.end ?? 0)));
   const allDay = $derived(list.filter((it) => it.start === null && it.kind !== 'task'));

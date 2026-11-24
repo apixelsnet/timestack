@@ -11,6 +11,7 @@ pub mod day;
 pub mod id;
 pub mod item;
 pub mod mail;
+pub mod mirror;
 pub mod quickadd;
 pub mod recur;
 pub mod reminders;
