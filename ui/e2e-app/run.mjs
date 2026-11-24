@@ -7,7 +7,7 @@
 // Feature docs: 03-window-shell, 06-caldav-and-ics, 20-event-editing-and-quick-add.
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -198,6 +198,18 @@ try {
   const ok = !!fp && existsSync(fp) && readFileSync(fp, 'utf8').includes('BEGIN:VCALENDAR');
   check('.ics export is written', ok, file);
   if (fp && existsSync(fp)) rmSync(fp);
+
+  // Taskbar (28): the jump list is written, and a task's command line reaches the running window.
+  const custom = join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Recent', 'CustomDestinations');
+  const needle = Buffer.from('timestack:new-event', 'utf16le');
+  const lists = existsSync(custom) ? readdirSync(custom).filter((f) => readFileSync(join(custom, f)).includes(needle)) : [];
+  check('jump list has the tasks', lists.length > 0, lists.join(', '));
+  for (const f of lists) rmSync(join(custom, f));
+  await page.locator('.rail .nav', { hasText: 'Insights' }).click();
+  check('Insights opens', (await page.locator('.ins h2').textContent({ timeout: 5000 }).catch(() => '')) === 'Insights');
+  execFileSync(exe, ['--uri', 'timestack:new-event'], { env });
+  check('jump list New event opens the editor', await page.locator('#edT', { hasText: 'New event' }).waitFor({ timeout: 10000 }).then(() => true, () => false));
+  await page.keyboard.press('Escape');
 
   // Reminders (26): Windows notification registration, a reminder 2 minutes out, links and the global shortcut.
   const reg = (k) => { try { execFileSync('reg', ['query', k], { stdio: 'ignore' }); return true; } catch { return false; } };

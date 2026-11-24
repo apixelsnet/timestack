@@ -95,6 +95,10 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
     let open_window =
         !args.iter().any(|a| a == "--tray") && start_uri.is_none() && (!by_windows || settings.start_mode == StartMode::Open);
 
+    #[cfg(windows)]
+    if let Err(e) = timestack_win::jumplist::set_app_id() {
+        tracing::warn!("app ID: {e}");
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if let Some(uri) = argv.iter().position(|a| a == "--uri").and_then(|i| argv.get(i + 1)) {
@@ -178,6 +182,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             crate::reminders::start(app.handle().clone());
             crate::mail::start(app.handle().clone());
             register_shortcut(app.handle(), &settings.global_key);
+            sync_jumplist(settings.jumplist);
             #[cfg(windows)]
             if let Ok(exe) = std::env::current_exe() {
                 // Notifications show this icon; it ships inside the exe.
@@ -325,7 +330,34 @@ pub fn handle_uri(app: &AppHandle, uri: &str) {
     } else if let Some(id) = rest.strip_prefix("open/") {
         let command = format!("open:{id}");
         show_window(app, Some(command.as_str()));
+    } else if matches!(rest, "new-event" | "new-mail" | "focus") {
+        show_window(app, Some(rest));
     } else {
         show_window(app, Some("today"));
     }
+}
+
+/// The jump list's tasks, as `(label, link)`.
+pub const JUMP_TASKS: [(&str, &str); 4] = [
+    ("New event", "timestack:new-event"),
+    ("New email", "timestack:new-mail"),
+    ("Today", "timestack:today"),
+    ("Start focus", "timestack:focus"),
+];
+
+/// Puts the tasks on the taskbar icon's jump list, or clears them.
+pub fn sync_jumplist(on: bool) {
+    #[cfg(windows)]
+    if let Ok(exe) = std::env::current_exe() {
+        let tasks: Vec<timestack_win::jumplist::Task<'_>> = if on {
+            JUMP_TASKS.iter().map(|(title, uri)| timestack_win::jumplist::Task { title, uri }).collect()
+        } else {
+            Vec::new()
+        };
+        if let Err(e) = timestack_win::jumplist::set_tasks(&exe.display().to_string(), &tasks) {
+            tracing::warn!("jump list: {e}");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = on;
 }

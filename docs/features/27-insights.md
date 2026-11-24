@@ -7,3 +7,10 @@ Phase 4.
 
 ## Done when
 The numbers match the items they come from.
+
+## Result (2026-11-25)
+Code: `ui/src/lib/insights.ts` (`weekInsights`, pure), `ui/src/views/Insights.svelte`, the Insights section in the rail (`ui/src/App.svelte`).
+- One week at a time (Previous week, This week, Next week): Balance (each space's planned and done hours against its goal), Focus (minutes per day from the focus timer, days in a row), Meetings (hours, count, busiest day), Tasks (done, open, overdue with Move to today), Habits (times this week against the target) and a Weekly review in plain sentences.
+- Decided: "done" is time in events that have ended; a meeting is a timed event with the meeting icon; busy holds and tasks never count as time; focus comes from the focus timer's log.
+Verified: e2e unit test with hand-counted items (planned and done per space, holds ignored, next week ignored, focus total and streak, meetings by day, overdue tasks, habits); e2e on the sample: the Work hours shown equal the sum of the Work events this week read from the app's own items; week navigation; Move to today. The release exe opens Insights.
+Not verified: a week with real provider data.

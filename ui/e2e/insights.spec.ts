@@ -56,3 +56,16 @@ test('Insights shows the week the items make, and moves overdue tasks', async ({
     await expect(app.locator('.od li', { hasText: title })).toHaveCount(0);
   }
 });
+
+test('jump list tasks open the right place', async ({ app }) => {
+  const run = (cmd: string) => app.evaluate((c) => (globalThis as unknown as { __timestackRun: (c: string) => void }).__timestackRun(c), cmd);
+  await run('new-event');
+  await expect(app.locator('#edT')).toHaveText('New event');
+  await app.keyboard.press('Escape');
+  await run('new-mail');
+  await expect(app.locator('#cTo')).toBeVisible();
+  await app.getByRole('button', { name: 'Discard' }).click();
+  await run('focus');
+  await expect(app.locator('.focuspill')).toBeVisible();
+  await expect(app.locator('.rail .nav[aria-current=page]')).toContainText('Today');
+});

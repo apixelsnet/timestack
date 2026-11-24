@@ -59,6 +59,8 @@ pub struct AgentSettings {
     pub sound: bool,
     /// Quick add from any app, such as `Ctrl+Alt+Space`.
     pub global_key: String,
+    /// Tasks on the taskbar icon's jump list.
+    pub jumplist: bool,
 }
 
 impl Default for AgentSettings {
@@ -78,6 +80,7 @@ impl Default for AgentSettings {
             quiet_to: 7,
             sound: true,
             global_key: "Ctrl+Alt+Space".to_owned(),
+            jumplist: true,
         }
     }
 }
@@ -109,6 +112,7 @@ impl AgentSettings {
         out.digest = flag("digest", out.digest);
         out.quiet = flag("quiet", out.quiet);
         out.sound = flag("sound", out.sound);
+        out.jumplist = flag("jumplist", out.jumplist);
         if let Some(v) = get("lead").and_then(|v| v.as_u64()).and_then(|v| u16::try_from(v).ok()) {
             out.lead = v;
         }

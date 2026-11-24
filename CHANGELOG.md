@@ -5,6 +5,8 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **Insights**: balance against goals, planned and done, focus, meeting load, tasks, habits and a weekly review, week by week.
+- **Jump list** on the taskbar icon: New event, New email, Today, Start focus.
 - **Import tasks** from Google Tasks, Microsoft To Do and Todoist (one-way; importing again adds only new ones).
 - **Live sync** of a space into a "TimeStack · Space" calendar at Google, Microsoft or CalDAV, and **busy holds** in another account's calendar; **Export .ics**.
 - **Spaces** with colors, day-by-day active hours (presets: Any time; Weekdays, 9 to 6; Evenings and weekends; Weekends only; Never), weekly goals, reordering, and switching on a schedule.

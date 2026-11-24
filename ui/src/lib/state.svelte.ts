@@ -57,7 +57,7 @@ class AppState {
 
 export const app = new AppState();
 // The browser sample exposes the state so e2e tests can check numbers against the items.
-if (app.sample) (globalThis as unknown as { __timestack?: unknown }).__timestack = app;
+if (app.sample) Object.assign(globalThis, { __timestack: app, __timestackRun: (cmd: string) => runCommand(cmd) });
 let range = { from: '', to: '' };
 
 // ------------------------------------------------------------ lookups
@@ -158,6 +158,12 @@ function tick() {
 export function runCommand(cmd: string) {
   if (cmd === 'quick') openQuick('');
   else if (cmd === 'today') app.nav = 'today';
+  else if (cmd === 'new-event') {
+    app.nav = 'calendar';
+    const start = Math.min(Math.max(480, Math.ceil(app.now / 30) * 30), 1410);
+    void newItem({ date: app.today, start, end: Math.min(start + app.settings.evLen, 1440) }).then((it) => { app.editor = it; });
+  } else if (cmd === 'new-mail') { app.nav = 'mail'; newMail(); }
+  else if (cmd === 'focus') { app.nav = 'today'; if (!app.focus.on) startFocus(app.settings.focusMin, ''); }
   else if (cmd.startsWith('open:')) {
     const id = cmd.slice(5);
     const it = app.items.find((i) => i.id === id || i.series === id);
