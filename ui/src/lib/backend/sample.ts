@@ -74,6 +74,9 @@ function seed(): Db {
   };
 }
 
+/** Backups in the browser sample live only in memory. */
+const sampleBackup: { password: string; files: { path: string; name: string; bytes: number; at: number }[]; data: Record<string, string> } = { password: '', files: [], data: {} };
+
 function load(): Db {
   try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], senders: {}, ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
   return seed();
@@ -334,6 +337,44 @@ export function sampleBackend(): Backend {
       }
       save(); return { added, skipped };
     },
+    backupStatus: async () => ({ dir: db.settings.backupDir || 'C:\\Users\\you\\Documents\\TimeStack Backups', hasPassword: !!sampleBackup.password, last: sampleBackup.files[0]?.at ?? null, files: [...sampleBackup.files] }),
+    backupNow: async () => {
+      if (!sampleBackup.password) throw new Error('Set a backup password first.');
+      const at = Date.now(), d = new Date(at), p = (n: number) => String(n).padStart(2, '0');
+      const name = `TimeStack backup ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${sampleBackup.files.length ? '-' + sampleBackup.files.length : ''}.tsbackup`;
+      sampleBackup.files.unshift({ path: `sample\\${name}`, name, bytes: JSON.stringify(db).length, at });
+      sampleBackup.data[name] = JSON.stringify({ items: db.items.filter((i) => i.calendar === 'local'), habits: db.habits, countdowns: db.countdowns, settings: db.settings });
+      return `sample\\${name}`;
+    },
+    backupPassword: async (pw) => { sampleBackup.password = pw; },
+    backupRestore: async (path, pw) => {
+      if (pw !== sampleBackup.password) throw new Error('The password is wrong, or the backup was changed.');
+      const b = JSON.parse(sampleBackup.data[path.split('\\').pop() ?? ''] ?? '{}') as { items: Item[]; habits: typeof db.habits; countdowns: typeof db.countdowns };
+      for (const it of b.items ?? []) { const i = db.items.findIndex((x) => x.id === it.id); if (i >= 0) db.items[i] = it; else db.items.push(it); }
+      save();
+      return { spaces: db.spaces.length, items: b.items?.length ?? 0, others: (b.habits?.length ?? 0) + (b.countdowns?.length ?? 0) };
+    },
+    mailStorage: async () => [db.mail.length, JSON.stringify(db.mail).length],
+    mailFreeSpace: async () => 0,
+    importMail: async (account, files) => {
+      let added = 0, skipped = 0;
+      for (const [name, b64] of files) {
+        const text = atob(b64);
+        const parts = name.toLowerCase().endsWith('.eml') || !text.startsWith('From ') ? [text] : text.split(/\r?\n(?=From )/).map((p) => p.replace(/^From [^\n]*\n/, ''));
+        for (const raw of parts) {
+          const subject = /^Subject: (.*)$/im.exec(raw)?.[1]?.trim() ?? '(no subject)';
+          const from = /^From: (.*)$/im.exec(raw)?.[1]?.trim() ?? '';
+          const mid = `import-${subject}-${from}`;
+          if (db.mail.some((m) => m.id === mid)) { skipped++; continue; }
+          const addr = /<([^>]+)>/.exec(from)?.[1] ?? from;
+          db.mail.push({ ...db.mail[0], id: mid, account, folder: 'archive', subject, from: { name: from.replace(/<[^>]+>/, '').trim(), address: addr }, unread: false, starred: false, pinned: false, screened: false, snippet: raw.split(/\r?\n\r?\n/)[1]?.slice(0, 80) ?? '', date: Date.now(), suggestion: null, unsubscribe: null, attachments: [] } as SampleMail);
+          added++;
+        }
+      }
+      save(); return [added, skipped];
+    },
+    importMailPath: async function (this: Backend, account: string) { return this.importMail(account, [['Inbox', btoa('From a@x Tue Nov 24 2026\nFrom: Old Friend <old@friend.example>\nSubject: Thunderbird letter\n\nKept for years.\n')]]); },
+    thunderbirdScan: async () => [{ name: 'abcd1234.default-release', accounts: [{ name: 'Fastmail', address: 'ana@fastmail.example', imap: 'imaps://imap.fastmail.com:993', smtp: 'smtps://smtp.fastmail.com:465' }], folders: [['Inbox', 'C:\\Users\\you\\AppData\\Roaming\\Thunderbird\\Profiles\\abcd1234.default-release\\Mail\\Local Folders\\Inbox', 20480]] }],
     onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
     onDataChanged: () => {},

@@ -165,7 +165,13 @@ export interface Settings {
   ooo: { on: boolean; from: string; to: string; msg: string; mbs: Record<string, boolean> };
   sigs: Record<string, string>;
   mirrors: Mirror[];
+  backupDir: string;
 }
+
+export interface TbAccount { name: string; address: string; imap: string; smtp: string }
+export interface TbProfile { name: string; accounts: TbAccount[]; folders: [string, string, number][] }
+export interface BackupFile { path: string; name: string; bytes: number; at: number }
+export interface BackupStatus { dir: string; hasPassword: boolean; last: number | null; files: BackupFile[] }
 
 export interface Mirror { id: string; kind: 'live' | 'busy'; space: string; account: string; calendar: string; name: string }
 
@@ -183,6 +189,6 @@ export function defaultSettings(): Settings {
     aiUrl: {}, aiSpaces: {}, aiPreview: true, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', balTab: 'goals', focusMin: 25,
-    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [],
+    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [], backupDir: '',
   };
 }

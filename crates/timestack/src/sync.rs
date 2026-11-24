@@ -46,7 +46,9 @@ pub fn start(app: AppHandle) {
             }
             if any {
                 let _ = crate::mirror::run(&app).await;
+                let _ = crate::mail::free_space(&app);
             }
+            crate::backup::run_if_due(&app);
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });

@@ -10,6 +10,7 @@ pub mod extract;
 pub mod gmail;
 pub mod graph;
 pub mod imap;
+pub mod import;
 pub mod parse;
 pub mod rules;
 pub mod smtp;

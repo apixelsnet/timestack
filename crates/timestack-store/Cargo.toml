@@ -9,6 +9,9 @@ license.workspace = true
 
 [dependencies]
 timestack-core.workspace = true
+argon2.workspace = true
+chacha20poly1305.workspace = true
+getrandom.workspace = true
 jiff.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

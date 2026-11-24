@@ -592,3 +592,69 @@ pub async fn import_tasks(
     }
     Ok(Imported { added, skipped })
 }
+
+// ------------------------------------------------------------ storage and backup (29)
+
+/// The Backup page: folder, password set, last backup, files.
+#[tauri::command]
+pub fn backup_status(app: tauri::AppHandle) -> Res<crate::backup::Status> {
+    Ok(crate::backup::status(&app))
+}
+
+/// Makes a backup now; returns its path.
+#[tauri::command]
+pub fn backup_now(app: tauri::AppHandle) -> Res<String> {
+    crate::backup::run(&app).map(|p| p.display().to_string())
+}
+
+/// Sets (or, when empty, clears) the backup password.
+#[tauri::command]
+pub fn backup_password(app: tauri::AppHandle, password: String) -> Res<()> {
+    crate::backup::set_password(&app, &password)
+}
+
+/// Restores a backup file.
+#[tauri::command]
+pub fn backup_restore(app: tauri::AppHandle, path: String, password: String) -> Res<timestack_store::backup::Restored> {
+    crate::backup::restore(&app, std::path::Path::new(&path), &password)
+}
+
+/// Emails kept on this PC, and the bytes of their bodies.
+#[tauri::command]
+pub fn mail_storage(state: tauri::State<'_, AppState>) -> Res<(u64, u64)> {
+    store(&state)?.mail_size().map_err(msg)
+}
+
+/// Removes the bodies of mail older than the offline period now.
+#[tauri::command]
+pub fn mail_free_space(app: tauri::AppHandle) -> Res<usize> {
+    crate::mail::free_space(&app)
+}
+
+/// Imports .eml and mbox files (name, base64 content) into a mailbox's Archive.
+#[tauri::command]
+pub fn import_mail(app: tauri::AppHandle, account: Id, files: Vec<(String, String)>) -> Res<(usize, usize)> {
+    let mut raws = Vec::new();
+    for (name, b64) in files {
+        let data = timestack_mail::b64::decode(&b64).ok_or_else(|| format!("{name} could not be read."))?;
+        raws.extend(crate::mail::messages_in(&name, data));
+    }
+    crate::mail::import_raw(&app, &account, raws)
+}
+
+/// Imports a Thunderbird Local Folders file into a mailbox's Archive.
+#[tauri::command]
+pub fn import_mail_path(app: tauri::AppHandle, account: Id, path: String) -> Res<(usize, usize)> {
+    let known = crate::mail::thunderbird().into_iter().flat_map(|p| p.folders).any(|(_, p, _)| p == path);
+    if !known {
+        return Err("That file is not a Thunderbird folder.".to_owned());
+    }
+    let data = std::fs::read(&path).map_err(|e| e.to_string())?;
+    crate::mail::import_raw(&app, &account, crate::mail::messages_in(&path, data))
+}
+
+/// Thunderbird profiles on this PC, with their accounts and local folders.
+#[tauri::command]
+pub fn thunderbird_scan() -> Res<Vec<crate::mail::TbProfile>> {
+    Ok(crate::mail::thunderbird())
+}

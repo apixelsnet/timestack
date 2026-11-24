@@ -7,7 +7,7 @@
 // Feature docs: 03-window-shell, 06-caldav-and-ics, 20-event-editing-and-quick-add.
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -74,7 +74,19 @@ const mock = createServer((req, res) => {
   });
 });
 await new Promise((r) => mock.listen(0, '127.0.0.1', r));
-const env = { ...process.env, TIMESTACK_DATA_DIR: data, TIMESTACK_MOCK_PROVIDER: `http://127.0.0.1:${mock.address().port}/`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
+// A Thunderbird profile with one IMAP account and a Local Folders mailbox.
+const tbRoot = mkdtempSync(join(tmpdir(), 'timestack-tb-'));
+const tbProfile = join(tbRoot, 'e2e.default-release');
+mkdirSync(join(tbProfile, 'Mail', 'Local Folders'), { recursive: true });
+writeFileSync(join(tbProfile, 'prefs.js'), ['mail.accountmanager.accounts", "account1', 'mail.account.account1.server", "server1', 'mail.account.account1.identities", "id1', 'mail.server.server1.type", "imap', 'mail.server.server1.hostname", "imap.e2e.example', 'mail.identity.id1.useremail", "tb@e2e.example'].map((kv) => `user_pref("${kv}");`).join('\n'));
+writeFileSync(join(tbProfile, 'Mail', 'Local Folders', 'Kept'), 'From a@e2e Tue Nov 24 10:00:00 2026\nFrom: A <a@e2e.example>\nSubject: TB kept one\nMessage-ID: <tb1@e2e>\n\nOne.\n\nFrom b@e2e Tue Nov 24 11:00:00 2026\nFrom: B <b@e2e.example>\nSubject: TB kept two\nMessage-ID: <tb2@e2e>\n\nTwo.\n');
+const env = { ...process.env, TIMESTACK_THUNDERBIRD_DIR: tbRoot, TIMESTACK_DATA_DIR: data, TIMESTACK_MOCK_PROVIDER: `http://127.0.0.1:${mock.address().port}/`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
+
+// Credentials the run adds are removed afterwards; ones already there stay.
+const creds = () => new Set(execFileSync('cmdkey', ['/list']).toString().split(/\r?\n/).map((l) => l.match(/target=(TimeStack\/\S+)/)?.[1]).filter(Boolean));
+const credsBefore = creds();
+const backupDir = mkdtempSync(join(tmpdir(), 'timestack-backup-'));
+const canBackup = !credsBefore.has('TimeStack/backup-password');
 
 // Start with autostart off, so the run leaves nothing in the Run key.
 execFileSync(exe, ['agenda'], { env });
@@ -199,6 +211,38 @@ try {
   check('.ics export is written', ok, file);
   if (fp && existsSync(fp)) rmSync(fp);
 
+  // Backup (29): a password, a backup in a folder, nothing readable inside.
+  if (canBackup) {
+    await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+    await page.locator('.snav button', { hasText: 'Backup' }).click();
+    await page.getByLabel('Backup folder').fill(backupDir);
+    await page.getByLabel('Backup folder').press('Tab');
+    await page.waitForTimeout(1000);
+    await page.getByLabel('New backup password').fill('e2e backup pass');
+    await page.getByRole('button', { name: 'Set password' }).click();
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Back up now' }).click();
+    await page.locator('.toast', { hasText: 'Backed up to' }).waitFor({ timeout: 15000 }).catch(() => {});
+    const made = readdirSync(backupDir).filter((f) => f.endsWith('.tsbackup'));
+    const body = made[0] ? readFileSync(join(backupDir, made[0])) : Buffer.alloc(0);
+    check('backup is written and encrypted', made.length === 1 && body.subarray(0, 4).toString() === 'TSBK' && !body.includes(Buffer.from('E2E lunch')), made.join(', '));
+  }
+
+  // Import (29): Thunderbird's account and Local Folders, and an .eml file.
+  await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+  await page.locator('.snav button', { hasText: 'Import' }).click();
+  check('Thunderbird account is found', await page.locator('.srow', { hasText: 'tb@e2e.example' }).waitFor({ timeout: 10000 }).then(() => true, () => false));
+  await page.locator('.srow', { hasText: 'Local Folders › Kept' }).getByRole('button', { name: 'Import' }).click();
+  await page.locator('.toast', { hasText: 'Imported 2 emails' }).waitFor({ timeout: 10000 }).catch(() => {});
+  await page.getByLabel('Email files').setInputFiles({ name: 'one.eml', mimeType: 'message/rfc822', buffer: Buffer.from('From: C <c@e2e.example>\r\nSubject: EML import\r\nMessage-ID: <eml1@e2e>\r\n\r\nThree.\r\n') });
+  await page.locator('.toast', { hasText: 'Imported 1 email' }).waitFor({ timeout: 10000 }).catch(() => {});
+  {
+    const dbm = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
+    const got = dbm.prepare("SELECT subject, folder FROM messages WHERE subject IN ('TB kept one', 'TB kept two', 'EML import') ORDER BY subject").all();
+    dbm.close();
+    check('mbox and .eml import into the Archive', got.length === 3 && got.every((r) => r.folder === 'archive'), got.map((r) => `${r.subject}/${r.folder}`).join(', '));
+  }
+
   // Taskbar (28): the jump list is written, and a task's command line reaches the running window.
   const custom = join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Recent', 'CustomDestinations');
   const needle = Buffer.from('timestack:new-event', 'utf16le');
@@ -300,6 +344,48 @@ try {
   app.kill();
   try { execFileSync('taskkill', ['/F', '/IM', 'timestack.exe'], { stdio: 'ignore' }); } catch { /* already gone */ }
 }
+
+// Backup (29): restore onto a fresh install, with an empty data folder.
+if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
+  const data2 = mkdtempSync(join(tmpdir(), 'timestack-fresh-'));
+  const port2 = port + 1;
+  const env2 = { ...env, TIMESTACK_DATA_DIR: data2, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port2}` };
+  execFileSync(exe, ['agenda'], { env: env2 });
+  const app2 = spawn(exe, [], { env: env2, stdio: 'ignore' });
+  let b2;
+  try {
+    for (let i = 0; i < 40 && !b2; i++) {
+      try { b2 = await chromium.connectOverCDP(`http://127.0.0.1:${port2}`); } catch { await new Promise((r) => setTimeout(r, 500)); }
+    }
+    const p2 = b2.contexts()[0].pages()[0];
+    await p2.waitForSelector('.app', { timeout: 15000 });
+    await p2.locator('.rail .nav', { hasText: 'Settings' }).click();
+    await p2.locator('.snav button', { hasText: 'Backup' }).click();
+    await p2.getByLabel('Backup folder').fill(backupDir);
+    await p2.getByLabel('Backup folder').press('Tab');
+    await p2.locator('.bkrow').first().waitFor({ timeout: 10000 });
+    await p2.locator('.bkrow').first().getByRole('button', { name: 'Restore…' }).click();
+    await p2.locator('.bkrow').first().locator('input').fill('e2e backup pass');
+    await p2.locator('.bkrow').first().getByRole('button', { name: 'Restore', exact: true }).click();
+    await p2.locator('.toast', { hasText: 'Restored' }).waitFor({ timeout: 15000 }).catch(() => {});
+    await p2.waitForTimeout(500);
+    const db2 = new DatabaseSync(join(data2, 'timestack.db'), { readOnly: true });
+    const back = db2.prepare("SELECT COUNT(*) AS n FROM items WHERE deleted=0 AND title IN ('E2E lunch', 'E2E standup')").get().n;
+    db2.close();
+    check('backup restores onto a fresh install', back === 2, `${back} of 2 own events`);
+  } catch (e) {
+    check('fresh install restore', false, String(e?.message ?? e));
+  } finally {
+    await b2?.close().catch(() => {});
+    app2.kill();
+    try { execFileSync('taskkill', ['/F', '/IM', 'timestack.exe'], { stdio: 'ignore' }); } catch { /* already gone */ }
+    await new Promise((r) => setTimeout(r, 500));
+    rmSync(data2, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  }
+}
+rmSync(backupDir, { recursive: true, force: true });
+rmSync(tbRoot, { recursive: true, force: true });
+for (const t of creds()) if (!credsBefore.has(t)) try { execFileSync('cmdkey', [`/delete:${t}`], { stdio: 'ignore' }); } catch { /* gone */ }
 
 mock.close();
 // Leave no trace of the test exe in the registry.

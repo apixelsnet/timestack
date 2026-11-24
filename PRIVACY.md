@@ -1,6 +1,6 @@
 # Privacy
 
-TimeStack keeps everything on your PC, in `%LOCALAPPDATA%\TimeStack`: the database (`timestack.db`) and the log (`logs\`). Export .ics writes a file to your Downloads folder. The window's own storage (WebView2) is in `%LOCALAPPDATA%\net.apixels.timestack`.
+TimeStack keeps everything on your PC, in `%LOCALAPPDATA%\TimeStack`: the database (`timestack.db`) and the log (`logs\`). Export .ics writes a file to your Downloads folder. Backups are written, encrypted, to the folder you choose (Documents\TimeStack Backups at first). Settings › Import reads Thunderbird's `prefs.js` and Local Folders, and only the files you pick. The window's own storage (WebView2) is in `%LOCALAPPDATA%\net.apixels.timestack`.
 
 TimeStack connects only to the servers of accounts you add:
 
@@ -13,4 +13,4 @@ TimeStack connects only to the servers of accounts you add:
 - **Import tasks**: when you press it, `tasks.googleapis.com` (Google Tasks), `graph.microsoft.com` (To Do) or `api.todoist.com` with the token you paste, which is not kept.
 - **Unsubscribe**: when you press it, the sender's unsubscribe address (a web request or an email).
 
-Passwords and Google and Microsoft refresh tokens are kept in Windows Credential Manager; access tokens only in memory. Nothing else is sent anywhere, and there is no telemetry. When Google, Microsoft, mail, updates or AI arrive, they are listed here.
+Passwords, the backup password, and Google and Microsoft refresh tokens are kept in Windows Credential Manager; access tokens only in memory. Nothing else is sent anywhere, and there is no telemetry. When Google, Microsoft, mail, updates or AI arrive, they are listed here.

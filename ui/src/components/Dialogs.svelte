@@ -78,6 +78,13 @@
   let mPw = $state('');
   let mImap = $state(MAIL[0][2]);
   let mSmtp = $state(MAIL[0][3]);
+  // Opened from Settings › Import: a calendar file, or a Thunderbird mailbox to add.
+  $effect(() => {
+    const d = app.dialog;
+    if (d?.kind !== 'account' || !d.pick && !d.mailbox) return;
+    if (d.mailbox) { pick = 'imap'; mailSvc = 'other'; mName = d.mailbox.name; mAddr = d.mailbox.address; mImap = d.mailbox.imap; mSmtp = d.mailbox.smtp || mSmtp; }
+    else if (d.pick) pick = d.pick;
+  });
   function setMail(k: string) { mailSvc = k; const s = MAIL.find((x) => x[0] === k); if (s) { mImap = s[2]; mSmtp = s[3]; } }
   async function addMail() {
     err = ''; busy = true;

@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { Account, Bootstrap, Calendar, Countdown, DraftIn, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space } from '../types';
+import type { BackupStatus, TbProfile, Account, Bootstrap, Calendar, Countdown, DraftIn, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -55,6 +55,15 @@ export interface Backend {
   mirrorNow(): Promise<string[]>;
   exportIcs(space: string | null): Promise<string>;
   importTasks(account: string | null, token: string | null, space: string | null): Promise<{ added: number; skipped: number }>;
+  backupStatus(): Promise<BackupStatus>;
+  backupNow(): Promise<string>;
+  backupPassword(password: string): Promise<void>;
+  backupRestore(path: string, password: string): Promise<{ spaces: number; items: number; others: number }>;
+  mailStorage(): Promise<[number, number]>;
+  mailFreeSpace(): Promise<number>;
+  importMail(account: string, files: [string, string][]): Promise<[number, number]>;
+  importMailPath(account: string, path: string): Promise<[number, number]>;
+  thunderbirdScan(): Promise<TbProfile[]>;
   onMail(handler: (event: 'sent' | 'error', detail: string) => void): void;
   onCommand(handler: (command: string) => void): void;
   onDataChanged(handler: () => void): void;

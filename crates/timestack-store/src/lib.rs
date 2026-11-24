@@ -7,6 +7,7 @@
 //!
 //! Feature doc: docs/features/01-foundation.md
 
+pub mod backup;
 mod mail;
 mod schema;
 
@@ -42,6 +43,9 @@ pub enum StoreError {
     /// The thing to change does not exist.
     #[error("{0} not found")]
     NotFound(String),
+    /// A backup could not be opened: wrong password, or not a backup.
+    #[error("{0}")]
+    Backup(String),
 }
 
 /// Result of a store call.
