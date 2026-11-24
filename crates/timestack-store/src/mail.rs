@@ -1,0 +1,495 @@
+//! Mail in the database: messages with their cleaned bodies and raw form,
+//! the outbox (for Undo send and Send later), and screener decisions.
+//! Messages belong to their provider and are not written to the change log.
+//!
+//! Feature doc: docs/features/14-mail-accounts-and-reading.md
+
+use std::collections::HashMap;
+
+use rusqlite::{OptionalExtension, params, params_from_iter};
+use serde::Serialize;
+use timestack_core::mail::Message;
+use timestack_core::{Id, now_ms};
+
+use crate::{Result, Store, read_all};
+
+/// What a mail list shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MailQuery {
+    /// `inbox`, `stack:<name>`, `screener`, `starred`, `snoozed`, `files`, or a folder.
+    pub folder: String,
+    /// Only these accounts; all when empty.
+    pub accounts: Vec<String>,
+    /// Only unread.
+    pub unread: bool,
+    /// Only starred.
+    pub starred: bool,
+    /// Only with attachments.
+    pub files: bool,
+    /// Words to search for.
+    pub query: String,
+    /// At most this many.
+    pub limit: u32,
+    /// Skip this many.
+    pub offset: u32,
+}
+
+/// A message waiting in the outbox.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outgoing {
+    /// Its ID.
+    pub id: String,
+    /// The account it goes from.
+    pub account: String,
+    /// When it is sent, Unix milliseconds.
+    pub send_at: i64,
+    /// The sender's address.
+    pub sender: String,
+    /// Every recipient's address.
+    pub recipients: Vec<String>,
+    /// The draft as the window wrote it, for Undo.
+    pub draft: String,
+    /// The raw message.
+    #[serde(skip)]
+    pub raw: Vec<u8>,
+}
+
+fn people(m: &Message) -> String {
+    std::iter::once(&m.from).chain(&m.to).chain(&m.cc).map(|c| format!("{} {}", c.name, c.address)).collect::<Vec<_>>().join(" ")
+}
+
+impl Store {
+    /// Adds a message, or changes one, keeping what the person set on it in
+    /// TimeStack (pinned, muted, snoozed, task made, screener answer).
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_message(&mut self, m: &Message, html: &str, text: &str, raw: Option<&[u8]>) -> Result<Message> {
+        let mut m = m.clone();
+        if let Some(old) = self.message(&m.id)? {
+            m.pinned = old.pinned;
+            m.muted = old.muted;
+            m.snoozed = old.snoozed;
+            m.tasked = old.tasked;
+            m.screened = old.screened && m.screened;
+        }
+        let data = serde_json::to_string(&m)?;
+        self.conn.execute(
+            "INSERT INTO messages(id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,subject,people,body_text,body_html,raw,data)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+             ON CONFLICT(id) DO UPDATE SET folder=excluded.folder, date=excluded.date, thread=excluded.thread, unread=excluded.unread,
+               starred=excluded.starred, pinned=excluded.pinned, muted=excluded.muted, stack=excluded.stack, screened=excluded.screened,
+               snoozed=excluded.snoozed, has_files=excluded.has_files, needs_reply=excluded.needs_reply, subject=excluded.subject,
+               people=excluded.people, body_text=excluded.body_text, body_html=excluded.body_html, raw=COALESCE(excluded.raw, raw), data=excluded.data",
+            params![
+                m.id.as_str(),
+                m.account.as_str(),
+                m.folder,
+                m.date,
+                m.thread,
+                m.unread,
+                m.starred,
+                m.pinned,
+                m.muted,
+                m.stack.name(),
+                m.screened,
+                m.snoozed,
+                !m.attachments.is_empty(),
+                m.needs_reply,
+                m.subject,
+                people(&m),
+                text,
+                html,
+                raw,
+                data,
+            ],
+        )?;
+        Ok(m)
+    }
+
+    /// Writes a message's flags and folder (not its body).
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn update_message(&mut self, m: &Message) -> Result<()> {
+        let data = serde_json::to_string(m)?;
+        self.conn.execute(
+            "UPDATE messages SET folder=?2, unread=?3, starred=?4, pinned=?5, muted=?6, stack=?7, screened=?8, snoozed=?9, needs_reply=?10, data=?11 WHERE id=?1",
+            params![m.id.as_str(), m.folder, m.unread, m.starred, m.pinned, m.muted, m.stack.name(), m.screened, m.snoozed, m.needs_reply, data],
+        )?;
+        Ok(())
+    }
+
+    /// One message.
+    ///
+    /// # Errors
+    /// When SQLite fails or the record cannot be read.
+    pub fn message(&self, id: &Id) -> Result<Option<Message>> {
+        let data: Option<String> =
+            self.conn.query_row("SELECT data FROM messages WHERE id=?1", [id.as_str()], |r| r.get(0)).optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+
+    /// A message's cleaned HTML and text.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn message_body(&self, id: &Id) -> Result<Option<(String, String)>> {
+        Ok(self
+            .conn
+            .query_row("SELECT body_html, body_text FROM messages WHERE id=?1", [id.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?)
+    }
+
+    /// A message's raw form, when kept.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn message_raw(&self, id: &Id) -> Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row("SELECT raw FROM messages WHERE id=?1", [id.as_str()], |r| r.get::<_, Option<Vec<u8>>>(0))
+            .optional()?
+            .flatten())
+    }
+
+    /// Removes a message from this PC (it is gone at the provider).
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn delete_message(&mut self, id: &Id) -> Result<()> {
+        self.conn.execute("DELETE FROM messages WHERE id=?1", [id.as_str()])?;
+        Ok(())
+    }
+
+    /// IDs of an account's messages in a folder, with their provider places.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn message_places(&self, account: &Id, folder: &str) -> Result<Vec<(Id, String)>> {
+        let mut stmt =
+            self.conn.prepare_cached("SELECT id, json_extract(data,'$.remote') FROM messages WHERE account=?1 AND folder=?2")?;
+        let rows = stmt.query_map(params![account.as_str(), folder], |r| {
+            Ok((Id::from_string(r.get::<_, String>(0)?), r.get::<_, String>(1)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn where_clause(q: &MailQuery, now: i64) -> (String, Vec<rusqlite::types::Value>) {
+        use rusqlite::types::Value as V;
+        let mut w: Vec<String> = Vec::new();
+        let mut p: Vec<V> = Vec::new();
+        let f = q.folder.as_str();
+        let visible_inbox = "m.folder='inbox' AND m.screened=0 AND (m.snoozed IS NULL OR m.snoozed<=?)";
+        if f == "inbox" {
+            w.push(visible_inbox.to_owned());
+            p.push(V::Integer(now));
+        } else if let Some(stack) = f.strip_prefix("stack:") {
+            w.push(format!("{visible_inbox} AND m.stack=?"));
+            p.push(V::Integer(now));
+            p.push(V::Text(stack.to_owned()));
+        } else if f == "screener" {
+            w.push("m.folder='inbox' AND m.screened=1".into());
+        } else if f == "starred" {
+            w.push("m.starred=1 AND m.folder<>'trash'".into());
+        } else if f == "snoozed" {
+            w.push("m.snoozed>?".into());
+            p.push(V::Integer(now));
+        } else if f == "files" {
+            w.push("m.has_files=1 AND m.folder NOT IN ('trash','spam') AND m.screened=0".into());
+        } else if !f.is_empty() {
+            w.push("m.folder=?".into());
+            p.push(V::Text(f.to_owned()));
+        }
+        if !q.accounts.is_empty() {
+            w.push(format!("m.account IN ({})", vec!["?"; q.accounts.len()].join(",")));
+            p.extend(q.accounts.iter().map(|a| V::Text(a.clone())));
+        }
+        if q.unread {
+            w.push("m.unread=1".into());
+        }
+        if q.starred {
+            w.push("m.starred=1".into());
+        }
+        if q.files {
+            w.push("m.has_files=1".into());
+        }
+        (if w.is_empty() { "1=1".to_owned() } else { w.join(" AND ") }, p)
+    }
+
+    /// Messages for a list, pinned first, newest first.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn messages(&self, q: &MailQuery) -> Result<Vec<Message>> {
+        let (mut clause, mut p) = Self::where_clause(q, now_ms());
+        let terms: Vec<String> = q
+            .query
+            .split_whitespace()
+            .map(|w| w.chars().filter(|c| c.is_alphanumeric() || *c == '@' || *c == '.').collect::<String>())
+            .filter(|w| !w.is_empty())
+            .map(|w| format!("\"{}\"*", w.replace('"', "")))
+            .collect();
+        let from = if terms.is_empty() {
+            "messages m".to_owned()
+        } else {
+            clause = format!("messages_fts MATCH ? AND {clause}");
+            p.insert(0, rusqlite::types::Value::Text(terms.join(" ")));
+            "messages_fts f JOIN messages m ON m.rowid=f.rowid".to_owned()
+        };
+        let sql = format!(
+            "SELECT m.data FROM {from} WHERE {clause} ORDER BY m.pinned DESC, m.date DESC LIMIT {} OFFSET {}",
+            q.limit.max(1),
+            q.offset
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(params_from_iter(p.iter()), |r| r.get::<_, String>(0))?;
+        read_all(rows)
+    }
+
+    /// Unread counts by list: `inbox`, `stack:<name>`, `screener`, and every folder.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn mail_counts(&self, accounts: &[String]) -> Result<HashMap<String, i64>> {
+        let mut out = HashMap::new();
+        let filter = if accounts.is_empty() {
+            String::new()
+        } else {
+            format!(" AND account IN ({})", vec!["?"; accounts.len()].join(","))
+        };
+        let now = now_ms();
+        let sql = format!(
+            "SELECT CASE WHEN folder='inbox' AND screened=1 THEN 'screener' ELSE folder END, stack, COUNT(*) FROM messages
+             WHERE unread=1 AND muted=0 AND (snoozed IS NULL OR snoozed<={now}){filter} GROUP BY 1, 2"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(params_from_iter(accounts.iter()), |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+        })?;
+        for row in rows {
+            let (folder, stack, n) = row?;
+            if folder == "inbox" {
+                *out.entry(format!("stack:{stack}")).or_insert(0) += n;
+            }
+            *out.entry(folder).or_insert(0) += n;
+        }
+        Ok(out)
+    }
+
+    /// Messages of a conversation, oldest first.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn thread(&self, thread: &str) -> Result<Vec<Message>> {
+        let mut stmt = self.conn.prepare_cached("SELECT data FROM messages WHERE thread=?1 ORDER BY date")?;
+        let rows = stmt.query_map([thread], |r| r.get::<_, String>(0))?;
+        read_all(rows)
+    }
+
+    /// Removes the bodies and raw form of mail older than `before` (Unix ms),
+    /// keeping the list. Returns how many.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn prune_mail(&mut self, before: i64) -> Result<usize> {
+        Ok(self.conn.execute(
+            "UPDATE messages SET raw=NULL, body_html='', body_text='' WHERE date<?1 AND raw IS NOT NULL AND pinned=0",
+            [before],
+        )?)
+    }
+
+    // ------------------------------------------------------------ screener
+
+    /// `allow` or `block` for a sender, if decided.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn sender_verdict(&self, address: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT verdict FROM senders WHERE address=?1", [address.to_lowercase()], |r| r.get(0))
+            .optional()?)
+    }
+
+    /// Records a sender as allowed or blocked.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn set_sender(&mut self, address: &str, verdict: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO senders(address,verdict,at) VALUES(?1,?2,?3) ON CONFLICT(address) DO UPDATE SET verdict=excluded.verdict, at=excluded.at",
+            params![address.to_lowercase(), verdict, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    /// Allows senders not decided yet (the people already in a mailbox when it is added).
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn allow_if_new(&mut self, address: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO senders(address,verdict,at) VALUES(?1,'allow',?2)",
+            params![address.to_lowercase(), now_ms()],
+        )?;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ outbox
+
+    /// Puts a message in the outbox.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn queue_mail(&mut self, o: &Outgoing) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO outbox(id,account,send_at,raw,sender,recipients,draft) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![o.id, o.account, o.send_at, o.raw, o.sender, o.recipients.join("\n"), o.draft],
+        )?;
+        Ok(())
+    }
+
+    fn outgoing(r: &rusqlite::Row<'_>) -> rusqlite::Result<Outgoing> {
+        let recipients: String = r.get(5)?;
+        Ok(Outgoing {
+            id: r.get(0)?,
+            account: r.get(1)?,
+            send_at: r.get(2)?,
+            raw: r.get(3)?,
+            sender: r.get(4)?,
+            recipients: recipients.split('\n').filter(|s| !s.is_empty()).map(str::to_owned).collect(),
+            draft: r.get(6)?,
+        })
+    }
+
+    /// Messages due to be sent at `now`.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn due_mail(&self, now: i64) -> Result<Vec<Outgoing>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT id,account,send_at,raw,sender,recipients,draft FROM outbox WHERE send_at<=?1 ORDER BY send_at",
+        )?;
+        let rows = stmt.query_map([now], Self::outgoing)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Everything in the outbox, soonest first.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn outbox(&self) -> Result<Vec<Outgoing>> {
+        let mut stmt =
+            self.conn.prepare_cached("SELECT id,account,send_at,raw,sender,recipients,draft FROM outbox ORDER BY send_at")?;
+        let rows = stmt.query_map([], Self::outgoing)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Takes a message out of the outbox; returns it when it was still there.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn unqueue_mail(&mut self, id: &str) -> Result<Option<Outgoing>> {
+        let o = self
+            .conn
+            .query_row("SELECT id,account,send_at,raw,sender,recipients,draft FROM outbox WHERE id=?1", [id], Self::outgoing)
+            .optional()?;
+        self.conn.execute("DELETE FROM outbox WHERE id=?1", [id])?;
+        Ok(o)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use timestack_core::mail::{Attachment, Contact, Stack};
+
+    use super::*;
+
+    fn msg(id: &str, folder: &str, subject: &str, date: i64) -> Message {
+        Message {
+            id: Id::from_string(id),
+            account: Id::from_string("A"),
+            folder: folder.into(),
+            remote: format!("INBOX\n{id}"),
+            thread: format!("t-{id}"),
+            message_id: String::new(),
+            from: Contact { name: "Sam".into(), address: "sam@x.com".into() },
+            to: vec![],
+            cc: vec![],
+            subject: subject.into(),
+            snippet: String::new(),
+            date,
+            unread: true,
+            starred: false,
+            pinned: false,
+            muted: false,
+            stack: Stack::People,
+            screened: false,
+            snoozed: None,
+            tasked: false,
+            attachments: vec![],
+            unsubscribe: None,
+            images: false,
+            suggestion: None,
+            needs_reply: false,
+            in_reply_to: String::new(),
+        }
+    }
+
+    #[test]
+    fn lists_search_counts_screener_and_outbox() {
+        let mut s = Store::open_in_memory().unwrap();
+        s.put_message(&msg("1", "inbox", "Lunch on Friday", 3), "<p>hi</p>", "pasta place", None).unwrap();
+        let mut news = msg("2", "inbox", "Weekly digest", 2);
+        news.stack = Stack::Newsletters;
+        s.put_message(&news, "", "", None).unwrap();
+        let mut new_sender = msg("3", "inbox", "Hello there", 1);
+        new_sender.screened = true;
+        s.put_message(&new_sender, "", "", None).unwrap();
+        let mut file = msg("4", "archive", "Invoice", 0);
+        file.attachments = vec![Attachment { index: 0, name: "a.pdf".into(), mime: "application/pdf".into(), size: 3 }];
+        file.unread = false;
+        s.put_message(&file, "", "", Some(b"raw")).unwrap();
+
+        let q = |folder: &str| MailQuery { folder: folder.into(), limit: 50, ..MailQuery::default() };
+        let ids = |v: Vec<Message>| v.into_iter().map(|m| m.id.to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(s.messages(&q("inbox")).unwrap()), ["1", "2"], "screened mail kept out of the inbox");
+        assert_eq!(ids(s.messages(&q("stack:newsletters")).unwrap()), ["2"], "stack");
+        assert_eq!(ids(s.messages(&q("screener")).unwrap()), ["3"], "screener");
+        assert_eq!(ids(s.messages(&q("files")).unwrap()), ["4"], "files");
+        assert_eq!(ids(s.messages(&MailQuery { query: "pasta".into(), ..q("inbox") }).unwrap()), ["1"], "body search");
+        let counts = s.mail_counts(&[]).unwrap();
+        assert_eq!((counts["inbox"], counts["stack:people"], counts["screener"]), (2, 1, 1), "counts");
+
+        let mut pinned = s.message(&Id::from_string("2")).unwrap().unwrap();
+        pinned.pinned = true;
+        s.update_message(&pinned).unwrap();
+        assert_eq!(ids(s.messages(&q("inbox")).unwrap()), ["2", "1"], "pinned first");
+        s.put_message(&msg("2", "inbox", "Weekly digest", 2), "", "", None).unwrap();
+        assert!(s.message(&Id::from_string("2")).unwrap().unwrap().pinned, "a sync keeps the pin");
+
+        assert_eq!(s.sender_verdict("Sam@x.com").unwrap(), None, "no verdict");
+        s.allow_if_new("sam@x.com").unwrap();
+        s.set_sender("spam@x.com", "block").unwrap();
+        s.allow_if_new("spam@x.com").unwrap();
+        assert_eq!(s.sender_verdict("spam@x.com").unwrap().as_deref(), Some("block"), "allow_if_new keeps a block");
+
+        let o = Outgoing {
+            id: "o1".into(),
+            account: "A".into(),
+            send_at: 100,
+            sender: "a@x.com".into(),
+            recipients: vec!["b@x.com".into()],
+            draft: "{}".into(),
+            raw: b"raw".to_vec(),
+        };
+        s.queue_mail(&o).unwrap();
+        assert!(s.due_mail(99).unwrap().is_empty(), "not yet");
+        assert_eq!(s.due_mail(100).unwrap()[0].recipients, ["b@x.com"], "due");
+        assert!(s.unqueue_mail("o1").unwrap().is_some(), "undo takes it back");
+        assert!(s.outbox().unwrap().is_empty(), "outbox empty");
+        assert_eq!(s.message_raw(&Id::from_string("4")).unwrap().as_deref(), Some(&b"raw"[..]), "raw kept");
+    }
+}

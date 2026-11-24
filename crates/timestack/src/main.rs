@@ -9,6 +9,7 @@
 mod app;
 mod cli;
 mod commands;
+mod mail;
 mod paths;
 mod providers;
 mod quick;

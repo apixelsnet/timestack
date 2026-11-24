@@ -7,7 +7,10 @@
 //!
 //! Feature doc: docs/features/01-foundation.md
 
+mod mail;
 mod schema;
+
+pub use mail::{MailQuery, Outgoing};
 
 use std::path::Path;
 

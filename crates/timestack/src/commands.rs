@@ -219,7 +219,18 @@ pub fn accounts(state: tauri::State<'_, AppState>) -> Res<Vec<Account>> {
 }
 
 fn new_account(kind: AccountKind, name: String, url: String, user: String, space: Option<SpaceId>) -> Res<Account> {
-    Ok(Account { id: Id::generate().map_err(msg)?, kind, name, url, user, space, synced: 0, error: None })
+    Ok(Account {
+        id: Id::generate().map_err(msg)?,
+        kind,
+        name,
+        url,
+        user,
+        space,
+        synced: 0,
+        error: None,
+        mail: false,
+        smtp: String::new(),
+    })
 }
 
 /// Signs in to a CalDAV server, keeps the password in the secret store and
@@ -316,4 +327,155 @@ pub async fn sign_in(app: tauri::AppHandle, provider: String, space: Option<Spac
 #[tauri::command]
 pub fn test_reminder(app: tauri::AppHandle) {
     crate::reminders::test(&app);
+}
+
+// ------------------------------------------------------------ mail (docs/features/14-19)
+
+/// Adds an IMAP mailbox.
+#[tauri::command]
+pub async fn add_imap(
+    app: tauri::AppHandle,
+    name: String,
+    address: String,
+    password: String,
+    imap: String,
+    smtp: String,
+    space: Option<SpaceId>,
+) -> Res<Account> {
+    let account = crate::mail::add_imap(&app, name, address, password, imap, smtp, space).await?;
+    sync::sync_account(&app, account.clone()).await?;
+    Ok(account)
+}
+
+/// A page of a mail list.
+#[tauri::command]
+#[allow(clippy::too_many_arguments, reason = "each argument is one filter of the list the window asks for")]
+pub fn mail_list(
+    state: tauri::State<'_, AppState>,
+    folder: String,
+    accounts: Vec<String>,
+    unread: bool,
+    starred: bool,
+    files: bool,
+    query: String,
+    offset: u32,
+) -> Res<Vec<timestack_core::mail::Message>> {
+    let q = timestack_store::MailQuery { folder, accounts, unread, starred, files, query, limit: 200, offset };
+    store(&state)?.messages(&q).map_err(msg)
+}
+
+/// Unread counts by folder and stack.
+#[tauri::command]
+pub fn mail_counts(state: tauri::State<'_, AppState>, accounts: Vec<String>) -> Res<std::collections::HashMap<String, i64>> {
+    store(&state)?.mail_counts(&accounts).map_err(msg)
+}
+
+/// A message's cleaned HTML and text, and its conversation.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailBody {
+    html: String,
+    text: String,
+    thread: Vec<timestack_core::mail::Message>,
+}
+
+#[tauri::command]
+pub fn mail_body(state: tauri::State<'_, AppState>, id: Id) -> Res<MailBody> {
+    let s = store(&state)?;
+    let (html, text) = s.message_body(&id).map_err(msg)?.unwrap_or_default();
+    let thread = match s.message(&id).map_err(msg)? {
+        Some(m) => s.thread(&m.thread).map_err(msg)?.into_iter().filter(|x| x.id != m.id).collect(),
+        None => Vec::new(),
+    };
+    Ok(MailBody { html, text, thread })
+}
+
+#[tauri::command]
+pub async fn mail_action(app: tauri::AppHandle, ids: Vec<Id>, action: String) -> Res<()> {
+    crate::mail::action(&app, &ids, &action).await
+}
+
+#[tauri::command]
+pub fn mail_send(app: tauri::AppHandle, draft: crate::mail::DraftIn) -> Res<String> {
+    crate::mail::queue(&app, &draft)
+}
+
+/// Takes a message out of the outbox; returns its draft for the composer.
+#[tauri::command]
+pub fn mail_unsend(state: tauri::State<'_, AppState>, id: String) -> Res<Option<String>> {
+    Ok(store(&state)?.unqueue_mail(&id).map_err(msg)?.map(|o| o.draft))
+}
+
+#[tauri::command]
+pub fn mail_outbox(state: tauri::State<'_, AppState>) -> Res<Vec<timestack_store::Outgoing>> {
+    store(&state)?.outbox().map_err(msg)
+}
+
+#[tauri::command]
+pub async fn mail_screen(app: tauri::AppHandle, id: Id, verdict: String) -> Res<()> {
+    crate::mail::screen(&app, &id, &verdict).await
+}
+
+/// Saves an attachment to the data folder and opens it.
+#[tauri::command]
+pub fn mail_attachment(state: tauri::State<'_, AppState>, id: Id, index: usize) -> Res<()> {
+    let s = store(&state)?;
+    let m = s.message(&id).map_err(msg)?.ok_or_else(|| "That email is gone.".to_owned())?;
+    let a = m.attachments.iter().find(|a| a.index == index).ok_or_else(|| "That attachment is gone.".to_owned())?;
+    let raw = s
+        .message_raw(&id)
+        .map_err(msg)?
+        .ok_or_else(|| "The file is not kept on this PC; it is older than the offline mail setting.".to_owned())?;
+    let bytes = timestack_mail::parse::attachment(&raw, index).ok_or_else(|| "The file could not be read.".to_owned())?;
+    let safe: String =
+        a.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' }).collect();
+    let dir = state.data_dir.join("attachments").join(id.as_str());
+    std::fs::create_dir_all(&dir).map_err(msg)?;
+    let path = dir.join(safe.trim_start_matches('.'));
+    std::fs::write(&path, bytes).map_err(msg)?;
+    tauri_plugin_opener::open_path(path.display().to_string(), None::<&str>).map_err(msg)
+}
+
+/// Makes a task from an email, for today.
+#[tauri::command]
+pub fn mail_to_task(state: tauri::State<'_, AppState>, id: Id) -> Res<Item> {
+    let mut s = store(&state)?;
+    let mut m = s.message(&id).map_err(msg)?.ok_or_else(|| "That email is gone.".to_owned())?;
+    let accounts = s.accounts().map_err(msg)?;
+    let space = accounts.iter().find(|a| a.id == m.account).and_then(|a| a.space.clone());
+    let mut it = Item::new(
+        Id::generate().map_err(msg)?,
+        format!("Reply: {}", m.subject),
+        CalendarId::local(),
+        jiff::ZonedDateTime::now().date(),
+    );
+    it.kind = timestack_core::ItemKind::Task;
+    it.icon = timestack_core::Icon::Task;
+    it.space = space;
+    it.from_email = true;
+    it.notes = format!("From {} <{}>: {}", m.from.label(), m.from.address, m.snippet);
+    let it = s.put_item(&it).map_err(msg)?;
+    m.tasked = true;
+    s.update_message(&m).map_err(msg)?;
+    Ok(it)
+}
+
+/// The folders of a mail account: path and role.
+#[tauri::command]
+pub fn mail_folders(app: tauri::AppHandle, account: Id) -> Res<Vec<(String, String)>> {
+    let a = sync::with_store(&app, |s| s.accounts())?
+        .into_iter()
+        .find(|a| a.id == account)
+        .ok_or_else(|| "No such account.".to_owned())?;
+    Ok(crate::mail::folders(&app, &a))
+}
+
+/// Opens a link from an email in the browser or mail app: http, https and mailto only.
+#[tauri::command]
+pub fn open_url(url: String) -> Res<()> {
+    let ok = url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:");
+    if !ok || url.chars().any(char::is_control) {
+        return Err("Only web and mail links open from TimeStack.".to_owned());
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(msg)
 }

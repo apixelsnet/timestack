@@ -1,13 +1,223 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app } from '../lib/state.svelte';
+  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, saveItem, newItem, refresh } from '../lib/state.svelte';
+  import { backend } from '../lib/backend';
+  import { fmtT, keyOf, DOWL, MON } from '../lib/time';
+  import type { Message } from '../lib/types';
+
+  // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 18-screener, 19-attachments
+  const STACKS: [string, string, string][] = [['people', 'People', 'people'], ['plans', 'Plans', 'plans'], ['updates', 'Updates', 'updates'], ['newsletters', 'Newsletters', 'newsletters'], ['receipts', 'Receipts', 'receipts']];
+  const FOLDERS: [string, string, string][] = [['starred', 'Starred', 'starO'], ['snoozed', 'Snoozed', 'snooze'], ['drafts', 'Drafts', 'draft'], ['sent', 'Sent', 'sent'], ['archive', 'Archive', 'archive'], ['spam', 'Spam', 'shield'], ['trash', 'Trash', 'trash']];
+  const CHIPS: [string, string][] = [['unread', 'Unread'], ['starred', 'Starred'], ['att', 'Attachments'], ['plan', 'Has a date']];
+  const sel = $derived(app.mail.list.find((m) => m.id === app.mail.sel) ?? null);
+  const acct = (id: string) => app.accounts.find((a) => a.id === id);
+  const title = $derived.by(() => {
+    const f = app.mail.folder;
+    if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
+    if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
+    return { screener: 'Screener', files: 'Attachments', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
+  });
+  let snoozeOpen = $state(false);
+  let quick = $state('');
+
+  function go(folder: string) { app.mail.folder = folder; app.mail.sel = null; app.mail.body = null; void loadMail(); }
+  function chip(k: string) { app.mail.chips = app.mail.chips.includes(k) ? app.mail.chips.filter((x) => x !== k) : [...app.mail.chips, k]; void loadMail(); }
+  let qTimer: ReturnType<typeof setTimeout> | undefined;
+  function search() { clearTimeout(qTimer); qTimer = setTimeout(() => void loadMail(), 200); }
+
+  const initials = (n: string) => n.split(/[\s,@.]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  function rel(ms: number) {
+    const d = new Date(ms), k = keyOf(d);
+    if (k === app.today) return fmtT(d.getHours() * 60 + d.getMinutes(), app.settings.h12);
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    if (k === keyOf(y)) return 'Yesterday';
+    const w = new Date(); w.setDate(w.getDate() - 7);
+    if (d > w) return DOWL[d.getDay()];
+    return `${MON[d.getMonth()]} ${d.getDate()}`;
+  }
+  const size = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
+  const ext = (n: string) => (n.split('.').pop() ?? '').toUpperCase().slice(0, 4);
+
+  // the reader: a sandboxed frame; remote images only when shown
+  const doc = $derived.by(() => {
+    if (!sel || !app.mail.body) return '';
+    const showImages = !app.settings.blockImages || app.mail.images.includes(sel.id);
+    const img = showImages ? 'data: cid: https: http:' : 'data: cid:';
+    const body = app.mail.body.html || `<div style="white-space:pre-wrap">${app.mail.body.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${img}; font-src data:"><base target="_blank"><style>body{font:14px/1.6 "Segoe UI",Arial,sans-serif;color:#24232a;margin:22px;background:#fff;word-wrap:break-word}a{color:#2f5bd8}img{max-width:100%;height:auto}blockquote{color:#555}</style></head><body>${body}</body></html>`;
+  });
+  let frame = $state<HTMLIFrameElement>();
+  function frameLoaded() {
+    const d = frame?.contentDocument;
+    if (!d) return;
+    if (frame) frame.style.height = `${Math.max(240, d.documentElement.scrollHeight + 8)}px`;
+    d.addEventListener('click', (e) => {
+      const a = (e.target as HTMLElement).closest('a');
+      if (!a) return;
+      e.preventDefault();
+      const href = a.getAttribute('href') ?? '';
+      if (/^(https?:|mailto:)/i.test(href)) backend.openUrl(href).catch(fail);
+    });
+  }
+
+  const SNOOZE: [string, () => Date][] = [
+    ['Later today', () => { const d = new Date(); d.setHours(Math.max(d.getHours() + 3, 18), 0, 0, 0); return d; }],
+    ['Tomorrow morning', () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; }],
+    ['This weekend', () => { const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); d.setHours(9, 0, 0, 0); return d; }],
+    ['Next week', () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); return d; }],
+  ];
+  async function snooze(m: Message, when: Date) {
+    snoozeOpen = false;
+    const it = await newItem({ kind: 'task', icon: 'task', title: `Email: ${m.subject}`, date: keyOf(when), start: when.getHours() * 60 + when.getMinutes(), end: when.getHours() * 60 + when.getMinutes() + 15, fromEmail: true, notes: `Snoozed email from ${m.from.name || m.from.address}`, space: acct(m.account)?.space ?? null });
+    await saveItem(it);
+    await mailDo([m.id], `snooze:${when.getTime()}`, `Snoozed until ${when.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. It is on your calendar.`);
+  }
+  async function toTask(m: Message) {
+    try { await backend.mailToTask(m.id); await refresh(); await loadMail(); toast(`Added “Reply: ${m.subject}” to today’s tasks.`); } catch (e) { fail(e); }
+  }
+  async function addSuggestion(m: Message) {
+    const s = m.suggestion; if (!s) return;
+    const it = await newItem({ title: s.title, date: s.date, start: s.start, end: s.end, location: s.location, kind: s.kind === 'due' ? 'task' : 'event', icon: s.kind === 'reservation' && /flight/i.test(s.title) ? 'travel' : s.kind === 'due' ? 'task' : 'meet', fromEmail: true, space: acct(m.account)?.space ?? null });
+    const saved = await saveItem(it, s.kind === 'due' ? `Added “${s.title}” to tasks.` : `Added “${s.title}” to your calendar.`);
+    if (saved) await mailDo([m.id], 'read');
+  }
+  async function screen(m: Message, verdict: 'allow' | 'block') {
+    try { await backend.mailScreen(m.id, verdict); await loadMail(); toast(verdict === 'allow' ? `${m.from.address} can reach your inbox now.` : `Blocked ${m.from.address}. Their email goes to Trash.`); } catch (e) { fail(e); }
+  }
+  async function quickSend(m: Message) {
+    if (!quick.trim()) return;
+    const { sendMail } = await import('../lib/state.svelte');
+    await sendMail({ account: m.account, to: m.from.address, cc: '', subject: m.subject.startsWith('Re:') ? m.subject : `Re: ${m.subject}`, html: `<p>${quick.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`, inReplyTo: m.messageId, sendAt: null, files: [], calendar: null });
+    quick = '';
+  }
+
+  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+  function keys(e: KeyboardEvent) {
+    if (app.nav !== 'mail' || app.palette || app.compose || app.dialog || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
+    const list = app.mail.list, i = list.findIndex((m) => m.id === app.mail.sel);
+    const m = sel;
+    const k = e.key;
+    if (k === 'j' || k === 'ArrowDown') { const n = list[i + 1] ?? list[0]; if (n) void openMail(n.id); e.preventDefault(); }
+    else if (k === 'k' || k === 'ArrowUp') { const n = list[i - 1]; if (n) void openMail(n.id); e.preventDefault(); }
+    else if (k === 'c') { newMail(); e.preventDefault(); }
+    else if (!m) return;
+    else if (k === 'e') void mailDo([m.id], 'archive', 'Archived.');
+    else if (k === '#' || k === 'Delete') void mailDo([m.id], 'trash', 'Moved to Trash.');
+    else if (k === 's') void mailDo([m.id], m.starred ? 'unstar' : 'star');
+    else if (k === 'u') void mailDo([m.id], m.unread ? 'read' : 'unread');
+    else if (k === 'r') { replyTo(m, 'reply'); e.preventDefault(); }
+    else if (k === 'a') { replyTo(m, 'replyall'); e.preventDefault(); }
+    else if (k === 'f') { replyTo(m, 'forward'); e.preventDefault(); }
+    else if (k === 'h') snoozeOpen = !snoozeOpen;
+  }
 </script>
 
-<div class="mailempty">
-  <div>
-    <Icon name="inbox" size={40} />
-    <h2>No mailboxes yet</h2>
-    <p>Mail reads Gmail, Outlook and any IMAP mailbox, sorted into your spaces, with the Screener, attachments and email to task. Account sign-in arrives with the mail accounts feature; your calendar works without it.</p>
-    <button class="btn primary" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; }}>Open Accounts</button>
+<svelte:window onkeydown={keys} />
+
+{#if !mailAccounts().length}
+  <div class="mailempty">
+    <div>
+      <Icon name="inbox" size={40} />
+      <h2>No mailboxes yet</h2>
+      <p>Mail reads any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server) sorted into your spaces, with the Screener, attachments, Undo send and email to task. Gmail and Outlook arrive with their sign-in.</p>
+      <button class="btn primary" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}>Add a mailbox</button>
+    </div>
   </div>
-</div>
+{:else}
+  <aside class="mnav">
+    <div>
+      <button class="fold" aria-pressed={app.mail.folder === 'inbox'} onclick={() => go('inbox')}><Icon name="inbox" size={15} />{app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`}<small class={app.mail.counts.inbox ? 'unread' : ''}>{app.mail.counts.inbox || ''}</small></button>
+      {#each STACKS as [id, label, icon] (id)}<button class="fold sub" aria-pressed={app.mail.folder === 'stack:' + id} onclick={() => go('stack:' + id)}><Icon name={icon} size={15} />{label}<small class={app.mail.counts['stack:' + id] ? 'unread' : ''}>{app.mail.counts['stack:' + id] || ''}</small></button>{/each}
+    </div>
+    <div>
+      {#if app.settings.screener}<button class="fold" aria-pressed={app.mail.folder === 'screener'} onclick={() => go('screener')}><Icon name="shield" size={15} />Screener<small class={app.mail.counts.screener ? 'unread' : ''}>{app.mail.counts.screener || ''}</small></button>{/if}
+      <button class="fold" aria-pressed={app.mail.folder === 'files'} onclick={() => go('files')}><Icon name="clip" size={15} />Attachments<small></small></button>
+      {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small>{id === 'drafts' && app.mail.counts.drafts ? app.mail.counts.drafts : ''}</small></button>{/each}
+    </div>
+    <div><h4>Accounts</h4>
+      {#each mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space) as a (a.id)}
+        <div class="fold {a.space ? 'sp-' + a.space : ''}" style="cursor:default"><span class="dot"></span><span style="display:flex;flex-direction:column;min-width:0"><span>{a.name}</span><span style="font-size:11px;color:var(--faint);font-weight:500">{a.user}{a.error ? ' · ' + a.error : ''}</span></span></div>
+      {/each}
+      <button class="fold" style="color:var(--muted)" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}>+ Add account</button>
+    </div>
+  </aside>
+
+  <div class="mlistcol">
+    <div class="mlist-h">
+      <div class="ttl"><h2>{title}</h2><span class="grow"></span><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
+      <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:value={app.mail.q} oninput={search} placeholder="Search all mail" autocomplete="off" /></label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{l}</button>{/each}</div>
+    </div>
+    <div class="mlist" role="listbox" aria-label="Messages">
+      {#if app.mail.folder === 'files'}
+        {#each app.mail.list.flatMap((m) => m.attachments.map((a) => ({ m, a }))) as { m, a } (m.id + a.index)}
+          {@const sp = acct(m.account)?.space}
+          <button class="msg file {sp ? 'sp-' + sp : ''}" role="option" aria-selected={app.mail.sel === m.id} onclick={() => backend.mailAttachment(m.id, a.index).then(() => openMail(m.id)).catch(fail)}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{size(a.size)} · from {m.from.name || m.from.address} · {m.subject}</span></span></button>
+        {:else}<div class="empty" style="padding:24px">No attachments here.</div>{/each}
+      {:else}
+        {#each app.mail.list as m (m.id)}
+          {@const sp = acct(m.account)?.space}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
+          <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" role="option" aria-selected={app.mail.sel === m.id} onclick={() => openMail(m.id)}>
+            <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || 'You') : (m.from.name || m.from.address))}</span>
+            <span style="min-width:0"><span class="l1"><span class="from">{out ? 'To: ' + m.to.map((c) => c.name || c.address).join(', ') : (m.from.name || m.from.address)}</span><span class="tm">{rel(m.date)}</span></span>
+              <span class="subj">{m.subject}</span><span class="snip">{m.snippet}</span>
+              <span class="tags">
+                {#if app.space === 'all' && sp}<span class="pill sp-{sp}">{acct(m.account)?.name}</span>{/if}
+                {#if m.suggestion}<span class="pill" style="--c:var(--free)"><Icon name="cal" size={11} /> {m.suggestion.kind === 'invite' ? 'Invitation' : m.suggestion.kind === 'due' ? 'Due ' + m.suggestion.date.slice(5) : m.suggestion.title}</span>{/if}
+                {#if m.pinned}<span class="pill" style="--c:var(--accent)"><Icon name="pin" size={11} /> Pinned</span>{/if}
+                {#if m.muted}<span class="pill"><Icon name="mute" size={11} /> Muted</span>{/if}
+                {#if m.attachments.length}<span class="pill"><Icon name="clip" size={11} /> {m.attachments.length}</span>{/if}
+                {#if m.starred}<span class="pill" style="--c:var(--warn)"><Icon name="starO" size={11} /> Starred</span>{/if}
+                {#if m.snoozed && m.snoozed > Date.now()}<span class="pill" style="--c:var(--shared)"><Icon name="snooze" size={11} /> {new Date(m.snoozed).toLocaleString('en-US', { weekday: 'short', hour: 'numeric' })}</span>{/if}
+              </span></span></button>
+        {:else}<p class="empty">{app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/each}
+      {/if}
+    </div>
+  </div>
+
+  <div class="mread">
+    {#if !sel}
+      <div class="empty" style="margin:auto"><Icon name="inbox" size={28} /><p>Pick an email to read it here.</p></div>
+    {:else}
+      {@const m = sel}{@const a = acct(m.account)}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
+      <div class="mread-bar">
+        <button class="btn ghost sm" title="Archive (E)" onclick={() => mailDo([m.id], 'archive', 'Archived.')}><Icon name="archive" size={15} />Archive</button>
+        <button class="btn ghost sm" title="Delete (#)" onclick={() => mailDo([m.id], 'trash', 'Moved to Trash.')}><Icon name="trash" size={15} />Delete</button>
+        <span style="position:relative"><button class="btn ghost sm" title="Snooze (H)" aria-expanded={snoozeOpen} onclick={() => (snoozeOpen = !snoozeOpen)}><Icon name="snooze" size={15} />Snooze</button>
+          {#if snoozeOpen}<div class="menu" role="menu" style="position:absolute;top:34px;left:0">{#each SNOOZE as [label, when] (label)}{@const d = when()}<button role="menuitem" onclick={() => snooze(m, d)}>{label}<span>{d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></button>{/each}</div>{/if}</span>
+        <button class="btn ghost sm" title="Star (S)" aria-pressed={m.starred} onclick={() => mailDo([m.id], m.starred ? 'unstar' : 'star')}><Icon name="starO" size={15} />{m.starred ? 'Starred' : 'Star'}</button>
+        <button class="btn ghost sm" title="Mark unread (U)" aria-label="Mark unread" onclick={() => mailDo([m.id], 'unread', 'Marked unread.')}><Icon name="unread" size={15} /></button>
+        <button class="btn ghost sm" aria-pressed={m.pinned} title={m.pinned ? 'Unpin' : 'Pin to the top of the list'} aria-label={m.pinned ? 'Unpin' : 'Pin'} onclick={() => mailDo([m.id], m.pinned ? 'unpin' : 'pin')}><Icon name="pin" size={15} /></button>
+        <button class="btn ghost sm" aria-pressed={m.muted} title={m.muted ? 'Unmute' : 'Mute this conversation'} aria-label={m.muted ? 'Unmute' : 'Mute'} onclick={() => mailDo([m.id], m.muted ? 'unmute' : 'mute', m.muted ? undefined : 'Muted. No notifications from this conversation.')}><Icon name="mute" size={15} /></button>
+        <button class="btn ghost sm" title={m.tasked ? 'Task added' : 'Make a task from this email'} disabled={m.tasked} onclick={() => toTask(m)}><Icon name={m.tasked ? 'check' : 'task'} size={15} />Task</button>
+        <span class="grow"></span>
+        <button class="btn sm" title="Reply (R)" onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} />Reply</button>
+        <button class="btn ghost sm" title="Reply all (A)" aria-label="Reply all" onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
+        <button class="btn ghost sm" title="Forward (F)" aria-label="Forward" onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
+      </div>
+      <div class="mread-scroll">
+        <h2>{m.subject}</h2>
+        <div class="mhead {a?.space ? 'sp-' + a.space : ''}"><span class="av">{initials(out ? 'You' : (m.from.name || m.from.address))}</span><div class="who"><b>{m.from.name || m.from.address}</b> <span style="color:var(--faint);font-size:12px">&lt;{m.from.address}&gt;</span><div>To {m.to.map((c) => c.name || c.address).join(', ')}{m.cc.length ? ' · Cc ' + m.cc.map((c) => c.name || c.address).join(', ') : ''} · {a?.name}</div></div><span class="tm">{new Date(m.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div>
+        {#if m.screened}
+          <div class="banner" style="--c:var(--shared)"><span class="ic"><Icon name="people" size={18} /></span><div class="tx"><b>First email from {m.from.address}</b><span>Allow them and their email goes to your inbox from now on. Block them and it goes to Trash without a notification.</span></div><button class="btn primary sm" onclick={() => screen(m, 'allow')}>Allow</button><button class="btn sm" onclick={() => screen(m, 'block')}>Block</button></div>
+        {/if}
+        {#if m.suggestion}
+          {@const s = m.suggestion}
+          <div class="banner" style="--c:var(--{s.kind === 'due' ? 'studio' : 'free'})"><span class="ic"><Icon name={s.kind === 'due' ? 'task' : /flight/i.test(s.title) ? 'travel' : 'cal'} size={18} /></span>
+            <div class="tx"><b>{s.kind === 'invite' ? 'Invitation' : s.kind === 'due' ? 'Due' : 'Booking'} · {new Date(s.date + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}</span></div>
+            <button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? 'Add task' : 'Add to calendar'}</button></div>
+        {/if}
+        {#if app.mail.body}
+          {#each app.mail.body.thread as t (t.id)}<button class="thread-old" onclick={() => openMail(t.id)}><b>{t.from.name || t.from.address}</b><span>{t.snippet}</span><small style="color:var(--faint)">{rel(t.date)}</small></button>{/each}
+          {#if m.images && app.settings.blockImages && !app.mail.images.includes(m.id)}
+            <div class="imgbar"><Icon name="shield" size={15} /><span>Images from {m.from.name || m.from.address} are blocked, so the sender can’t tell you opened this.</span><span class="grow"></span><button class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, m.id])}>Show images</button></div>
+          {/if}
+          <div class="paper"><iframe bind:this={frame} title="Email from {m.from.name || m.from.address}" sandbox="allow-same-origin" referrerpolicy="no-referrer" srcdoc={doc} onload={frameLoaded}></iframe></div>
+        {:else}<p class="empty">Opening…</p>{/if}
+        {#if m.attachments.length}<div class="atts">{#each m.attachments as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(m.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
+        {#if !out}<div class="qreply"><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} placeholder="Reply to {(m.from.name || m.from.address).split(' ')[0]}…"></textarea><button class="btn primary sm" onclick={() => quickSend(m)}>Send</button></div>{/if}
+      </div>
+    {/if}
+  </div>
+{/if}
+

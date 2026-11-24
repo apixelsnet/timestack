@@ -29,6 +29,7 @@ export function tauriBackend(): Backend {
     saveCountdown: (countdown) => invoke('save_countdown', { countdown }),
     deleteCountdown: (id) => invoke('delete_countdown', { id }),
     openLink: (url) => invoke('open_link', { url }),
+    openUrl: (url) => invoke('open_url', { url }),
     openDataFolder: () => invoke('open_data_folder'),
     accounts: () => invoke('accounts'),
     addCalDav: (url, user, password, space) => invoke('add_caldav', { url, user, password, space }),
@@ -38,6 +39,20 @@ export function tauriBackend(): Backend {
     syncNow: () => invoke('sync_now'),
     testReminder: () => invoke('test_reminder'),
     signIn: (provider, space) => invoke('sign_in', { provider, space }),
+    addImap: (name, address, password, imap, smtp, space) => invoke('add_imap', { name, address, password, imap, smtp, space }),
+    mailList: (q) => invoke('mail_list', { ...q }),
+    mailCounts: (accounts) => invoke('mail_counts', { accounts }),
+    mailBody: (id) => invoke('mail_body', { id }),
+    mailAction: (ids, action) => invoke('mail_action', { ids, action }),
+    mailSend: (draft) => invoke('mail_send', { draft }),
+    mailUnsend: (id) => invoke('mail_unsend', { id }),
+    mailScreen: (id, verdict) => invoke('mail_screen', { id, verdict }),
+    mailAttachment: (id, index) => invoke('mail_attachment', { id, index }),
+    mailToTask: (id) => invoke('mail_to_task', { id }),
+    onMail: (handler) => {
+      void listen<string>('mail-sent', (e) => handler('sent', e.payload));
+      void listen<string>('mail-error', (e) => handler('error', e.payload));
+    },
     onCommand: (handler) => { void listen<string>('command', (e) => handler(e.payload)); },
     onDataChanged: (handler) => { void listen('data-changed', () => handler()); },
     startCommand: () => window.__TIMESTACK_CMD__ ?? null,

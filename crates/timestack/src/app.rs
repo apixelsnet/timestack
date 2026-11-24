@@ -151,11 +151,25 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::sync_now,
             commands::sign_in,
             commands::test_reminder,
+            commands::add_imap,
+            commands::mail_list,
+            commands::mail_counts,
+            commands::mail_body,
+            commands::mail_action,
+            commands::mail_send,
+            commands::mail_unsend,
+            commands::mail_outbox,
+            commands::mail_screen,
+            commands::mail_attachment,
+            commands::mail_to_task,
+            commands::mail_folders,
+            commands::open_url,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;
             crate::sync::start(app.handle().clone());
             crate::reminders::start(app.handle().clone());
+            crate::mail::start(app.handle().clone());
             register_shortcut(app.handle(), &settings.global_key);
             #[cfg(windows)]
             if let Ok(exe) = std::env::current_exe() {

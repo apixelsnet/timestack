@@ -10,6 +10,7 @@ pub mod color;
 pub mod day;
 pub mod id;
 pub mod item;
+pub mod mail;
 pub mod quickadd;
 pub mod recur;
 pub mod reminders;

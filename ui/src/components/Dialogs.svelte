@@ -28,7 +28,7 @@
   }
 
   // ---- accounts (docs/features/06-caldav-and-ics.md)
-  type Pick = null | 'caldav' | 'ics' | 'file' | 'google' | 'microsoft';
+  type Pick = null | 'caldav' | 'ics' | 'file' | 'google' | 'microsoft' | 'imap';
   let pick = $state<Pick>(null);
   const SERVICES: [string, string, string][] = [
     ['icloud', 'iCloud', 'https://caldav.icloud.com/'],
@@ -66,6 +66,31 @@
       err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'That did not work.';
     } finally { busy = false; }
   }
+  const MAIL: [string, string, string, string][] = [
+    ['fastmail', 'Fastmail', 'imaps://imap.fastmail.com:993', 'smtps://smtp.fastmail.com:465'],
+    ['icloud', 'iCloud Mail', 'imaps://imap.mail.me.com:993', 'smtp://smtp.mail.me.com:587'],
+    ['yahoo', 'Yahoo Mail', 'imaps://imap.mail.yahoo.com:993', 'smtps://smtp.mail.yahoo.com:465'],
+    ['other', 'Another server', 'imaps://', 'smtps://'],
+  ];
+  let mailSvc = $state('fastmail');
+  let mName = $state('');
+  let mAddr = $state('');
+  let mPw = $state('');
+  let mImap = $state(MAIL[0][2]);
+  let mSmtp = $state(MAIL[0][3]);
+  function setMail(k: string) { mailSvc = k; const s = MAIL.find((x) => x[0] === k); if (s) { mImap = s[2]; mSmtp = s[3]; } }
+  async function addMail() {
+    err = ''; busy = true;
+    try {
+      if (!mAddr.includes('@') || !mPw) { err = 'Type the email address and the password.'; return; }
+      const a = await backend.addImap(mName.trim(), mAddr.trim(), mPw, mImap.trim(), mSmtp.trim(), space || null);
+      await reloadData();
+      const { loadMail } = await import('../lib/state.svelte');
+      await loadMail();
+      toast(`Added ${a.name}. Mail is arriving.`);
+      close();
+    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'That did not work.'; } finally { busy = false; }
+  }
   async function signIn() {
     if (pick !== 'google' && pick !== 'microsoft') return;
     err = ''; busy = true;
@@ -93,6 +118,7 @@
     ['caldav', 'iCloud, Fastmail or another CalDAV server', 'Calendars with an app password'],
     ['ics', 'A calendar link (.ics)', 'Read-only, refreshed every hour'],
     ['file', 'A calendar file (.ics)', 'Adds its events to On this PC'],
+    ['imap', 'Any other mailbox (IMAP)', 'Fastmail, iCloud Mail, Yahoo, your own server'],
   ];
 </script>
 
@@ -117,11 +143,22 @@
       <div class="modal-h"><div><h3 id="dlgT">Delete a repeating event</h3><p>“{del.title}” repeats.</p></div></div>
       <div class="modal-b"><p style="margin:0">Delete only this time, or every time?</p></div>
     {:else}
-      <div class="modal-h"><div><h3 id="dlgT">{pick === 'caldav' ? 'Add a CalDAV account' : pick === 'ics' ? 'Subscribe to a calendar link' : pick === 'file' ? 'Import a calendar file' : 'Add an account'}</h3>
+      <div class="modal-h"><div><h3 id="dlgT">{pick === 'imap' ? 'Add a mailbox' : pick === 'caldav' ? 'Add a CalDAV account' : pick === 'ics' ? 'Subscribe to a calendar link' : pick === 'file' ? 'Import a calendar file' : 'Add an account'}</h3>
         <p>{pick === 'caldav' ? 'The password is kept in Windows Credential Manager.' : pick === 'ics' ? 'Holidays, sports, school terms: anything with a .ics or webcal link.' : pick === 'file' ? 'An .ics file exported from another calendar.' : 'Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager.'}</p></div></div>
       <div class="modal-b">
         {#if pick === null}
           {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => (pick = k)}><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl">›</div></button>{/each}
+        {:else if pick === 'imap'}
+          <div class="form">
+            <label for="m-svc">Service</label><select id="m-svc" class="ssel" value={mailSvc} onchange={(e) => setMail((e.target as HTMLSelectElement).value)}>{#each MAIL as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
+            <label for="m-name">Name</label><input id="m-name" class="sinput" bind:value={mName} placeholder="Personal" />
+            <label for="m-addr">Email address</label><input id="m-addr" class="sinput" bind:value={mAddr} autocomplete="username" placeholder="name@example.com" />
+            <label for="m-pw">Password</label><input id="m-pw" class="sinput" type="password" bind:value={mPw} autocomplete="current-password" />
+            <label for="m-imap">Incoming</label><input id="m-imap" class="sinput" bind:value={mImap} />
+            <label for="m-smtp">Outgoing</label><input id="m-smtp" class="sinput" bind:value={mSmtp} />
+            <label for="m-sp">Space</label><select id="m-sp" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
+            <span></span><small style="color:var(--muted)">Use an app password where the service offers one. It is kept in Windows Credential Manager.</small>
+          </div>
         {:else if pick === 'google' || pick === 'microsoft'}
           {#if app.providers[pick]}
             <p style="margin:0">Your browser opens {pick === 'google' ? 'Google' : 'Microsoft'}’s sign-in page. After you allow TimeStack, come back here; your calendars appear in a moment.</p>
@@ -155,6 +192,7 @@
       {#if habit || cd}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" onclick={save}>Save</button>
       {:else if del}<button class="btn" onclick={close}>Cancel</button><button class="btn" onclick={() => { close(); void deleteItem(del, false); }}>This time</button><button class="btn primary" onclick={() => { close(); void deleteItem(del, true); }}>Every time</button>
       {:else if pick === 'caldav' || pick === 'ics'}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={addCal}>{busy ? 'Connecting…' : pick === 'ics' ? 'Subscribe' : 'Add account'}</button>
+      {:else if pick === 'imap'}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={addMail}>{busy ? 'Connecting…' : 'Add mailbox'}</button>
       {:else if (pick === 'google' || pick === 'microsoft') && app.providers[pick]}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={signIn}>{busy ? 'Waiting for the browser…' : `Sign in with ${pick === 'google' ? 'Google' : 'Microsoft'}`}</button>
       {:else}<button class="btn" onclick={close}>Close</button>{/if}
     </div>
