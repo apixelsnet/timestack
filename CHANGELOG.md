@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **Installer and portable zip**, and **updates**: a daily check, Ask before installing (default), Install automatically or Off, signed releases, the Update available dialog with what's new, and `timestack update`.
 - **Encrypted backups** (Argon2id and XChaCha20-Poly1305) to a folder, automatic every day or week, with restore; mail older than the offline period frees its space.
 - **Import** of .ics, .eml and .mbox files and of Thunderbird accounts and Local Folders.
 - **Insights**: balance against goals, planned and done, focus, meeting load, tasks, habits and a weekly review, week by week.

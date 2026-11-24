@@ -27,7 +27,7 @@ ssh "$host" "docker build -q -t timestack-build $remote/src/build >/dev/null"
 
 # Sign-in client IDs (docs/features/04-google.md, 05-microsoft.md), when set.
 provider_env=""
-for name in TIMESTACK_GOOGLE_CLIENT_ID TIMESTACK_GOOGLE_CLIENT_SECRET TIMESTACK_MS_CLIENT_ID; do
+for name in TIMESTACK_GOOGLE_CLIENT_ID TIMESTACK_GOOGLE_CLIENT_SECRET TIMESTACK_MS_CLIENT_ID TIMESTACK_UPDATE_URL TIMESTACK_UPDATE_KEY; do
   if [ -n "${!name:-}" ]; then provider_env+=" -e $name=$(printf %q "${!name}")"; fi
 done
 
@@ -52,5 +52,6 @@ run "bash build/ci.sh"
 echo "==> fetch"
 mkdir -p dist
 scp -q "$host:$remote/target/x86_64-pc-windows-msvc/release/timestack.exe" dist/timestack.exe
+scp -q "$host:$remote/target/package/*" dist/
 scp -q "$host:$remote/src/Cargo.lock" Cargo.lock
 ls -l dist/timestack.exe

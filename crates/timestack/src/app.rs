@@ -184,12 +184,17 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::import_mail,
             commands::import_mail_path,
             commands::thunderbird_scan,
+            commands::update_status,
+            commands::update_check,
+            commands::update_install,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;
             crate::sync::start(app.handle().clone());
             crate::reminders::start(app.handle().clone());
             crate::mail::start(app.handle().clone());
+            crate::update::start(app.handle().clone());
+            crate::update::remove_previous();
             register_shortcut(app.handle(), &settings.global_key);
             sync_jumplist(settings.jumplist);
             #[cfg(windows)]
@@ -339,7 +344,7 @@ pub fn handle_uri(app: &AppHandle, uri: &str) {
     } else if let Some(id) = rest.strip_prefix("open/") {
         let command = format!("open:{id}");
         show_window(app, Some(command.as_str()));
-    } else if matches!(rest, "new-event" | "new-mail" | "focus") {
+    } else if matches!(rest, "new-event" | "new-mail" | "focus" | "update") {
         show_window(app, Some(rest));
     } else {
         show_window(app, Some("today"));

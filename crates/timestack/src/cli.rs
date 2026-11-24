@@ -20,6 +20,7 @@ Usage:
   timestack                      Start TimeStack (tray icon and window)
   timestack add <words>          Add an event, such as: timestack add Lunch with Sam fri 12:30 #life
   timestack agenda [--days N]    Show the next N days (1 to 31, default 1)
+  timestack update [--check]     Install a newer release (or only look for one)
   timestack --version            Show the version";
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -37,6 +38,7 @@ fn run_command(args: &[String]) -> Result<()> {
     match args.first().map(String::as_str) {
         Some("add") => add(args.get(1..).unwrap_or_default()),
         Some("agenda") => agenda(args.get(1..).unwrap_or_default()),
+        Some("update") => crate::update::cli(args.get(1..).unwrap_or_default(), &std::sync::Mutex::new(open()?)),
         Some("--version" | "-V") => {
             println!("TimeStack {}", env!("CARGO_PKG_VERSION"));
             Ok(())

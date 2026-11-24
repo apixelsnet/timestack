@@ -1,11 +1,12 @@
 # Build image for TimeStack: the pinned Rust toolchain plus cargo-xwin for the
 # Windows MSVC target, cargo-deny for dependency checks, minisign for test
-# releases, and Node for the Svelte front end. The first layers match
+# releases, NSIS and zip for the installer and portable zip, and Node for the
+# Svelte front end. The first layers match
 # Huedra's image, so the server reuses them.
 FROM rust:1.99.1-bookworm
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends clang lld llvm minisign \
+ && apt-get install -y --no-install-recommends clang lld llvm minisign nsis zip \
  && rm -rf /var/lib/apt/lists/*
 
 RUN rustup component add rustfmt clippy \

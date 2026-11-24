@@ -8,6 +8,8 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+minisign-verify.workspace = true
+sha2.workspace = true
 getrandom.workspace = true
 jiff.workspace = true
 serde.workspace = true

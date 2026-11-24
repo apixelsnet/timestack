@@ -168,6 +168,9 @@ export interface Settings {
   backupDir: string;
 }
 
+export type NoteLine = { kind: 'heading' | 'item'; text: string };
+export interface UpdateOffer { version: string; notes: NoteLine[]; more: number; changelog: string | null }
+export interface UpdateStatus { available: boolean; current: string; offer: UpdateOffer | null; checked: number | null }
 export interface TbAccount { name: string; address: string; imap: string; smtp: string }
 export interface TbProfile { name: string; accounts: TbAccount[]; folders: [string, string, number][] }
 export interface BackupFile { path: string; name: string; bytes: number; at: number }

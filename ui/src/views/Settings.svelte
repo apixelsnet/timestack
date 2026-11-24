@@ -127,9 +127,15 @@
 
   // ---------------- about
   let check = $state<'idle' | 'checking' | 'done'>('idle');
-  function checkUpdates() {
+  let updateSaid = $state('');
+  async function checkUpdates() {
     check = 'checking';
-    setTimeout(() => { check = 'done'; }, 600);
+    try {
+      const offer = await backend.updateCheck();
+      if (offer) { app.update = offer; updateSaid = `TimeStack ${offer.version} is available.`; }
+      else updateSaid = `TimeStack ${app.version} is up to date.`;
+    } catch (e) { updateSaid = typeof e === 'string' ? e : e instanceof Error ? e.message : 'The check did not succeed.'; }
+    check = 'done';
   }
   async function resetAll() {
     try {
@@ -542,7 +548,7 @@
     <h2>About</h2>
     <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>Version {app.version} · Preview · Windows 11, 64-bit</span><span>All your calendars and mail, sorted into spaces.</span></div><button class="btn" onclick={() => open(REPO + '/blob/main/CHANGELOG.md')}><Icon name="ext" size={14} />What’s new</button></div></div>
     <div class="sgroup"><h3>Updates</h3>
-      <div class="srow"><div class="tx"><b>Check for updates</b><span role="status">{check === 'checking' ? 'Checking for updates…' : check === 'done' ? 'Updates are not set up in this build yet: TimeStack has no published release to check against.' : 'Not checked yet.'}</span></div><div class="ctl"><button type="button" class="btn" disabled={check === 'checking'} onclick={checkUpdates}>{check === 'checking' ? 'Checking…' : 'Check for updates'}</button></div></div>
+      <div class="srow"><div class="tx"><b>Check for updates</b><span role="status">{check === 'checking' ? 'Checking for updates…' : check === 'done' ? updateSaid : 'Not checked yet.'}</span></div><div class="ctl"><button type="button" class="btn" disabled={check === 'checking'} onclick={checkUpdates}>{check === 'checking' ? 'Checking…' : 'Check for updates'}</button></div></div>
       <div class="srow"><div class="tx"><b>Automatic updates</b><span>{{ ask: 'TimeStack checks once a day and asks before installing.', install: 'TimeStack checks once a day and installs when you are not busy.', off: 'No automatic checks. Use Check for updates.' }[S.updates]}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.updates} onchange={changed} aria-label="Automatic updates"><option value="ask">Ask before installing</option><option value="install">Install automatically</option><option value="off">Off</option></select></div></div>
       <div class="srow"><div class="tx"><b>Get preview builds</b><span>New versions a little before everyone else. They can have rough edges.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.beta} onchange={changed} aria-label="Get preview builds" /></div></div>
       <div class="provnote"><Icon name="shield" size={14} /><span>Every update is signed. TimeStack checks the signature and the file before installing, and an update never touches your settings, mail or calendars.</span></div>

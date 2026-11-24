@@ -17,6 +17,7 @@ pub mod recur;
 pub mod reminders;
 pub mod settings;
 pub mod space;
+pub mod update;
 
 pub use account::{Account, AccountKind};
 pub use color::Color;

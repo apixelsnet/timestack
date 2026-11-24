@@ -2,6 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { Backend } from './index';
+import type { UpdateOffer } from '../types';
 
 declare global { interface Window { __TIMESTACK_CMD__?: string | null } }
 
@@ -65,6 +66,10 @@ export function tauriBackend(): Backend {
     importMail: (account, files) => invoke('import_mail', { account, files }),
     importMailPath: (account, path) => invoke('import_mail_path', { account, path }),
     thunderbirdScan: () => invoke('thunderbird_scan'),
+    updateStatus: () => invoke('update_status'),
+    updateCheck: () => invoke('update_check'),
+    updateInstall: () => invoke('update_install'),
+    onUpdate: (handler) => { void listen<UpdateOffer>('update-available', (e) => handler(e.payload)); },
     onMail: (handler) => {
       void listen<string>('mail-sent', (e) => handler('sent', e.payload));
       void listen<string>('mail-error', (e) => handler('error', e.payload));
