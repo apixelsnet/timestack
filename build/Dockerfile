@@ -7,6 +7,8 @@ FROM rust:1.99.1-bookworm
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld llvm minisign nsis zip \
+    libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config \
+    xvfb xauth file desktop-file-utils \
  && rm -rf /var/lib/apt/lists/*
 
 RUN rustup component add rustfmt clippy \
@@ -28,3 +30,7 @@ ARG NODE_VERSION=24.16.0
 RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
   | tar -xJ -C /usr/local --strip-components=1 \
  && node --version
+
+# appimagetool for the Linux AppImage (run with --appimage-extract-and-run, no FUSE).
+ARG APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+RUN curl -fsSL "$APPIMAGETOOL_URL" -o /usr/local/bin/appimagetool && chmod +x /usr/local/bin/appimagetool

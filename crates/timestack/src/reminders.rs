@@ -64,7 +64,19 @@ pub(crate) fn show(app: &AppHandle, xml: String) {
             tracing::warn!("notification: {e}");
         }
         #[cfg(not(windows))]
-        let _ = xml;
+        {
+            // Elsewhere the "XML" is "title: line" (see `timestack_win_xml`).
+            let (title, body) = xml.split_once(": ").unwrap_or((xml.as_str(), ""));
+            #[cfg(target_os = "linux")]
+            let shown = timestack_linux::notify(title, body);
+            #[cfg(target_os = "macos")]
+            let shown = timestack_mac::notify(title, body);
+            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+            let shown: Result<(), String> = Err(format!("{title}: {body}"));
+            if let Err(e) = shown {
+                tracing::warn!("notification: {e}");
+            }
+        }
     });
 }
 

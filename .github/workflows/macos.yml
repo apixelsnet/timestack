@@ -1,0 +1,57 @@
+# Builds TimeStack for macOS (Apple silicon and Intel) as a .dmg, signed and
+# notarized when the Apple secrets are set. Run by hand (Actions > macOS >
+# Run workflow): macOS runners cost more minutes on a private repository.
+#
+# Secrets it reads (all optional; without them the .dmg is unsigned):
+#   APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD,
+#   APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID
+#
+# Feature doc: docs/features/33-macos.md
+name: macOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Rust
+        run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1 && rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Front end
+        run: cd ui && npm ci && npm run build
+      - name: Tests
+        run: cargo test --locked -p timestack-core -p timestack-store -p timestack-mac -p timestack
+      - name: Signing certificate
+        if: env.APPLE_CERTIFICATE != ''
+        env:
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$APPLE_CERTIFICATE" | base64 --decode > cert.p12
+          security create-keychain -p ci build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain
+          security import cert.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain
+          rm cert.p12
+      - name: Build the .app and .dmg
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cargo install tauri-cli --locked --version "^2"
+          cd crates/timestack
+          cargo tauri build --target universal-apple-darwin --bundles app,dmg \
+            --config '{"bundle":{"active":true,"icon":["icons/icon.png"],"macOS":{"minimumSystemVersion":"12.0"}}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timestack-macos
+          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg

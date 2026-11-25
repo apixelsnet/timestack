@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=TimeStack
+Comment=Calendar and email, sorted into spaces
+Exec=timestack %u
+Icon=timestack
+Terminal=false
+Categories=Office;Calendar;Email;
+MimeType=x-scheme-handler/timestack;
+StartupWMClass=timestack

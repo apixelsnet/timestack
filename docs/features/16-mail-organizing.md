@@ -22,3 +22,6 @@ Not verified: rules and unsubscribe (next).
 - Gmail and Outlook: archive, delete, spam and back to inbox, star and read go through their APIs.
 Verified: Rust test (rules); e2e (adding a rule; unsubscribing archives the email).
 Not verified: one-click unsubscribe against a real sender.
+
+## Result (2026-11-25) — known issue
+A star (or read mark) set on an IMAP message while a sync is reading that folder can show the old state until the next sync, because the sync writes what it read from the server. The release exe test waits for it to settle (it does within seconds).

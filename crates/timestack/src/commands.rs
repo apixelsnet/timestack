@@ -509,7 +509,7 @@ pub async fn mail_auto_reply(
 
 // ------------------------------------------------------------ live sync, holds, export (24, 25)
 
-/// Makes "TimeStack · <space>" at a Google or Microsoft account; returns the calendar ID.
+/// Makes the "TimeStack · Space" calendar at a Google or Microsoft account; returns its ID.
 #[tauri::command]
 pub async fn mirror_calendar(app: tauri::AppHandle, account: Id, name: String) -> Res<String> {
     let a = sync::with_store(&app, |s| s.accounts())?
