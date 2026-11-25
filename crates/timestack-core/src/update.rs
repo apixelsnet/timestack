@@ -73,15 +73,47 @@ pub fn is_available() -> bool {
     PUBLIC_KEY.is_some_and(|k| !k.trim().is_empty()) && RELEASE_URL.is_some_and(|u| ReleaseUrl::parse(u).is_ok())
 }
 
-/// A version: three numbers.
+/// A pre-release stage, in Semantic Versioning order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Stage {
+    /// `alpha`.
+    Alpha,
+    /// `beta`.
+    Beta,
+    /// `rc`, a release candidate.
+    Rc,
+}
+
+impl Stage {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Alpha => "alpha",
+            Self::Beta => "beta",
+            Self::Rc => "rc",
+        }
+    }
+}
+
+/// A version under Semantic Versioning: three numbers, and for a pre-release
+/// a stage and its number (`0.2.0-beta.1`). A pre-release comes before its
+/// release: `0.2.0-alpha.2` < `0.2.0-beta.1` < `0.2.0-rc.1` < `0.2.0`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Version([u32; 3]);
+pub struct Version {
+    core: [u32; 3],
+    pre: Option<(Stage, u32)>,
+}
 
 impl Version {
     /// This build's version.
     #[must_use]
     pub fn current() -> Self {
-        env!("CARGO_PKG_VERSION").parse().unwrap_or(Self([0, 0, 0]))
+        env!("CARGO_PKG_VERSION").parse().unwrap_or(Self { core: [0, 0, 0], pre: None })
+    }
+
+    /// Whether this is a pre-release (alpha, beta or release candidate).
+    #[must_use]
+    pub fn is_pre(&self) -> bool {
+        self.pre.is_some()
     }
 }
 
@@ -93,8 +125,18 @@ impl PartialOrd for Version {
 
 impl Ord for Version {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.0.cmp(&other.0)
+        self.core.cmp(&other.core).then_with(|| match (self.pre, other.pre) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(a), Some(b)) => a.cmp(&b),
+        })
     }
+}
+
+fn number(piece: &str) -> Option<u32> {
+    let ok = !piece.is_empty() && piece.bytes().all(|b| b.is_ascii_digit()) && (piece == "0" || !piece.starts_with('0'));
+    if ok { piece.parse().ok() } else { None }
 }
 
 impl FromStr for Version {
@@ -102,26 +144,45 @@ impl FromStr for Version {
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let bad = || UpdateError::BadVersion(text.to_owned());
-        let mut parts = [0_u32; 3];
-        let mut split = text.trim().split('.');
-        for part in &mut parts {
-            let piece = split.next().ok_or_else(bad)?;
-            if piece.is_empty() || !piece.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(bad());
-            }
-            *part = piece.parse().map_err(|_| bad())?;
+        let text = text.trim();
+        let (core_text, pre_text) = match text.split_once('-') {
+            Some((c, p)) => (c, Some(p)),
+            None => (text, None),
+        };
+        let mut core = [0_u32; 3];
+        let mut split = core_text.split('.');
+        for part in &mut core {
+            *part = split.next().and_then(number).ok_or_else(bad)?;
         }
         if split.next().is_some() {
             return Err(bad());
         }
-        Ok(Self(parts))
+        let pre = match pre_text {
+            None => None,
+            Some(p) => {
+                let (stage, n) = p.split_once('.').ok_or_else(bad)?;
+                let stage = match stage {
+                    "alpha" => Stage::Alpha,
+                    "beta" => Stage::Beta,
+                    "rc" => Stage::Rc,
+                    _ => return Err(bad()),
+                };
+                let n = number(n).filter(|n| *n > 0).ok_or_else(bad)?;
+                Some((stage, n))
+            }
+        };
+        Ok(Self { core, pre })
     }
 }
 
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [a, b, c] = self.0;
-        write!(f, "{a}.{b}.{c}")
+        let [a, b, c] = self.core;
+        write!(f, "{a}.{b}.{c}")?;
+        if let Some((stage, n)) = self.pre {
+            write!(f, "-{}.{n}", stage.name())?;
+        }
+        Ok(())
     }
 }
 
@@ -450,7 +511,21 @@ mod tests {
         for bad in ["1.2", "1.2.3.4", "1.x.3", "", "1..3"] {
             assert!(bad.parse::<Version>().is_err(), "{bad}");
         }
-        assert!(Version::current().to_string().split('.').count() == 3, "this build has three numbers");
+        assert!(Version::current().to_string().parse::<Version>().is_ok(), "this build's version reads back");
+    }
+
+    #[test]
+    fn pre_releases_follow_semantic_versioning() {
+        let v = |t: &str| t.parse::<Version>().unwrap();
+        let order = ["0.1.0", "0.2.0-alpha.1", "0.2.0-alpha.2", "0.2.0-beta.1", "0.2.0-beta.10", "0.2.0-rc.1", "0.2.0", "0.2.1", "1.0.0-rc.1", "1.0.0"];
+        for w in order.windows(2) {
+            assert!(v(w[0]) < v(w[1]), "{} before {}", w[0], w[1]);
+        }
+        assert!(v("0.2.0-beta.1").is_pre() && !v("0.2.0").is_pre(), "pre-release or not");
+        assert_eq!(v("0.2.0-beta.1").to_string(), "0.2.0-beta.1", "written back");
+        for bad in ["0.2.0-beta", "0.2.0-beta.0", "0.2.0-gamma.1", "0.2.0-beta.01", "01.2.0", "0.2.0-", "0.2.0+build"] {
+            assert!(bad.parse::<Version>().is_err(), "{bad}");
+        }
         let u = ReleaseUrl::parse("https://github.com/apixelsnet/timestack/releases/download/update-channel/").unwrap();
         assert_eq!(u.project_page().as_deref(), Some("https://github.com/apixelsnet/timestack"), "project page");
         assert_eq!(

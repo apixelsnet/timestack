@@ -16,7 +16,7 @@ InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TimeS
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "TimeStack ${VERSION}"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${VERSION_NUM}.0"
 VIAddVersionKey "ProductName" "TimeStack"
 VIAddVersionKey "FileDescription" "TimeStack installer"
 VIAddVersionKey "FileVersion" "${VERSION}"

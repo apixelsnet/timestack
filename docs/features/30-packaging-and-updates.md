@@ -51,3 +51,13 @@ Code: `build/next-version.sh`, the Pick the version and Date the changelog steps
 Verified: the script on this repository (v0.1.0 and a `feat!:` since: auto 0.2.0, patch refused, minor 0.2.0, major 1.0.0, 0.1.5 refused, 0.1.0 not above, 1.2 not a version) and on a scratch repository (first release from Cargo.toml, nothing to release, fix 1.4.3, feat 1.5.0, breaking 2.0.0 with minor refused); the workflow file parses.
 Not verified: a release run with the new steps (the next release).
 
+## Result (2026-11-25) — pre-releases
+Code: `Version` and `Stage` in `crates/timestack-core/src/update.rs`, `wanted` in `crates/timestack/src/update.rs`, `build/next-version.sh` (third argument: alpha, beta or rc), `build/set-version.sh`, `VERSION_NUM` in `build/package.sh` and `build/installer.nsi`, the `prerelease` input and tag patterns in `.github/workflows/release.yml`.
+- Versions are Semantic Versioning with an optional pre-release `-alpha.N`, `-beta.N` or `-rc.N`; a pre-release comes before its release (`0.2.0-alpha.2` < `0.2.0-beta.1` < `0.2.0-rc.1` < `0.2.0`).
+- A pre-release is offered only with Get preview builds on (Settings › About), or when the running build is a pre-release itself; a release is offered to everyone.
+- The Release workflow's **prerelease** choice makes the next pre-release of the version the changes need, numbered after the ones tagged; going back a stage is refused. A pre-release is a GitHub pre-release and leaves CHANGELOG.md alone; a release is marked the latest.
+- The installer's Windows file version uses the numbers only (`0.2.0.0` for `0.2.0-beta.1`).
+
+Verified: core unit tests (order, reading and writing, refused forms); the script on this repository (`auto`, `beta`: 0.2.0-beta.1) and on a scratch repository (beta.1, beta.2, a repeated beta refused, rc.1, beta and alpha after an rc refused, rc.2, 0.2.0 from an rc with no new commits, pushed pre-release and release tags, nothing to release after 0.2.0); the workflow file parses.
+Not verified: a release run building a pre-release (the next one).
+

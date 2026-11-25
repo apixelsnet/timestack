@@ -104,6 +104,15 @@ fn offer_of(version: Version, notes: Option<&str>) -> Offer {
     Offer { version: version.to_string(), notes: shown, more, changelog }
 }
 
+/// Whether `version` may be offered: newer than this build, and for a
+/// pre-release only with Get preview builds on (Settings › About) or when this
+/// build is a pre-release itself.
+fn wanted(store: &Store, version: Version) -> bool {
+    let current = Version::current();
+    let previews = store.settings().ok().and_then(|s| s.get("beta").and_then(serde_json::Value::as_bool)).unwrap_or(false);
+    version > current && (!version.is_pre() || previews || current.is_pre())
+}
+
 /// Checks for a newer release and records the result. `None`: up to date.
 pub async fn check(store: &std::sync::Mutex<Store>, from: Option<&Path>) -> Result<Option<Offer>, String> {
     let src = source(from)?;
@@ -113,7 +122,8 @@ pub async fn check(store: &std::sync::Mutex<Store>, from: Option<&Path>) -> Resu
         store.lock().map_err(|_| "The database is not available.".to_owned())?.set_meta(k, v).map_err(|e| e.to_string())
     };
     put("update:checked", Some(&now))?;
-    if r.version <= Version::current() {
+    let wanted = wanted(&*store.lock().map_err(|_| "The database is not available.".to_owned())?, r.version);
+    if !wanted {
         put("update:version", None)?;
         put("update:notes", None)?;
         return Ok(None);
@@ -133,7 +143,7 @@ pub async fn check(store: &std::sync::Mutex<Store>, from: Option<&Path>) -> Resu
 /// The recorded state.
 pub fn status(store: &Store) -> Status {
     let version =
-        store.meta("update:version").ok().flatten().and_then(|v| v.parse::<Version>().ok()).filter(|v| *v > Version::current());
+        store.meta("update:version").ok().flatten().and_then(|v| v.parse::<Version>().ok()).filter(|v| wanted(store, *v));
     let notes = store.meta("update:notes").ok().flatten();
     Status {
         available: update::is_available(),

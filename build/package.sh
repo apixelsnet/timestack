@@ -25,7 +25,8 @@ printf 'TimeStack keeps its data in this folder while it is here.\r\nDelete this
 rm -rf "$stage"
 
 # Installer (per user, no administrator rights).
-makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DEXE="$(realpath "$exe")" -DICON="$root/crates/timestack/icons/icon.ico" \
+# Windows file versions are four numbers: a pre-release (0.2.0-beta.1) gives 0.2.0.0.
+makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$version" -DVERSION_NUM="${version%%-*}" -DEXE="$(realpath "$exe")" -DICON="$root/crates/timestack/icons/icon.ico" \
   -DLICENSE="$root/LICENSE" -DOUT="$out/TimeStack-$version-setup.exe" "$root/build/installer.nsi"
 
 # Release files for the update channel.
