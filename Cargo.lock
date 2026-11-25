@@ -5193,7 +5193,7 @@ dependencies = [
 
 [[package]]
 name = "timestack"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "jiff 1.0.3",
@@ -5226,7 +5226,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-ai"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jiff 1.0.3",
  "reqwest",
@@ -5240,7 +5240,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-calendar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.3.4",
  "jiff 1.0.3",
@@ -5257,7 +5257,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.3.4",
  "jiff 1.0.3",
@@ -5270,7 +5270,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-linux"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "keyring",
  "notify-rust",
@@ -5279,7 +5279,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-mac"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "keyring",
  "notify-rust",
@@ -5288,7 +5288,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-mail"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ammonia",
  "async-imap",
@@ -5309,14 +5309,14 @@ dependencies = [
 
 [[package]]
 name = "timestack-os"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "timestack-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -5332,7 +5332,7 @@ dependencies = [
 
 [[package]]
 name = "timestack-win"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror 2.0.21",
  "timestack-os",

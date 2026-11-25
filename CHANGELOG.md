@@ -4,6 +4,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+## 0.2.0 (2026-11-25)
+
 ### Added
 - **Pre-releases** (such as 0.2.0-beta.1, before 0.2.0) for people who turn on **Get preview builds** *(Settings › About)*; everyone else is offered only releases.
 - **Export and import settings**: your settings and spaces in one file, to set up another PC the same way; then sign in to your accounts there. *(Settings › Backup and restore, and the first-start setup)*
