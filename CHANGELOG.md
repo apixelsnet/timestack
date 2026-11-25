@@ -5,6 +5,9 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **Guides**: a step-by-step [setup guide](docs/SETUP.md) for people using TimeStack, and a [maintainer guide](docs/MAINTAINER-GUIDE.md) for the release key, Google and Microsoft sign-in, releases, the macOS build and the sync server.
+- **Releases started by hand**: Actions › Release › Run workflow picks the next version (patch, minor or major, or an exact one) and tags it.
+- **HTTPS for the sync server**: an optional Caddy service (`docker compose --profile https up -d`) that gets its own certificate for your domain.
 - **Linux** (preview): the same app on Linux with the Secret Service, desktop notifications, an AppImage and a Flatpak manifest. **macOS** (preview): the Keychain, notifications, and a workflow that builds a signed, notarized .dmg.
 - **TimeStack account and devices** on your own sync server (axum and Postgres): spaces, tasks, TimeStack's own events, habits, countdowns and settings sync between PCs; private subscribe links per space; a booking page that turns requests into events.
 - **AI** (optional): Summarize, Draft reply and Find dates in mail, Ask about your plans and Write my brief on Today, Check connection; Anthropic (Claude Opus 5.5 by default), OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server; per-space switches and a preview of what is sent; a read-only local MCP server (`timestack mcp`).

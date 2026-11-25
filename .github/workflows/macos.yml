@@ -17,6 +17,9 @@ jobs:
     runs-on: macos-latest
     env:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      TIMESTACK_GOOGLE_CLIENT_ID: ${{ vars.TIMESTACK_GOOGLE_CLIENT_ID }}
+      TIMESTACK_GOOGLE_CLIENT_SECRET: ${{ secrets.TIMESTACK_GOOGLE_CLIENT_SECRET }}
+      TIMESTACK_MS_CLIENT_ID: ${{ vars.TIMESTACK_MS_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

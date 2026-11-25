@@ -1,7 +1,12 @@
 # TimeStack sync server and its Postgres database, for your own server.
 # Put a strong POSTGRES_PASSWORD in .env next to this file, copy the built
 # timestack-server binary here, then: docker compose up -d --build
-# Serve it to the internet only through HTTPS (a reverse proxy in front).
+#
+# Serve it to the internet only through HTTPS. With a domain name pointing at
+# this server and ports 80 and 443 open to it, set DOMAIN in .env (such as
+# DOMAIN=sync.example.com) and start the https profile as well:
+#   docker compose --profile https up -d --build
+# Caddy then gets and renews a certificate for DOMAIN by itself.
 services:
   db:
     image: postgres:17
@@ -21,5 +26,17 @@ services:
       LISTEN: 0.0.0.0:8080
     ports:
       - "${PORT:-8480}:8080"
+  https:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [server]
+    command: caddy reverse-proxy --from ${DOMAIN:-set-DOMAIN-in-.env} --to server:8080
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy:/data
 volumes:
   db:
+  caddy:

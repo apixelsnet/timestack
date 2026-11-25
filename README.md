@@ -1,47 +1,98 @@
-# TimeStack
+<div align="center">
+  <img src="crates/timestack/icons/icon.png" width="128" alt="TimeStack logo">
+  <h1>TimeStack</h1>
+  <p><strong>All your calendars and mail, sorted into spaces.</strong><br>Life, Work, Studio and your own: one calendar and one inbox per part of your life, on Windows.</p>
+  <p>
+    <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F6CBD">
+    <img alt="Linux and macOS: preview" src="https://img.shields.io/badge/Linux%20%7C%20macOS-preview-7A7574">
+    <img alt="Written in Rust" src="https://img.shields.io/badge/Rust-2024-CA5010?logo=rust&logoColor=white">
+    <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-498205"></a>
+    <a href="https://buymeacoffee.com/pixelsthecoder"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support-C19C00?logo=buymeacoffee&logoColor=white"></a>
+  </p>
+  <p>
+    <a href="../../releases"><strong>Download</strong></a> ·
+    <a href="docs/SETUP.md">Setup guide</a> ·
+    <a href="../../issues">Report a problem</a> ·
+    <a href="#support-the-project">Support the project</a>
+  </p>
+</div>
 
-All your calendars and mail, sorted into spaces. A native Windows app in Rust: a small tray agent and a Tauri 2 window drawn by the WebView2 that Windows 11 already has.
+> [!NOTE]
+> TimeStack is a **preview**. Every feature below is built and tested, but it has not yet been used by many people. Please [report anything](../../issues) that looks wrong.
 
-> **Preview.** TimeStack is being built in the open, feature by feature (`docs/features/`). Today it keeps your events, tasks, habits and countdowns on this PC; Google, Microsoft, iCloud and mail accounts come next.
+## Contents
 
-## What works now
+- [Why TimeStack](#why-timestack)
+- [Features](#features)
+- [Getting started](#getting-started)
+- [Frequently asked questions](#frequently-asked-questions)
+- [Command line](#command-line)
+- [Your own sync server](#your-own-sync-server)
+- [For developers](#for-developers)
+- [Support the project](#support-the-project)
+- [License](#license) · [Disclaimer](#disclaimer)
 
-| Feature | Where |
+## Why TimeStack
+
+Most people have a work calendar, a personal calendar, a family calendar and two or three mailboxes, each in its own app. TimeStack puts them all in one window and sorts them into **spaces**. When you are at work you see your work; in the evening you see your life. Free time is drawn on the calendar, so planning a habit or a focus block takes one click.
+
+TimeStack is a small native program written in Rust. It sits in the tray, starts with Windows, reminds you on time, and keeps everything on your PC. There is no TimeStack account to make and no telemetry.
+
+## Features
+
+| | |
 | --- | --- |
-| **Spaces**: Life, Work, Studio and your own, each with a color, active hours per day, a weekly goal, and auto-switch | Settings › Spaces, title bar |
-| **Today**: progress ring, up next, your day with free time and stacks, tasks, habits, countdowns, the week's balance, wins | Today |
-| **Calendar**: day, week, month and agenda; free time drawn; overlapping events stacked; load per day; drag to move; second time zone | Calendar |
-| **Quick add** in plain words: `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day` | **N**, **Ctrl+Alt+Space** from any app, the Add button, or the tray's New event |
-| **Mail** (Gmail, Outlook, and IMAP: Fastmail, iCloud, Yahoo, your own server): stacks, Screener, Attachments, search, safe HTML with images blocked, snooze onto the calendar, pin, mute, email to task, dates found in mail, answering invitations, rules, unsubscribe, automatic replies, Undo send, Send later, keyboard shortcuts | Mail |
-| **Reminders**: Windows notifications with Join and Snooze, catch-up after sleep, quiet hours, morning digest; the tray shows what is next | Settings › Notifications |
-| **Command palette** over actions, events, tasks, spaces and settings | **Ctrl+K** |
-| **Focus timer**, **habits** with streaks and one-click planning into free time, **countdowns** | Today |
-| **Tray agent**: starts with Windows (quietly or with the window), single instance | Settings › General |
-| **Accounts**: Google and Microsoft 365 / Outlook.com (sign-in in the browser, two-way), iCloud, Fastmail, Nextcloud and other CalDAV servers (two-way), calendar links (.ics, webcal), and .ics file imports | Settings › Accounts |
-| **Live sync and busy holds**: keep a space's events in a "TimeStack · Space" calendar for your phone, or show them as Busy in another account's calendar | Settings › Accounts |
-| **Export .ics** of a space or of everything | Calendar › Share |
-| **Import tasks** from Google Tasks, Microsoft To Do and Todoist | Settings › Accounts |
-| **Insights**: a week's balance against goals, planned and done, focus, meetings, overdue tasks, habits, weekly review | Insights |
-| **Encrypted backups** to a folder or a shared folder on your home server, every day or week, and restore on a new PC | Settings › Backup |
-| **Import** .ics, .eml and .mbox files, and Thunderbird accounts and Local Folders | Settings › Import |
-| **AI** (optional, off until you add a key): email summaries, reply drafts, dates found in mail, questions about your plans, a daily brief; Claude, OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server; a read-only local MCP server | Settings › AI, Mail, Today |
-| **TimeStack account** on your own sync server: spaces, tasks, habits, countdowns and settings on every PC; private subscribe links; a booking page | Settings › Devices and sharing |
-| **Jump list** on the taskbar icon: New event, New email, Today, Start focus | Settings › General |
-| **Repeating events**: every day, weekday, week, 2 weeks, month (date or nth weekday), year; delete one time or all | Event editor |
-| `timestack add …` and `timestack agenda [--days N]` from any terminal | Command line |
-| Light and dark themes, accent color, density, text size, reduced motion, stronger borders, rebindable shortcuts | Settings |
+| **Spaces** | Life, Work, Studio and your own, each with a color, active hours, a weekly goal and auto-switch. Every calendar and mailbox belongs to a space. *(Settings › Spaces)* |
+| **Today** | A progress ring, what is up next, your day with free time, tasks, habits, countdowns, the week's balance and your wins. |
+| **Calendar** | Day, week, month and agenda views. Free time is drawn, overlapping events are stacked, drag to move, a second time zone, repeating events. |
+| **Quick add in plain words** | `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day`. Press **N** in the window, or **Ctrl+Alt+Space** from any app. |
+| **Mail** | Gmail, Outlook and any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server): stacks, Screener, attachments, search, snooze onto the calendar, email to task, answering invitations, rules, unsubscribe, automatic replies, Undo send and Send later. |
+| **Accounts** | Google, Microsoft 365 and Outlook.com, iCloud, Fastmail, Nextcloud and other CalDAV servers, calendar links (.ics, webcal) and .ics files. *(Settings › Accounts)* |
+| **Reminders** | Windows notifications with Join and Snooze, catch-up after sleep, quiet hours and a morning digest. *(Settings › Notifications)* |
+| **Focus, habits and countdowns** | A focus timer, habits with streaks planned into your free time, and countdowns to the days that matter. |
+| **Insights** | The week's balance against your goals, planned against done, focus time, meetings, overdue tasks and a weekly review. |
+| **Copies in other calendars** | Keep a space's events in a calendar your phone can see, or show them as Busy in another calendar. Export any space as .ics. |
+| **Import** | Tasks from Google Tasks, Microsoft To Do and Todoist; .ics, .eml and .mbox files; Thunderbird accounts and Local Folders. |
+| **Encrypted backups** | To a folder or a shared folder on your home server, every day or week, and restore on a new PC. *(Settings › Backup and restore)* |
+| **AI, if you want it** | Off until you add a key. Email summaries, reply drafts, dates found in mail, questions about your plans and a daily brief, with Claude, OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server. Nothing is sent without your click. *(Settings › AI)* |
+| **Every PC the same** | Sign in to your own TimeStack sync server and your spaces, tasks, habits, countdowns and settings follow you. Private subscribe links and a booking page too. *(Settings › Devices and sharing)* |
+| **Made for Windows** | Tray icon, start with Windows, taskbar jump list, light and dark themes, accent color, text size, rebindable shortcuts and the command palette (**Ctrl+K**). |
+| **Private** | Everything is stored on your PC; passwords are kept in Windows Credential Manager. See [PRIVACY.md](PRIVACY.md). |
 
-Everything is stored in one SQLite database in `%LOCALAPPDATA%\TimeStack`; passwords for accounts are kept in Windows Credential Manager. No telemetry.
+## Getting started
 
-## Install
+1. Download **`TimeStack-<version>-setup.exe`** from the newest [release](../../releases).
+2. Open it. It installs for your user only and does not need administrator rights.
+3. TimeStack opens. Go to **Settings › Accounts**, choose **Add account**, and connect your calendars and mail.
 
-Download `TimeStack-<version>-setup.exe` (installs for your user, no administrator rights) or `TimeStack-<version>-portable.zip` (unzip anywhere; it keeps its data in the `data` folder beside it) from the [releases](https://github.com/apixelsnet/timestack/releases). TimeStack checks for updates once a day and asks before installing (Settings › About). Every update is signed; settings, mail and calendars are never touched.
+That is all. TimeStack stays in the tray when you close the window, and starts with Windows.
 
-On Linux, `TimeStack-<version>-x86_64.AppImage` runs on desktops with WebKitGTK 4.1 (GNOME, KDE); a Flatpak manifest is in `deploy/flatpak`. A macOS build (.dmg) is made by the macOS workflow. Both are previews: they are built and tested here, but not yet run on those desktops.
+Prefer no installer? Download **`TimeStack-<version>-portable.zip`**, unzip it anywhere (a USB stick works), and start `timestack.exe`. A portable copy keeps all its data in the `data` folder beside it.
+
+**Requirements:** Windows 10 or 11, 64-bit. Linux (AppImage) and macOS builds are previews.
+
+The **[setup guide](docs/SETUP.md)** walks through every step: installing, adding each kind of account, mail, backups, a second PC, AI, and fixing common problems.
+
+## Frequently asked questions
+
+**Does TimeStack send my data anywhere?**
+Only to the accounts you add (Google, Microsoft, your mail server and so on), to GitHub once a day to look for updates, and to the AI provider or sync server you choose, if you choose one. There is no telemetry. [PRIVACY.md](PRIVACY.md) lists every connection.
+
+**Why does Windows show "Windows protected your PC"?**
+TimeStack does not yet have a Windows code-signing certificate. Choose **More info**, then **Run anyway**. Every update is signed with the project's own key, and TimeStack installs an update only when that signature is valid.
+
+**Will an update change my settings or mail?**
+No. Updates replace only the program. TimeStack checks once a day and asks before installing (**Settings › About**).
+
+**I moved to a new PC. How do I get my things back?**
+Calendars and mail come back from their accounts by themselves. For everything else, restore a backup (**Settings › Backup and restore**) or sign in to your sync server (**Settings › Devices and sharing**). The [setup guide](docs/SETUP.md#9-move-to-a-new-pc-or-use-two-pcs) shows both.
+
+**Why does Google or Microsoft sign-in say it is not set up?**
+Google and Microsoft sign-in need a client ID that is built into official releases. A build made without it still works with iCloud, Fastmail, CalDAV, IMAP and calendar links.
 
 ## Command line
 
-```
+```text
 timestack                      Start TimeStack (tray icon and window)
 timestack add <words>          Add an event, such as: timestack add Lunch with Sam fri 12:30 #life
 timestack agenda [--days N]    Show the next N days (1 to 31, default 1)
@@ -50,18 +101,35 @@ timestack mcp                  Serve the read-only MCP server to an AI app (Sett
 timestack --version            Show the version
 ```
 
-## Sync server
+## Your own sync server
 
-TimeStack's account and device sync run on your own server: `deploy/sync-server/` has a Dockerfile and a compose file with Postgres. Build the server binary with `build/ci.sh` (`target/release/timestack-server`), copy it next to the compose file, set `POSTGRES_PASSWORD` in `.env`, and run `docker compose up -d --build`. Put it behind HTTPS before using it over the internet.
+The TimeStack account that keeps several PCs the same runs on **your own server**, not on a service run by someone else. `deploy/sync-server/` has everything needed to run it with Docker. The [maintainer guide](docs/MAINTAINER-GUIDE.md#7-run-your-own-sync-server) explains each step, including how to put it behind HTTPS.
 
-## Building
+## For developers
 
-The Rust code is built in a container (`build/Dockerfile`): `bash build/remote-build.sh` runs `build/ci.sh` (front end, format, clippy for Linux and Windows, cargo deny, tests, docs, the Windows release build) on a build server and copies `dist/timestack.exe`, the installer, the portable zip and the unsigned release files back. The front end alone: `cd ui && npm ci && npm run dev` serves the window in a browser with sample data.
+- **[CONTRIBUTING.md](CONTRIBUTING.md):** how to build, test and send a change.
+- **[Maintainer guide](docs/MAINTAINER-GUIDE.md):** the one-time setup for releases (the update signing key, Google and Microsoft sign-in), publishing a release, the macOS build and the sync server.
+- **`docs/features/`:** one short document per feature, with what was built, tested and not yet tested.
 
-Google and Microsoft sign-in need client IDs at build time: set `TIMESTACK_GOOGLE_CLIENT_ID` (and `TIMESTACK_GOOGLE_CLIENT_SECRET`, which Google issues for desktop apps) and `TIMESTACK_MS_CLIENT_ID` before `build/remote-build.sh`.
+The Rust code is built in a container (`build/Dockerfile`): `bash build/remote-build.sh` runs `build/ci.sh` (front end, format, clippy for Linux and Windows, cargo deny, tests, docs and the Windows release build) on a build server and copies `dist/timestack.exe`, the installer and the portable zip back. The window alone: `cd ui && npm ci && npm run dev` serves it in a browser with sample data. Tests: `cargo test` (part of `build/ci.sh`), `cd ui && npm run e2e` (the window against sample data) and `npm run e2e:app` (the built program, end to end).
 
-Tests: `cargo test` in the container (part of `build/ci.sh`), `cd ui && npm run e2e` (Playwright against the sample backend, fixed clock), and `npm run e2e:app` (Playwright driving the built `dist/timestack.exe` over WebView2's remote debugging, on a scratch data folder). See [CONTRIBUTING.md](CONTRIBUTING.md).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
-## Support
+## Support the project
 
-TimeStack is free and open source under the [Apache License 2.0](LICENSE). If it helps you, [star it on GitHub](https://github.com/apixelsnet/timestack) or [buy me a coffee](https://buymeacoffee.com/pixelsthecoder).
+If TimeStack is useful to you:
+
+- **Star the repository** on GitHub, so that others can find it.
+- **Support development** on [Buy Me a Coffee](https://buymeacoffee.com/pixelsthecoder).
+- **Report problems** and ideas in the [issues](../../issues).
+
+## License
+
+TimeStack is licensed under the [Apache License, Version 2.0](LICENSE).
+
+## Disclaimer
+
+- **Preview software.** TimeStack may contain bugs, and its behavior and settings may change between releases. Keep backups turned on.
+- **No warranty.** TimeStack is provided "as is", without warranty of any kind, as set out in sections 7 and 8 of the [license](LICENSE). Its authors are not liable for lost events, mail or other data.
+- **Not affiliated.** TimeStack is an independent project, not affiliated with, endorsed by or sponsored by Microsoft, Google, Apple, Fastmail, Todoist, Mozilla, Anthropic, OpenAI or any other provider it connects to. Product names and trademarks belong to their owners.
+- **AI-assisted development.** Parts of TimeStack's source code and documentation were written with the help of AI tools. Every change is reviewed and tested and must pass the project's automated checks, but mistakes can remain. Please report anything that looks wrong.

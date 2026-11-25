@@ -15,3 +15,7 @@ Code: `crates/timestack-mac` (secrets in the Keychain through `keyring` with the
 - Decided: the workflow does not run by itself, because macOS runners cost ten times the minutes on a private repository; the owner runs it once the Apple Developer secrets exist.
 Verified: the shared code and the Linux build of the same code (see 34); `timestack-mac` builds and its tests pass on Linux, where it refuses every call.
 Not verified: anything on macOS itself (no Mac here and the workflow was not run): the Keychain, notifications, the menu bar, the .dmg, signing and notarization. The Done when stays open until the workflow runs.
+
+## Result (2026-11-25) — sign-in in the macOS build
+Code: `.github/workflows/macos.yml` passes `TIMESTACK_GOOGLE_CLIENT_ID`, `TIMESTACK_GOOGLE_CLIENT_SECRET` and `TIMESTACK_MS_CLIENT_ID` to the build, as the Release workflow does. How to run it and the Apple secrets: `docs/MAINTAINER-GUIDE.md`, part 8.
+Not verified: a run on GitHub.
