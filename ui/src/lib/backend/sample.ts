@@ -46,7 +46,8 @@ function seed(): Db {
   add(addKey(today, 9), null, null, 'Tokyo', 'life', { icon: 'travel', endDate: addKey(today, 15), tags: ['travel'] });
   add(addKey(ws, -7), H(19), H(20), 'Piano lesson', 'studio', { icon: 'star', repeat: 'FREQ=WEEKLY;BYDAY=TH' });
   return {
-    settings: {},
+    // The sample opens on the first-start setup only with ?welcome in the address.
+    settings: { welcomed: typeof location === 'undefined' || !new URLSearchParams(location.search).has('welcome') },
     spaces: [
       { id: 'life', name: 'Life', color: '#C4314B', schedule: [all(0, 1440), all(1080, 1440), all(1080, 1440), all(1080, 1440), all(1080, 1440), all(1080, 1440), all(0, 1440)], hold: false, goalHours: 14 },
       { id: 'work', name: 'Work', color: '#0F6CBD', schedule: weekdays, hold: true, goalHours: 35 },

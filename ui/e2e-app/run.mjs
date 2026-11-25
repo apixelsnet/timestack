@@ -110,6 +110,28 @@ try {
   await page.waitForSelector('.app', { timeout: 15000 });
   check('window draws from the database', true);
 
+  // First-start setup (35): a fresh data folder opens on it.
+  await page.getByRole('heading', { name: 'Welcome to TimeStack' }).waitFor({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Set up TimeStack' }).click();
+  await page.getByLabel('Name of Studio').fill('E2E Studio');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('heading', { name: 'Calendars and mail' }).waitFor();
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  const auto0 = page.getByLabel('Start with Windows');
+  if (await auto0.isChecked()) await auto0.uncheck();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await page.getByRole('button', { name: 'Start using TimeStack' }).click();
+  await page.locator('.welcome').waitFor({ state: 'detached' });
+  await page.waitForTimeout(800);
+  {
+    const dbw = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
+    const st = JSON.parse(dbw.prepare("SELECT value FROM meta WHERE key='settings'").get()?.value ?? '{}');
+    dbw.close();
+    const bar = await page.locator('.titlebar .spaces').textContent();
+    check('first-start setup is shown once and saved', st.welcomed === true && st.autostart === false && !!bar?.includes('E2E Studio'), `welcomed ${st.welcomed}, autostart ${st.autostart}, spaces ${bar?.trim()}`);
+  }
+
   await page.locator('.rail .nav', { hasText: 'Settings' }).click();
   await page.locator('.snav button', { hasText: 'General' }).click();
   const auto = page.getByLabel('Start with Windows');
@@ -429,6 +451,10 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
     }
     const p2 = b2.contexts()[0].pages()[0];
     await p2.waitForSelector('.app', { timeout: 15000 });
+    // The fresh install opens on the first-start setup: I already use TimeStack › Restore a backup.
+    await p2.getByRole('button', { name: 'I already use TimeStack' }).click();
+    await p2.getByRole('button', { name: 'Restore a backup' }).click();
+    await p2.locator('.welcome').waitFor({ state: 'detached' });
     await p2.locator('.rail .nav', { hasText: 'Settings' }).click();
     await p2.locator('.snav button', { hasText: 'Backup' }).click();
     await p2.getByLabel('Backup folder').fill(backupDir);

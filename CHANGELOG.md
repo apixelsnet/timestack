@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **First-start setup**: a new install opens on a short setup for spaces, calendars and mail, reminders and startup, and backups, or brings your things from another PC. Skip it at any time, or run it again from Settings › General.
 - **Guides**: a step-by-step [setup guide](docs/SETUP.md) for people using TimeStack, and a [maintainer guide](docs/MAINTAINER-GUIDE.md) for the release key, Google and Microsoft sign-in, releases, the macOS build and the sync server.
 - **Releases started by hand**: Actions › Release › Run workflow picks the next version (patch, minor or major, or an exact one) and tags it.
 - **HTTPS for the sync server**: an optional Caddy service (`docker compose --profile https up -d`) that gets its own certificate for your domain.
@@ -33,3 +34,6 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 - **Quick add from any app** with Ctrl+Alt+Space (changeable), and changing an event's end by dragging its bottom edge.
 - **Repeating events** in the editor, and deleting one time or every time.
 - Settings: General, Appearance, Accessibility, Language and region, Keyboard (rebindable shortcuts), Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About.
+
+### Fixed
+- After a restore or a sync from another PC, new spaces, habits, countdowns and settings show at once instead of after a restart.

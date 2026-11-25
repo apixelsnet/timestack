@@ -23,3 +23,6 @@ Verified in Chromium and in the exe: light and dark themes, accent, density.
 
 ## Result (2026-11-25) — Insights
 `ui/src/views/Insights.svelte` uses cards (8 px corners), solid space colors for bars (planned is the space color mixed 35% into the sunken neutral; done is the solid color; a 2 px foreground line marks the goal), 28 px numbers for each card's figure, and the new `chart` icon in `ui/src/lib/icons.ts` for the rail.
+
+## Result (2026-11-25) — first-start setup
+Component: `ui/src/components/Welcome.svelte`, a modal on the usual scrim, 640 px wide. Welcome and You are ready use the 28 px display title with a 56 px accent tile (8 px corners); the steps use the 20 px dialog title, `srow` setting rows, the account choices as 4 px-corner tiles in two columns, and a progress bar of four 24×4 px segments (accent when reached). Solid colors only.
