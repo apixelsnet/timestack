@@ -1,6 +1,6 @@
 # Changelog
 
-Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATCH`.
+Changes that matter to people using TimeStack. Versions follow [Semantic Versioning](https://semver.org) (`MAJOR.MINOR.PATCH`).
 
 ## Unreleased
 

@@ -217,15 +217,15 @@ Once parts 2 to 5 are done, a release is started by hand from GitHub.
 1. Optional: write down what changed. Open `CHANGELOG.md` on GitHub, choose the pencil (**Edit**), and list the changes under `## Unreleased`. The release notes are made from that section.
 2. Open the repository's **Actions** tab.
 3. Choose **Release** in the list on the left.
-4. Choose **Run workflow** on the right. Leave the branch at **main**, and choose how far to move on from the last release:
+4. Choose **Run workflow** on the right. Leave the branch at **main**, and leave the version choice at **auto**. TimeStack follows [Semantic Versioning](https://semver.org): **auto** reads the titles of the changes since the last release (they follow Conventional Commits) and picks the version:
 
-   | Choice | When | Example |
+   | The changes include | Version | Example |
    | --- | --- | --- |
-   | **patch** | Only fixes | 0.2.0 → 0.2.1 |
-   | **minor** | New features | 0.2.1 → 0.3.0 |
-   | **major** | Big changes | 0.3.0 → 1.0.0 |
+   | A breaking change (`feat!:`, `fix!:`, or `BREAKING CHANGE:` in the description) | major; while the version is 0.y.z, minor | 1.4.2 → 2.0.0; 0.2.1 → 0.3.0 |
+   | A new feature (`feat:`) | minor | 0.2.1 → 0.3.0 |
+   | Only fixes and other changes | patch | 0.2.0 → 0.2.1 |
 
-   Or type an exact version, such as `0.2.0`, which wins over the choice. The very first release is the version in `Cargo.toml` (0.1.0).
+   You can choose **patch**, **minor** or **major**, or type an exact version such as `1.0.0`, but only one at least as big as the changes need: a smaller one stops the run in its first minute and says which version is needed. The very first release is the version in `Cargo.toml` (0.1.0).
 5. Leave **Publish the release** ticked. Untick it for a trial run: everything is built, tested and signed, nothing is published, and the installer and portable zip are kept with the run for one day.
 6. Choose the green **Run workflow** button.
 7. Wait for the green check mark. The first run takes about 35 minutes; later runs reuse the build image, downloads and compiled code kept from the run before, and are much quicker. A red cross means something failed: open the run, then the failed step, and read its last lines. A wrong signing key or password fails in the first minute (**Check the signing key**).
@@ -239,10 +239,10 @@ The workflow then:
 - updates the fixed **update-channel** release, which installed copies check once a day;
 - attaches winget manifests to the run, for a pull request to the winget catalog.
 
-If that version was already released, the run stops and says so.
+When the release is published, the workflow also adds a commit to **main** (`chore(release): <version>`) that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`. If that version was already released, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
 
 > [!TIP]
-> You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`.
+> You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`. The tag is checked the same way, so a version smaller than the changes need is refused.
 
 ---
 

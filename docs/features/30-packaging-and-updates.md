@@ -41,3 +41,13 @@ Code: `.github/workflows/release.yml`, `.github/workflows/macos.yml`.
 - Artifacts are kept for one day, as in Huedra and Mango: the winget manifests, a trial run's packages, and the macOS .dmg.
 Verified: v0.1.0 was published by a run without the caches (39 minutes): both signatures verify with the public key, the program matches the signed size and SHA-256, the portable zip holds the same program, the installer installs and uninstalls silently, and the released program passes the end-to-end run (42 of 42). Two trial runs on GitHub: the first filled the caches (33 minutes; about 2.9 GB of caches), the second took 8½ minutes (build image 1½ minutes instead of 11; check, test, build and package 3½ minutes instead of 24). Trial and winget artifacts expire after one day.
 Not verified: updates from an installed copy. The update files are on the update-channel release, but the repository is private, so GitHub answers 404 to a copy of TimeStack that is not signed in; they work once the repository is public.
+
+## Result (2026-11-25) — Semantic Versioning
+Code: `build/next-version.sh`, the Pick the version and Date the changelog steps in `.github/workflows/release.yml`.
+- The version follows Semantic Versioning, from the Conventional Commits titles and bodies since the last `v<version>` tag that is not on the commit being released: a breaking change is major (minor while 0.y.z), `feat` minor, anything else patch. Run workflow defaults to **auto**; patch, minor, major or an exact version are refused when smaller than that, or not above the last release. A pushed tag is checked the same way.
+- After publishing, a `chore(release): <version>` commit on main turns `## Unreleased` into `## <version> (<date>)` and sets the version in `Cargo.toml` and `Cargo.lock`; that commit alone is not a change to release.
+- The checkout fetches the whole history and tags.
+
+Verified: the script on this repository (v0.1.0 and a `feat!:` since: auto 0.2.0, patch refused, minor 0.2.0, major 1.0.0, 0.1.5 refused, 0.1.0 not above, 1.2 not a version) and on a scratch repository (first release from Cargo.toml, nothing to release, fix 1.4.3, feat 1.5.0, breaking 2.0.0 with minor refused); the workflow file parses.
+Not verified: a release run with the new steps (the next release).
+

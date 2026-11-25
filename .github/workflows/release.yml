@@ -4,15 +4,20 @@
 # checks.
 #
 # Two ways in:
-#   - Actions > Release > Run workflow, on the main branch. Say how far to
-#     move on from the last release (patch, minor or major), or type an exact
-#     version. The workflow tags the commit it built as v<version>. The first
-#     release, with none before it, is the version in Cargo.toml.
-#   - Push a tag yourself: git tag v0.2.0 && git push origin v0.2.0
+#   - Actions > Release > Run workflow, on the main branch. "auto" (the
+#     default) picks the next version under Semantic Versioning from the
+#     Conventional Commits since the last release; patch, minor or major, or
+#     an exact version, are accepted only when they are at least that
+#     (build/next-version.sh). The workflow tags the commit it built as
+#     v<version>. The first release, with none before it, is the version in
+#     Cargo.toml.
+#   - Push a tag yourself: git tag v0.2.0 && git push origin v0.2.0 (checked
+#     the same way).
 #
 # The version is the tag: build/set-version.sh writes it into Cargo.toml and
-# Cargo.lock for the build, so they do not have to be edited first. The notes
-# are the version's section of CHANGELOG.md, or its Unreleased section.
+# Cargo.lock for the build. The notes are the version's section of
+# CHANGELOG.md, or its Unreleased section. After publishing, a commit on main
+# dates that section and sets the version in Cargo.toml and Cargo.lock.
 #
 # Repository settings it reads:
 #   variables TIMESTACK_UPDATE_KEY (minisign public key line),
@@ -29,12 +34,12 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: How far to move on from the last release
+        description: How far to move on from the last release. auto follows the commits (Semantic Versioning); a smaller bump than they need is refused.
         type: choice
-        options: [patch, minor, major]
-        default: patch
+        options: [auto, patch, minor, major]
+        default: auto
       version:
-        description: Or an exact version, such as 0.2.0. Wins over the bump.
+        description: Or an exact version, such as 0.2.0. Wins over the bump; refused when below what the commits need.
         type: string
         required: false
       publish:
@@ -62,6 +67,9 @@ jobs:
       TIMESTACK_MS_CLIENT_ID: ${{ vars.TIMESTACK_MS_CLIENT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history and its tags, to pick the version from the commits.
+          fetch-depth: 0
 
       # The runner has about 14 GB free; the Linux and Windows builds, tests and
       # packages need more. Remove the SDKs this build does not use.
@@ -103,29 +111,17 @@ jobs:
           [ -n "$TIMESTACK_UPDATE_KEY" ] || { echo "Set the TIMESTACK_UPDATE_KEY variable (docs/MAINTAINER-GUIDE.md, part 3)."; exit 1; }
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             [ "$GITHUB_REF_NAME" = main ] || { echo "Run the release from the main branch."; exit 1; }
-            if [ -n "$WANT" ]; then
-              version=${WANT#v}
-            else
-              last=$(gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
-              if [ -z "$last" ]; then
-                version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-              else
-                IFS=. read -r major minor patch <<< "${last#v}"
-                case "$BUMP" in
-                  major) version="$((major + 1)).0.0" ;;
-                  minor) version="$major.$((minor + 1)).0" ;;
-                  *) version="$major.$minor.$((patch + 1))" ;;
-                esac
-              fi
-            fi
+            version=$(bash build/next-version.sh "${BUMP:-auto}" "$WANT")
             tag="v$version"
             if [ "$PUBLISH" = true ] && gh release view "$tag" >/dev/null 2>&1; then
               echo "$tag is already released: choose a higher version."; exit 1
             fi
           else
             tag=$GITHUB_REF_NAME
-            version=${tag#v}
+            version=$(bash build/next-version.sh auto "${tag#v}")
           fi
+          echo "Version $version"
+          echo "### Version $version" >> "$GITHUB_STEP_SUMMARY"
           bash build/set-version.sh "$version"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
@@ -255,3 +251,30 @@ jobs:
           # The program and the notes first, the manifest last, so a check never sees a manifest without its program.
           gh release upload update-channel "$p/timestack.exe" "$p/release-notes.md" "$p/release-notes.md.minisig" --clobber
           gh release upload update-channel "$p/release.toml" "$p/release.toml.minisig" --clobber
+
+      # Dates the released section of CHANGELOG.md and sets the version in
+      # Cargo.toml and Cargo.lock on main, so the repository matches the release.
+      - name: Date the changelog
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin main
+          git worktree add -q "$RUNNER_TEMP/main" origin/main
+          cd "$RUNNER_TEMP/main"
+          day=$(date -u +%Y-%m-%d)
+          if grep -q '^## Unreleased' CHANGELOG.md && ! grep -q "^## $VERSION " CHANGELOG.md; then
+            awk -v v="$VERSION" -v d="$day" '!done && /^## Unreleased/ { print; print ""; print "## " v " (" d ")"; done = 1; next } { print }' CHANGELOG.md > CHANGELOG.tmp
+            mv CHANGELOG.tmp CHANGELOG.md
+          fi
+          bash build/set-version.sh "$VERSION"
+          git add CHANGELOG.md Cargo.toml Cargo.lock
+          if git diff --cached --quiet; then echo "Nothing to record."; exit 0; fi
+          git commit -q -m "chore(release): $VERSION"
+          for i in 1 2 3; do
+            git push -q origin HEAD:main && exit 0
+            git fetch -q origin main && git rebase -q origin/main
+          done
+          echo "::warning::Could not record $VERSION on main; date the changelog by hand."
