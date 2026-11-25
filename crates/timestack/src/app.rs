@@ -170,6 +170,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mirror_calendar,
             commands::mirror_now,
             commands::export_ics,
+            commands::import_tasks,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;

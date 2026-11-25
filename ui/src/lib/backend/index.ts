@@ -54,6 +54,7 @@ export interface Backend {
   mirrorCalendar(account: string, name: string): Promise<string>;
   mirrorNow(): Promise<string[]>;
   exportIcs(space: string | null): Promise<string>;
+  importTasks(account: string | null, token: string | null, space: string | null): Promise<{ added: number; skipped: number }>;
   onMail(handler: (event: 'sent' | 'error', detail: string) => void): void;
   onCommand(handler: (command: string) => void): void;
   onDataChanged(handler: () => void): void;

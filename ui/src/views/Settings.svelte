@@ -160,6 +160,21 @@
     const problems = await backend.mailAutoReply(o.on, o.from, o.to, o.msg, []).catch((e) => [String(e)]);
     if (problems.length) toast(problems.join(' '));
   }
+  // ---------------- task imports (docs/features/21-tasks.md)
+  let importFrom = $state('todoist');
+  let importToken = $state('');
+  let importSpace = $state(app.spaces[0]?.id ?? '');
+  let importing = $state(false);
+  async function importNow() {
+    importing = true;
+    try {
+      const todoist = importFrom === 'todoist';
+      const r = await backend.importTasks(todoist ? null : importFrom, todoist ? importToken : null, importSpace || null);
+      importToken = '';
+      await reloadData();
+      toast(r.added === 0 && r.skipped === 0 ? 'No open tasks to import.' : `Imported ${r.added} ${r.added === 1 ? 'task' : 'tasks'} into ${spaceName(importSpace)}${r.skipped ? `; ${r.skipped} were here already` : ''}.`);
+    } catch (e) { fail(e); } finally { importing = false; }
+  }
   // ---------------- copies (docs/features/24-live-sync.md, 25-busy-holds-and-export.md)
   const copyAccounts = $derived(app.accounts.filter((a) => a.kind === 'google' || a.kind === 'microsoft' || a.kind === 'caldav'));
   let copyKind = $state<'live' | 'busy'>('live');
@@ -342,6 +357,14 @@
         <div class="srow acct-row"><div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''} · {a.error ? 'Problem: ' + a.error : a.synced ? `Synced ${ago(a.synced)}` : 'Not synced yet'}</span></div>
           <div class="ctl"><button type="button" class="btn ghost" onclick={() => removeAccount(a.id, a.name)}>Remove</button></div></div>
       {/each}
+    </div>
+    <div class="sgroup"><h3>Import tasks</h3>
+      <p class="sintro" style="margin:0 0 8px">Brings open tasks from Google Tasks, Microsoft To Do or Todoist into TimeStack once; importing again adds only new ones. Nothing is changed there.</p>
+      <div class="srow"><div class="tx"><b>From</b><span>{importFrom === 'todoist' ? 'Todoist › Settings › Integrations › Developer has your API token. It is used once and not kept.' : 'Uses the account’s sign-in. Accounts added before this version sign in again first.'}</span></div><div class="ctl">
+        <select class="ssel" aria-label="Import from" bind:value={importFrom}>{#each app.accounts.filter((a) => a.kind === 'google' || a.kind === 'microsoft') as a (a.id)}<option value={a.id}>{a.kind === 'google' ? 'Google Tasks' : 'Microsoft To Do'} ({a.user})</option>{/each}<option value="todoist">Todoist</option></select>
+        {#if importFrom === 'todoist'}<input class="sinput" type="password" aria-label="Todoist API token" placeholder="API token" bind:value={importToken} />{/if}
+        <select class="ssel" aria-label="Import into space" bind:value={importSpace}>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
+        <button class="btn" disabled={importing} onclick={importNow}>{importing ? 'Importing…' : 'Import tasks'}</button></div></div>
     </div>
     <div class="sgroup"><h3>Copies in other calendars</h3>
       <p class="sintro" style="margin:0 0 8px">Live sync keeps a space’s own events in a “TimeStack · Space” calendar at Google, Microsoft or a CalDAV account, so your phone shows them. Busy holds put “Busy” at the times of one space’s events into another calendar, without details. Copies are brought up to date after every sync.</p>

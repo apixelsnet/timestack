@@ -529,3 +529,63 @@ pub fn export_ics(app: tauri::AppHandle, space: Option<String>) -> Res<String> {
     let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
     Ok(path.display().to_string())
 }
+
+// ------------------------------------------------------------ task imports (21)
+
+/// How many tasks an import added, and how many were there already.
+#[derive(serde::Serialize)]
+pub struct Imported {
+    added: usize,
+    skipped: usize,
+}
+
+/// Imports open tasks from Google Tasks or Microsoft To Do (with an
+/// account) or Todoist (with an API token, not kept) into a space.
+#[tauri::command]
+pub async fn import_tasks(
+    app: tauri::AppHandle,
+    account: Option<Id>,
+    token: Option<String>,
+    space: Option<SpaceId>,
+) -> Res<Imported> {
+    use timestack_calendar::tasks::{self, Source};
+    let (source, token) = match (&account, token) {
+        (Some(id), _) => {
+            let a = sync::with_store(&app, |s| s.accounts())?
+                .into_iter()
+                .find(|a| &a.id == id)
+                .ok_or_else(|| "No such account.".to_owned())?;
+            let source = match a.kind {
+                AccountKind::Google => Source::Google,
+                AccountKind::Microsoft => Source::Microsoft,
+                _ => return Err("Tasks come from Google, Microsoft or Todoist.".to_owned()),
+            };
+            (source, crate::providers::access_token(&app, &a).await?)
+        }
+        (None, Some(t)) if !t.trim().is_empty() => (Source::Todoist, t.trim().to_owned()),
+        _ => return Err("Paste your Todoist API token.".to_owned()),
+    };
+    let found = tasks::fetch(source, &token, &crate::providers::tasks_base(source)).await.map_err(|e| match e {
+        timestack_calendar::CalendarError::Auth if source == Source::Todoist => "Todoist did not accept that token.".to_owned(),
+        timestack_calendar::CalendarError::Auth => "The account needs to be signed in again to read its tasks.".to_owned(),
+        e => e.to_string(),
+    })?;
+    let today = jiff::ZonedDateTime::now().date();
+    let (mut added, mut skipped) = (0, 0);
+    for t in found {
+        let id = Id::from_string(timestack_calendar::map::item_id(&CalendarId::local(), &t.uid));
+        if sync::with_store(&app, |s| s.item(&id))?.is_some() {
+            skipped += 1;
+            continue;
+        }
+        let mut it = Item::new(id, t.title, CalendarId::local(), t.due.unwrap_or(today));
+        it.kind = timestack_core::ItemKind::Task;
+        it.icon = timestack_core::Icon::Task;
+        it.space = space.clone();
+        it.notes = t.notes;
+        it.estimate = t.estimate;
+        sync::with_store(&app, |s| s.put_item(&it))?;
+        added += 1;
+    }
+    Ok(Imported { added, skipped })
+}

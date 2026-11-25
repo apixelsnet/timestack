@@ -1,0 +1,36 @@
+import { test, expect, nav, settings } from './fixtures';
+
+test('tasks are imported from Todoist once, then checked off from Today', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByLabel('Import from').selectOption('todoist');
+  await app.getByLabel('Todoist API token').fill('wrong');
+  await app.getByLabel('Import into space').selectOption({ label: 'Work' });
+  await app.getByRole('button', { name: 'Import tasks', exact: true }).click();
+  await expect(app.locator('.toast')).toContainText('Todoist did not accept that token.');
+  await app.getByLabel('Todoist API token').fill('sample-token');
+  await app.getByRole('button', { name: 'Import tasks', exact: true }).click();
+  await expect(app.locator('.toast')).toContainText('Imported 2 tasks into Work.');
+  await app.getByLabel('Todoist API token').fill('sample-token');
+  await app.getByRole('button', { name: 'Import tasks', exact: true }).click();
+  await expect(app.locator('.toast').last()).toContainText('Imported 0 tasks into Work; 2 were here already.');
+  await nav(app, 'Today');
+  const task = app.locator('.task', { hasText: 'Mix the intro track' });
+  await expect(task).toBeVisible();
+  await task.click();
+  await expect(task).toHaveClass(/done/);
+});
+
+test('Google Tasks are imported with the account', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByRole('button', { name: 'Add account' }).click();
+  await app.getByRole('button', { name: /^Google/ }).click();
+  await app.getByRole('button', { name: /^Sign in with/ }).click();
+  await expect(app.locator('.toast')).toContainText('Signed in to');
+  await settings(app, 'Accounts');
+  await app.getByLabel('Import from').selectOption({ label: 'Google Tasks (ana.sample@gmail.com)' });
+  await expect(app.getByLabel('Todoist API token')).toHaveCount(0);
+  await app.getByRole('button', { name: 'Import tasks', exact: true }).click();
+  await expect(app.locator('.toast').last()).toContainText('Imported 2 tasks into');
+  await nav(app, 'Today');
+  await expect(app.locator('.task', { hasText: 'Call the plumber' })).toBeVisible();
+});
