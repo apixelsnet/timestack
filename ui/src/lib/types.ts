@@ -141,7 +141,6 @@ export interface Settings {
   undoSecs: number;
   markRead: string;
   screener: boolean;
-  autoSwitch: boolean;
   busyOthers: boolean;
   aiOn: boolean;
   aiProvider: string;
@@ -166,7 +165,6 @@ export interface Settings {
   backupAuto: boolean;
   backupEvery: string;
   backupKeep: string;
-  balTab: 'goals' | 'actual';
   focusMin: number;
   mailRules: MailRule[];
   ooo: { on: boolean; from: string; to: string; msg: string; mbs: Record<string, boolean> };
@@ -202,10 +200,10 @@ export function defaultSettings(): Settings {
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
     quietTo: 7, sound: true, mailNotify: {}, blockImages: true, undoSecs: 10, markRead: 'When opened', screener: true,
-    autoSwitch: false, busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
+    busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
-    offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', balTab: 'goals', focusMin: 25,
+    offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', focusMin: 25,
     mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,
   };
 }

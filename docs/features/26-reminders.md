@@ -19,3 +19,15 @@ Code: `crates/timestack-core/src/reminders.rs` (what is due, quiet hours across 
 
 Verified: core tests (due window, catch-up, already reminded, held; quiet hours across midnight; call links; digest). e2e: test reminder button. The release exe on this PC (`npm run e2e:app`): the app ID and link keys written (and removed by the test afterwards), a quick-added event 2 minutes out was reminded within 40 seconds (recorded in the database), `timestack.exe --uri timestack://today` reached the running app.
 Not verified: seeing the toast and pressing its buttons (needs a person); wake from sleep; the digest at its time.
+
+## Result (2026-11-25) — one dropdown each
+Code: `ui/src/lib/notify.ts`, used by Settings › Notifications (`ui/src/views/Settings.svelte`) and the setup's Reminders and startup step (`ui/src/components/Welcome.svelte`).
+- Event reminders is one dropdown: Never, At the start, 5, 10, 15 or 30 minutes before. The switch and the separate Remind me row are gone.
+- Morning digest is one dropdown: Off, 06:30, 07:00, 07:30, 08:00 or 08:30. On by default at 07:30, as before.
+- The stored settings are unchanged (`remind` and `lead`, `digest` and `digestAt`), so the agent and settings files read them as before; Never and Off only set `remind` or `digest` to false and keep the last time.
+Verified: e2e on the sample (defaults 10 minutes before and 07:30; Never and Off kept after a reload; picking a time turns reminders back on; the setup's reminder time shows in Settings).
+Not verified: in the exe, that the agent stops reminding after Never (it reads the same `remind` flag as the old switch).
+
+## Result (2026-11-25) — no holding by active hours
+Code: `crates/timestack/src/reminders.rs`. Spaces no longer have active hours, so reminders are no longer held for a space outside its hours (the `hold` flag on old spaces is ignored). Quiet hours still hold everything except a call that is starting.
+Verified: `build/ci.sh` (clippy, tests). Not verified: a reminder in the exe for a space that had Hold on.

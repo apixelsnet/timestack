@@ -26,7 +26,7 @@ test('week numbers come from the items', () => {
     focusLog: { '2026-11-22': 25, '2026-11-23': 50, '2026-11-24': 25, '2026-11-25': 99 },
     spaceOf: (it) => it.space ?? '', weekStart: '2026-11-23', today: '2026-11-24', now: 640,
   });
-  expect(w.spaces[0]).toEqual({ id: 'work', name: 'Work', goal: 1800, planned: 210, done: 150 });
+  expect(w.spaces[0]).toEqual({ id: 'work', name: 'Work', planned: 210, done: 150 });
   expect(w.spaces[1]).toMatchObject({ planned: 60, done: 0 });
   expect([w.focusTotal, w.focusStreak]).toEqual([75, 3]);
   expect(w.meetings).toEqual({ count: 2, minutes: 180, byDay: [120, 60, 0, 0, 0, 0, 0], busiest: { day: '2026-11-23', minutes: 120 } });

@@ -1,4 +1,4 @@
-// Insights for one week: hours per space against goals (planned and done),
+// Insights for one week: hours per space (planned and done),
 // focus time and streak, meeting load, tasks and habits. Pure, so the
 // numbers can be checked against the items they come from.
 // Feature doc: docs/features/27-insights.md
@@ -22,7 +22,7 @@ export interface InsightsIn {
   now: number;
 }
 
-export interface SpaceHours { id: string; name: string; goal: number; planned: number; done: number }
+export interface SpaceHours { id: string; name: string; planned: number; done: number }
 export interface WeekInsights {
   days: string[];
   spaces: SpaceHours[];
@@ -55,7 +55,7 @@ export function weekInsights(x: InsightsIn): WeekInsights {
   const spaces = x.spaces.map((s) => {
     const mine = week.filter((it) => x.spaceOf(it) === s.id);
     return {
-      id: s.id, name: s.name, goal: (s.goalHours ?? 0) * 60,
+      id: s.id, name: s.name,
       planned: mine.reduce((a, it) => a + len(it), 0),
       done: mine.filter(over).reduce((a, it) => a + len(it), 0),
     };

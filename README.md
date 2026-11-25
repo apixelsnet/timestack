@@ -41,7 +41,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 
 | | |
 | --- | --- |
-| **Spaces** | Life, Work, Studio and your own, each with a color, active hours, a weekly goal and auto-switch. Every calendar and mailbox belongs to a space. *(Settings › Spaces)* |
+| **Spaces** | Life, Work, Studio and your own, each with a name and a color; drag to reorder. Every calendar and mailbox belongs to a space. *(Settings › Spaces)* |
 | **Today** | A progress ring, what is up next, your day with free time, tasks, habits, countdowns, the week's balance and your wins. |
 | **Calendar** | Day, week, month and agenda views. Free time is drawn, overlapping events are stacked, drag to move, a second time zone, repeating events. |
 | **Quick add in plain words** | `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day`. Press **N** in the window, or **Ctrl+Alt+Space** from any app. |
@@ -49,7 +49,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | **Accounts** | Google, Microsoft 365 and Outlook.com, iCloud, Fastmail, Nextcloud and other CalDAV servers, calendar links (.ics, webcal) and .ics files. *(Settings › Accounts)* |
 | **Reminders** | Windows notifications with Join and Snooze, catch-up after sleep, quiet hours and a morning digest. *(Settings › Notifications)* |
 | **Focus, habits and countdowns** | A focus timer, habits with streaks planned into your free time, and countdowns to the days that matter. |
-| **Insights** | The week's balance against your goals, planned against done, focus time, meetings, overdue tasks and a weekly review. |
+| **Insights** | The week's hours per space, planned against done, focus time, meetings, overdue tasks and a weekly review. |
 | **Copies in other calendars** | Keep a space's events in a calendar your phone can see, or show them as Busy in another calendar. Export any space as .ics. |
 | **Import** | Tasks from Google Tasks, Microsoft To Do and Todoist; .ics, .eml and .mbox files; Thunderbird accounts and Local Folders. |
 | **Encrypted backups** | To a folder or a shared folder on your home server, every day or week, and restore on a new PC. *(Settings › Backup and restore)* |

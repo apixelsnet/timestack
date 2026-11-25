@@ -13,7 +13,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Manager};
 use timestack_core::reminders::{self, Due};
 use timestack_core::settings::AgentSettings;
-use timestack_core::{Item, Space, now_ms};
+use timestack_core::{Item, now_ms};
 
 use crate::app::AppState;
 use crate::quick::hhmm;
@@ -38,13 +38,6 @@ fn snoozed_due() -> Vec<String> {
         map.remove(k);
     }
     due
-}
-
-fn held(spaces: &[Space], item: &Item, weekday: usize, minute: u16) -> bool {
-    item.space
-        .as_ref()
-        .and_then(|id| spaces.iter().find(|s| &s.id == id))
-        .is_some_and(|s| s.hold && !s.schedule.is_active(weekday, minute))
 }
 
 /// Starts the loop.
@@ -137,13 +130,11 @@ fn tick(app: &AppHandle) {
     let now = jiff::ZonedDateTime::now();
     let today = now.date();
     let minute = u16::try_from(i32::from(now.hour()) * 60 + i32::from(now.minute())).unwrap_or(0);
-    let weekday = usize::try_from(today.weekday().to_sunday_zero_offset()).unwrap_or(0);
-    let Ok((items, spaces, fired)) = with_store(app, |st| {
+    let Ok((items, fired)) = with_store(app, |st| {
         let items = st.items_between(today, today)?;
-        let spaces = st.spaces()?;
         let fired: HashSet<String> =
             st.meta(&format!("reminded:{today}"))?.map(|v| v.split('\n').map(str::to_owned).collect()).unwrap_or_default();
-        Ok((items, spaces, fired))
+        Ok((items, fired))
     }) else {
         return;
     };
@@ -151,8 +142,7 @@ fn tick(app: &AppHandle) {
     let quiet = s.quiet && reminders::in_quiet(minute, s.quiet_from, s.quiet_to);
     let mut newly: Vec<String> = Vec::new();
     if s.remind {
-        let due: Vec<Due> =
-            reminders::due(&items, today, minute, s.lead, |k| fired.contains(k), |it| held(&spaces, it, weekday, minute));
+        let due: Vec<Due> = reminders::due(&items, today, minute, s.lead, |k| fired.contains(k), |_| false);
         for d in due {
             let it = &items[d.index];
             let is_call = reminders::join_link(&format!("{} {}", it.location, it.notes)).is_some();

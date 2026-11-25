@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 test('a new user goes through spaces, accounts, reminders and backups', async ({ page }) => {
   await page.getByRole('button', { name: 'Set up TimeStack' }).click();
 
-  // Spaces: rename Work, delete Studio, add two, and set colors, hours and a goal.
+  // Spaces: rename Work, delete Studio, add two, set a color, and drag Reading to the top.
   await expect(page.getByText('Step 1 of 4')).toBeVisible();
   await page.getByLabel('Name of Work').fill('Job');
   await page.getByLabel('Name of Work').press('Tab');
@@ -27,13 +27,26 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   await page.getByRole('button', { name: 'Change the color of Reading' }).click();
   await page.getByRole('button', { name: 'Color #498205' }).click();
   await expect(page.getByRole('button', { name: 'Color #498205' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: /^Active hours for Life/ }).click();
-  await page.locator('.schedpanel .presets button', { hasText: 'Evenings and weekends' }).click();
-  await expect(page.getByRole('button', { name: /^Active hours for Life/ })).toContainText('Evenings and weekends');
-  await page.getByLabel('Weekly goal for Job').selectOption('10');
+  await page.getByRole('button', { name: 'Reorder Reading' }).scrollIntoViewIfNeeded();
+  const from = await page.getByRole('button', { name: 'Reorder Reading' }).boundingBox();
+  const to = await page.getByRole('button', { name: 'Reorder Life' }).boundingBox();
+  if (!from || !to) throw new Error('no drag handles');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 4, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.locator('.sname').first()).toHaveValue('Reading');
   await page.getByRole('button', { name: 'Next' }).click();
 
   // Accounts: a calendar link through the usual dialog.
+  await expect(page.getByRole('heading', { name: 'Calendars and mail' })).toBeVisible();
+  // Opened from the setup straight on a form: no Back to a second list, Cancel returns to the setup.
+  await page.getByRole('button', { name: /^iCloud, Fastmail/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'Add a CalDAV account' });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('heading', { name: 'Add a CalDAV account' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Calendars and mail' })).toBeVisible();
   await page.getByRole('button', { name: /A calendar link/ }).click();
   await page.locator('#a-link').fill('https://example.com/holidays.ics');
@@ -46,7 +59,7 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   await expect(page.getByText('Step 3 of 4')).toBeVisible();
   await page.getByLabel('Start with Windows').uncheck();
   await expect(page.getByLabel('When Windows starts')).toHaveCount(0);
-  await page.getByLabel('Reminder time').selectOption('15');
+  await page.getByLabel('Event reminders').selectOption('15');
   await page.getByRole('button', { name: 'Next' }).click();
 
   // Backups: too short a password is refused, then backups turn on.
@@ -67,11 +80,11 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   for (const name of ['Job', 'Health', 'Reading']) await expect(spaces).toContainText(name);
   await expect(spaces).not.toContainText('Studio');
   await settings(page, 'Spaces');
-  await expect(page.getByLabel('Weekly goal for Job')).toHaveValue('10');
+  await expect(page.locator('.sname').first()).toHaveValue('Reading');
   await settings(page, 'General');
   await expect(page.getByLabel('Start with Windows')).not.toBeChecked();
   await settings(page, 'Notifications');
-  await expect(page.getByLabel('Reminder time')).toHaveValue('15');
+  await expect(page.getByLabel('Event reminders')).toHaveValue('15');
 
   // Settings › General › Run setup brings it back; Skip setup closes it.
   await settings(page, 'General');

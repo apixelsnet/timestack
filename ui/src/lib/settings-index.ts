@@ -19,7 +19,7 @@ export const SET_INDEX: [string, string][] = [
   ['Keyboard shortcuts', 'keys'], ['Command palette shortcut, Ctrl+K', 'keys'], ['Quick add shortcut', 'keys'],
   ['App lock, Windows Hello, PIN, fingerprint', 'privacy'], ['Lock now', 'privacy'], ['Lock after, away', 'privacy'], ['Encryption, database', 'privacy'],
   ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Quiet hours, do not disturb', 'notifications'], ['Sound', 'notifications'],
-  ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Active hours, working hours, schedule', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Switch spaces on a schedule', 'spaces'], ['Show other spaces as busy', 'spaces'], ['Weekly goal hours', 'spaces'],
+  ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Show other spaces as busy', 'spaces'],
   ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'accounts'],
   ['Week starts on, first day', 'calset'], ['Calendar view', 'calset'], ['Default event length', 'calset'], ['Second time zone', 'calset'],
   ['Block remote images', 'mailset'], ['Undo send', 'mailset'], ['Mark as read', 'mailset'], ['Screen new senders, screener', 'mailset'],

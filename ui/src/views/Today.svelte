@@ -60,7 +60,7 @@
     const mine = weekItems.filter((it) => spaceOf(it) === s.id);
     const planned = mine.reduce((a, it) => a + ((it.end ?? 0) - (it.start ?? 0)), 0) / 60;
     const sofar = mine.filter((it) => it.date < app.today || (it.date === app.today && (it.end ?? 0) <= app.now)).reduce((a, it) => a + ((it.end ?? 0) - (it.start ?? 0)), 0) / 60;
-    return { s, planned, sofar, goal: s.goalHours ?? 0 };
+    return { s, planned, sofar };
   }));
   const maxH = $derived(Math.max(1, ...hours.map((h) => Math.max(h.planned, h.sofar))));
   const tasksDoneWeek = $derived(app.items.filter((it) => it.kind === 'task' && it.done && it.date >= ws && it.date <= app.today).length);
@@ -201,24 +201,11 @@
     </div>
 
     <div class="card">
-      <h3><Icon name="focus" size={15} />This week<span class="grow"></span>
-        <div class="seg sm" role="group" aria-label="Show">{#each [['goals', 'Goals'], ['actual', 'Planned and done']] as [k, l] (k)}<button type="button" aria-pressed={app.settings.balTab === k} onclick={() => { app.settings.balTab = k as 'goals' | 'actual'; settingsChanged(); }}>{l}</button>{/each}</div></h3>
-      {#if app.settings.balTab !== 'actual'}
-        <div class="balance">
-          <svg width="116" height="116" viewBox="0 0 116 116" aria-hidden="true">
-            {#each hours.slice(0, 4) as h, i (h.s.id)}
-              {@const r = 50 - i * 13}{@const c = 2 * Math.PI * r}{@const p = h.goal ? Math.min(h.planned / h.goal, 1) : 0}
-              <circle cx="58" cy="58" {r} fill="none" style="stroke:var(--sunken)" stroke-width="9" />
-              <circle cx="58" cy="58" {r} fill="none" style="stroke:var(--sp-{h.s.id})" stroke-width="9" stroke-linecap="round" stroke-dasharray={c} stroke-dashoffset={c * (1 - p)} transform="rotate(-90 58 58)" />
-            {/each}
-          </svg>
-          <ul>{#each hours as h (h.s.id)}<li><span class="dot sp-{h.s.id}"></span>{h.s.name}<b>{Math.round(h.planned)} h {#if h.goal}<small>/ {h.goal} h</small>{/if}</b></li>{/each}</ul>
-        </div>
-      {:else}
-        <div class="pa"><div class="pkey"><span><i class="pl"></i>Planned</span><span><i class="ac"></i>Done so far</span></div>
+      <h3><Icon name="focus" size={15} />This week</h3>
+      <div class="pa"><div class="pkey"><span><i class="pl"></i>Planned</span><span><i class="ac"></i>Done so far</span></div>
           {#each hours.filter((h) => h.planned) as h (h.s.id)}<div class="row sp-{h.s.id}"><span><span class="dot"></span> {h.s.name}</span><span class="bars"><i class="pl" style="width:{(100 * h.planned) / maxH}%"></i><i class="ac" style="width:{(100 * h.sofar) / maxH}%"></i></span><small>{fmtDur(h.sofar * 60)} of {fmtDur(h.planned * 60)}</small></div>{/each}
-          <p class="note">Done so far counts events that have ended. Goals are set per space under Settings › Spaces.</p></div>
-      {/if}
+          {#if !hours.some((h) => h.planned)}<p class="empty" style="padding:12px">Nothing planned this week yet.</p>{/if}
+          <p class="note">Done so far counts events that have ended.</p></div>
     </div>
 
     {#if app.settings.aiOn}

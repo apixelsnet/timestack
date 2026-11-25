@@ -22,7 +22,7 @@ Code: `ui/src/styles/app.css` (the prototype's tokens and components, light and 
 Verified in Chromium and in the exe: light and dark themes, accent, density.
 
 ## Result (2026-11-25) — Insights
-`ui/src/views/Insights.svelte` uses cards (8 px corners), solid space colors for bars (planned is the space color mixed 35% into the sunken neutral; done is the solid color; a 2 px foreground line marks the goal), 28 px numbers for each card's figure, and the new `chart` icon in `ui/src/lib/icons.ts` for the rail.
+`ui/src/views/Insights.svelte` uses cards (8 px corners), solid space colors for bars (planned is the space color mixed 35% into the sunken neutral; done is the solid color), 28 px numbers for each card's figure, and the new `chart` icon in `ui/src/lib/icons.ts` for the rail.
 
 ## Result (2026-11-25) — first-start setup
 Component: `ui/src/components/Welcome.svelte`, a modal on the usual scrim, 640 px wide. Welcome and You are ready use the 28 px display title with a 56 px accent tile (8 px corners); the steps use the 20 px dialog title, `srow` setting rows, the account choices as 4 px-corner tiles in two columns, and a progress bar of four 24×4 px segments (accent when reached). Solid colors only.
@@ -34,3 +34,11 @@ Code: `.spaces` and `.spc` in `ui/src/styles/app.css`, the switcher in `ui/src/A
 - Settings › Privacy and security shows the encryption status as an icon and a word, not a badge.
 
 Verified: the switcher in light and dark in Chromium; e2e on the sample.
+
+## Result (2026-11-25) — sortable rows
+Settings › Spaces and the setup use a sortable row: a 20×32 px drag handle (the filled six-dot `grip` icon, muted, `grab` cursor) at the start of the row, and a 32 px ghost icon button (trash) for Delete at the end. While dragged, the row keeps its place in the flow, gains a 1 px accent border and `--shadow`, and the rows it passes slide by one row height in 150 ms (no motion when reduced motion is on). Solid colors only.
+
+## Result (2026-11-25) — pages fill the window
+Settings, Insights and the calendar agenda no longer stop at a fixed width (900, 1100 and 820 px); they fill the window as it is resized, with side padding of `clamp(16px, 3vw, 48px)`. Rows keep the label on the left and the control on the right edge, as in Windows 11 Settings. Insights scrolls on its own.
+Verified: in Chromium at 1685 and 900 px wide (Settings, Insights); e2e on the sample.
+Not verified: the agenda at very wide sizes in the exe.
