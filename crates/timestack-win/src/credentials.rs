@@ -34,13 +34,17 @@ impl Secrets for CredentialManager {
             Ok(()) => {}
         }
         // SAFETY: CredReadW succeeded, so `cred` points to a valid CREDENTIALW
-        // whose blob has CredentialBlobSize bytes; it is freed right after.
+        // whose blob has CredentialBlobSize writable bytes, ours until
+        // CredFree; the blob is copied, then zeroed and freed.
         let text = unsafe {
             let c = &*cred;
             let len = usize::try_from(c.CredentialBlobSize).unwrap_or(0);
             let bytes =
                 if c.CredentialBlob.is_null() || len == 0 { &[][..] } else { std::slice::from_raw_parts(c.CredentialBlob, len) };
             let text = String::from_utf8_lossy(bytes).into_owned();
+            if !c.CredentialBlob.is_null() {
+                std::ptr::write_bytes(c.CredentialBlob, 0, len);
+            }
             CredFree(cred.cast());
             text
         };
@@ -62,7 +66,9 @@ impl Secrets for CredentialManager {
         };
         // SAFETY: `cred` points at `name` and `blob`, which live until the
         // call returns; the system copies them.
-        unsafe { CredWriteW(&raw const cred, 0) }.map_err(|e| SecretError(e.message()))
+        let written = unsafe { CredWriteW(&raw const cred, 0) }.map_err(|e| SecretError(e.message()));
+        zeroize::Zeroize::zeroize(&mut blob);
+        written
     }
 
     fn delete(&self, key: &str) -> Result<(), SecretError> {

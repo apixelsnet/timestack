@@ -32,3 +32,12 @@ Code: `crates/timestack-mail/src/gmail.rs`, `graph.rs`, `b64.rs`; `sync_gmail`, 
 - Both go through the same screener, rules and notifications as IMAP mail.
 Verified: Rust tests with mock Gmail and Graph servers (profile, list, raw, history, too-old history, modify and send bodies; delta over two pages with a removal, MIME, patch, move, send). The release exe against mock Google and Microsoft servers: Gmail and Outlook messages in the inbox, a star and read sent to Gmail, an archive sent to Outlook.
 Not verified: real Gmail and Outlook mailboxes (they need registered client IDs).
+
+## Result (2026-11-25) — where passwords may go; Gmail app password
+Code: `crates/timestack-core/src/net.rs` (the rules), `imap::Server::parse` and `smtp::Server::parse` in `crates/timestack-mail`, `password` in `crates/timestack/src/mail.rs` (wiped from memory after use), `crates/timestack-win/src/credentials.rs` (buffers zeroed), the Add a mailbox dialog in `ui/src/components/Dialogs.svelte`.
+- Plain `imap+plain://` and `smtp+plain://` are accepted only to this PC (a mail bridge), or on the local network with `TIMESTACK_TEST_PLAIN_LAN=1` (end-to-end tests). Server addresses with `user:password@` are refused, and the error does not repeat them.
+- HTTP errors (Gmail, Graph, calendar, AI) leave out the address before they are shown or logged.
+- Service **Gmail (app password)** (`imaps://imap.gmail.com:993`, `smtps://smtp.gmail.com:465`), and a hint per service on where its app password is made. When a build has no Google sign-in, the Google choice offers Gmail with an app password and a calendar link; without Microsoft sign-in, the Microsoft choice explains that Outlook mail needs it and offers a calendar link.
+
+Verified: unit tests (loopback, private and public addresses, bare hosts, providers; plain IMAP and SMTP refused to another machine; credentials in the address refused without being repeated); e2e on the sample (the Gmail preset and its hints, the private-link note); the release exe end to end, 43 of 43 (plain IMAP to another server refused before connecting; the LAN test server with the test switch).
+Not verified: Gmail with a real app password; iCloud Mail with a real app-specific password.

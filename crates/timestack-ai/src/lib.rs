@@ -41,10 +41,18 @@ pub enum AiError {
     Answer(String),
     /// The provider could not be reached.
     #[error("the provider could not be reached: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(reqwest::Error),
     /// A bad server address.
     #[error("the server address is not valid: {0}")]
     Url(#[from] url::ParseError),
+}
+
+impl From<reqwest::Error> for AiError {
+    /// Without the address, so a server address with a query never reaches a
+    /// message or the log.
+    fn from(e: reqwest::Error) -> Self {
+        Self::Http(e.without_url())
+    }
 }
 
 /// Result of an AI call.

@@ -145,11 +145,7 @@ impl Writer {
                 })
             }
             AccountKind::CalDav => {
-                let pw = crate::sync::password(app, account)?;
-                Ok(Self::CalDav(
-                    caldav::Client::new(&account.user, &pw).map_err(|e| e.to_string())?,
-                    url::Url::parse(calendar).map_err(|e| e.to_string())?,
-                ))
+                Ok(Self::CalDav(crate::sync::caldav_client(app, account)?, url::Url::parse(calendar).map_err(|e| e.to_string())?))
             }
             _ => Err("Copies go to Google, Microsoft or CalDAV calendars.".to_owned()),
         }

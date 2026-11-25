@@ -20,13 +20,18 @@ mod xml;
 pub enum CalendarError {
     /// The network request failed.
     #[error("could not reach the server: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(reqwest::Error),
     /// The server refused the user name or password.
     #[error("the server did not accept the user name or password")]
     Auth,
     /// The server answered with an error.
     #[error("the server answered {0}")]
     Status(u16),
+    /// The address may not be used with a password: unencrypted, it
+    /// carries a user name or password itself, or it points away from the
+    /// account's server.
+    #[error("{0}")]
+    Unsafe(String),
     /// The address is not a valid URL.
     #[error("not a web address: {0}")]
     Url(#[from] url::ParseError),
@@ -45,6 +50,14 @@ pub enum CalendarError {
     /// The server says the event changed there since it was read.
     #[error("the event changed on the server; it will be read again")]
     Conflict,
+}
+
+impl From<reqwest::Error> for CalendarError {
+    /// Without the address: a calendar link is often private (a secret
+    /// address), and errors are shown and logged.
+    fn from(e: reqwest::Error) -> Self {
+        Self::Http(e.without_url())
+    }
 }
 
 /// Result of a calendar call.

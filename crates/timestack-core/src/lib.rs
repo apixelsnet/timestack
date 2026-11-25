@@ -12,6 +12,7 @@ pub mod id;
 pub mod item;
 pub mod mail;
 pub mod mirror;
+pub mod net;
 pub mod quickadd;
 pub mod recur;
 pub mod reminders;

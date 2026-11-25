@@ -265,7 +265,7 @@ On the server, with [Docker](https://docs.docker.com/engine/install/) installed:
    ```bash
    docker compose up -d --build
    ```
-5. The server now answers on port **8480** of that machine. In TimeStack, the **Sync server** address is `http://<server address>:8480`.
+5. The server now answers on port **8480** of that machine. In TimeStack, the **Sync server** address is `http://<server IP address>:8480`. Plain `http://` is accepted only with a home-network IP address (such as one starting with 192.168.), never a name, so a password cannot be sent unencrypted to a server elsewhere.
 
 That is enough on your own home network.
 
@@ -279,7 +279,7 @@ Pick one of these:
 
 | Option | Good for | What you need |
 | --- | --- | --- |
-| **A. Home network only** | One home, PCs that do not leave it | Nothing: keep `http://<server address>:8480` |
+| **A. Home network only** | One home, PCs that do not leave it | Nothing: keep `http://<server IP address>:8480` |
 | **B. Tailscale** | Your own PCs anywhere, with nothing opened to the internet | A free [Tailscale](https://tailscale.com) account, on the server and each PC |
 | **C. Caddy with a domain** | Booking pages and subscribe links that other people open | A domain name, and ports 80 and 443 forwarded to the server |
 

@@ -12,6 +12,9 @@ pub fn normalize(link: &str) -> Result<url::Url> {
     let link = link.trim();
     let link = link.strip_prefix("webcal://").map_or_else(|| link.to_owned(), |rest| format!("https://{rest}"));
     let url = url::Url::parse(&link)?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(CalendarError::Unsafe("A calendar link cannot have a user name or password in it.".into()));
+    }
     match url.scheme() {
         "http" | "https" => Ok(url),
         _ => Err(CalendarError::Parse("calendar links start with https:// or webcal://".into())),

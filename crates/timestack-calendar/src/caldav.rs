@@ -1,9 +1,18 @@
 //! CalDAV (RFC 4791): finding calendars, reading events in a time range,
 //! writing and deleting events with ETags.
+//!
+//! The password goes only over HTTPS (plain HTTP only to this PC, for tests),
+//! only to the account's own server or a sibling of it (iCloud answers from
+//! `pNN-caldav.icloud.com`), never to an address that carries a user name or
+//! password, and is wiped from memory when the client is dropped. Redirects
+//! follow the same rules. See `timestack_core::net`.
 
 use jiff::Timestamp;
 use reqwest::Method;
 use reqwest::header::{CONTENT_TYPE, ETAG, IF_MATCH, IF_NONE_MATCH, USER_AGENT as UA};
+
+use timestack_core::net;
+use zeroize::Zeroizing;
 
 use crate::xml::{self, Node};
 use crate::{CalendarError, Result, USER_AGENT};
@@ -40,8 +49,26 @@ pub struct Resource {
 /// A CalDAV connection with a user name and password.
 pub struct Client {
     http: reqwest::Client,
+    host: String,
     user: String,
-    password: String,
+    password: Zeroizing<String>,
+}
+
+/// Whether the password may be sent to `url` for an account at `host`.
+fn allowed(host: &str, url: &url::Url) -> std::result::Result<(), &'static str> {
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("Leave the user name and password out of the server address; they have their own fields.");
+    }
+    let to = url.host_str().unwrap_or_default();
+    match url.scheme() {
+        "https" => {}
+        "http" if net::is_loopback(to) => {}
+        _ => return Err("The server address must start with https://, so the password is sent encrypted."),
+    }
+    if !net::same_provider(host, to) {
+        return Err("The server pointed to another server; the password was not sent there.");
+    }
+    Ok(())
 }
 
 fn propfind_body(props: &str) -> String {
@@ -51,21 +78,43 @@ fn propfind_body(props: &str) -> String {
 }
 
 impl Client {
-    /// A client for one account.
+    /// A client for the account at `base`.
     ///
     /// # Errors
-    /// When the HTTP client cannot start.
-    pub fn new(user: &str, password: &str) -> Result<Self> {
-        let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build()?;
-        Ok(Self { http, user: user.to_owned(), password: password.to_owned() })
+    /// When `base` is not HTTPS (or HTTP on this PC), carries a user name or
+    /// password, or the HTTP client cannot start.
+    pub fn new(base: &url::Url, user: &str, password: &str) -> Result<Self> {
+        let host = base.host_str().unwrap_or_default().to_ascii_lowercase();
+        allowed(&host, base).map_err(|e| CalendarError::Unsafe(e.into()))?;
+        let to = host.clone();
+        let redirects = reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 5 {
+                attempt.error("too many redirects")
+            } else if allowed(&to, attempt.url()).is_ok() {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        });
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .https_only(base.scheme() == "https")
+            .redirect(redirects)
+            .build()?;
+        Ok(Self { http, host, user: user.to_owned(), password: Zeroizing::new(password.to_owned()) })
+    }
+
+    fn check(&self, url: &url::Url) -> Result<()> {
+        allowed(&self.host, url).map_err(|e| CalendarError::Unsafe(e.into()))
     }
 
     async fn dav(&self, method: &str, url: &url::Url, depth: &str, body: String) -> Result<Node> {
+        self.check(url)?;
         let m = Method::from_bytes(method.as_bytes()).map_err(|e| CalendarError::Parse(e.to_string()))?;
         let resp = self
             .http
             .request(m, url.clone())
-            .basic_auth(&self.user, Some(&self.password))
+            .basic_auth(&self.user, Some(self.password.as_str()))
             .header(UA, USER_AGENT)
             .header("Depth", depth)
             .header(CONTENT_TYPE, "application/xml; charset=utf-8")
@@ -160,10 +209,11 @@ impl Client {
     /// # Errors
     /// When the server refuses (for example because the event changed there).
     pub async fn put(&self, url: &url::Url, ics: String, etag: Option<&str>) -> Result<String> {
+        self.check(url)?;
         let mut req = self
             .http
             .put(url.clone())
-            .basic_auth(&self.user, Some(&self.password))
+            .basic_auth(&self.user, Some(self.password.as_str()))
             .header(UA, USER_AGENT)
             .header(CONTENT_TYPE, "text/calendar; charset=utf-8")
             .body(ics);
@@ -186,7 +236,8 @@ impl Client {
     /// # Errors
     /// When the server refuses; a file already gone is not an error.
     pub async fn delete(&self, url: &url::Url, etag: &str) -> Result<()> {
-        let mut req = self.http.delete(url.clone()).basic_auth(&self.user, Some(&self.password)).header(UA, USER_AGENT);
+        self.check(url)?;
+        let mut req = self.http.delete(url.clone()).basic_auth(&self.user, Some(self.password.as_str())).header(UA, USER_AGENT);
         if !etag.is_empty() {
             req = req.header(IF_MATCH, etag);
         }

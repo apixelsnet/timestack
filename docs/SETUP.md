@@ -165,15 +165,22 @@ Calendars sync every 2 minutes, and calendar links every hour. **Sync now** sync
 
 **Gmail and Outlook** mail come with the Google or Microsoft account from [section 5](#5-connect-your-calendars). Nothing more is needed.
 
-**Any other mailbox** (Fastmail, iCloud Mail, Yahoo, your own server):
+**Any other mailbox** (Fastmail, Gmail with an app password, iCloud Mail, Yahoo, your own server). You can add as many as you like; **From** in a new email picks which one sends.
 
-1. Make an app password at your mail provider, if it offers one (iCloud and Yahoo require one).
+1. Make an app password at your mail provider:
+   - **iCloud Mail:** account.apple.com › Sign-In and Security › App-Specific Passwords. For several Apple accounts, add each as its own mailbox.
+   - **Gmail:** turn on 2-Step Verification, then make one at myaccount.google.com/apppasswords. Signing in with Google ([section 5](#5-connect-your-calendars)) is simpler where it is offered.
+   - **Fastmail:** Settings › Privacy & Security. **Yahoo:** Account security.
 2. In **Settings › Accounts**, choose **Add account**, then **Any other mailbox (IMAP)**.
 3. Pick your provider as the **Service**. For well-known providers, **Incoming** and **Outgoing** are filled in for you. For your own server, ask your provider for these two addresses.
 4. Fill in **Name** (the name people see on your mail), **Email address** and **Password**.
 5. Pick a **Space** and choose **Add mailbox**.
 
 Open **Mail** on the left of the window to read it. Images from senders are blocked until you allow them.
+
+> **Outlook.com, Hotmail and Microsoft 365** accept only Microsoft's own sign-in, not a password, so they cannot be added as an IMAP mailbox. Use **Microsoft 365 or Outlook.com** in [section 5](#5-connect-your-calendars). To see an Outlook calendar without signing in, publish it in Outlook on the web (**Settings › Calendar › Shared calendars › Publish a calendar**) and add its ICS link as **A calendar link (.ics)**. Anyone with that link can see the calendar, so treat it like a password.
+
+> **Your passwords stay safe.** TimeStack keeps them in Windows Credential Manager, sends them only over encrypted connections and only to the account's own server, and never writes them to its files, backups or log.
 
 **Moving from Thunderbird?** Open **Settings › Import**. TimeStack finds your Thunderbird accounts and Local Folders and brings them in.
 
@@ -290,9 +297,13 @@ This copy of TimeStack was built without Google's or Microsoft's client ID. Down
 
 Finish the sign-in in the browser and allow access. If you closed the browser tab too early, choose **Cancel** in TimeStack and try again.
 
-#### iCloud or Fastmail says the password is wrong
+#### iCloud, Gmail or Fastmail says the password is wrong
 
-Use an **app password** made for TimeStack, not your normal password ([section 5](#5-connect-your-calendars)). Copy it without spaces at the start or end.
+Use an **app password** made for TimeStack, not your normal password ([section 5](#5-connect-your-calendars) and [section 6](#6-connect-your-mail)). Copy it without spaces at the start or end.
+
+#### "unencrypted connections are only for a mail bridge on this PC"
+
+The incoming or outgoing server starts with `imap+plain://` or `smtp+plain://`, which sends the password as readable text. Use `imaps://` and `smtps://` (or `smtp://` on port 587), which every mail provider supports.
 
 #### An account shows "Problem: …"
 

@@ -73,7 +73,7 @@ fn server() -> (url::Url, Arc<Mutex<Vec<String>>>) {
 #[tokio::test]
 async fn discovers_reads_writes_and_deletes() {
     let (base, seen) = server();
-    let c = Client::new("ana", "secret").unwrap();
+    let c = Client::new(&base, "ana", "secret").unwrap();
     let cals = c.discover(&base).await.unwrap();
     assert_eq!(cals.len(), 1, "one calendar, the home collection left out");
     assert_eq!(cals[0].name, "Home", "name");
@@ -99,6 +99,28 @@ async fn discovers_reads_writes_and_deletes() {
 #[tokio::test]
 async fn wrong_password_is_reported() {
     let (base, _) = server();
-    let c = Client::new("ana", "wrong").unwrap();
+    let c = Client::new(&base, "ana", "wrong").unwrap();
     assert!(matches!(c.discover(&base).await, Err(CalendarError::Auth)), "401 is a sign-in problem");
+}
+
+#[tokio::test]
+async fn the_password_goes_only_to_the_account_server_over_https() {
+    let url = |u: &str| url::Url::parse(u).unwrap();
+    assert!(
+        matches!(Client::new(&url("http://dav.example.com/"), "ana", "pw"), Err(CalendarError::Unsafe(_))),
+        "plain HTTP elsewhere"
+    );
+    assert!(
+        matches!(Client::new(&url("https://ana:pw@dav.example.com/"), "ana", "pw"), Err(CalendarError::Unsafe(_))),
+        "credentials in the address"
+    );
+    let c = Client::new(&url("https://caldav.icloud.com/"), "ana", "pw").unwrap();
+    let away = url("https://calendars.example.net/ana/");
+    assert!(matches!(c.delete(&away, "").await, Err(CalendarError::Unsafe(_))), "another server is refused before connecting");
+    let downgrade = url("http://p42-caldav.icloud.com/ana/");
+    assert!(matches!(c.delete(&downgrade, "").await, Err(CalendarError::Unsafe(_))), "no plain HTTP to a sibling");
+    let (base, seen) = server();
+    let local = Client::new(&base, "ana", "pw").unwrap();
+    assert!(matches!(local.delete(&away, "").await, Err(CalendarError::Unsafe(_))), "a test server cannot send it elsewhere");
+    assert!(seen.lock().unwrap().is_empty(), "nothing was sent");
 }

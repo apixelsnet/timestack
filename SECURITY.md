@@ -2,7 +2,13 @@
 
 - TimeStack runs as the signed-in user, never elevated.
 - On Linux, secrets are kept in the Secret Service (GNOME Keyring or KWallet), and on macOS in the Keychain, under the service "TimeStack".
-- Account passwords are kept in Windows Credential Manager as generic credentials named `TimeStack/<account id>`, never in TimeStack's files or log.
+- Account passwords are kept in Windows Credential Manager as generic credentials named `TimeStack/<account id>` (encrypted for your Windows user, not roaming), never in TimeStack's files, backups, sync server or log, and never handed to the window: the window can save a password but not read one back. Copies TimeStack makes while reading or writing one are wiped from memory after use.
+- Where passwords and tokens may go (`crates/timestack-core/src/net.rs`):
+  - Mail (IMAP and SMTP) only over TLS: `imaps://`, `smtps://`, or `smtp://` with STARTTLS that must succeed, and certificates are checked. An unencrypted `imap+plain://` or `smtp+plain://` connection is accepted only to this PC (`127.0.0.1`, for a mail bridge); the end-to-end tests alone may use one on the local network, with `TIMESTACK_TEST_PLAIN_LAN=1`.
+  - CalDAV only over HTTPS (plain HTTP only to this PC), and only to the account's own server or another server of the same provider (iCloud answers from `pNN-caldav.icloud.com`). An address from the server, or a redirect, that points anywhere else, or to plain HTTP, is refused before anything is sent.
+  - The sync server over HTTPS, or plain HTTP only to this PC or a home-network address written as an IP address (a name could be pointed anywhere).
+  - A server address, calendar link or sync server address with a user name or password written into it (`https://name:password@…`) is refused, so a password cannot end up in the database or a message.
+  - Error messages and the log leave out web addresses, so a private calendar link (a secret address) is not written to the log.
 - Google and Microsoft sign-in uses OAuth 2.0 with PKCE and a loopback redirect on `127.0.0.1` with a random state; the listener closes after one answer or 5 minutes. `TIMESTACK_MOCK_PROVIDER`, for tests, accepts only `http://127.0.0.1:` addresses.
 - Email HTML is cleaned (no scripts, forms, frames or event handlers) and shown in a sandboxed frame without scripts whose content policy blocks remote images unless you show them. Links in mail open in your browser, and only http, https and mailto links. Attachments open only when you click them, from `%LOCALAPPDATA%\TimeStack\attachments`.
 - Backups are sealed with XChaCha20-Poly1305 under a 256-bit key derived from your password with Argon2id (a random salt and nonce per file; the header is authenticated). A wrong password or a changed file is refused. The backup password is kept in Credential Manager as `TimeStack/backup-password`.

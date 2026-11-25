@@ -5418,6 +5418,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -5448,6 +5449,7 @@ dependencies = [
  "timestack-core",
  "tokio",
  "url",
+ "zeroize",
 ]
 
 [[package]]
@@ -5546,6 +5548,7 @@ dependencies = [
  "thiserror 2.0.21",
  "timestack-os",
  "windows",
+ "zeroize",
 ]
 
 [[package]]

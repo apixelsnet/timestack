@@ -28,3 +28,9 @@ Not verified: a certificate for a real domain, and Tailscale serve.
 
 ## Result (2026-11-25) — first-start setup
 `welcomed` (35) is a setting that belongs to one PC: each PC shows its own first-start setup once.
+
+## Result (2026-11-25) — sync server addresses
+Code: `server_ok` in `crates/timestack/src/cloud.rs`.
+- Sign-in, and every later request with the device token, needs HTTPS, or plain HTTP to this PC or a home-network IP address; a name over plain HTTP, or an address with `user:password@`, is refused.
+
+Verified: the release exe end to end (sign-in and sync to the home server over HTTP by its IP address).
