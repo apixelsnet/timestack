@@ -10,7 +10,6 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
 import { connect as tcp } from 'node:net';
 
 // A test mail server (GreenMail, auth off) for the mail checks: TIMESTACK_E2E_MAIL_HOST,
@@ -98,6 +97,9 @@ const canBackup = !credsBefore.has('TimeStack/backup-password');
 execFileSync(exe, ['agenda'], { env });
 const app = spawn(exe, [], { env, stdio: 'ignore' });
 const results = [];
+// The database is encrypted, so checks read it through the app's own commands.
+const call = (p, cmd, args = {}) => p.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a), [cmd, args]);
+const titlesLike = async (p, query, keep) => (await call(p, 'search_items', { query })).filter((i) => !i.deleted && keep(i.title)).map((i) => i.title);
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 
 let browser;
@@ -129,9 +131,9 @@ try {
   await page.locator('.welcome').waitFor({ state: 'detached' });
   await page.waitForTimeout(800);
   {
-    const dbw = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
-    const st = JSON.parse(dbw.prepare("SELECT value FROM meta WHERE key='settings'").get()?.value ?? '{}');
-    dbw.close();
+    const st = (await call(page, 'bootstrap')).settings ?? {};
+    const head = readFileSync(join(data, 'timestack.db')).subarray(0, 16).toString('latin1');
+    check('the database file is encrypted', head !== 'SQLite format 3\u0000', JSON.stringify(head.slice(0, 6)));
     const bar = await page.locator('.titlebar .spaces').textContent();
     check('first-start setup is shown once and saved', st.welcomed === true && st.autostart === false && !!bar?.includes('E2E Studio') && !!bar?.includes('Health'), `welcomed ${st.welcomed}, autostart ${st.autostart}, spaces ${bar?.trim()}`);
   }
@@ -229,9 +231,7 @@ try {
     imports.push((await page.locator('.toast', { hasText: 'Imported' }).last().textContent({ timeout: 15000 }).catch(() => '')) ?? '');
     await page.waitForTimeout(300);
   }
-  const db = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
-  const titles = db.prepare("SELECT title FROM items WHERE title LIKE 'E2E % task'").all().map((r) => r.title).sort();
-  db.close();
+  const titles = (await titlesLike(page, 'task', (t) => /^E2E .* task$/.test(t))).sort();
   check('tasks imported from Google Tasks, To Do and Todoist', titles.join(',') === 'E2E Google task,E2E To Do task,E2E Todoist task', `${titles.join(', ')} | ${imports.join(' | ')}`);
   await page.locator('.rail .nav', { hasText: 'Calendar' }).click();
   await page.getByRole('button', { name: 'Export .ics' }).click();
@@ -269,9 +269,8 @@ try {
   await page.getByLabel('Email files').setInputFiles({ name: 'one.eml', mimeType: 'message/rfc822', buffer: Buffer.from('From: C <c@e2e.example>\r\nSubject: EML import\r\nMessage-ID: <eml1@e2e>\r\n\r\nThree.\r\n') });
   await page.locator('.toast', { hasText: 'Imported 1 email' }).waitFor({ timeout: 10000 }).catch(() => {});
   {
-    const dbm = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
-    const got = dbm.prepare("SELECT subject, folder FROM messages WHERE subject IN ('TB kept one', 'TB kept two', 'EML import') ORDER BY subject").all();
-    dbm.close();
+    const want = ['TB kept one', 'TB kept two', 'EML import'];
+    const got = (await call(page, 'mail_list', { folder: 'archive', accounts: [], unread: false, starred: false, files: false, query: '', offset: 0 })).filter((m) => want.includes(m.subject));
     check('mbox and .eml import into the Archive', got.length === 3 && got.every((r) => r.folder === 'archive'), got.map((r) => `${r.subject}/${r.folder}`).join(', '));
   }
 
@@ -330,9 +329,7 @@ try {
     }
     await page.getByRole('button', { name: 'Sync now' }).click();
     await page.waitForTimeout(2500);
-    const dbc = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
-    const meet = dbc.prepare("SELECT COUNT(*) AS n FROM items WHERE deleted=0 AND title='Meeting with E2E Booker'").get().n;
-    dbc.close();
+    const meet = (await titlesLike(page, 'Booker', (t) => t === 'Meeting with E2E Booker')).length;
     check('booking page offers free times and a booking lands on the calendar', !!slot && booked === 200 && meet === 1, `${slot} ${booked} ${meet}`);
   }
 
@@ -368,10 +365,8 @@ try {
     let fired = false;
     for (let i = 0; i < 20 && !fired; i++) {
       await new Promise((r) => setTimeout(r, 2000));
-      const db = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
-      const row = db.prepare("SELECT value FROM meta WHERE key LIKE 'reminded:%'").get();
-      db.close();
-      fired = !!row && String(row.value).length > 0;
+      const logs = join(data, 'logs');
+      fired = existsSync(logs) && readdirSync(logs).some((f) => readFileSync(join(logs, f), 'utf8').includes('reminders shown'));
     }
     check('a reminder fires within the lead time', fired);
   }
@@ -437,6 +432,21 @@ try {
     const toasts = (await page.locator('.toast').allTextContents()).join(' | ');
     check('star is set on the server', starRow.includes('Starred') && !toasts.includes('said'), `${starRow.slice(0, 60)} | ${toasts}`);
   }
+
+  // App lock (36): with it on and locked, the app refuses data to the page. Nobody answers
+  // Windows Hello here, so this is the last step before the app is closed.
+  {
+    const st = (await call(page, 'bootstrap')).settings;
+    await call(page, 'save_settings', { settings: { ...st, appLock: true, lockAfter: 0 } });
+    const r = await page.evaluate(async () => {
+      const inv = window.__TAURI_INTERNALS__.invoke;
+      const locked = await inv('lock_now');
+      const read = await inv('search_items', { query: 'E2E' }).then(() => 'read', (e) => String(e));
+      return { locked, read };
+    }).catch((e) => ({ locked: true, read: String(e) }));
+    if (r.locked) check('a locked app refuses data to the page', r.read.includes('locked'), r.read);
+    else console.log('SKIP app lock: Windows Hello is not set up on this PC');
+  }
 } catch (e) {
   check('run', false, String(e?.message ?? e));
 } finally {
@@ -473,9 +483,7 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
     await p2.locator('.bkrow').first().getByRole('button', { name: 'Restore', exact: true }).click();
     await p2.locator('.toast', { hasText: 'Restored' }).waitFor({ timeout: 15000 }).catch(() => {});
     await p2.waitForTimeout(500);
-    const db2 = new DatabaseSync(join(data2, 'timestack.db'), { readOnly: true });
-    const back = db2.prepare("SELECT COUNT(*) AS n FROM items WHERE deleted=0 AND title IN ('E2E lunch', 'E2E standup')").get().n;
-    db2.close();
+    const back = (await titlesLike(p2, 'E2E', (t) => t === 'E2E lunch' || t === 'E2E standup')).length;
     check('backup restores onto a fresh install', back === 2, `${back} of 2 own events`);
     if (syncUrl) {
       await p2.locator('.snav').getByRole('button', { name: 'Devices and sharing' }).click();
@@ -485,10 +493,8 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
       await p2.getByRole('button', { name: 'Sign in', exact: true }).click();
       await p2.locator('.srow', { hasText: 'Signed in as' }).waitFor({ timeout: 20000 }).catch(() => {});
       await p2.waitForTimeout(1500);
-      const db3 = new DatabaseSync(join(data2, 'timestack.db'), { readOnly: true });
-      const synced = db3.prepare("SELECT COUNT(*) AS n FROM items WHERE deleted=0 AND title IN ('E2E synced', 'Meeting with E2E Booker')").get().n;
+      const synced = (await titlesLike(p2, 'E2E', (t) => t === 'E2E synced' || t === 'Meeting with E2E Booker')).length;
       const devs = await p2.locator('.srow', { hasText: 'Last seen' }).count();
-      db3.close();
       check('a second PC signs in and gets the first PC\'s task and booking', synced === 2 && devs === 2, `${synced} items, ${devs} devices; ${(await p2.locator(".toast").allTextContents()).join(" | ")}`);
     }
   } catch (e) {
@@ -519,8 +525,6 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
 }
 rmSync(backupDir, { recursive: true, force: true });
 rmSync(tbRoot, { recursive: true, force: true });
-for (const t of creds()) if (!credsBefore.has(t)) try { execFileSync('cmdkey', [`/delete:${t}`], { stdio: 'ignore' }); } catch { /* gone */ }
-
 mock.close();
 // Leave no trace of the test exe in the registry.
 for (const k of ['HKCU\\Software\\Classes\\AppUserModelId\\net.apixels.timestack', 'HKCU\\Software\\Classes\\timestack']) {
@@ -528,6 +532,8 @@ for (const k of ['HKCU\\Software\\Classes\\AppUserModelId\\net.apixels.timestack
 }
 const agenda = execFileSync(exe, ['agenda', '--days', '7'], { env }).toString();
 check('CLI agenda sees the quick-added event', agenda.includes('E2E lunch'));
+// Last: the database key is among the credentials the run added.
+for (const t of creds()) if (!credsBefore.has(t)) try { execFileSync('cmdkey', [`/delete:${t}`], { stdio: 'ignore' }); } catch { /* gone */ }
 if (!process.argv[3]) rmSync(data, { recursive: true, force: true });
 const failed = results.filter((r) => !r.ok).length;
 console.log(`${results.length - failed} passed, ${failed} failed`);

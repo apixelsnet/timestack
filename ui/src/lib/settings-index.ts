@@ -2,7 +2,7 @@
 // Feature doc: docs/features/03-window-shell.md
 
 export const SECTION_GROUPS: [string, [string, string, string][]][] = [
-  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and region', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell']]],
+  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and region', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell'], ['privacy', 'Privacy and security', 'lock']]],
   ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person'], ['devices', 'Devices and sharing', 'people']]],
   ['Apps', [['calset', 'Calendar', 'cal'], ['mailset', 'Mail', 'inbox'], ['ai', 'AI', 'spark']]],
   ['Data', [['storage', 'Storage', 'disk'], ['backup', 'Backup and restore', 'backup'], ['import', 'Import', 'import']]],
@@ -17,6 +17,7 @@ export const SET_INDEX: [string, string][] = [
   ['Text size, zoom', 'access'], ['Reduce motion, animations', 'access'], ['Stronger borders, contrast', 'access'], ['Underline links', 'access'],
   ['Time format, 12-hour or 24-hour', 'lang'], ['Date format', 'lang'], ['Region, holidays', 'lang'], ['Language', 'lang'],
   ['Keyboard shortcuts', 'keys'], ['Command palette shortcut, Ctrl+K', 'keys'], ['Quick add shortcut', 'keys'],
+  ['App lock, Windows Hello, PIN, fingerprint', 'privacy'], ['Lock now', 'privacy'], ['Lock after, away', 'privacy'], ['Encryption, database', 'privacy'],
   ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Quiet hours, do not disturb', 'notifications'], ['Sound', 'notifications'],
   ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Active hours, working hours, schedule', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Switch spaces on a schedule', 'spaces'], ['Show other spaces as busy', 'spaces'], ['Weekly goal hours', 'spaces'],
   ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'accounts'],

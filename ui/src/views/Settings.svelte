@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import SpaceEditor from '../components/SpaceEditor.svelte';
-  import { app, settingsChanged, toast, fail, saveUi, reloadData, spaceName, loadMail } from '../lib/state.svelte';
+  import { app, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
@@ -16,6 +16,20 @@
   const changed = () => settingsChanged();
   const go = (sec: string) => { app.section = sec; app.setq = ''; saveUi(); };
   const hits = $derived(app.setq.trim() ? SET_INDEX.filter(([l]) => l.toLowerCase().includes(app.setq.trim().toLowerCase())) : []);
+
+  // ---------------- app lock (docs/features/36-app-lock.md)
+  let lockAvailable = $state(false);
+  let lockBusy = $state(false);
+  $effect(() => { if (app.section === 'privacy') void backend.lockStatus().then((l) => (lockAvailable = l.available)).catch(() => {}); });
+  async function setLock(on: boolean, box: HTMLInputElement) {
+    if (!on) { app.settings.appLock = false; changed(); void settingsSaved(); return; }
+    lockBusy = true;
+    try {
+      // Confirm with Windows Hello first, so the lock is known to open again.
+      if (await backend.lockVerify()) { app.settings.appLock = true; changed(); await settingsSaved(); toast('App lock is on.'); }
+      else { box.checked = false; toast('Windows Hello did not confirm it is you; the lock stays off.'); }
+    } catch (e) { box.checked = false; fail(e); } finally { lockBusy = false; }
+  }
 
   // ---------------- keyboard (docs/features/12-command-palette.md)
   const KEY_ROWS: [keyof Keys, string, string][] = [
@@ -308,6 +322,20 @@
       <div class="srow"><div class="tx"><b>Accent color</b><span>The main button, the selection, today’s date and the progress ring.</span></div><div class="ctl"><div class="accents"><button type="button" class="def" aria-pressed={!S.accent} onclick={() => { app.settings.accent = ''; changed(); }}>Windows blue</button>{#each PALETTE.filter((c) => c !== '#0F6CBD' && c !== '#7A7574') as c (c)}<button type="button" class="sw" style="background:{c}" aria-label="Accent {c}" aria-pressed={S.accent === c} onclick={() => { app.settings.accent = c; changed(); }}></button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Density</b><span>Compact fits more on screen.</span></div><div class="ctl"><div class="seg" role="group" aria-label="Density">{#each [['comfortable', 'Comfortable'], ['compact', 'Compact']] as [v, l] (v)}<button type="button" aria-pressed={S.density === v} onclick={() => { app.settings.density = v as typeof S.density; changed(); }}>{l}</button>{/each}</div></div></div>
     </div>
+  {:else if app.section === 'privacy'}
+    <h2>Privacy and security</h2><p class="sintro">How TimeStack keeps what is on this PC to you.</p>
+    <div class="sgroup"><h3>App lock</h3>
+      <div class="srow"><div class="tx"><b>Lock TimeStack</b><span>{lockAvailable ? 'Ask for Windows Hello (your PIN, fingerprint or face) before the window shows anything: when it opens, after it was hidden, and after a time away. Reminders still arrive.' : 'Needs Windows Hello. Set up a PIN, fingerprint or face in Windows Settings › Accounts › Sign-in options.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" checked={S.appLock} disabled={lockBusy || (!lockAvailable && !S.appLock)} onchange={(e) => setLock((e.target as HTMLInputElement).checked, e.target as HTMLInputElement)} aria-label="Lock TimeStack" /></div></div>
+      {#if S.appLock}
+        <div class="srow"><div class="tx"><b>Lock after</b><span>Without a key press or mouse movement in TimeStack.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lockAfter} onchange={() => { changed(); void settingsSaved(); }} aria-label="Lock after">{#each [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [0, 'Only when the window opens']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+        <div class="srow"><div class="tx"><b>Lock now</b><span>Also locks when you close the window to the tray.</span></div><div class="ctl"><button class="btn" onclick={() => settingsSaved().then(() => backend.lockNow()).catch(fail)}><Icon name="lock" size={14} />Lock now</button></div></div>
+      {/if}
+    </div>
+    <div class="sgroup"><h3>Data on this PC</h3>
+      <div class="srow"><div class="tx"><b>Encryption</b><span>{app.encrypted ? 'Your events, tasks, mail and settings on this PC are encrypted (ChaCha20-Poly1305). The key is kept in Windows Credential Manager, never in a file, so a copy of the data folder cannot be read elsewhere.' : app.portable ? 'Not encrypted: this is a portable copy, made to be carried to other PCs, and the key would stay behind on this one. Install TimeStack to have it encrypted.' : 'Not encrypted yet. TimeStack encrypts the database the next time it starts, when Windows Credential Manager can be used.'}</span></div><div class="ctl"><span class="encst" style="color:{app.encrypted ? 'var(--free)' : 'var(--warn)'}"><Icon name={app.encrypted ? 'lock' : 'info'} size={14} />{app.encrypted ? 'Encrypted' : 'Not encrypted'}</span></div></div>
+      <div class="srow"><div class="tx"><b>Passwords and keys</b><span>Account passwords, sign-in tokens, AI keys and the backup password are kept in Windows Credential Manager, sent only over encrypted connections, and never written to TimeStack’s files, backups or log.</span></div></div>
+      <div class="provnote"><Icon name="info" size={14} /><span>To move to a new PC, use Backup and restore or a TimeStack account; a copied data folder cannot be opened without this PC’s key.</span></div>
+    </div>
   {:else if app.section === 'access'}
     <h2>Accessibility</h2><p class="sintro">TimeStack follows Windows contrast themes. These make it easier to read and use.</p>
     <div class="sgroup">
@@ -542,5 +570,6 @@
 </div>
 
 <style>
+  .encst { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
   .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
 </style>

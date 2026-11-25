@@ -57,7 +57,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | **AI, if you want it** | Off until you add a key. Email summaries, reply drafts, dates found in mail, questions about your plans and a daily brief, with Claude, OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server. Nothing is sent without your click. *(Settings › AI)* |
 | **Every PC the same** | Sign in to your own TimeStack sync server and your spaces, tasks, habits, countdowns and settings follow you. Private subscribe links and a booking page too. *(Settings › Devices and sharing)* |
 | **Made for Windows** | Tray icon, start with Windows, taskbar jump list, light and dark themes, accent color, text size, rebindable shortcuts and the command palette (**Ctrl+K**). |
-| **Private** | Everything is stored on your PC; passwords are kept in Windows Credential Manager. See [PRIVACY.md](PRIVACY.md). |
+| **Private** | Everything is stored on your PC, in an encrypted database; passwords are kept in Windows Credential Manager. An optional app lock asks for Windows Hello. See [PRIVACY.md](PRIVACY.md). *(Settings › Privacy and security)* |
 
 ## Getting started
 

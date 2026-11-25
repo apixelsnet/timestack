@@ -101,7 +101,13 @@ export interface Bootstrap {
   accounts: Account[];
   providers: { google: boolean; microsoft: boolean };
   dbBytes: number;
+  /** The database file is encrypted on disk. */
+  encrypted: boolean;
+  /** A portable copy, whose database is left unencrypted. */
+  portable: boolean;
 }
+
+export interface LockStatus { locked: boolean; available: boolean }
 
 export interface Keys { palette: string; quick: string; global: string }
 
@@ -172,6 +178,10 @@ export interface Settings {
   backupDir: string;
   /** The first-start setup was finished or skipped on this PC. */
   welcomed: boolean;
+  /** Ask for Windows Hello before showing anything (docs/features/36-app-lock.md). */
+  appLock: boolean;
+  /** Lock after this many minutes without input; 0 only when the window opens or is hidden. */
+  lockAfter: number;
 }
 
 export interface CloudStatus { url: string | null; email: string | null; last: number | null }
@@ -201,6 +211,6 @@ export function defaultSettings(): Settings {
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSeen: [], mcpOn: false, feeds: {}, booking: { on: false, slug: '', title: 'Book a time with me', minutes: [30], space: 'work' }, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', balTab: 'goals', focusMin: 25,
-    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [], backupDir: '', welcomed: false,
+    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,
   };
 }

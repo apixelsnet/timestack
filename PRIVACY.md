@@ -1,6 +1,6 @@
 # Privacy
 
-TimeStack keeps everything on your PC, in `%LOCALAPPDATA%\TimeStack` (on Linux `~/.local/share/timestack`, on macOS `~/Library/Application Support/TimeStack`; a portable copy uses the `data` folder beside it): the database (`timestack.db`) and the log (`logs\`). Export .ics writes a file to your Downloads folder. Backups are written, encrypted, to the folder you choose (Documents\TimeStack Backups at first). Settings › Import reads Thunderbird's `prefs.js` and Local Folders, and only the files you pick. The window's own storage (WebView2) is in `%LOCALAPPDATA%\net.apixels.timestack`.
+TimeStack keeps everything on your PC, in `%LOCALAPPDATA%\TimeStack` (on Linux `~/.local/share/timestack`, on macOS `~/Library/Application Support/TimeStack`; a portable copy uses the `data` folder beside it): the database (`timestack.db`, encrypted with a key kept in Windows Credential Manager, except in a portable copy) and the log (`logs\`). Export .ics writes a file to your Downloads folder. Backups are written, encrypted, to the folder you choose (Documents\TimeStack Backups at first). Settings › Import reads Thunderbird's `prefs.js` and Local Folders, and only the files you pick. The window's own storage (WebView2) is in `%LOCALAPPDATA%\net.apixels.timestack`.
 
 TimeStack connects only to the servers of accounts you add:
 
@@ -16,4 +16,4 @@ TimeStack connects only to the servers of accounts you add:
 - **Sync server** (when you sign in under Settings › Devices and sharing): the server you set, every 2 minutes. It receives TimeStack's own events and tasks, spaces, habits, countdowns and settings (not accounts, provider calendars or mail), the events of spaces with a subscribe link, and for a booking page only its free times; people who book send their name, email and note through it.
 - **Unsubscribe**: when you press it, the sender's unsubscribe address (a web request or an email).
 
-Passwords, the backup password, AI keys, the sync server token, and Google and Microsoft refresh tokens are kept in Windows Credential Manager; access tokens only in memory. Nothing else is sent anywhere, and there is no telemetry. The local MCP server (`timestack mcp`, off by default) answers only the AI app that starts it on this PC, read-only.
+The database key, passwords, the backup password, AI keys, the sync server token, and Google and Microsoft refresh tokens are kept in Windows Credential Manager; access tokens only in memory. Nothing else is sent anywhere, and there is no telemetry. The local MCP server (`timestack mcp`, off by default) answers only the AI app that starts it on this PC, read-only.

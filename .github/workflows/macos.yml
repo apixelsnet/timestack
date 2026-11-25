@@ -29,6 +29,8 @@ jobs:
         run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1 && rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Front end
         run: cd ui && npm ci && npm run build
+      - name: SQLite3 Multiple Ciphers
+        run: bash build/fetch-sqlite3mc.sh
       - name: Tests
         run: cargo test --locked -p timestack-core -p timestack-store -p timestack-mac -p timestack
       - name: Signing certificate

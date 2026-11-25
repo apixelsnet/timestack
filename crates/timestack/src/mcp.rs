@@ -129,7 +129,10 @@ pub fn handle(store: &Store, msg: &Value) -> Option<Value> {
 
 /// Serves until standard input closes.
 pub fn run() -> ExitCode {
-    let store = match crate::paths::data_dir().and_then(|d| Ok(Store::open(&crate::paths::database(&d))?)) {
+    let secrets = crate::app::secrets();
+    let store = match crate::paths::data_dir()
+        .and_then(|d| crate::db::open(&crate::paths::database(&d), secrets.as_ref(), false, !crate::paths::portable()))
+    {
         Ok(s) => s,
         Err(e) => {
             eprintln!("timestack mcp: {e:#}");

@@ -8,6 +8,8 @@ mod console;
 #[cfg(windows)]
 mod credentials;
 #[cfg(windows)]
+mod hello;
+#[cfg(windows)]
 pub mod jumplist;
 #[cfg(windows)]
 mod registry;
@@ -16,6 +18,38 @@ pub mod toast;
 
 #[cfg(windows)]
 pub use credentials::CredentialManager;
+
+/// Whether Windows Hello (a PIN, fingerprint or face) is set up and can
+/// confirm the person at the PC. Always false on other systems.
+#[must_use]
+pub fn hello_available() -> bool {
+    #[cfg(windows)]
+    {
+        hello::available()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Asks Windows Hello to confirm the person at the PC, over the window
+/// `hwnd`, with `message` shown in the prompt. Blocks until they answer;
+/// returns whether they were confirmed.
+///
+/// # Errors
+/// When Windows Hello cannot be asked (not set up, or on another system).
+pub fn hello_verify(hwnd: isize, message: &str) -> Result<bool, WinError> {
+    #[cfg(windows)]
+    {
+        hello::verify(hwnd, message)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (hwnd, message);
+        Err(WinError("Windows Hello is only on Windows".into()))
+    }
+}
 
 /// A Windows call failed.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

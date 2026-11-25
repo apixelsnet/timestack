@@ -10,16 +10,25 @@ use anyhow::{Context, Result};
 /// program for a portable copy; or `TIMESTACK_DATA_DIR` when set (for tests
 /// on a scratch folder). Created when missing.
 pub fn data_dir() -> Result<PathBuf> {
-    let portable = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).filter(|d| d.is_dir());
     let dir = if let Some(dir) = std::env::var_os("TIMESTACK_DATA_DIR") {
         PathBuf::from(dir)
-    } else if let Some(dir) = portable {
+    } else if let Some(dir) = portable_dir() {
         dir
     } else {
         system_dir()?
     };
     std::fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
     Ok(dir)
+}
+
+fn portable_dir() -> Option<PathBuf> {
+    std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).filter(|d| d.is_dir())
+}
+
+/// Whether this is a portable copy: its data folder is beside the program,
+/// to be carried to other PCs.
+pub fn portable() -> bool {
+    std::env::var_os("TIMESTACK_DATA_DIR").is_none() && portable_dir().is_some()
 }
 
 /// The data folder each system expects: `%LOCALAPPDATA%\\TimeStack` on

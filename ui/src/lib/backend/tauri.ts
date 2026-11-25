@@ -88,6 +88,11 @@ export function tauriBackend(): Backend {
       void listen<string>('mail-error', (e) => handler('error', e.payload));
     },
     onCommand: (handler) => { void listen<string>('command', (e) => handler(e.payload)); },
+    lockStatus: () => invoke('lock_status'),
+    lockNow: () => invoke('lock_now'),
+    unlock: () => invoke('unlock'),
+    lockVerify: () => invoke('lock_verify'),
+    onLocked: (handler) => { void listen('locked', () => handler()); },
     onDataChanged: (handler) => { void listen('data-changed', () => handler()); },
     startCommand: () => window.__TIMESTACK_CMD__ ?? null,
   };

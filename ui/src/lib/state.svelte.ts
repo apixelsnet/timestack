@@ -15,6 +15,12 @@ const UI_KEY = 'timestack-ui';
 
 class AppState {
   loaded = $state(false);
+  /** The app lock is locked: only the lock screen shows. */
+  locked = $state(false);
+  /** The database file is encrypted on disk. */
+  encrypted = $state(false);
+  /** A portable copy, whose database is left unencrypted. */
+  portable = $state(false);
   error = $state('');
   version = $state('0.1.0');
   dataDir = $state('');
@@ -110,6 +116,8 @@ export async function load() {
     app.version = b.version;
     app.dataDir = b.dataDir;
     app.dbBytes = b.dbBytes;
+    app.encrypted = b.encrypted;
+    app.portable = b.portable;
     app.today = b.today;
     app.settings = { ...defaultSettings(), ...b.settings, keys: { ...defaultSettings().keys, ...(b.settings.keys ?? {}) } };
     app.spaces = b.spaces;
@@ -226,6 +234,8 @@ export function flushSettings() {
   if (savePending) { clearTimeout(saveTimer); writeSettings(); }
 }
 if (typeof window !== 'undefined') window.addEventListener('pagehide', flushSettings);
+/** Saves any waiting change and waits until it is written. */
+export async function settingsSaved() { flushSettings(); await lastSave; }
 
 /** The first space whose active hours contain now. */
 export function activeSpaceNow(): Space | undefined {

@@ -13,6 +13,7 @@
   import Insights from './views/Insights.svelte';
   import Settings from './views/Settings.svelte';
   import Welcome from './components/Welcome.svelte';
+  import LockScreen from './components/LockScreen.svelte';
   import { app, load, openQuick, saveUi, endFocus, loadMail } from './lib/state.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
@@ -24,8 +25,26 @@
 
   $effect(() => { void app.space; void loadMail(); });
   onMount(async () => {
+    // Locked: show only the lock screen and read nothing (docs/features/36-app-lock.md).
+    backend.onLocked(() => location.reload());
+    const lock = await backend.lockStatus().catch(() => ({ locked: false, available: false }));
+    if (lock.locked) {
+      app.locked = true;
+      requestAnimationFrame(() => { void backend.ready(); });
+      return;
+    }
     await load();
     requestAnimationFrame(() => { applyLook(); void backend.ready(); });
+  });
+
+  // Lock after a time without input, when the app lock is on.
+  let lastInput = Date.now();
+  const touch = () => { lastInput = Date.now(); };
+  $effect(() => {
+    const mins = app.settings.lockAfter;
+    if (!app.loaded || !app.settings.appLock || !mins) return;
+    const t = setInterval(() => { if (Date.now() - lastInput >= mins * 60_000) void backend.lockNow(); }, 15_000);
+    return () => clearInterval(t);
   });
 
   function setSpace(id: string) { app.space = id; saveUi(); }
@@ -53,9 +72,11 @@
   }
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={(e) => { touch(); onKey(e); }} onpointerdown={touch} onpointermove={touch} onwheel={touch} />
 
-{#if app.error}
+{#if app.locked}
+  <LockScreen />
+{:else if app.error}
   <div class="boot err" role="alert">TimeStack could not start: {app.error}</div>
 {:else if !app.loaded}
   <div class="boot">Loading…</div>
@@ -63,7 +84,7 @@
   <div class="app" id="appRoot">
     <div class="titlebar">
       <div class="spaces" role="group" aria-label="Space">
-        <button class="spc" aria-pressed={app.space === 'all'} title="Shortcut: 0" onclick={() => setSpace('all')}><span class="all"></span>All</button>
+        <button class="spc" aria-pressed={app.space === 'all'} title="Shortcut: 0" onclick={() => setSpace('all')}><span class="all"><Icon name="layers" size={14} /></span>All</button>
         {#each app.spaces as s, i (s.id)}
           <button class="spc sp-{s.id}" aria-pressed={app.space === s.id} title="Shortcut: {i + 1}" onclick={() => setSpace(s.id)}><span class="dot"></span>{s.name}</button>
         {/each}

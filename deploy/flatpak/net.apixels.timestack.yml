@@ -27,6 +27,7 @@ modules:
     buildsystem: simple
     build-commands:
       - cd ui && npm ci && npm run build
+      - bash build/fetch-sqlite3mc.sh
       - cargo build --release --locked -p timestack
       - install -Dm755 target/release/timestack /app/bin/timestack
       - install -Dm644 build/linux/timestack.desktop /app/share/applications/net.apixels.timestack.desktop

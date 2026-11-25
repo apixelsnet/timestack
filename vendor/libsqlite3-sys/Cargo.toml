@@ -1,0 +1,47 @@
+# A trimmed copy of libsqlite3-sys 0.40.0 (MIT, the rusqlite developers) that
+# builds SQLite3 Multiple Ciphers instead of plain SQLite, so TimeStack's
+# database is encrypted on disk. Used through [patch.crates-io] in the
+# workspace Cargo.toml; rusqlite is unchanged. See vendor/README.md.
+
+[package]
+edition = "2024"
+rust-version = "1.88.0"
+name = "libsqlite3-sys"
+version = "0.40.0"
+authors = ["The rusqlite developers"]
+build = "build.rs"
+links = "sqlite3"
+description = "Native bindings to SQLite3 Multiple Ciphers (from libsqlite3-sys 0.40.0)"
+readme = "README.md"
+license = "MIT"
+repository = "https://github.com/rusqlite/rusqlite"
+publish = false
+
+# Feature names kept so rusqlite's feature table resolves; only the bundled
+# build is supported.
+[features]
+buildtime_bindgen = []
+bundled = ["cc", "bundled_bindings"]
+bundled-sqlcipher = ["bundled"]
+bundled-sqlcipher-vendored-openssl = ["bundled-sqlcipher"]
+bundled-windows = ["cc", "bundled_bindings"]
+bundled_bindings = []
+column_metadata = []
+default = ["min_sqlite_version_3_45_3"]
+in_gecko = []
+loadable_extension = []
+min_sqlite_version_3_45_3 = []
+preupdate_hook = []
+session = []
+sqlcipher = []
+unlock_notify = []
+wasm32-wasi-vfs = []
+with-asan = []
+
+[lib]
+name = "libsqlite3_sys"
+path = "src/lib.rs"
+
+[build-dependencies.cc]
+version = "1.2.27"
+optional = true

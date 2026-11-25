@@ -181,6 +181,7 @@ fn tick(app: &AppHandle) {
         }
     }
     if !newly.is_empty() {
+        tracing::info!(count = newly.len(), "reminders shown");
         let mut all: Vec<String> = fired.into_iter().collect();
         all.extend(newly);
         let _ = with_store(app, |st| st.set_meta(&format!("reminded:{today}"), Some(&all.join("\n"))));

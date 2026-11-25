@@ -137,7 +137,7 @@ export function sampleBackend(): Backend {
   return {
     kind: 'sample',
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
-      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, accounts: db.accounts, providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length }),
+      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, accounts: db.accounts, providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false }),
     ready: async () => {},
     itemsBetween: async (from, to) => expand(db.items, from, to).sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
@@ -433,10 +433,24 @@ export function sampleBackend(): Backend {
     cloudFeed: async (space, on) => (on ? `${sampleCloud.status.url}/feeds/${space}-sample.ics` : null),
     onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
+    // The lock lives in sessionStorage, so a reload keeps it, as the app's does.
+    lockStatus: async () => ({ locked: sessionStorage.getItem(LOCK) === '1', available: true }),
+    lockNow: async () => {
+      if (!(db.settings as { appLock?: boolean }).appLock) return false;
+      sessionStorage.setItem(LOCK, '1');
+      lockedHandlers.forEach((h) => h());
+      return true;
+    },
+    unlock: async () => { sessionStorage.removeItem(LOCK); return true; },
+    lockVerify: async () => true,
+    onLocked: (handler) => { lockedHandlers.push(handler); },
     onDataChanged: () => {},
     startCommand: () => new URLSearchParams(location.search).get('cmd'),
   };
 }
 
 /** Starts the sample over (Settings › About › Reset in the browser). */
+const LOCK = 'timestack-sample-locked';
+const lockedHandlers: (() => void)[] = [];
+
 export function resetSample() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }

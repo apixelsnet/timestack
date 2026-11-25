@@ -61,7 +61,7 @@ TimeStack does not need administrator rights, and no other software is needed.
 3. Open the folder and start **`timestack.exe`**.
 
 > [!IMPORTANT]
-> In a portable copy, keep the `data` folder next to `timestack.exe`. It holds your events, settings and offline mail.
+> In a portable copy, keep the `data` folder next to `timestack.exe`. It holds your events, settings and offline mail. An installed TimeStack encrypts this data with a key that stays on the PC; a portable copy leaves it unencrypted so it opens on any PC, so keep the stick safe.
 
 ---
 
@@ -219,6 +219,8 @@ Calendars and mail are safe at Google, Microsoft and your other accounts. **Back
 
 ## 9. Move to a new PC, or use two PCs
 
+> Copying the data folder to another PC does not work for an installed TimeStack: the data is encrypted with a key that stays on the old PC. Use one of these instead.
+
 ### Option A: Restore a backup (one PC at a time)
 
 1. Install TimeStack on the new PC ([section 2](#2-download-and-install)).
@@ -244,6 +246,18 @@ On the same page you can also turn on:
 - **Booking page:** a page where other people can ask for a meeting in your free time. Requests appear on your calendar as "Meeting with …".
 
 To take a PC off your account, choose **Sign out** on it, or sign it out from the list of devices on another PC.
+
+---
+
+### Lock TimeStack (optional)
+
+To ask for your Windows PIN, fingerprint or face before TimeStack shows anything:
+
+1. Set up Windows Hello first, if you have not: **Windows Settings › Accounts › Sign-in options**.
+2. In TimeStack, open **Settings › Privacy and security** and turn on **Lock TimeStack**. Windows asks you to confirm once.
+3. Choose **Lock after** (15 minutes at first, or **Only when the window opens**).
+
+TimeStack then locks when you close it to the tray, after that time away, or when you choose **Lock now**. Reminders still arrive while it is locked.
 
 ---
 

@@ -12,6 +12,8 @@ mod backup;
 mod cli;
 mod cloud;
 mod commands;
+mod db;
+mod lock;
 mod mail;
 mod mcp;
 mod mirror;
