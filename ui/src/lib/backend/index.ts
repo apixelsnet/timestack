@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DraftIn, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space } from '../types';
+import type { AiFound, CloudDevice, CloudStatus, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DraftIn, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -75,6 +75,12 @@ export interface Backend {
   aiEmail(kind: 'summary' | 'reply' | 'dates', id: string): Promise<string | AiFound[]>;
   aiPlans(question: string): Promise<string>;
   programPath(): Promise<string>;
+  cloudStatus(): Promise<CloudStatus>;
+  cloudSignIn(url: string, email: string, password: string, create: boolean): Promise<number>;
+  cloudSignOut(device: string | null): Promise<void>;
+  cloudDevices(): Promise<CloudDevice[]>;
+  cloudSync(): Promise<number>;
+  cloudFeed(space: string, on: boolean): Promise<string | null>;
   onMail(handler: (event: 'sent' | 'error', detail: string) => void): void;
   onCommand(handler: (command: string) => void): void;
   onDataChanged(handler: () => void): void;

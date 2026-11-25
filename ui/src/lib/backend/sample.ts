@@ -81,6 +81,7 @@ const SAMPLE_OFFER = {
   changelog: 'https://github.com/apixelsnet/timestack/blob/main/CHANGELOG.md',
 };
 
+const sampleCloud: { password: string; status: { url: string | null; email: string | null; last: number | null } } = { password: '', status: { url: null, email: null, last: null } };
 const sampleKeys: Record<string, string> = {};
 type AiSet = { aiOn?: boolean; aiProvider?: string; aiModel?: Record<string, string> };
 function sampleAiReady(st: AiSet) {
@@ -414,6 +415,21 @@ export function sampleBackend(): Backend {
     },
     aiPlans: async (q) => { await wait(250); sampleAiReady(db.settings); return q.trim() ? 'You are free on Thursday afternoon after 14:00.' : 'A design review at 13:00 is the main event today; you have two free hours this afternoon, and one email needs a reply.'; },
     programPath: async () => 'C:\\Users\\you\\AppData\\Local\\Programs\\TimeStack\\timestack.exe',
+    // Account and devices in the browser sample: a pretend server in memory.
+    cloudStatus: async () => ({ ...sampleCloud.status }),
+    cloudSignIn: async (url, email, password, create) => {
+      await wait(250);
+      if (!/^https?:\/\//.test(url.trim())) throw new Error('Type the server address, starting with https://.');
+      if (create && password.length < 10) throw new Error('Use a password of at least 10 characters.');
+      if (!create && password !== sampleCloud.password) throw new Error('The email or password is not right.');
+      if (create) sampleCloud.password = password;
+      sampleCloud.status = { url: url.trim().replace(/\/+$/, ''), email: email.trim(), last: Date.now() };
+      return 0;
+    },
+    cloudSignOut: async (device) => { if (!device) sampleCloud.status = { url: null, email: null, last: sampleCloud.status.last }; },
+    cloudDevices: async () => [{ device: 'this-pc', name: 'This PC', seen: Date.now(), me: true }, { device: 'laptop', name: 'LAPTOP', seen: Date.now() - 3_600_000, me: false }],
+    cloudSync: async () => { await wait(200); if (!sampleCloud.status.url) throw new Error('Sign in to your TimeStack account first.'); sampleCloud.status.last = Date.now(); return 2; },
+    cloudFeed: async (space, on) => (on ? `${sampleCloud.status.url}/feeds/${space}-sample.ics` : null),
     onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
     onDataChanged: () => {},

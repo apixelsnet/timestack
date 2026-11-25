@@ -1,0 +1,22 @@
+[package]
+name = "timestack-server"
+description = "TimeStack's sync server: accounts, device sync of TimeStack's own data, subscribe links and booking pages."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+argon2.workspace = true
+axum.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-postgres.workspace = true
+
+[lints]
+workspace = true

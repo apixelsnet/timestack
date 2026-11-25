@@ -146,6 +146,8 @@ export interface Settings {
   aiPreview: boolean;
   aiSeen: string[];
   mcpOn: boolean;
+  feeds: Record<string, string>;
+  booking: { on: boolean; slug: string; title: string; minutes: number[]; space: string };
   updates: 'ask' | 'install' | 'off';
   beta: boolean;
   keys: Keys;
@@ -170,6 +172,8 @@ export interface Settings {
   backupDir: string;
 }
 
+export interface CloudStatus { url: string | null; email: string | null; last: number | null }
+export interface CloudDevice { device: string; name: string; seen: number; me: boolean }
 export interface AiFound { title: string; date: string; start: number | null; end: number | null; kind: 'event' | 'due' }
 export type NoteLine = { kind: 'heading' | 'item'; text: string };
 export interface UpdateOffer { version: string; notes: NoteLine[]; more: number; changelog: string | null }
@@ -192,7 +196,7 @@ export function defaultSettings(): Settings {
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
     quietTo: 7, sound: true, mailNotify: {}, blockImages: true, undoSecs: 10, markRead: 'When opened', screener: true,
     autoSwitch: false, busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
-    aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
+    aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSeen: [], mcpOn: false, feeds: {}, booking: { on: false, slug: '', title: 'Book a time with me', minutes: [30], space: 'work' }, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', balTab: 'goals', focusMin: 25,
     mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [], backupDir: '',

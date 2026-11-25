@@ -3,7 +3,7 @@
 
 export const SECTION_GROUPS: [string, [string, string, string][]][] = [
   ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and region', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell']]],
-  ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person']]],
+  ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person'], ['devices', 'Devices and sharing', 'people']]],
   ['Apps', [['calset', 'Calendar', 'cal'], ['mailset', 'Mail', 'inbox'], ['ai', 'AI', 'spark']]],
   ['Data', [['storage', 'Storage', 'disk'], ['backup', 'Backup and restore', 'backup'], ['import', 'Import', 'import']]],
   ['', [['about', 'About', 'info']]],

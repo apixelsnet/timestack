@@ -10,6 +10,7 @@ mod ai;
 mod app;
 mod backup;
 mod cli;
+mod cloud;
 mod commands;
 mod mail;
 mod mcp;

@@ -682,3 +682,7 @@ html,body{margin:0; overflow:hidden}
 .askrow .sinput{flex:1; min-width:200px}
 .aiask .answer{margin:10px 0 4px; font-size:14px}
 .mcpcfg{margin:6px 0 0; padding:8px 10px; background:var(--sunken); border-radius:4px; font:12px/1.4 Consolas, monospace; white-space:pre}
+
+/* Devices and sharing (docs/features/32-accounts-and-devices.md) */
+.feedurl{font:12px/1.4 Consolas, monospace; word-break:break-all}
+label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}

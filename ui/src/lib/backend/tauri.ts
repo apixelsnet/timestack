@@ -77,6 +77,12 @@ export function tauriBackend(): Backend {
     aiEmail: (kind, id) => invoke('ai_email', { kind, id }),
     aiPlans: (question) => invoke('ai_plans', { question }),
     programPath: () => invoke('program_path'),
+    cloudStatus: () => invoke('cloud_status'),
+    cloudSignIn: (url, email, password, create) => invoke('cloud_sign_in', { url, email, password, create }),
+    cloudSignOut: (device) => invoke('cloud_sign_out', { device }),
+    cloudDevices: () => invoke('cloud_devices'),
+    cloudSync: () => invoke('cloud_sync'),
+    cloudFeed: (space, on) => invoke('cloud_feed', { space, on }),
     onMail: (handler) => {
       void listen<string>('mail-sent', (e) => handler('sent', e.payload));
       void listen<string>('mail-error', (e) => handler('error', e.payload));

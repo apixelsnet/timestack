@@ -25,6 +25,7 @@ All your calendars and mail, sorted into spaces. A native Windows app in Rust: a
 | **Encrypted backups** to a folder or a shared folder on your home server, every day or week, and restore on a new PC | Settings › Backup |
 | **Import** .ics, .eml and .mbox files, and Thunderbird accounts and Local Folders | Settings › Import |
 | **AI** (optional, off until you add a key): email summaries, reply drafts, dates found in mail, questions about your plans, a daily brief; Claude, OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server; a read-only local MCP server | Settings › AI, Mail, Today |
+| **TimeStack account** on your own sync server: spaces, tasks, habits, countdowns and settings on every PC; private subscribe links; a booking page | Settings › Devices and sharing |
 | **Jump list** on the taskbar icon: New event, New email, Today, Start focus | Settings › General |
 | **Repeating events**: every day, weekday, week, 2 weeks, month (date or nth weekday), year; delete one time or all | Event editor |
 | `timestack add …` and `timestack agenda [--days N]` from any terminal | Command line |
@@ -46,6 +47,10 @@ timestack update [--check]     Install a newer release (or only look for one)
 timestack mcp                  Serve the read-only MCP server to an AI app (Settings › AI)
 timestack --version            Show the version
 ```
+
+## Sync server
+
+TimeStack's account and device sync run on your own server: `deploy/sync-server/` has a Dockerfile and a compose file with Postgres. Build the server binary with `build/ci.sh` (`target/release/timestack-server`), copy it next to the compose file, set `POSTGRES_PASSWORD` in `.env`, and run `docker compose up -d --build`. Put it behind HTTPS before using it over the internet.
 
 ## Building
 

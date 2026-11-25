@@ -7,7 +7,7 @@
   import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
   import { DOWL, DOW, fmtT, halfHours, nowMinutes } from '../lib/time';
   import { comboOf, isModifier } from '../lib/keys';
-  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type TbProfile, type HourRange, type Keys, type Schedule, type Space } from '../lib/types';
+  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type CloudDevice, type CloudStatus, type TbProfile, type HourRange, type Keys, type Schedule, type Space } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
@@ -124,6 +124,50 @@
   // ---------------- AI
   const prov = $derived(PROVIDERS.find((p) => p.id === app.settings.aiProvider) ?? PROVIDERS[0]);
   let keyText = $state('');
+  // ---------------- account and devices (docs/features/32-accounts-and-devices.md)
+  let cloud = $state<CloudStatus | null>(null);
+  let devs = $state<CloudDevice[]>([]);
+  let cUrl = $state('');
+  let cEmail = $state('');
+  let cPw = $state('');
+  let cBusy = $state(false);
+  async function loadCloud() {
+    cloud = await backend.cloudStatus().catch(() => null);
+    devs = cloud?.url ? await backend.cloudDevices().catch(() => []) : [];
+  }
+  $effect(() => { if (app.section === 'devices') void loadCloud(); });
+  async function cloudIn(create: boolean) {
+    cBusy = true;
+    try {
+      const n = await backend.cloudSignIn(cUrl, cEmail, cPw, create);
+      cPw = '';
+      await reloadData();
+      await loadCloud();
+      toast(create ? 'Your TimeStack account is ready. This PC is syncing.' : `Signed in. ${n} ${n === 1 ? 'change' : 'changes'} arrived from your other devices.`);
+    } catch (e) { fail(e); } finally { cBusy = false; }
+  }
+  async function cloudNow() {
+    cBusy = true;
+    try { const n = await backend.cloudSync(); await reloadData(); await loadCloud(); toast(n ? `${n} ${n === 1 ? 'change' : 'changes'} arrived.` : 'Up to date.'); } catch (e) { fail(e); } finally { cBusy = false; }
+  }
+  async function cloudOut(device: string | null) {
+    try { await backend.cloudSignOut(device); await loadCloud(); toast(device ? 'That device is signed out.' : 'This PC is signed out. Your data stays here.'); } catch (e) { fail(e); }
+  }
+  async function setFeed(space: string, on: boolean) {
+    try {
+      const url = await backend.cloudFeed(space, on);
+      const next = { ...S.feeds };
+      if (url) next[space] = url; else delete next[space];
+      app.settings.feeds = next;
+      changed();
+      if (url) toast('The subscribe link is ready. Copy it into a calendar app.');
+    } catch (e) { fail(e); }
+  }
+  function setBooking(patch: Partial<typeof app.settings.booking>) {
+    app.settings.booking = { ...S.booking, ...patch };
+    if (app.settings.booking.on && !app.settings.booking.slug) toast('Choose a link name for the booking page.');
+    changed();
+  }
   // ---------------- AI (docs/features/31-ai.md)
   let hasKey = $state(false);
   let aiSaid = $state('');
@@ -510,6 +554,31 @@
       <div class="srow"><div class="tx"><b>Local MCP server</b><span>Lets AI apps on this PC, such as Claude Desktop, read your agenda and tasks through <code>timestack mcp</code>. Read-only, and only the spaces ticked above.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.mcpOn} onchange={changed} aria-label="Local MCP server" /></div></div>
       {#if app.settings.mcpOn}<div class="srow"><div class="tx"><b>Add it to your AI app</b><span>In Claude Desktop: Settings › Developer › Edit config, then add:</span><pre class="mcpcfg">{mcpConfig}</pre></div><div class="ctl"><button class="btn" onclick={() => navigator.clipboard.writeText(mcpConfig).then(() => toast('Copied.'))}>Copy</button></div></div>{/if}
     </div>
+  {:else if app.section === 'devices'}
+    <h2>Devices and sharing</h2><p class="sintro">A TimeStack account on your own sync server keeps your spaces, tasks, habits, countdowns, TimeStack’s own events and settings the same on every PC. Calendars and mail keep syncing straight from their accounts.</p>
+    {#if !cloud?.url}
+      <div class="sgroup"><h3>TimeStack account</h3>
+        <div class="srow"><div class="tx"><b>Sync server</b><span>The address of your TimeStack sync server (see deploy/sync-server).</span></div><div class="ctl"><input class="sinput wide" aria-label="Sync server" placeholder="https://sync.example.com" bind:value={cUrl} /></div></div>
+        <div class="srow"><div class="tx"><b>Email</b></div><div class="ctl"><input class="sinput wide" type="email" aria-label="Account email" autocomplete="username" bind:value={cEmail} /></div></div>
+        <div class="srow"><div class="tx"><b>Password</b><span>At least 10 characters for a new account. It is not kept on this PC.</span></div><div class="ctl"><input class="sinput wide" type="password" aria-label="Account password" autocomplete="current-password" bind:value={cPw} /></div></div>
+        <div class="srow"><div class="tx"></div><div class="ctl"><button class="btn primary" disabled={cBusy} onclick={() => cloudIn(false)}>Sign in</button><button class="btn" disabled={cBusy} onclick={() => cloudIn(true)}>Create account</button></div></div>
+      </div>
+    {:else}
+      <div class="sgroup"><h3>TimeStack account</h3>
+        <div class="srow"><div class="tx"><b>Signed in as {cloud.email}</b><span>{cloud.url} · {cloud.last ? `Synced ${new Date(cloud.last).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'}</span></div><div class="ctl"><button class="btn" disabled={cBusy} onclick={cloudNow}>{cBusy ? 'Syncing…' : 'Sync now'}</button><button class="btn ghost" onclick={() => cloudOut(null)}>Sign out</button></div></div>
+        {#each devs as d (d.device)}<div class="srow"><div class="tx"><b>{d.name}{d.me ? ' (this PC)' : ''}</b><span>Last seen {new Date(d.seen).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</span></div><div class="ctl">{#if !d.me}<button class="btn ghost sm" onclick={() => cloudOut(d.device)}>Sign out</button>{/if}</div></div>{/each}
+      </div>
+      <div class="sgroup"><h3>Subscribe links</h3>
+        <p class="sintro" style="margin:0 0 8px">A private link to a space’s events, for any calendar app or a person you trust. Anyone with the link can read the events.</p>
+        {#each app.spaces as sp (sp.id)}<div class="srow"><div class="tx"><b>{sp.name}</b>{#if S.feeds[sp.id]}<span class="feedurl">{S.feeds[sp.id]}</span>{/if}</div><div class="ctl">{#if S.feeds[sp.id]}<button class="btn sm" onclick={() => navigator.clipboard.writeText(S.feeds[sp.id]).then(() => toast('Copied.'))}>Copy</button>{/if}<input type="checkbox" class="switch" role="switch" aria-label="Subscribe link for {sp.name}" checked={!!S.feeds[sp.id]} onchange={(e) => setFeed(sp.id, (e.target as HTMLInputElement).checked)} /></div></div>{/each}
+      </div>
+      <div class="sgroup"><h3>Booking page</h3>
+        <div class="srow"><div class="tx"><b>Booking page</b><span>{S.booking.on && S.booking.slug ? `${cloud.url}/book/${S.booking.slug}` : 'People pick a free time in one space; it lands on your calendar at the next sync. Only free times are uploaded, never your events.'}</span></div><div class="ctl">{#if S.booking.on && S.booking.slug}<button class="btn sm" onclick={() => navigator.clipboard.writeText(`${cloud?.url}/book/${S.booking.slug}`).then(() => toast('Copied.'))}>Copy</button>{/if}<input type="checkbox" class="switch" role="switch" aria-label="Booking page" checked={S.booking.on} onchange={(e) => setBooking({ on: (e.target as HTMLInputElement).checked })} /></div></div>
+        <div class="srow"><div class="tx"><b>Link name</b><span>Lowercase letters, digits and dashes.</span></div><div class="ctl"><input class="sinput" aria-label="Booking link name" value={S.booking.slug} onchange={(e) => setBooking({ slug: (e.target as HTMLInputElement).value.trim().toLowerCase() })} /></div></div>
+        <div class="srow"><div class="tx"><b>Title</b></div><div class="ctl"><input class="sinput wide" aria-label="Booking title" value={S.booking.title} onchange={(e) => setBooking({ title: (e.target as HTMLInputElement).value })} /></div></div>
+        <div class="srow"><div class="tx"><b>From the free time of</b></div><div class="ctl"><select class="ssel" aria-label="Booking space" value={S.booking.space} onchange={(e) => setBooking({ space: (e.target as HTMLSelectElement).value })}>{#each app.spaces as sp (sp.id)}<option value={sp.id}>{sp.name}</option>{/each}</select>{#each [30, 60] as m (m)}<label class="chk"><input type="checkbox" checked={S.booking.minutes.includes(m)} onchange={(e) => setBooking({ minutes: (e.target as HTMLInputElement).checked ? [...S.booking.minutes, m].sort((a, b) => a - b) : S.booking.minutes.filter((x) => x !== m) })} />{m} minutes</label>{/each}</div></div>
+      </div>
+    {/if}
   {:else if app.section === 'storage'}
     <h2>Storage</h2><p class="sintro">What TimeStack keeps on this PC.</p>
     <div class="sgroup">

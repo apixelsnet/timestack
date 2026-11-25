@@ -5,7 +5,7 @@ set -euo pipefail
 
 target=x86_64-pc-windows-msvc
 locked=--locked
-linux_crates=(-p timestack-core -p timestack-store -p timestack-win -p timestack-os -p timestack-calendar -p timestack-mail -p timestack-ai)
+linux_crates=(-p timestack-core -p timestack-store -p timestack-win -p timestack-os -p timestack-calendar -p timestack-mail -p timestack-ai -p timestack-server)
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -32,6 +32,9 @@ cargo test "${linux_crates[@]}" $locked
 
 step "doc"
 RUSTDOCFLAGS="-D warnings" cargo doc "${linux_crates[@]}" --no-deps $locked
+
+step "build (sync server, linux release)"
+cargo build --release $locked -p timestack-server
 
 step "build (windows release)"
 cargo xwin build --release --target "$target" $locked -p timestack
