@@ -37,6 +37,10 @@ on:
         description: Or an exact version, such as 0.2.0. Wins over the bump.
         type: string
         required: false
+      publish:
+        description: Publish the release. Untick to only build, test and sign (a trial run; the files are kept for a day).
+        type: boolean
+        default: true
 
 # One release at a time, and none cut short half way.
 concurrency:
@@ -48,7 +52,8 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     env:
       TIMESTACK_UPDATE_URL: https://github.com/${{ github.repository }}/releases/download/update-channel/
       TIMESTACK_UPDATE_KEY: ${{ vars.TIMESTACK_UPDATE_KEY }}
@@ -56,20 +61,44 @@ jobs:
       TIMESTACK_GOOGLE_CLIENT_SECRET: ${{ secrets.TIMESTACK_GOOGLE_CLIENT_SECRET }}
       TIMESTACK_MS_CLIENT_ID: ${{ vars.TIMESTACK_MS_CLIENT_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The runner has about 14 GB free; the Linux and Windows builds, tests and
       # packages need more. Remove the SDKs this build does not use.
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
+
+      # Kept between releases, as in Huedra: downloads (crates, the Windows SDK,
+      # npm packages) and build output, apart because the first is small and
+      # changes rarely. Keyed on the committed Cargo.lock, so restored before
+      # the version is written into it.
+      - name: Restore downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: downloads
+        with:
+          path: |
+            ${{ runner.temp }}/cache/cargo
+            ${{ runner.temp }}/cache/xwin
+            ${{ runner.temp }}/cache/npm
+          key: downloads-${{ hashFiles('build/Dockerfile') }}-${{ hashFiles('Cargo.lock', 'ui/package-lock.json') }}
+          restore-keys: downloads-${{ hashFiles('build/Dockerfile') }}-
+
+      - name: Restore build output
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: target
+        with:
+          path: ${{ runner.temp }}/cache/target
+          key: target-${{ hashFiles('build/Dockerfile') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: target-${{ hashFiles('build/Dockerfile') }}-
 
       - name: Pick the version
         env:
           GH_TOKEN: ${{ github.token }}
           BUMP: ${{ inputs.bump }}
           WANT: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           [ -n "$TIMESTACK_UPDATE_KEY" ] || { echo "Set the TIMESTACK_UPDATE_KEY variable (docs/MAINTAINER-GUIDE.md, part 3)."; exit 1; }
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
@@ -90,7 +119,7 @@ jobs:
               fi
             fi
             tag="v$version"
-            if gh release view "$tag" >/dev/null 2>&1; then
+            if [ "$PUBLISH" = true ] && gh release view "$tag" >/dev/null 2>&1; then
               echo "$tag is already released: choose a higher version."; exit 1
             fi
           else
@@ -120,15 +149,66 @@ jobs:
             || { echo "The TIMESTACK_UPDATE_KEY variable is not the public half of MINISIGN_KEY (docs/MAINTAINER-GUIDE.md, part 3)."; rm -rf "$d"; exit 1; }
           rm -rf "$d"
 
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The image's layers are kept in GitHub's cache: only a changed Dockerfile rebuilds them.
       - name: Build image
-        run: docker build -t timestack-build build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+          DOCKER_BUILD_SUMMARY: false
+        with:
+          context: build
+          tags: timestack-build
+          load: true
+          cache-from: type=gha,scope=timestack-build
+          cache-to: type=gha,scope=timestack-build,mode=max
 
       - name: Check, test, build and package
         run: |
+          cache="$RUNNER_TEMP/cache"
+          mkdir -p "$cache/cargo" "$cache/xwin" "$cache/npm" "$cache/target"
+          status=0
           docker run --rm -e TIMESTACK_UPDATE_URL -e TIMESTACK_UPDATE_KEY -e TIMESTACK_GOOGLE_CLIENT_ID \
-            -e TIMESTACK_GOOGLE_CLIENT_SECRET -e TIMESTACK_MS_CLIENT_ID -e CARGO_TARGET_DIR=/src/target -e CARGO_PROFILE_DEV_DEBUG=0 \
-            -v "$PWD:/src" -w /src timestack-build bash build/ci.sh
+            -e TIMESTACK_GOOGLE_CLIENT_SECRET -e TIMESTACK_MS_CLIENT_ID -e CARGO_PROFILE_DEV_DEBUG=0 \
+            -v "$PWD:/src" -w /src \
+            -v "$cache/target:/target" -e CARGO_TARGET_DIR=/target \
+            -v "$cache/cargo:/usr/local/cargo/registry" \
+            -v "$cache/xwin:/xwin-cache" \
+            -v "$cache/npm:/root/.npm" \
+            timestack-build bash build/ci.sh || status=$?
+          # The container runs as root; hand the files back for the cache and the next steps.
+          sudo chown -R "$(id -u):$(id -g)" "$cache" "$PWD"
+          [ "$status" = 0 ] || exit "$status"
+          # The packages are not cached: they move next to the source for the steps below.
+          mkdir -p target
+          mv "$cache/target/package" target/package
 
+      - name: Save downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/cache/cargo
+            ${{ runner.temp }}/cache/xwin
+            ${{ runner.temp }}/cache/npm
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+
+      - name: Trim build output
+        if: steps.target.outputs.cache-hit != 'true'
+        run: |
+          target="$RUNNER_TEMP/cache/target"
+          # Incremental state and documentation are rebuilt quickly and are most of the size.
+          find "$target" -maxdepth 3 -type d \( -name incremental -o -name doc \) -prune -exec rm -rf {} +
+          du -sh "$target"
+          df -h /
+
+      - name: Save build output
+        if: steps.target.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cache/target
+          key: ${{ steps.target.outputs.cache-primary-key }}
       - name: Sign release.toml and the release notes
         env:
           MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
@@ -143,12 +223,25 @@ jobs:
       - name: winget manifests
         run: docker run --rm -v "$PWD:/src" -w /src timestack-build bash build/winget.sh "$VERSION" "target/package/TimeStack-$VERSION-setup.exe" target/winget
 
-      - uses: actions/upload-artifact@v4
+      # For a pull request to winget-pkgs; kept for a day, as in Huedra and Mango.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: winget-manifests
           path: target/winget
+          retention-days: 1
+
+      - name: Keep the packages of a trial run
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timestack-${{ env.VERSION }}-trial
+          path: |
+            target/package/TimeStack-*-setup.exe
+            target/package/TimeStack-*-portable.zip
+          retention-days: 1
 
       - name: Publish
+        if: github.event_name == 'push' || inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

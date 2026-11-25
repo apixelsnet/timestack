@@ -227,8 +227,9 @@ Once parts 2 to 5 are done, a release is started by hand from GitHub.
    | **major** | Big changes | 0.3.0 → 1.0.0 |
 
    Or type an exact version, such as `0.2.0`, which wins over the choice. The very first release is the version in `Cargo.toml` (0.1.0).
-5. Choose the green **Run workflow** button.
-6. Wait for the green check mark; a release takes half an hour or more. A red cross means something failed: open the run, then the failed step, and read its last lines.
+5. Leave **Publish the release** ticked. Untick it for a trial run: everything is built, tested and signed, nothing is published, and the installer and portable zip are kept with the run for one day.
+6. Choose the green **Run workflow** button.
+7. Wait for the green check mark. The first run takes about 35 minutes; later runs reuse the build image, downloads and compiled code kept from the run before, and are much quicker. A red cross means something failed: open the run, then the failed step, and read its last lines. A wrong signing key or password fails in the first minute (**Check the signing key**).
 
 The workflow then:
 

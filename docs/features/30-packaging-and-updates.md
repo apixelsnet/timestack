@@ -33,3 +33,10 @@ The first Release run failed linking the tests: "No space left on device" (a Git
 ## Result (2026-11-25) — signing key check
 The second Release run built and packaged, then stopped at signing: "Wrong password for that key". The workflow now checks the signing key before the build (**Check the signing key**: signs a test file with `MINISIGN_KEY` and `MINISIGN_PASSWORD`, and checks it against `TIMESTACK_UPDATE_KEY`), so a wrong secret fails in a minute with a message naming the secret, instead of after the build. Carriage returns from Windows are removed from the key and password.
 Verified: with a throwaway key in the build container, the check passes for the right password, a password or key with Windows line endings, and fails for a wrong password ("do not belong together") and another public key ("not the public half").
+
+## Result (2026-11-25) — faster releases, trial runs
+Code: `.github/workflows/release.yml`, `.github/workflows/macos.yml`.
+- As in Huedra: the build image's layers are kept in GitHub's cache (Buildx, `type=gha`), and downloads (crates, the Windows SDK, npm packages) and build output are kept between runs (`actions/cache`, keyed on the committed `Cargo.lock` and `build/Dockerfile`; incremental state and docs are trimmed before saving). Actions are pinned to commits.
+- Run workflow has **Publish the release** (on by default). A trial run builds, tests and signs, publishes nothing, and keeps the installer and portable zip with the run.
+- Artifacts are kept for one day, as in Huedra and Mango: the winget manifests, a trial run's packages, and the macOS .dmg.
+Not verified yet: a run with the caches (the release in progress started before this change).
