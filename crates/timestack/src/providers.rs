@@ -24,15 +24,24 @@ fn mock() -> Option<String> {
         .map(|m| if m.ends_with('/') { m } else { format!("{m}/") })
 }
 
+/// A value set when TimeStack was built. A build server passes an unset
+/// repository variable as an empty value, which counts as not set.
+fn built_in(value: Option<&'static str>) -> Option<&'static str> {
+    value.map(str::trim).filter(|v| !v.is_empty())
+}
+
 /// The provider's sign-in setup, when this build has one.
 pub fn provider(kind: AccountKind) -> Option<oauth::Provider> {
     let mut p = match kind {
         AccountKind::Google => {
-            let id = option_env!("TIMESTACK_GOOGLE_CLIENT_ID").map(str::to_owned).or_else(|| mock().map(|_| "mock".into()))?;
-            oauth::Provider::google(&id, option_env!("TIMESTACK_GOOGLE_CLIENT_SECRET"))
+            let id = built_in(option_env!("TIMESTACK_GOOGLE_CLIENT_ID"))
+                .map(str::to_owned)
+                .or_else(|| mock().map(|_| "mock".into()))?;
+            oauth::Provider::google(&id, built_in(option_env!("TIMESTACK_GOOGLE_CLIENT_SECRET")))
         }
         AccountKind::Microsoft => {
-            let id = option_env!("TIMESTACK_MS_CLIENT_ID").map(str::to_owned).or_else(|| mock().map(|_| "mock".into()))?;
+            let id =
+                built_in(option_env!("TIMESTACK_MS_CLIENT_ID")).map(str::to_owned).or_else(|| mock().map(|_| "mock".into()))?;
             oauth::Provider::microsoft(&id)
         }
         _ => return None,
@@ -353,5 +362,18 @@ pub async fn push_delete(app: &AppHandle, cal: &Calendar, account: &Account, ite
             .delete(&uid)
             .await
             .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_built_in_value_is_not_set() {
+        assert_eq!(built_in(None), None);
+        assert_eq!(built_in(Some("")), None);
+        assert_eq!(built_in(Some("  ")), None);
+        assert_eq!(built_in(Some("id.apps.googleusercontent.com")), Some("id.apps.googleusercontent.com"));
     }
 }

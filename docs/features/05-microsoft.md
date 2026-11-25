@@ -23,3 +23,7 @@ Code: `crates/timestack-calendar/src/graph.rs`, `oauth.rs`; `crates/timestack/sr
 
 Verified: Rust test with a mock Graph (email, calendar color, delta over two pages with a removal, timed and all-day mapping, the next delta link, the write body). The release exe against a mock Microsoft: sign-in (email from Graph `/me` when the ID token has none), sync, event shown.
 Not verified: a real Microsoft 365 or Outlook.com account; Outlook mail (14).
+
+## Result (2026-11-25) — empty client IDs
+Code: `built_in` in `crates/timestack/src/providers.rs`. A build server passes an unset repository variable as an empty value; an empty client ID now counts as not set, so the dialog says sign-in is not set up instead of opening a sign-in that fails. Setting up the client ID: `docs/MAINTAINER-GUIDE.md`, part 5.
+Verified: a Rust test (unset, empty and blank values are not set; a client ID is).

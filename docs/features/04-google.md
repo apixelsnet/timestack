@@ -26,3 +26,7 @@ Code: `crates/timestack-calendar/src/google.rs`, `oauth.rs`, `b64.rs`; `crates/t
 
 Verified: Rust tests (PKCE lengths and the auth link; email from the ID token; the loopback answering a favicon request, returning the code, refusing a wrong state; a mock Google API for the calendar list, events, item mapping of timed, all-day, repeating and cancelled events, a PATCH refused with 412, DELETE, an expired token as 401). e2e with the sample backend. The release exe on this PC (`npm run e2e:app`) against a mock Google: sign-in through the loopback, token exchange, sync, an event shown in the agenda, and an edit sent as a PATCH with the new title.
 Not verified: a real Google account (needs a registered client ID); Gmail (14).
+
+## Result (2026-11-25) — empty client IDs
+Code: `built_in` in `crates/timestack/src/providers.rs`. A build server passes an unset repository variable as an empty value; an empty client ID now counts as not set, so the dialog says sign-in is not set up instead of opening a sign-in that fails. Setting up the client ID: `docs/MAINTAINER-GUIDE.md`, part 4.
+Verified: a Rust test (unset, empty and blank values are not set; a client ID is).

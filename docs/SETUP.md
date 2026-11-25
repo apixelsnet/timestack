@@ -1,0 +1,332 @@
+# TimeStack setup guide
+
+A step-by-step guide to installing TimeStack, connecting your calendars and mail, keeping your data safe, and fixing the most common problems. No technical knowledge is needed.
+
+**Contents**
+
+1. [Before you start](#1-before-you-start)
+2. [Download and install](#2-download-and-install)
+3. [First start](#3-first-start)
+4. [Set up your spaces](#4-set-up-your-spaces)
+5. [Connect your calendars](#5-connect-your-calendars)
+6. [Connect your mail](#6-connect-your-mail)
+7. [Everyday use](#7-everyday-use)
+8. [Turn on backups](#8-turn-on-backups)
+9. [Move to a new PC, or use two PCs](#9-move-to-a-new-pc-or-use-two-pcs)
+10. [AI features (optional)](#10-ai-features-optional)
+11. [Updates](#11-updates)
+12. [Troubleshooting](#12-troubleshooting)
+13. [Removing TimeStack](#13-removing-timestack)
+14. [Asking for help](#14-asking-for-help)
+
+---
+
+## 1. Before you start
+
+| Check | How |
+| --- | --- |
+| **Windows version** | Press **Win+R**, type `winver`, press **Enter**. You need Windows 10 or Windows 11, 64-bit. |
+| **Your account details** | Have the sign-in details of the calendars and mailboxes you want to add. For iCloud and Fastmail you will make an *app password* ([section 5](#5-connect-your-calendars) shows how). |
+
+TimeStack does not need administrator rights, and no other software is needed.
+
+---
+
+## 2. Download and install
+
+### Step 1: Download
+
+1. Open the project's [releases page](../../../releases).
+2. Find the newest release at the top.
+3. Under **Assets**, download one of these:
+
+| File | Choose it when |
+| --- | --- |
+| **`TimeStack-<version>-setup.exe`** | You want TimeStack installed like any other app, with a Start menu entry. **Recommended.** |
+| `TimeStack-<version>-portable.zip` | You want no installer, or want to carry TimeStack on a USB stick. It keeps everything in a `data` folder beside the program. |
+
+### Step 2: Install
+
+**With the installer:**
+
+1. Open the downloaded `TimeStack-<version>-setup.exe`.
+2. If Windows shows **"Windows protected your PC"**, choose **More info**, then **Run anyway**. (TimeStack does not yet have a paid Windows signing certificate. Its updates are signed with the project's own key.)
+3. Follow the installer. It installs into your own user folder, so it never asks for an administrator password.
+4. TimeStack is now in the Start menu as **TimeStack**.
+
+**With the portable zip:**
+
+1. Right-click the zip and choose **Extract All…**.
+2. Choose a folder you own, for example **Documents\TimeStack** or a USB stick.
+3. Open the folder and start **`timestack.exe`**.
+
+> [!IMPORTANT]
+> In a portable copy, keep the `data` folder next to `timestack.exe`. It holds your events, settings and offline mail.
+
+---
+
+## 3. First start
+
+When TimeStack starts:
+
+- The **TimeStack window** opens on **Today**.
+- A **TimeStack icon** appears in the tray, at the right end of the taskbar. If you cannot see it, click the small **^** arrow there.
+- TimeStack adds itself to Windows start-up, so reminders arrive from the moment you sign in.
+
+**Closing the window does not quit TimeStack.** It keeps running in the tray so it can remind you of events. To open the window again, click the tray icon or start TimeStack from the Start menu. To quit, right-click the tray icon and choose **Quit TimeStack**.
+
+You can change this under **Settings › General**: **Start with Windows**, **When Windows starts**, and **When you close the window**.
+
+---
+
+## 4. Set up your spaces
+
+A **space** is one part of your life. Life, Work and Studio are there from the start. Each calendar and mailbox belongs to a space, so switching space shows only what belongs there.
+
+1. Choose **Settings** at the bottom of the bar on the left of the window.
+2. Choose **Spaces**.
+3. For each space you can:
+   - rename it and pick its color;
+   - set its **active hours** (for example, Work from 9:00 to 17:00 on weekdays);
+   - turn on **Hold notifications outside these hours**, so work reminders wait until morning.
+4. To make a new space, go to **Add a space** at the bottom and choose **Add space**. To remove one, choose **Delete**.
+5. Under **Behavior**, turn on **Switch spaces on a schedule** to let TimeStack change space by itself at the start of each space's active hours.
+
+You can always switch space by hand at the top of the window.
+
+---
+
+## 5. Connect your calendars
+
+Open **Settings › Accounts** and choose **Add account**. Pick the kind of account:
+
+| Choice | For |
+| --- | --- |
+| **Google** | Gmail and Google Calendar |
+| **Microsoft 365 or Outlook.com** | Outlook mail and calendar, work or personal |
+| **iCloud, Fastmail or another CalDAV server** | Calendars with an app password |
+| **A calendar link (.ics)** | Holidays, sports, school terms: anything with an .ics or webcal link. Read-only, refreshed every hour. |
+| **A calendar file (.ics)** | An .ics file exported from another calendar. Its events are added to this PC. |
+| **Any other mailbox (IMAP)** | Mail only (see [section 6](#6-connect-your-mail)) |
+
+### Google or Microsoft
+
+1. Choose **Google** or **Microsoft 365 or Outlook.com**.
+2. Choose **Sign in with Google** (or **Sign in with Microsoft**). Your web browser opens the sign-in page.
+3. Sign in and allow TimeStack access.
+4. The browser says you can close it. Go back to TimeStack: your calendars and mail appear in a moment.
+
+TimeStack never sees your Google or Microsoft password. The sign-in gives it a key, which is kept in Windows Credential Manager.
+
+### iCloud
+
+1. Make an **app-specific password**:
+   1. Open [appleid.apple.com](https://appleid.apple.com) and sign in.
+   2. Choose **Sign-In and Security**, then **App-Specific Passwords**.
+   3. Make a new one called *TimeStack* and copy it. It looks like `abcd-efgh-ijkl-mnop`.
+2. In TimeStack, choose **iCloud, Fastmail or another CalDAV server**.
+3. Pick **iCloud** as the **Service**. The **Server** is filled in for you.
+4. **User name**: your Apple Account email address.
+5. **Password**: paste the app-specific password (not your normal Apple password).
+6. Pick a **Space** and choose **Add account**.
+
+### Fastmail
+
+1. In Fastmail, open **Settings › Privacy & Security** and make a new app password with access to calendars (and mail, if you will add mail too).
+2. In TimeStack, choose **iCloud, Fastmail or another CalDAV server**, then pick **Fastmail** as the **Service**.
+3. Enter your Fastmail address as **User name** and the app password as **Password**, then choose **Add account**.
+
+### Nextcloud or another CalDAV server
+
+As for Fastmail, with your server's address as **Server**. For Nextcloud it ends in `/remote.php/dav/`.
+
+### A calendar link
+
+1. Copy the link from the website (it often ends in `.ics` or starts with `webcal://`).
+2. Choose **A calendar link (.ics)**, paste it into **Link**, give it a **Name**, pick a **Space** and choose **Subscribe**.
+
+### Choose the space of each calendar
+
+At the bottom of **Settings › Accounts** is a table of all your calendars. Use its **Space** column to put each calendar in the right space, for example the work calendar in **Work**.
+
+Calendars sync every 2 minutes, and calendar links every hour. **Sync now** syncs at once.
+
+---
+
+## 6. Connect your mail
+
+**Gmail and Outlook** mail come with the Google or Microsoft account from [section 5](#5-connect-your-calendars). Nothing more is needed.
+
+**Any other mailbox** (Fastmail, iCloud Mail, Yahoo, your own server):
+
+1. Make an app password at your mail provider, if it offers one (iCloud and Yahoo require one).
+2. In **Settings › Accounts**, choose **Add account**, then **Any other mailbox (IMAP)**.
+3. Pick your provider as the **Service**. For well-known providers, **Incoming** and **Outgoing** are filled in for you. For your own server, ask your provider for these two addresses.
+4. Fill in **Name** (the name people see on your mail), **Email address** and **Password**.
+5. Pick a **Space** and choose **Add mailbox**.
+
+Open **Mail** on the left of the window to read it. Images from senders are blocked until you allow them.
+
+**Moving from Thunderbird?** Open **Settings › Import**. TimeStack finds your Thunderbird accounts and Local Folders and brings them in.
+
+---
+
+## 7. Everyday use
+
+| To | Do this |
+| --- | --- |
+| Add an event | Press **N** in the window, or **Ctrl+Alt+Space** in any app, and type in plain words: `Lunch with Sam fri 12:30 1h #life` |
+| Add a task | Start with "task": `task call the bank fri` |
+| Find anything | **Ctrl+K** opens the command palette: events, tasks, settings and actions |
+| See your day | **Today**, or the tray icon |
+| Snooze a reminder | **Snooze** on the Windows notification |
+| Join an online meeting | **Join** on the notification |
+| Focus | Start the focus timer on **Today** |
+| See how your week went | **Insights** |
+
+From a terminal you can also type `timestack add Dentist tue 9am` or `timestack agenda --days 7`.
+
+---
+
+## 8. Turn on backups
+
+Calendars and mail are safe at Google, Microsoft and your other accounts. **Backups keep everything else**: your settings, spaces, habits, countdowns and the events kept only on this PC.
+
+1. Open **Settings › Backup and restore**.
+2. Under **Password**, type a **Backup password** and choose **Set password**. Backups are encrypted with it.
+   > [!WARNING]
+   > Write the backup password down somewhere safe, such as your password manager. Without it, nobody can open a backup, including you.
+3. Under **Where**, choose the **Backup folder**. Pick a folder that is not only on this PC: a USB drive, a OneDrive or Dropbox folder, or a shared folder on your home server.
+4. Choose **Back up now** once to check that it works.
+5. Set **Back up automatically** to **Every day** or **Every week**, and choose how many to **Keep**.
+
+---
+
+## 9. Move to a new PC, or use two PCs
+
+### Option A: Restore a backup (one PC at a time)
+
+1. Install TimeStack on the new PC ([section 2](#2-download-and-install)).
+2. Open **Settings › Backup and restore**.
+3. Set the **Backup folder** to the folder that has your backups.
+4. Choose **Restore…** next to the backup you want, type the **Backup password**, and choose **Restore**.
+5. Add your accounts again in **Settings › Accounts** ([section 5](#5-connect-your-calendars)). Account passwords are never put in backups, for your safety.
+
+### Option B: A TimeStack account (several PCs, kept the same)
+
+This needs a TimeStack sync server. It runs on your own server or home server; whoever looks after it gives you its address. To run one yourself, see the [maintainer guide](MAINTAINER-GUIDE.md#7-run-your-own-sync-server).
+
+1. Open **Settings › Devices and sharing**.
+2. Under **TimeStack account**, enter the **Sync server** address, for example `https://sync.example.com`.
+3. On the first PC, enter your **Email** and a **Password** (at least 10 characters) and choose **Create account**.
+4. On every other PC, enter the same three and choose **Sign in**.
+
+Your spaces, tasks, habits, countdowns, TimeStack's own events and settings now stay the same on every PC. They sync every 2 minutes, or at once with **Sync now**. Calendars and mail are not sent to the sync server: each PC gets them straight from their accounts.
+
+On the same page you can also turn on:
+
+- **Subscribe links:** a private link per space that a phone or another calendar app can subscribe to.
+- **Booking page:** a page where other people can ask for a meeting in your free time. Requests appear on your calendar as "Meeting with …".
+
+To take a PC off your account, choose **Sign out** on it, or sign it out from the list of devices on another PC.
+
+---
+
+## 10. AI features (optional)
+
+AI is **off** until you add a key. With it on, TimeStack can summarize email threads, draft replies, find dates in mail, answer questions about your plans and write a daily brief. Nothing is sent, accepted or moved without your click.
+
+1. Get an API key from a provider, for example [Anthropic (Claude)](https://console.anthropic.com), OpenAI or Google Gemini. Providers charge for use; check their prices. Or install [Ollama](https://ollama.com) or LM Studio to run a model on this PC, with nothing sent away.
+2. Open **Settings › AI** and turn on **AI features**.
+3. Under **Provider**, choose your **Provider** and paste the **API key**. For Ollama or LM Studio, check the **Server address** instead.
+4. Choose **Check connection**. It should say the connection works.
+5. Optional: under **Where it can help**, choose which **Spaces** may use AI, and turn on **Show what will be sent** to review each request first.
+
+The key is kept in Windows Credential Manager.
+
+---
+
+## 11. Updates
+
+TimeStack checks for a new version once a day and **asks before installing** it. To check now: **Settings › About › Check for updates**.
+
+- An update replaces only the program. Your settings, events and mail stay as they are.
+- Every update is signed. TimeStack refuses one whose signature is not valid.
+- **What's new** under **Settings › About** shows the changes in your version.
+
+---
+
+## 12. Troubleshooting
+
+### Installing and starting
+
+#### Windows says "Windows protected your PC"
+
+Choose **More info**, then **Run anyway**. This appears because TimeStack does not yet have a paid Windows code-signing certificate.
+
+#### Nothing happens when I start TimeStack
+
+It is probably already running in the tray. Click the **^** arrow at the right end of the taskbar and click the TimeStack icon.
+
+#### TimeStack does not start with Windows
+
+Check **Settings › General › Start with Windows**. Then open **Task Manager › Startup apps** and make sure TimeStack is **Enabled**.
+
+### Accounts
+
+#### "Google sign-in is not set up in this build of TimeStack"
+
+This copy of TimeStack was built without Google's or Microsoft's client ID. Download the official release from the releases page. CalDAV accounts, IMAP mailboxes and calendar links work in any build.
+
+#### The browser opened, but TimeStack still waits
+
+Finish the sign-in in the browser and allow access. If you closed the browser tab too early, choose **Cancel** in TimeStack and try again.
+
+#### iCloud or Fastmail says the password is wrong
+
+Use an **app password** made for TimeStack, not your normal password ([section 5](#5-connect-your-calendars)). Copy it without spaces at the start or end.
+
+#### An account shows "Problem: …"
+
+Open **Settings › Accounts** and read the message next to the account. Most often the password was changed or the sign-in expired: **Remove** the account and add it again. Removing an account from TimeStack deletes nothing on the account's server.
+
+### Reminders
+
+#### Reminders do not appear
+
+1. Check **Settings › Notifications** in TimeStack.
+2. Open Windows **Settings › System › Notifications** and make sure notifications are on for TimeStack.
+3. Check that **Do not disturb** is off in Windows.
+4. Check the space's **Hold notifications outside these hours** in **Settings › Spaces**.
+
+### Backups and sync
+
+#### I forgot the backup password
+
+A backup cannot be opened without it. There is no way around this, by design. Set a new password and make a new backup; older backups stay locked.
+
+#### A second PC does not show my tasks
+
+Check that both PCs use the same **Sync server** and **Email** in **Settings › Devices and sharing**, then choose **Sync now** on both.
+
+---
+
+## 13. Removing TimeStack
+
+**Installed with the installer:** open Windows **Settings › Apps › Installed apps**, find **TimeStack** and choose **Uninstall**. Your data is kept in case you install again, unless you tick **Also delete my TimeStack data**.
+
+**Portable copy:** right-click the tray icon, choose **Quit TimeStack**, then delete its folder.
+
+Account passwords stay in Windows Credential Manager. To remove them, open **Credential Manager › Windows Credentials** and remove the entries that start with `TimeStack/`.
+
+---
+
+## 14. Asking for help
+
+Open an [issue](../../../issues) and include:
+
+- what you did, what you expected, and what happened instead;
+- the TimeStack version (**Settings › About**) and your Windows version (`winver`);
+- the exact text of any error message.
+
+Please do not include passwords, keys, or the content of private email.

@@ -1,7 +1,18 @@
-# Builds, packages, signs and publishes a release when a version tag is
-# pushed: the installer and portable zip on the version's release, and the
-# program, release.toml and release notes (signed) on the fixed
-# update-channel release that TimeStack checks.
+# Builds, packages, signs and publishes a release: the installer and
+# portable zip on the version's release, and the program, release.toml and
+# release notes (signed) on the fixed update-channel release that TimeStack
+# checks.
+#
+# Two ways in:
+#   - Actions > Release > Run workflow, on the main branch. Say how far to
+#     move on from the last release (patch, minor or major), or type an exact
+#     version. The workflow tags the commit it built as v<version>. The first
+#     release, with none before it, is the version in Cargo.toml.
+#   - Push a tag yourself: git tag v0.2.0 && git push origin v0.2.0
+#
+# The version is the tag: build/set-version.sh writes it into Cargo.toml and
+# Cargo.lock for the build, so they do not have to be edited first. The notes
+# are the version's section of CHANGELOG.md, or its Unreleased section.
 #
 # Repository settings it reads:
 #   variables TIMESTACK_UPDATE_KEY (minisign public key line),
@@ -14,7 +25,23 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: How far to move on from the last release
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: Or an exact version, such as 0.2.0. Wins over the bump.
+        type: string
+        required: false
+
+# One release at a time, and none cut short half way.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -31,12 +58,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: The tag matches the version
+      - name: Pick the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          WANT: ${{ inputs.version }}
         run: |
-          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, version $version"; exit 1; }
-          [ -n "$TIMESTACK_UPDATE_KEY" ] || { echo "set the TIMESTACK_UPDATE_KEY variable"; exit 1; }
+          [ -n "$TIMESTACK_UPDATE_KEY" ] || { echo "Set the TIMESTACK_UPDATE_KEY variable (docs/MAINTAINER-GUIDE.md, part 3)."; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [ "$GITHUB_REF_NAME" = main ] || { echo "Run the release from the main branch."; exit 1; }
+            if [ -n "$WANT" ]; then
+              version=${WANT#v}
+            else
+              last=$(gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+              if [ -z "$last" ]; then
+                version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+              else
+                IFS=. read -r major minor patch <<< "${last#v}"
+                case "$BUMP" in
+                  major) version="$((major + 1)).0.0" ;;
+                  minor) version="$major.$((minor + 1)).0" ;;
+                  *) version="$major.$minor.$((patch + 1))" ;;
+                esac
+              fi
+            fi
+            tag="v$version"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag is already released: choose a higher version."; exit 1
+            fi
+          else
+            tag=$GITHUB_REF_NAME
+            version=${tag#v}
+          fi
+          bash build/set-version.sh "$version"
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
 
       - name: Build image
         run: docker build -t timestack-build build
@@ -72,8 +128,9 @@ jobs:
         run: |
           p=target/package
           sudo chown -R "$(id -u)" target
-          gh release create "$GITHUB_REF_NAME" "$p/TimeStack-$VERSION-setup.exe" "$p/TimeStack-$VERSION-portable.zip" \
-            --title "TimeStack $VERSION" --notes-file "$p/release-notes.md" --prerelease
+          # Creates the tag on the commit just built when the run was started by hand.
+          gh release create "$TAG" "$p/TimeStack-$VERSION-setup.exe" "$p/TimeStack-$VERSION-portable.zip" \
+            --target "$GITHUB_SHA" --title "TimeStack $VERSION" --notes-file "$p/release-notes.md" --prerelease
           gh release view update-channel >/dev/null 2>&1 || gh release create update-channel --prerelease \
             --title "Update channel" --notes "Files TimeStack checks for updates. Download TimeStack from the versioned releases."
           # The program and the notes first, the manifest last, so a check never sees a manifest without its program.

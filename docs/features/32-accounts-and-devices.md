@@ -20,3 +20,8 @@ Code: `crates/timestack-server` (axum and Postgres: accounts, device tokens, the
 - Plan items not built: a hosted TimeStack server, email verification and password reset (an administrator resets in Postgres), lenses and mail snoozes in sync (lenses are built in; snoozes belong to mail, which each PC syncs from its provider).
 Verified: Rust tests (server: passwords, tokens, names, free times and the page; store: two devices share own records only, no echo, older changes lose, deletes win); e2e on the sample (account errors, create, devices, Sync now, sign out, subscribe link, booking page name); on the home server (deploy/sync-server with Postgres 17): the API by curl (sign-up, push, pull, booking page, a wrong token, a wrong password), and the release exe: an account made from Settings, a subscribe link that serves the Life space, a booking posted to the page that lands on the calendar, and a second, fresh install that signs in and gets the first PC's task and booking.
 Not verified: HTTPS in front of the server (a reverse proxy is the plan); many devices at once; a large change log.
+
+## Result (2026-11-25) — HTTPS in front
+Code: `deploy/sync-server/compose.yml` (an `https` profile with Caddy, `caddy reverse-proxy --from $DOMAIN --to server:8080`, certificates kept in the `caddy` volume); `docs/MAINTAINER-GUIDE.md` part 7 (home network only, Tailscale, or Caddy with a domain).
+Verified: `docker compose config` with and without the profile on the home server (the `https` service is added only with it), and Caddy 2's `reverse-proxy` command and flags.
+Not verified: a certificate for a real domain, and Tailscale serve.
