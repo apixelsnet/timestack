@@ -1,6 +1,6 @@
 // Shapes shared with the Rust side (serde camelCase). Feature doc: docs/features/03-window-shell.md
 
-export type Nav = 'today' | 'calendar' | 'mail' | 'settings';
+export type Nav = 'today' | 'calendar' | 'mail' | 'insights' | 'settings';
 export type ItemKind = 'event' | 'task' | 'focus';
 export type IconName = 'meet' | 'call' | 'fit' | 'food' | 'travel' | 'focus' | 'build' | 'game' | 'health' | 'home' | 'star' | 'task';
 export const ICONS: IconName[] = ['meet', 'call', 'fit', 'food', 'travel', 'focus', 'build', 'game', 'health', 'home', 'star', 'task'];

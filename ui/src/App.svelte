@@ -8,6 +8,7 @@
   import Today from './views/Today.svelte';
   import CalendarView from './views/Calendar.svelte';
   import Mail from './views/Mail.svelte';
+  import Insights from './views/Insights.svelte';
   import Settings from './views/Settings.svelte';
   import { app, load, openQuick, saveUi, endFocus, loadMail } from './lib/state.svelte';
   import { backend } from './lib/backend';
@@ -16,7 +17,7 @@
   import { comboOf } from './lib/keys';
   import type { Nav } from './lib/types';
 
-  const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox']];
+  const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox'], ['insights', 'Insights', 'chart']];
 
   $effect(() => { void app.space; void loadMail(); });
   onMount(async () => {
@@ -84,6 +85,7 @@
       {#if app.nav === 'today'}<section class="view" aria-label="Today"><Today /></section>{/if}
       {#if app.nav === 'calendar'}<section class="view" aria-label="Calendar"><CalendarView /></section>{/if}
       {#if app.nav === 'mail'}<section class="view v-mail" aria-label="Mail"><Mail /></section>{/if}
+      {#if app.nav === 'insights'}<section class="view" aria-label="Insights"><Insights /></section>{/if}
       {#if app.nav === 'settings'}<section class="view" aria-label="Settings"><Settings /></section>{/if}
     </main>
     {#if app.palette}<Palette />{/if}

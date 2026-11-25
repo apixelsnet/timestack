@@ -160,6 +160,9 @@ pub fn save_settings(app: tauri::AppHandle, state: tauri::State<'_, AppState>, s
     store(&state)?.put_settings(&settings).map_err(msg)?;
     let after = AgentSettings::from_json(&settings);
     app::sync_autostart(&app, after.autostart);
+    if before.jumplist != after.jumplist {
+        app::sync_jumplist(after.jumplist);
+    }
     if before.global_key != after.global_key
         && let Some(problem) = app::register_shortcut(&app, &after.global_key)
     {

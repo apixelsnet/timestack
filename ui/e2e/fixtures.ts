@@ -13,7 +13,7 @@ export const test = base.extend<{ app: Page }>({
 });
 export { expect };
 
-export async function nav(page: Page, name: 'Today' | 'Calendar' | 'Mail' | 'Settings') {
+export async function nav(page: Page, name: 'Today' | 'Calendar' | 'Mail' | 'Insights' | 'Settings') {
   await page.locator('.rail .nav', { hasText: name }).click();
 }
 export async function settings(page: Page, section: string) {

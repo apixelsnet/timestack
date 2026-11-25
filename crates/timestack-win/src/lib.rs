@@ -8,6 +8,8 @@ mod console;
 #[cfg(windows)]
 mod credentials;
 #[cfg(windows)]
+pub mod jumplist;
+#[cfg(windows)]
 mod registry;
 #[cfg(windows)]
 pub mod toast;

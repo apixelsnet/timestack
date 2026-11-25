@@ -252,9 +252,8 @@
       <div class="srow"><div class="tx"><b>Shortcuts</b><span>Change them under Keyboard.</span></div><div class="ctl"><button class="btn" onclick={() => go('keys')}>Open Keyboard</button></div></div>
     </div>
     <div class="sgroup"><h3>Taskbar and Widgets</h3>
-      <div class="notyet"><Icon name="info" size={14} /><span>The jump list and the Widgets card arrive with <b>taskbar and widgets</b>. These choices are kept until then.</span></div>
-      <div class="srow"><div class="tx"><b>Jump list</b><span>Right-click the TimeStack icon on the taskbar for New event, Today and Start focus.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.jumplist} onchange={changed} aria-label="Jump list" /></div></div>
-      <div class="srow"><div class="tx"><b>Widgets card</b><span>Your next events and tasks on the Windows Widgets board (Win+W).</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.widgets} onchange={changed} aria-label="Widgets card" /></div></div>
+      <div class="srow"><div class="tx"><b>Jump list</b><span>Right-click the TimeStack icon on the taskbar for New event, New email, Today and Start focus.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.jumplist} onchange={changed} aria-label="Jump list" /></div></div>
+      <div class="notyet"><Icon name="info" size={14} /><span>A Widgets card (Win+W) needs a packaged (MSIX) TimeStack, and this one is not packaged. The tray icon shows what is next instead.</span></div>
     </div>
   {:else if app.section === 'appearance'}
     <h2>Appearance</h2><p class="sintro">How TimeStack looks. Changes apply right away. Space colors are under <button class="linkbtn" onclick={() => go('spaces')}>Spaces</button>.</p>

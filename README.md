@@ -21,6 +21,8 @@ All your calendars and mail, sorted into spaces. A native Windows app in Rust: a
 | **Live sync and busy holds**: keep a space's events in a "TimeStack · Space" calendar for your phone, or show them as Busy in another account's calendar | Settings › Accounts |
 | **Export .ics** of a space or of everything | Calendar › Share |
 | **Import tasks** from Google Tasks, Microsoft To Do and Todoist | Settings › Accounts |
+| **Insights**: a week's balance against goals, planned and done, focus, meetings, overdue tasks, habits, weekly review | Insights |
+| **Jump list** on the taskbar icon: New event, New email, Today, Start focus | Settings › General |
 | **Repeating events**: every day, weekday, week, 2 weeks, month (date or nth weekday), year; delete one time or all | Event editor |
 | `timestack add …` and `timestack agenda [--days N]` from any terminal | Command line |
 | Light and dark themes, accent color, density, text size, reduced motion, stronger borders, rebindable shortcuts | Settings |

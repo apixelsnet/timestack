@@ -20,3 +20,6 @@ Code: `ui/src/styles/app.css` (the prototype's tokens and components, light and 
 - Tokens are the CSS variables at the top of `app.css` (not a separate `tokens.css`).
 
 Verified in Chromium and in the exe: light and dark themes, accent, density.
+
+## Result (2026-11-25) — Insights
+`ui/src/views/Insights.svelte` uses cards (8 px corners), solid space colors for bars (planned is the space color mixed 35% into the sunken neutral; done is the solid color; a 2 px foreground line marks the goal), 28 px numbers for each card's figure, and the new `chart` icon in `ui/src/lib/icons.ts` for the rail.
