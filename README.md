@@ -63,7 +63,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 
 1. Download **`TimeStack-<version>-setup.exe`** from the newest [release](../../releases).
 2. Open it. It installs for your user only and does not need administrator rights.
-3. TimeStack opens. Go to **Settings › Accounts**, choose **Add account**, and connect your calendars and mail.
+3. TimeStack opens on a short setup: choose your spaces, connect your calendars and mail, and turn on reminders and backups. Already use TimeStack on another PC? Choose **I already use TimeStack**.
 
 That is all. TimeStack stays in the tray when you close the window, and starts with Windows.
 

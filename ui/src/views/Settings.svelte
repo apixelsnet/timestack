@@ -7,6 +7,7 @@
   import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
   import { DOWL, DOW, fmtT, halfHours, nowMinutes } from '../lib/time';
   import { comboOf, isModifier } from '../lib/keys';
+  import { SCHEDULE_PRESETS, schedulePreset, presetOf } from '../lib/presets';
   import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type CloudDevice, type CloudStatus, type TbProfile, type HourRange, type Keys, type Schedule, type Space } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
@@ -17,16 +18,8 @@
   const hits = $derived(app.setq.trim() ? SET_INDEX.filter(([l]) => l.toLowerCase().includes(app.setq.trim().toLowerCase())) : []);
 
   // ---------------- spaces
-  const ALL = { from: 0, to: 1440 };
-  const PRESETS: [string, string, (d: number) => HourRange | null][] = [
-    ['any', 'Any time', () => ALL],
-    ['weekdays', 'Weekdays, 9 to 6', (d) => (d > 0 && d < 6 ? { from: 540, to: 1080 } : null)],
-    ['evenings', 'Evenings and weekends', (d) => (d > 0 && d < 6 ? { from: 1080, to: 1440 } : ALL)],
-    ['weekends', 'Weekends only', (d) => (d === 0 || d === 6 ? ALL : null)],
-    ['none', 'Never, I switch by hand', () => null],
-  ];
-  const preset = (k: string): Schedule => [0, 1, 2, 3, 4, 5, 6].map((d) => PRESETS.find((p) => p[0] === k)?.[2](d) ?? null);
-  const presetOf = (s: Schedule) => PRESETS.find(([k]) => JSON.stringify(preset(k)) === JSON.stringify(s))?.[0] ?? '';
+  const PRESETS = SCHEDULE_PRESETS;
+  const preset = schedulePreset;
   const dayOrder = $derived([0, 1, 2, 3, 4, 5, 6].map((i) => (i + app.settings.weekStart) % 7));
   const fmtH = (m: number) => (m === 1440 ? 'midnight' : t(m));
   const rangeTxt = (r: HourRange) => (r.from === 0 && r.to === 1440 ? 'all day' : `${fmtH(r.from)} to ${fmtH(r.to)}`);
@@ -199,7 +192,8 @@
   async function resetAll() {
     try {
       await backend.resetSettings();
-      app.settings = defaultSettings();
+      app.settings = { ...defaultSettings(), welcomed: true };
+      settingsChanged();
       if (app.sample) resetSample();
       applyLook();
       toast('Settings are back to how they started.');
@@ -365,6 +359,9 @@
       <div class="srow"><div class="tx"><b>When you close the window</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.onClose} onchange={changed} aria-label="When you close the window"><option value="tray">Keep running in the tray</option><option value="quit">Quit TimeStack, no reminders</option></select></div></div>
       {#if S.onClose === 'tray'}<div class="srow"><div class="tx"><b>Keep the window ready</b><span>Closing hides the window instead, so it opens instantly. Uses more memory while hidden.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.keepReady} onchange={changed} aria-label="Keep the window ready" /></div></div>{/if}
       <div class="srow"><div class="tx"><b>Open on</b><span>The screen TimeStack shows when it starts.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.startView} onchange={changed} aria-label="Open on"><option value="today">Today</option><option value="calendar">Calendar</option><option value="mail">Mail</option></select></div></div>
+    </div>
+    <div class="sgroup"><h3>Setup</h3>
+      <div class="srow"><div class="tx"><b>Run setup again</b><span>The steps from the first start: spaces, accounts, reminders and backups. Nothing is removed unless you untick a space.</span></div><div class="ctl"><button class="btn" onclick={() => { app.settings.welcomed = false; changed(); }}>Run setup</button></div></div>
     </div>
     <div class="sgroup"><h3>Quick add</h3>
       <div class="srow"><div class="tx"><b>New items go to</b><span>Typing a space, like “gym 7pm #life”, still wins.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.qaSpace} onchange={changed} aria-label="Quick add space"><option value="active">The space you are in</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></div></div>

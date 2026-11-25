@@ -67,9 +67,13 @@ TimeStack does not need administrator rights, and no other software is needed.
 
 ## 3. First start
 
-When TimeStack starts:
+The first time TimeStack starts, it opens on a short **setup**. It walks through the next sections of this guide in four steps: your spaces, your calendars and mail, reminders and startup, and backups. Choose **Set up TimeStack** to go through it, or **Skip setup** to do it later. To run it again: **Settings › General › Run setup again**.
 
-- The **TimeStack window** opens on **Today**.
+Already use TimeStack on another PC? Choose **I already use TimeStack**, then sign in to your sync server or restore a backup ([section 9](#9-move-to-a-new-pc-or-use-two-pcs)).
+
+After the setup:
+
+- The **TimeStack window** shows **Today**.
 - A **TimeStack icon** appears in the tray, at the right end of the taskbar. If you cannot see it, click the small **^** arrow there.
 - TimeStack adds itself to Windows start-up, so reminders arrive from the moment you sign in.
 

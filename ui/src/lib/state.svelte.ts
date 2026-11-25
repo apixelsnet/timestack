@@ -9,7 +9,7 @@ import { applyLook } from './look';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -177,10 +177,18 @@ export function runCommand(cmd: string) {
 
 /** Reads accounts, calendars and items again, after a sync. */
 export async function reloadData() {
+  await lastSave;
   const b = await backend.bootstrap();
   app.accounts = b.accounts;
   app.calendars = b.calendars;
   app.dbBytes = b.dbBytes;
+  // Spaces, habits, countdowns and settings change too after a restore or a sync from another PC.
+  app.spaces = b.spaces;
+  app.habits = b.habits;
+  app.countdowns = b.countdowns;
+  if (!savePending) app.settings = { ...defaultSettings(), ...b.settings, keys: { ...defaultSettings().keys, ...(b.settings.keys ?? {}) } };
+  if (app.space !== 'all' && !app.spaces.some((s) => s.id === app.space)) { app.space = 'all'; saveUi(); }
+  applyLook();
   await refresh();
 }
 
@@ -201,9 +209,10 @@ export async function ensureRange() {
 // ------------------------------------------------------------ settings and spaces
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let savePending = false;
+let lastSave: Promise<void> = Promise.resolve();
 function writeSettings() {
   savePending = false;
-  backend.saveSettings($state.snapshot(app.settings) as Settings).catch(fail);
+  lastSave = backend.saveSettings($state.snapshot(app.settings) as Settings).catch(fail);
 }
 export function settingsChanged() {
   applyLook();

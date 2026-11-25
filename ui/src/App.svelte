@@ -12,6 +12,7 @@
   import AiPreview from './components/AiPreview.svelte';
   import Insights from './views/Insights.svelte';
   import Settings from './views/Settings.svelte';
+  import Welcome from './components/Welcome.svelte';
   import { app, load, openQuick, saveUi, endFocus, loadMail } from './lib/state.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
@@ -40,6 +41,7 @@
       if (app.dialog) { app.dialog = null; return; }
       if (app.cal.sel) { app.cal.sel = null; return; }
     }
+    if (!app.settings.welcomed) return;
     if (combo === app.settings.keys.palette) { e.preventDefault(); app.palette = app.palette === 'cmd' ? null : 'cmd'; return; }
     if (typing(e.target) || app.palette || app.editor || app.dialog || app.compose) return;
     if (app.nav === 'mail' && /^[a-z#]$/.test(e.key) && e.key !== app.settings.keys.quick.toLowerCase()) return;
@@ -90,6 +92,7 @@
       {#if app.nav === 'insights'}<section class="view" aria-label="Insights"><Insights /></section>{/if}
       {#if app.nav === 'settings'}<section class="view" aria-label="Settings"><Settings /></section>{/if}
     </main>
+    {#if !app.settings.welcomed}<Welcome />{/if}
     {#if app.palette}<Palette />{/if}
     {#if app.editor}<EventEditor />{/if}
     {#if app.dialog}<Dialogs />{/if}

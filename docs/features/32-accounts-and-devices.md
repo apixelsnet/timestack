@@ -25,3 +25,6 @@ Not verified: HTTPS in front of the server (a reverse proxy is the plan); many d
 Code: `deploy/sync-server/compose.yml` (an `https` profile with Caddy, `caddy reverse-proxy --from $DOMAIN --to server:8080`, certificates kept in the `caddy` volume); `docs/MAINTAINER-GUIDE.md` part 7 (home network only, Tailscale, or Caddy with a domain).
 Verified: `docker compose config` with and without the profile on the home server (the `https` service is added only with it), and Caddy 2's `reverse-proxy` command and flags.
 Not verified: a certificate for a real domain, and Tailscale serve.
+
+## Result (2026-11-25) — first-start setup
+`welcomed` (35) is a setting that belongs to one PC: each PC shows its own first-start setup once.
