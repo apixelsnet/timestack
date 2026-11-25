@@ -185,7 +185,7 @@ You do not need to set a redirect address. Google lets desktop apps return to th
 
 ### Steps
 
-1. Open the [Microsoft Entra admin center](https://entra.microsoft.com) and sign in. If your account has no access, sign in to the [Azure portal](https://portal.azure.com) with a free account and open **Microsoft Entra ID** there.
+1. Open the [Microsoft Entra admin center](https://entra.microsoft.com) and sign in. A personal Microsoft account (Outlook.com, Hotmail) has no directory of its own to register apps in, and signing in with it alone ends in an error. Make a free [Azure account](https://azure.microsoft.com/free) with it first (Microsoft asks for a card to check who you are; app registrations cost nothing). That gives you a directory called **Default Directory**; check that it is the one shown at the top right.
 2. Open **App registrations** and choose **New registration**:
    - **Name:** `TimeStack`
    - **Supported account types:** **Accounts in any organizational directory and personal Microsoft accounts** (so both work accounts and Outlook.com accounts can sign in).
