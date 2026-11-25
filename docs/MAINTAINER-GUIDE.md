@@ -154,7 +154,11 @@ Remove-Item timestack-update.key, timestack-update.pub
    - **Application type:** **Desktop app**
    - **Name:** `TimeStack`
    - Choose **Create**.
-8. A window shows the **Client ID** (it ends in `.apps.googleusercontent.com`) and the **Client secret**. Copy both. (Google calls the second one a secret, but a program people download cannot really keep it secret. Store it as a GitHub secret anyway.)
+8. A window shows the **Client ID** (it ends in `.apps.googleusercontent.com`) and the **Client secret**. Copy both now, or choose **Download JSON**.
+   > [!WARNING]
+   > Google shows the client secret **only once**, in this window. If you close it without copying the secret, open the client under **Clients**, add a new secret, and use that one.
+
+   (Google calls the second one a secret, but a program people download cannot really keep it secret. Store it as a GitHub secret anyway.)
 9. **Put them into GitHub**, as in part 3:
 
    | Kind | Name | Value |
