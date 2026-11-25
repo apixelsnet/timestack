@@ -114,6 +114,10 @@ try {
   await page.getByRole('heading', { name: 'Welcome to TimeStack' }).waitFor({ timeout: 10000 });
   await page.getByRole('button', { name: 'Set up TimeStack' }).click();
   await page.getByLabel('Name of Studio').fill('E2E Studio');
+  await page.getByLabel('Name of Studio').press('Tab');
+  await page.getByLabel('Name of E2E Studio').waitFor();
+  await page.getByRole('button', { name: 'Add Health' }).click();
+  await page.getByLabel('Name of Health').waitFor();
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('heading', { name: 'Calendars and mail' }).waitFor();
   await page.getByRole('button', { name: 'Skip for now' }).click();
@@ -129,7 +133,7 @@ try {
     const st = JSON.parse(dbw.prepare("SELECT value FROM meta WHERE key='settings'").get()?.value ?? '{}');
     dbw.close();
     const bar = await page.locator('.titlebar .spaces').textContent();
-    check('first-start setup is shown once and saved', st.welcomed === true && st.autostart === false && !!bar?.includes('E2E Studio'), `welcomed ${st.welcomed}, autostart ${st.autostart}, spaces ${bar?.trim()}`);
+    check('first-start setup is shown once and saved', st.welcomed === true && st.autostart === false && !!bar?.includes('E2E Studio') && !!bar?.includes('Health'), `welcomed ${st.welcomed}, autostart ${st.autostart}, spaces ${bar?.trim()}`);
   }
 
   await page.locator('.rail .nav', { hasText: 'Settings' }).click();
@@ -143,8 +147,8 @@ try {
   await page.locator('#pin').fill('E2E lunch fri 12:30 1h #life');
   await page.waitForFunction(() => document.querySelector('.pv')?.textContent?.includes('E2E lunch'));
   await page.keyboard.press('Enter');
-  await page.locator('.toast').waitFor();
-  check('quick add', (await page.locator('.toast').textContent())?.includes('Added “E2E lunch”'));
+  const qaToast = page.locator('.toast', { hasText: 'E2E lunch' });
+  check('quick add', await qaToast.waitFor({ timeout: 5000 }).then(() => true, () => false));
 
   await page.locator('.rail .nav', { hasText: 'Settings' }).click();
   await page.locator('.snav button', { hasText: 'Accounts' }).click();

@@ -87,13 +87,17 @@ You can change this under **Settings › General**: **Start with Windows**, **Wh
 
 A **space** is one part of your life. Life, Work and Studio are there from the start. Each calendar and mailbox belongs to a space, so switching space shows only what belongs there.
 
+The first step of the setup shows the same list as below, so everything here can be done there too.
+
 1. Choose **Settings** at the bottom of the bar on the left of the window.
 2. Choose **Spaces**.
 3. For each space you can:
-   - rename it and pick its color;
-   - set its **active hours** (for example, Work from 9:00 to 17:00 on weekdays);
-   - turn on **Hold notifications outside these hours**, so work reminders wait until morning.
-4. To make a new space, go to **Add a space** at the bottom and choose **Add space**. To remove one, choose **Delete**.
+   - rename it, and choose the colored square to pick its color (12 colors, or **Custom** for any color);
+   - set its **active hours** (for example, Work from 9:00 to 17:00 on weekdays), each day on its own;
+   - turn on **Hold notifications outside these hours**, so work reminders wait until morning;
+   - set a weekly **Goal**, the hours a week you want to spend in it;
+   - move it up or down with the arrows. Where two spaces' hours overlap, the higher one wins.
+4. To make a new space, type a name under **Add a space** at the bottom and choose **Add space**, or choose one of the ready names under **Or add**, such as **+ Health** or **+ Family**. To remove one, choose **Delete**.
 5. Under **Behavior**, turn on **Switch spaces on a schedule** to let TimeStack change space by itself at the start of each space's active hours.
 
 You can always switch space by hand at the top of the window.

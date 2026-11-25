@@ -21,3 +21,11 @@ Code: `crates/timestack-core/src/space.rs`, Settings › Spaces in `ui/src/views
 
 Verified: core tests (auto-switch order, presets, IDs from names); in Chromium the schedule panel, presets and per-day selects.
 Not verified: holding notifications (needs 26).
+
+## Result (2026-11-25) — shared editor, ready names
+Code: `ui/src/components/SpaceEditor.svelte` (moved out of `ui/src/views/Settings.svelte`), used by Settings › Spaces and the first-start setup (35).
+- Under Add a space, **Or add** offers Health, Family, School, Side project, Finances and Volunteering with one click; names already in use are left out.
+- In a narrow container (the setup dialog, a small window) each space takes two lines: name and buttons, then active hours and goal.
+- Buttons and fields name their space for screen readers: Name of Work, Active hours for Work, Delete Work.
+
+Verified: e2e on the sample (Settings › Spaces as before; in the setup: rename, delete, Or add, Add space, color, active hours preset, weekly goal, the last space cannot be deleted); the layout in Chromium at 1280 px.

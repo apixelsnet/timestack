@@ -5,7 +5,7 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
-- **First-start setup**: a new install opens on a short setup for spaces, calendars and mail, reminders and startup, and backups, or brings your things from another PC. Skip it at any time, or run it again from Settings › General.
+- **First-start setup**: a new install opens on a short setup for spaces, calendars and mail, reminders and startup, and backups, or brings your things from another PC. Skip it at any time, or run it again from Settings › General. Its spaces step has everything Settings › Spaces has: add spaces (or pick a ready name such as Health or Family), delete, rename, color, active hours per day, weekly goals and order.
 - **Guides**: a step-by-step [setup guide](docs/SETUP.md) for people using TimeStack, and a [maintainer guide](docs/MAINTAINER-GUIDE.md) for the release key, Google and Microsoft sign-in, releases, the macOS build and the sync server.
 - **Releases started by hand**: Actions › Release › Run workflow picks the next version (patch, minor or major, or an exact one) and tags it.
 - **HTTPS for the sync server**: an optional Caddy service (`docker compose --profile https up -d`) that gets its own certificate for your domain.
