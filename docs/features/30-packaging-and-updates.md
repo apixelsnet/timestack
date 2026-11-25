@@ -26,3 +26,6 @@ Code: `.github/workflows/release.yml` (`workflow_dispatch` with a bump of patch,
 - Decided, as in Huedra: the version is the tag, so `Cargo.toml` does not have to be edited before a release; a run started by hand creates the tag on the commit it built (`gh release create --target`), and stops if the version was already released.
 Verified: `build/set-version.sh` on a copy of the tree changes the workspace version and exactly the 11 workspace entries in `Cargo.lock`, `cargo metadata --locked` accepts the result in the build container, and a version that is not MAJOR.MINOR.PATCH is refused; the bump picks 0.10.1 after v0.3.1 and v0.10.0, 0.4.0 for minor after v0.3.1, 2.0.0 for major after v1.2.3, and the Cargo.toml version with no release yet; the workflow file parses.
 Not verified: a run on GitHub (it needs the update key variables and secrets first).
+
+## Result (2026-11-25) — release runner disk
+The first Release run failed linking the tests: "No space left on device" (a GitHub runner has about 14 GB free). The workflow now removes SDKs it does not use (.NET, Android, GHC, CodeQL, Boost) and builds the test binaries without debug information (`CARGO_PROFILE_DEV_DEBUG=0`); release builds are unchanged.
