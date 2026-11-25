@@ -673,3 +673,12 @@ html,body{margin:0; overflow:hidden}
 .modal-f .grow{flex:1}
 .err-text{color:var(--danger); font-size:12.5px}
 .ev .grip{position:absolute; left:0; right:0; bottom:0; height:6px; cursor:ns-resize}
+
+/* AI (docs/features/31-ai.md) */
+.aibox .tx{display:flex; flex-direction:column; gap:6px}
+.aibox small,.aifoot{color:var(--muted); font-size:12px}
+.aifound{display:flex; align-items:center; gap:8px; justify-content:space-between}
+.askrow{display:flex; gap:8px; flex-wrap:wrap}
+.askrow .sinput{flex:1; min-width:200px}
+.aiask .answer{margin:10px 0 4px; font-size:14px}
+.mcpcfg{margin:6px 0 0; padding:8px 10px; background:var(--sunken); border-radius:4px; font:12px/1.4 Consolas, monospace; white-space:pre}

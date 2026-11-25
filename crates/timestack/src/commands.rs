@@ -686,3 +686,49 @@ pub async fn update_install(app: tauri::AppHandle) -> Res<String> {
     });
     Ok(v.to_string())
 }
+
+// ------------------------------------------------------------ AI (31)
+
+/// Saves (or, when empty, removes) an AI provider's key.
+#[tauri::command]
+pub fn ai_key(state: tauri::State<'_, AppState>, provider: String, key: String) -> Res<()> {
+    let name = crate::ai::key_name(&provider);
+    if key.trim().is_empty() { state.secrets.delete(&name) } else { state.secrets.set(&name, key.trim()) }
+        .map_err(|e| e.to_string())
+}
+
+/// Whether a provider has a key set.
+#[tauri::command]
+pub fn ai_has_key(state: tauri::State<'_, AppState>, provider: String) -> Res<bool> {
+    Ok(state.secrets.get(&crate::ai::key_name(&provider)).ok().flatten().is_some())
+}
+
+/// Check connection; returns the model's name.
+#[tauri::command]
+pub async fn ai_check(app: tauri::AppHandle) -> Res<String> {
+    crate::ai::check(&app).await
+}
+
+/// What a request would send.
+#[tauri::command]
+pub fn ai_preview(app: tauri::AppHandle, kind: String, id: Option<Id>) -> Res<String> {
+    crate::ai::preview(&app, &kind, id.as_ref())
+}
+
+/// A summary, a reply draft, or dates found, for an email.
+#[tauri::command]
+pub async fn ai_email(app: tauri::AppHandle, kind: String, id: Id) -> Res<serde_json::Value> {
+    crate::ai::on_email(&app, &kind, &id).await
+}
+
+/// An answer about one's plans, or the brief when the question is empty.
+#[tauri::command]
+pub async fn ai_plans(app: tauri::AppHandle, question: String) -> Res<String> {
+    crate::ai::plans(&app, &question).await
+}
+
+/// The program's path, for the MCP client configuration.
+#[tauri::command]
+pub fn program_path() -> Res<String> {
+    std::env::current_exe().map(|p| p.display().to_string()).map_err(|e| e.to_string())
+}

@@ -46,6 +46,8 @@ const mock = createServer((req, res) => {
     const base = `http://127.0.0.1:${mock.address().port}/`;
     if (u.pathname === '/auth') { res.writeHead(302, { Location: `${u.searchParams.get('redirect_uri')}?code=c1&state=${u.searchParams.get('state')}` }); return res.end(); }
     if (u.pathname === '/token') return json({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600, id_token: `h.${b64({ email: 'e2e@example.com' })}.s` });
+    if (u.pathname === '/openai/v1/models') return json({ data: [{ id: 'e2e-model' }] });
+    if (u.pathname === '/openai/v1/chat/completions') return json({ choices: [{ message: { role: 'assistant', content: req.headers.authorization === 'Bearer e2e-key' ? 'E2E summary from the mock model.' : 'no key' }, finish_reason: 'stop' }] });
     if (u.pathname === '/gtasks/users/@me/lists') return json({ items: [{ id: 'L1', title: 'My Tasks' }] });
     if (u.pathname === '/gtasks/lists/L1/tasks') return json({ items: [{ id: 't1', title: 'E2E Google task', status: 'needsAction', due: `${tomorrow}T00:00:00.000Z` }] });
     if (u.pathname === '/graph/me/todo/lists') return json({ value: [{ id: 'A', displayName: 'Errands' }] });
@@ -243,6 +245,32 @@ try {
     check('mbox and .eml import into the Archive', got.length === 3 && got.every((r) => r.folder === 'archive'), got.map((r) => `${r.subject}/${r.folder}`).join(', '));
   }
 
+  // AI (31): an OpenAI-compatible server, Check connection, Summarize.
+  {
+    const mockBase = `http://127.0.0.1:${mock.address().port}/openai/v1`;
+    await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+    await page.locator('.snav').getByRole('button', { name: 'AI', exact: true }).click();
+    await page.getByLabel('AI features').check();
+    await page.getByLabel('AI provider').selectOption('custom');
+    await page.getByLabel('Server address').fill(mockBase);
+    await page.getByLabel('Server address').press('Tab');
+    await page.getByLabel('Model').fill('e2e-model');
+    await page.getByLabel('Model').press('Tab');
+    await page.getByLabel('API key').fill('e2e-key');
+    await page.getByLabel('API key').press('Tab');
+    await page.getByLabel('Show what will be sent').uncheck();
+    await page.getByLabel('Local MCP server').check();
+    await page.waitForTimeout(1200);
+    await page.getByRole('button', { name: 'Check connection' }).click();
+    const said = await page.locator('.srow', { hasText: 'Connected' }).textContent({ timeout: 10000 }).catch(() => '');
+    check('AI Check connection', (said ?? '').includes('Connected: e2e-model answers.'), said ?? '');
+    await page.locator('.rail .nav', { hasText: 'Mail' }).click();
+    await page.locator('.msg', { hasText: 'Gmail e2e message' }).click();
+    await page.getByRole('button', { name: 'Summarize' }).click();
+    const sum = await page.locator('.aibox').textContent({ timeout: 15000 }).catch(() => '');
+    check('AI summarizes an email with the stored key', (sum ?? '').includes('E2E summary from the mock model.'), (sum ?? '').slice(0, 80));
+  }
+
   // Taskbar (28): the jump list is written, and a task's command line reaches the running window.
   const custom = join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Recent', 'CustomDestinations');
   const needle = Buffer.from('timestack:new-event', 'utf16le');
@@ -335,7 +363,9 @@ try {
     await page.locator('.msg', { hasText: 'Seed message' }).click();
     await page.locator('.mread-bar').getByRole('button', { name: /Star/ }).click();
     await page.waitForTimeout(1500);
-    check('star is set on the server', (await page.locator('.msg', { hasText: 'Seed message' }).textContent())?.includes('Starred') && !(await page.locator('.toast', { hasText: 'said' }).count()));
+    const starRow = (await page.locator('.msg', { hasText: 'Seed message' }).textContent()) ?? '';
+    const toasts = (await page.locator('.toast').allTextContents()).join(' | ');
+    check('star is set on the server', starRow.includes('Starred') && !toasts.includes('said'), `${starRow.slice(0, 60)} | ${toasts}`);
   }
 } catch (e) {
   check('run', false, String(e?.message ?? e));
@@ -382,6 +412,22 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
     await new Promise((r) => setTimeout(r, 500));
     rmSync(data2, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
+}
+// AI (31): the local MCP server over standard input and output.
+{
+  const lines = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'open_tasks', arguments: {} } },
+  ].map((m) => JSON.stringify(m)).join('\n') + '\n';
+  let out = '';
+  try { out = execFileSync(exe, ['mcp'], { env, input: lines, timeout: 15000 }).toString(); } catch (e) { out = String(e?.stdout ?? e); }
+  const replies = out.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } });
+  const tools = replies.find((r) => r?.id === 2)?.result?.tools?.map((t) => t.name) ?? [];
+  const tasks = replies.find((r) => r?.id === 3)?.result?.content?.[0]?.text ?? '';
+  check('MCP server lists its tools', replies.find((r) => r?.id === 1)?.result?.serverInfo?.name === 'timestack' && tools.join(',') === 'agenda,open_tasks,search_events', tools.join(','));
+  check('MCP open_tasks reads the calendar', tasks.includes('E2E Google task'), tasks.slice(0, 80));
 }
 rmSync(backupDir, { recursive: true, force: true });
 rmSync(tbRoot, { recursive: true, force: true });

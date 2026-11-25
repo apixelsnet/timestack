@@ -124,6 +124,21 @@
   // ---------------- AI
   const prov = $derived(PROVIDERS.find((p) => p.id === app.settings.aiProvider) ?? PROVIDERS[0]);
   let keyText = $state('');
+  // ---------------- AI (docs/features/31-ai.md)
+  let hasKey = $state(false);
+  let aiSaid = $state('');
+  let aiChecking = $state(false);
+  let exePath = $state('timestack.exe');
+  $effect(() => { const id = app.settings.aiProvider; void backend.aiHasKey(id).then((h) => (hasKey = h)).catch(() => {}); });
+  $effect(() => { if (app.section === 'ai') void backend.programPath().then((p) => (exePath = p)).catch(() => {}); });
+  const mcpConfig = $derived(JSON.stringify({ mcpServers: { timestack: { command: exePath, args: ['mcp'] } } }, null, 2));
+  async function saveKey() {
+    try { await backend.aiKey(app.settings.aiProvider, keyText); hasKey = !!keyText.trim(); toast(keyText.trim() ? 'The key is saved in Windows Credential Manager.' : 'The key is removed.'); keyText = ''; } catch (e) { fail(e); }
+  }
+  async function aiCheckNow() {
+    aiChecking = true;
+    try { aiSaid = `Connected: ${await backend.aiCheck()} answers.`; } catch (e) { aiSaid = typeof e === 'string' ? e : e instanceof Error ? e.message : 'The check did not succeed.'; } finally { aiChecking = false; }
+  }
 
   // ---------------- about
   let check = $state<'idle' | 'checking' | 'done'>('idle');
@@ -478,11 +493,11 @@
     </div>
   {:else if app.section === 'ai'}
     <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
-    <div class="notyet"><Icon name="info" size={14} /><span>The AI features arrive with the <b>AI</b> feature. Keys are never stored by this page; they will go to Windows Credential Manager.</span></div>
     <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>
     <div class="sgroup"><h3>Provider</h3>
       <div class="srow"><div class="tx"><b>Provider</b><span>Who runs the model.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
-      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}</b><span>Kept in Windows Credential Manager, never in TimeStack’s files.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} /></div></div>{/if}
+      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}</b><span>Kept in Windows Credential Manager, never in TimeStack’s files.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} onchange={saveKey} />{#if hasKey}<span class="muted">A key is set.</span>{/if}</div></div>{/if}
+      <div class="srow"><div class="tx"><b>Check connection</b><span role="status">{aiSaid || 'Sends no email or event: it asks the provider about the model.'}</span></div><div class="ctl"><button class="btn" disabled={aiChecking} onclick={aiCheckNow}>{aiChecking ? 'Checking…' : 'Check connection'}</button></div></div>
       {#if prov.url}<div class="srow"><div class="tx"><b>Server address</b><span>{prov.local ? 'Where the model server on this PC listens.' : 'The base address of the OpenAI-compatible API.'}</span></div><div class="ctl"><input class="sinput wide" aria-label="Server address" value={S.aiUrl[prov.id] ?? prov.url} onchange={(e) => { app.settings.aiUrl = { ...S.aiUrl, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>{/if}
       <div class="srow"><div class="tx"><b>Model</b><span>{prov.id === 'anthropic' ? 'Claude Opus 5.5 is the default.' : 'The model to use.'}</span></div><div class="ctl"><input class="sinput" aria-label="Model" value={S.aiModel[prov.id] ?? ''} placeholder="Model name" onchange={(e) => { app.settings.aiModel = { ...S.aiModel, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>
       <div class="provnote"><Icon name={prov.local ? 'lock' : 'shield'} size={14} /><span>{prov.local ? `Runs on this PC through ${prov.short}. Nothing leaves your computer.` : `Requests go to ${prov.short} under your own account and its data terms. Only the item you point at is sent.`}</span></div>
@@ -490,6 +505,10 @@
     <div class="sgroup"><h3>Where it can help</h3>
       <div class="srow"><div class="tx"><b>Spaces</b><span>AI only sees mail and events from the spaces ticked here.</span></div><div class="ctl"><div class="aispaces">{#each app.spaces as sp (sp.id)}<label><input type="checkbox" checked={S.aiSpaces[sp.id] !== false} onchange={(e) => { app.settings.aiSpaces = { ...S.aiSpaces, [sp.id]: (e.target as HTMLInputElement).checked }; changed(); }} /><span class="dot sp-{sp.id}"></span>{sp.name}</label>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Show what will be sent</b><span>The first time each kind of request runs, see exactly what leaves your PC.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiPreview} onchange={changed} aria-label="Show what will be sent" /></div></div>
+    </div>
+    <div class="sgroup"><h3>Local MCP server</h3>
+      <div class="srow"><div class="tx"><b>Local MCP server</b><span>Lets AI apps on this PC, such as Claude Desktop, read your agenda and tasks through <code>timestack mcp</code>. Read-only, and only the spaces ticked above.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.mcpOn} onchange={changed} aria-label="Local MCP server" /></div></div>
+      {#if app.settings.mcpOn}<div class="srow"><div class="tx"><b>Add it to your AI app</b><span>In Claude Desktop: Settings › Developer › Edit config, then add:</span><pre class="mcpcfg">{mcpConfig}</pre></div><div class="ctl"><button class="btn" onclick={() => navigator.clipboard.writeText(mcpConfig).then(() => toast('Copied.'))}>Copy</button></div></div>{/if}
     </div>
   {:else if app.section === 'storage'}
     <h2>Storage</h2><p class="sintro">What TimeStack keeps on this PC.</p>

@@ -17,6 +17,7 @@ timestack-win = { path = "crates/timestack-win" }
 timestack-os = { path = "crates/timestack-os" }
 timestack-calendar = { path = "crates/timestack-calendar" }
 timestack-mail = { path = "crates/timestack-mail" }
+timestack-ai = { path = "crates/timestack-ai" }
 anyhow = "1.0.105"
 getrandom = { version = "0.3", features = ["std"] }
 argon2 = "0.5"

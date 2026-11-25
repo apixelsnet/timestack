@@ -70,6 +70,13 @@ export function tauriBackend(): Backend {
     updateCheck: () => invoke('update_check'),
     updateInstall: () => invoke('update_install'),
     onUpdate: (handler) => { void listen<UpdateOffer>('update-available', (e) => handler(e.payload)); },
+    aiKey: (provider, key) => invoke('ai_key', { provider, key }),
+    aiHasKey: (provider) => invoke('ai_has_key', { provider }),
+    aiCheck: () => invoke('ai_check'),
+    aiPreview: (kind, id) => invoke('ai_preview', { kind, id }),
+    aiEmail: (kind, id) => invoke('ai_email', { kind, id }),
+    aiPlans: (question) => invoke('ai_plans', { question }),
+    programPath: () => invoke('program_path'),
     onMail: (handler) => {
       void listen<string>('mail-sent', (e) => handler('sent', e.payload));
       void listen<string>('mail-error', (e) => handler('error', e.payload));

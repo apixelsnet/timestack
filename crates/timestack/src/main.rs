@@ -6,11 +6,13 @@
 //! Feature doc: docs/features/02-agent-and-cli.md
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod app;
 mod backup;
 mod cli;
 mod commands;
 mod mail;
+mod mcp;
 mod mirror;
 mod paths;
 mod providers;
@@ -24,6 +26,7 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("mcp") => mcp::run(),
         Some("add" | "agenda" | "update" | "--version" | "-V" | "help" | "--help" | "-h" | "/?") => cli::run(&args),
         Some("--after-update") => {
             // The program that installed this one is still closing.

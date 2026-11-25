@@ -24,6 +24,7 @@ All your calendars and mail, sorted into spaces. A native Windows app in Rust: a
 | **Insights**: a week's balance against goals, planned and done, focus, meetings, overdue tasks, habits, weekly review | Insights |
 | **Encrypted backups** to a folder or a shared folder on your home server, every day or week, and restore on a new PC | Settings › Backup |
 | **Import** .ics, .eml and .mbox files, and Thunderbird accounts and Local Folders | Settings › Import |
+| **AI** (optional, off until you add a key): email summaries, reply drafts, dates found in mail, questions about your plans, a daily brief; Claude, OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server; a read-only local MCP server | Settings › AI, Mail, Today |
 | **Jump list** on the taskbar icon: New event, New email, Today, Start focus | Settings › General |
 | **Repeating events**: every day, weekday, week, 2 weeks, month (date or nth weekday), year; delete one time or all | Event editor |
 | `timestack add …` and `timestack agenda [--days N]` from any terminal | Command line |
@@ -42,6 +43,7 @@ timestack                      Start TimeStack (tray icon and window)
 timestack add <words>          Add an event, such as: timestack add Lunch with Sam fri 12:30 #life
 timestack agenda [--days N]    Show the next N days (1 to 31, default 1)
 timestack update [--check]     Install a newer release (or only look for one)
+timestack mcp                  Serve the read-only MCP server to an AI app (Settings › AI)
 timestack --version            Show the version
 ```
 

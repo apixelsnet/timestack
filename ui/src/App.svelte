@@ -9,6 +9,7 @@
   import CalendarView from './views/Calendar.svelte';
   import Mail from './views/Mail.svelte';
   import UpdateDialog from './components/UpdateDialog.svelte';
+  import AiPreview from './components/AiPreview.svelte';
   import Insights from './views/Insights.svelte';
   import Settings from './views/Settings.svelte';
   import { app, load, openQuick, saveUi, endFocus, loadMail } from './lib/state.svelte';
@@ -93,6 +94,7 @@
     {#if app.editor}<EventEditor />{/if}
     {#if app.dialog}<Dialogs />{/if}
     {#if app.update}<UpdateDialog />{/if}
+    {#if app.aiPreview}<AiPreview />{/if}
     {#if app.compose}<Compose />{/if}
     {#if app.toast}
       <div class="toast" role="status">
