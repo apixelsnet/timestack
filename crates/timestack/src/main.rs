@@ -12,6 +12,7 @@ mod commands;
 mod paths;
 mod providers;
 mod quick;
+mod reminders;
 mod sync;
 
 use std::process::ExitCode;

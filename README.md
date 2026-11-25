@@ -11,7 +11,8 @@ All your calendars and mail, sorted into spaces. A native Windows app in Rust: a
 | **Spaces**: Life, Work, Studio and your own, each with a color, active hours per day, a weekly goal, and auto-switch | Settings › Spaces, title bar |
 | **Today**: progress ring, up next, your day with free time and stacks, tasks, habits, countdowns, the week's balance, wins | Today |
 | **Calendar**: day, week, month and agenda; free time drawn; overlapping events stacked; load per day; drag to move; second time zone | Calendar |
-| **Quick add** in plain words: `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day` | **N**, the Add button, or the tray's New event |
+| **Quick add** in plain words: `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day` | **N**, **Ctrl+Alt+Space** from any app, the Add button, or the tray's New event |
+| **Reminders**: Windows notifications with Join and Snooze, catch-up after sleep, quiet hours, morning digest; the tray shows what is next | Settings › Notifications |
 | **Command palette** over actions, events, tasks, spaces and settings | **Ctrl+K** |
 | **Focus timer**, **habits** with streaks and one-click planning into free time, **countdowns** | Today |
 | **Tray agent**: starts with Windows (quietly or with the window), single instance | Settings › General |

@@ -12,6 +12,7 @@ pub mod id;
 pub mod item;
 pub mod quickadd;
 pub mod recur;
+pub mod reminders;
 pub mod settings;
 pub mod space;
 

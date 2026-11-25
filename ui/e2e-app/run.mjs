@@ -10,6 +10,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 
 const exe = process.argv[2];
@@ -118,6 +119,42 @@ try {
   await page.getByRole('button', { name: 'Save' }).click();
   await page.waitForTimeout(800);
   check('edit goes to Google', seen.some((l) => l.startsWith('PATCH /google/calendars/') && l.includes('(moved)')));
+
+  // Reminders (26): Windows notification registration, a reminder 2 minutes out, links and the global shortcut.
+  const reg = (k) => { try { execFileSync('reg', ['query', k], { stdio: 'ignore' }); return true; } catch { return false; } };
+  check('notification app ID registered', reg('HKCU\\Software\\Classes\\AppUserModelId\\net.apixels.timestack'));
+  check('timestack: links registered', reg('HKCU\\Software\\Classes\\timestack\\shell\\open\\command'));
+  const soon = new Date(Date.now() + 2 * 60000);
+  const hm = `${String(soon.getHours()).padStart(2, '0')}:${String(soon.getMinutes()).padStart(2, '0')}`;
+  if (soon.getDate() === new Date().getDate()) {
+    await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+    await page.locator('.snav button', { hasText: 'Notifications' }).click();
+    const quietHours = page.getByLabel('Quiet hours');
+    if (await quietHours.isChecked()) await quietHours.uncheck();
+    await page.waitForTimeout(600);
+    await page.locator('.rail .nav', { hasText: 'Today' }).click();
+    await page.locator('.nav.add').click();
+    await page.locator('#pin').fill(`E2E reminder today ${hm} 30m`);
+    await page.waitForFunction(() => document.querySelector('.pv')?.textContent?.includes('E2E reminder'));
+    await page.keyboard.press('Enter');
+    let fired = false;
+    for (let i = 0; i < 20 && !fired; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const db = new DatabaseSync(join(data, 'timestack.db'), { readOnly: true });
+      const row = db.prepare("SELECT value FROM meta WHERE key LIKE 'reminded:%'").get();
+      db.close();
+      fired = !!row && String(row.value).length > 0;
+    }
+    check('a reminder fires within the lead time', fired);
+  }
+  execFileSync(exe, ['--uri', 'timestack://today'], { env });
+  await page.waitForTimeout(800);
+  check('a timestack:// link reaches the running app', await page.locator('.hero').isVisible());
+  await page.locator('.rail .nav', { hasText: 'Calendar' }).click();
+  execFileSync('powershell', ['-NoProfile', '-Command', "(New-Object -ComObject WScript.Shell).SendKeys('^% ')"]);
+  const quick = await page.locator('#pin').waitFor({ timeout: 4000 }).then(() => true).catch(() => false);
+  check('Ctrl+Alt+Space opens quick add', quick);
+  if (quick) await page.keyboard.press('Escape');
 } catch (e) {
   check('run', false, String(e?.message ?? e));
 } finally {
@@ -127,6 +164,10 @@ try {
 }
 
 mock.close();
+// Leave no trace of the test exe in the registry.
+for (const k of ['HKCU\\Software\\Classes\\AppUserModelId\\net.apixels.timestack', 'HKCU\\Software\\Classes\\timestack']) {
+  try { execFileSync('reg', ['delete', k, '/f'], { stdio: 'ignore' }); } catch { /* not there */ }
+}
 const agenda = execFileSync(exe, ['agenda', '--days', '7'], { env }).toString();
 check('CLI agenda sees the quick-added event', agenda.includes('E2E lunch'));
 if (!process.argv[3]) rmSync(data, { recursive: true, force: true });

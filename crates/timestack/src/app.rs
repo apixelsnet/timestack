@@ -91,13 +91,28 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
     let store = Store::open(&paths::database(&dir))?;
     let settings = AgentSettings::from_json(&store.settings()?);
     let by_windows = args.iter().any(|a| a == "--autostart");
-    let open_window = !args.iter().any(|a| a == "--tray") && (!by_windows || settings.start_mode == StartMode::Open);
+    let start_uri = args.iter().position(|a| a == "--uri").and_then(|i| args.get(i + 1)).cloned();
+    let open_window =
+        !args.iter().any(|a| a == "--tray") && start_uri.is_none() && (!by_windows || settings.start_mode == StartMode::Open);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(uri) = argv.iter().position(|a| a == "--uri").and_then(|i| argv.get(i + 1)) {
+                handle_uri(app, uri);
+                return;
+            }
             let quick = argv.iter().any(|a| a == "--quick-add");
             show_window(app, quick.then_some("quick"));
         }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        show_window(app, Some("quick"));
+                    }
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
         .manage(AppState {
             store: Mutex::new(store),
@@ -135,10 +150,27 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::remove_account,
             commands::sync_now,
             commands::sign_in,
+            commands::test_reminder,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;
             crate::sync::start(app.handle().clone());
+            crate::reminders::start(app.handle().clone());
+            register_shortcut(app.handle(), &settings.global_key);
+            #[cfg(windows)]
+            if let Ok(exe) = std::env::current_exe() {
+                // Notifications show this icon; it ships inside the exe.
+                let icon = app.state::<AppState>().data_dir.join("timestack.png");
+                if !icon.exists() {
+                    let _ = std::fs::write(&icon, include_bytes!("../icons/icon.png"));
+                }
+                if let Err(e) = timestack_win::toast::register(&exe.display().to_string(), &icon.display().to_string()) {
+                    tracing::warn!("notifications: {e}");
+                }
+            }
+            if let Some(uri) = start_uri.as_deref() {
+                handle_uri(app.handle(), uri);
+            }
             sync_autostart(app.handle(), settings.autostart);
             if open_window {
                 show_window(app.handle(), None);
@@ -244,4 +276,35 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     }
     tray.build(app)?;
     Ok(())
+}
+
+/// Registers quick add from any app; replaces the shortcut registered before.
+pub fn register_shortcut(app: &AppHandle, keys: &str) -> Option<String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    if keys.trim().is_empty() {
+        return None;
+    }
+    match gs.register(keys) {
+        Ok(()) => None,
+        Err(e) => {
+            tracing::warn!("shortcut {keys}: {e}");
+            Some(format!("{keys} could not be registered; another app may use it."))
+        }
+    }
+}
+
+/// Opens a `timestack://` link from a notification button: `snooze/<key>`,
+/// `open/<item>`, `today`.
+pub fn handle_uri(app: &AppHandle, uri: &str) {
+    let rest = uri.trim_start_matches("timestack://").trim_start_matches("timestack:").trim_end_matches('/');
+    if let Some(key) = rest.strip_prefix("snooze/") {
+        crate::reminders::snooze(key, 10);
+    } else if let Some(id) = rest.strip_prefix("open/") {
+        let command = format!("open:{id}");
+        show_window(app, Some(command.as_str()));
+    } else {
+        show_window(app, Some("today"));
+    }
 }

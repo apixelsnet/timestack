@@ -198,6 +198,7 @@ export function sampleBackend(): Backend {
       save();
     },
     syncNow: async () => { for (const a of db.accounts) a.synced = Date.now(); save(); return []; },
+    testReminder: async () => {},
     signIn: async (provider, space) => {
       await wait(300);
       const aid = id(), google = provider === 'google', user = google ? 'ana.sample@gmail.com' : 'ana@contoso.com';

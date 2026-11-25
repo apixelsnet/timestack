@@ -41,11 +41,44 @@ pub struct AgentSettings {
     pub keep_ready: bool,
     /// Default length of a new event, in minutes.
     pub ev_len: u16,
+    /// A notification before each event.
+    pub remind: bool,
+    /// Minutes before the start.
+    pub lead: u16,
+    /// Today's plan as one notification each morning.
+    pub digest: bool,
+    /// When, as minutes from midnight.
+    pub digest_at: u16,
+    /// No notifications between `quiet_from` and `quiet_to` (hours).
+    pub quiet: bool,
+    /// Start of quiet hours.
+    pub quiet_from: u8,
+    /// End of quiet hours.
+    pub quiet_to: u8,
+    /// Play the notification sound.
+    pub sound: bool,
+    /// Quick add from any app, such as `Ctrl+Alt+Space`.
+    pub global_key: String,
 }
 
 impl Default for AgentSettings {
     fn default() -> Self {
-        Self { autostart: true, start_mode: StartMode::Tray, on_close: OnClose::Tray, keep_ready: false, ev_len: 30 }
+        Self {
+            autostart: true,
+            start_mode: StartMode::Tray,
+            on_close: OnClose::Tray,
+            keep_ready: false,
+            ev_len: 30,
+            remind: true,
+            lead: 10,
+            digest: true,
+            digest_at: 7 * 60 + 30,
+            quiet: true,
+            quiet_from: 22,
+            quiet_to: 7,
+            sound: true,
+            global_key: "Ctrl+Alt+Space".to_owned(),
+        }
     }
 }
 
@@ -70,6 +103,29 @@ impl AgentSettings {
         }
         if let Some(v) = get("evLen").and_then(|v| v.as_u64()).and_then(|v| u16::try_from(v).ok()) {
             out.ev_len = v;
+        }
+        let flag = |k: &str, d: bool| get(k).and_then(|v| v.as_bool()).unwrap_or(d);
+        out.remind = flag("remind", out.remind);
+        out.digest = flag("digest", out.digest);
+        out.quiet = flag("quiet", out.quiet);
+        out.sound = flag("sound", out.sound);
+        if let Some(v) = get("lead").and_then(|v| v.as_u64()).and_then(|v| u16::try_from(v).ok()) {
+            out.lead = v;
+        }
+        if let Some(v) = get("quietFrom").and_then(|v| v.as_u64()).and_then(|v| u8::try_from(v).ok()).filter(|h| *h < 24) {
+            out.quiet_from = v;
+        }
+        if let Some(v) = get("quietTo").and_then(|v| v.as_u64()).and_then(|v| u8::try_from(v).ok()).filter(|h| *h < 24) {
+            out.quiet_to = v;
+        }
+        if let Some((h, m)) = get("digestAt").and_then(|v| v.as_str().map(str::to_owned)).and_then(|s| {
+            let (h, m) = s.split_once(':')?;
+            Some((h.parse::<u16>().ok()?, m.parse::<u16>().ok()?))
+        }) {
+            out.digest_at = h * 60 + m;
+        }
+        if let Some(k) = get("keys").and_then(|k| k.get("global").and_then(|g| g.as_str().map(str::to_owned))) {
+            out.global_key = k;
         }
         out
     }
