@@ -13,11 +13,24 @@ test.beforeEach(async ({ page }) => {
 test('a new user goes through spaces, accounts, reminders and backups', async ({ page }) => {
   await page.getByRole('button', { name: 'Set up TimeStack' }).click();
 
-  // Spaces: rename Work, drop Studio, Life on evenings and weekends.
+  // Spaces: rename Work, delete Studio, add two, and set colors, hours and a goal.
   await expect(page.getByText('Step 1 of 4')).toBeVisible();
   await page.getByLabel('Name of Work').fill('Job');
-  await page.getByLabel('Keep Studio').uncheck();
-  await page.getByLabel('Active hours for Life').selectOption('evenings');
+  await page.getByLabel('Name of Work').press('Tab');
+  await expect(page.getByLabel('Name of Job')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete Studio' }).click();
+  await page.getByRole('button', { name: 'Add Health' }).click();
+  await expect(page.getByRole('button', { name: 'Add Health' })).toHaveCount(0);
+  await page.getByLabel('New space name').fill('Reading');
+  await page.getByRole('button', { name: 'Add space' }).click();
+  await expect(page.getByLabel('Name of Reading')).toBeVisible();
+  await page.getByRole('button', { name: 'Change the color of Reading' }).click();
+  await page.getByRole('button', { name: 'Color #498205' }).click();
+  await expect(page.getByRole('button', { name: 'Color #498205' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^Active hours for Life/ }).click();
+  await page.locator('.schedpanel .presets button', { hasText: 'Evenings and weekends' }).click();
+  await expect(page.getByRole('button', { name: /^Active hours for Life/ })).toContainText('Evenings and weekends');
+  await page.getByLabel('Weekly goal for Job').selectOption('10');
   await page.getByRole('button', { name: 'Next' }).click();
 
   // Accounts: a calendar link through the usual dialog.
@@ -51,8 +64,10 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
 
   // What was chosen is in place.
   const spaces = page.locator('.titlebar .spaces');
-  await expect(spaces).toContainText('Job');
+  for (const name of ['Job', 'Health', 'Reading']) await expect(spaces).toContainText(name);
   await expect(spaces).not.toContainText('Studio');
+  await settings(page, 'Spaces');
+  await expect(page.getByLabel('Weekly goal for Job')).toHaveValue('10');
   await settings(page, 'General');
   await expect(page.getByLabel('Start with Windows')).not.toBeChecked();
   await settings(page, 'Notifications');
@@ -66,11 +81,11 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   await expect(page.locator('.welcome')).toHaveCount(0);
 });
 
-test('keeping no space is not allowed', async ({ page }) => {
+test('the last space cannot be deleted', async ({ page }) => {
   await page.getByRole('button', { name: 'Set up TimeStack' }).click();
-  for (const name of ['Life', 'Work', 'Studio']) await page.getByLabel(`Keep ${name}`).uncheck();
+  for (const name of ['Life', 'Work', 'Studio']) await page.getByRole('button', { name: `Delete ${name}` }).click();
   await expect(page.getByText('Keep at least one space.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(page.locator('.welcome .spacerow')).toHaveCount(1);
 });
 
 test('someone with another PC is sent to restore a backup', async ({ page }) => {

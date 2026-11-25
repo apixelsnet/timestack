@@ -3,11 +3,10 @@
   // until finished or skipped (settings.welcomed); Settings › General › Run setup again.
   // Feature doc: docs/features/35-first-start-setup.md
   import Icon from './Icon.svelte';
-  import { app, settingsChanged, flushSettings, saveSpace, reloadData, toast, fail, saveUi } from '../lib/state.svelte';
+  import SpaceEditor from './SpaceEditor.svelte';
+  import { app, settingsChanged, flushSettings, reloadData, toast, fail, saveUi } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import { SCHEDULE_PRESETS, schedulePreset, presetOf } from '../lib/presets';
   import { fmtT } from '../lib/time';
-  import type { Space } from '../lib/types';
 
   type Step = 'start' | 'returning' | 'spaces' | 'accounts' | 'startup' | 'backup' | 'done';
   const STEPS: Step[] = ['spaces', 'accounts', 'startup', 'backup'];
@@ -16,26 +15,6 @@
   const S = $derived(app.settings);
   const t = (m: number) => fmtT(m, app.settings.h12);
   const changed = () => settingsChanged();
-
-  // ---------------- spaces
-  type Draft = { keep: boolean; name: string; preset: string; space: Space };
-  const draftsOf = (list: Space[]): Draft[] => list.map((s) => ({ keep: true, name: s.name, preset: presetOf(s.schedule), space: s }));
-  let drafts = $state<Draft[]>(draftsOf(app.spaces));
-  const kept = $derived(drafts.filter((d) => d.keep).length);
-  let savingSpaces = $state(false);
-  async function saveSpaces() {
-    savingSpaces = true;
-    try {
-      for (const d of drafts) {
-        if (!d.keep) { await backend.deleteSpace(d.space.id); continue; }
-        const name = d.name.trim() || d.space.name;
-        const schedule = d.preset ? schedulePreset(d.preset) : d.space.schedule;
-        if (name !== d.space.name || JSON.stringify(schedule) !== JSON.stringify(d.space.schedule)) await saveSpace({ ...d.space, name, schedule });
-      }
-      if (drafts.some((d) => !d.keep)) { await reloadData(); drafts = draftsOf(app.spaces); }
-      step = 'accounts';
-    } catch (e) { fail(e); } finally { savingSpaces = false; }
-  }
 
   // ---------------- accounts
   const CHOICES: ['google' | 'microsoft' | 'caldav' | 'imap' | 'ics', string, string][] = [
@@ -78,7 +57,6 @@
       await backend.cloudSignIn(cUrl.trim(), cEmail.trim(), cPw, false);
       cPw = '';
       await reloadData();
-      drafts = draftsOf(app.spaces);
       toast('Signed in. Your spaces, tasks and settings are here.');
       step = 'accounts';
     } catch (e) { fail(e); } finally { cBusy = false; }
@@ -140,26 +118,12 @@
       <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'start')}>Back</button><span class="grow"></span><button class="btn" onclick={() => (step = 'spaces')}>Set up as new instead</button></div>
 
     {:else if step === 'spaces'}
-      <div class="modal-h"><div><h3 id="wT">Your spaces</h3><p>A space is one part of your life. Each calendar and mailbox belongs to one, so switching space shows only what belongs there. Keep the ones you need, rename them, and say when you are usually in each.</p></div></div>
+      <div class="modal-h"><div><h3 id="wT">Your spaces</h3><p>A space is one part of your life. Each calendar and mailbox belongs to one, so switching space shows only what belongs there. Add the spaces you need, delete the ones you do not, and give each a name, a color, the hours you are usually in it and a weekly goal.</p></div></div>
       <div class="modal-b">
-        <div class="wlist">
-          {#each drafts as d (d.space.id)}
-            <div class="wspace" class:off={!d.keep}>
-              <input type="checkbox" bind:checked={d.keep} aria-label="Keep {d.space.name}" />
-              <span class="dot" style="--c:{d.space.color}"></span>
-              <input class="sinput" maxlength="24" bind:value={d.name} disabled={!d.keep} aria-label="Name of {d.space.name}" />
-              <select class="ssel" bind:value={d.preset} disabled={!d.keep} aria-label="Active hours for {d.space.name}">
-                {#if !presetOf(d.space.schedule)}<option value="">Your own hours</option>{/if}
-                {#each SCHEDULE_PRESETS as [k, l] (k)}<option value={k}>{l}</option>{/each}
-              </select>
-            </div>
-          {/each}
-        </div>
-        <div class="srow"><div class="tx"><b>Switch spaces on a schedule</b><span>At the start of a space’s active hours, TimeStack switches to it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.autoSwitch} onchange={changed} aria-label="Switch spaces on a schedule" /></div></div>
-        {#if !kept}<p class="err-text" style="margin:0">Keep at least one space.</p>{/if}
-        <p class="whint">More spaces, colors and weekly goals: Settings › Spaces.</p>
+        <SpaceEditor />
+        <p class="whint">All of this stays under Settings › Spaces.</p>
       </div>
-      <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'start')}>Back</button><span class="grow"></span><button class="btn primary" disabled={!kept || savingSpaces} onclick={saveSpaces}>{savingSpaces ? 'Saving…' : 'Next'}</button></div>
+      <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'start')}>Back</button><span class="grow"></span><button class="btn primary" onclick={() => (step = 'accounts')}>Next</button></div>
 
     {:else if step === 'accounts'}
       <div class="modal-h"><div><h3 id="wT">Calendars and mail</h3><p>Connect the accounts you use. Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager. You can add more later in Settings › Accounts.</p></div></div>
@@ -231,7 +195,7 @@
 
 <style>
   .welcome-scrim{place-items:center; padding:16px}
-  .welcome{width:min(640px,100%); max-height:min(92dvh,760px)}
+  .welcome{width:min(760px,100%); max-height:min(92dvh,820px)}
   .wsteps{display:flex; align-items:center; gap:6px; padding:16px 20px 0}
   .wsteps small{margin-left:8px; color:var(--muted); font-size:12px}
   .wdot{width:24px; height:4px; border-radius:2px; background:var(--line-strong)}
@@ -241,10 +205,6 @@
   .whero p{margin:0; color:var(--muted); max-width:52ch}
   .wlogo{width:56px; height:56px; border-radius:8px; display:grid; place-items:center; background:var(--accent); color:var(--on-accent)}
   .wfoot{flex-wrap:wrap; padding-top:24px}
-  .wlist{display:flex; flex-direction:column; gap:8px}
-  .wspace{display:grid; grid-template-columns:auto auto minmax(0,1fr) minmax(0,1.1fr); gap:10px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:4px}
-  .wspace.off{opacity:.6}
-  .wspace .sinput,.wspace .ssel{width:100%}
   .wchoices{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
   .wchoice{display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left; padding:12px 14px; border:1px solid var(--line-strong); border-radius:4px; background:var(--surface)}
   .wchoice:hover{background:var(--sunken)}
@@ -262,5 +222,5 @@
   .wtips{display:flex; flex-direction:column; gap:12px}
   .wtips > div{display:flex; gap:12px; align-items:flex-start; font-size:13px}
   .wtips .kbd{flex:none}
-  @media (max-width:560px){ .wchoices{grid-template-columns:minmax(0,1fr)} .wspace{grid-template-columns:auto auto minmax(0,1fr)} .wspace .ssel{grid-column:1 / -1} }
+  @media (max-width:560px){ .wchoices{grid-template-columns:minmax(0,1fr)} }
 </style>
