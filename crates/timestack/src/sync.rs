@@ -147,9 +147,16 @@ fn key_of(url: &str) -> String {
     map::item_id(&CalendarId::new("c"), url).trim_start_matches("c~").chars().take(10).collect()
 }
 
-async fn sync_caldav(app: &AppHandle, account: &Account) -> Result<usize, String> {
+/// A CalDAV client for the account, with its password from the secret store.
+pub fn caldav_client(app: &AppHandle, account: &Account) -> Result<caldav::Client, String> {
     let base = url::Url::parse(&account.url).map_err(|e| e.to_string())?;
-    let client = caldav::Client::new(&account.user, &password(app, account)?).map_err(|e| e.to_string())?;
+    let pw = zeroize::Zeroizing::new(password(app, account)?);
+    caldav::Client::new(&base, &account.user, &pw).map_err(|e| e.to_string())
+}
+
+async fn sync_caldav(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let client = caldav_client(app, account)?;
+    let base = url::Url::parse(&account.url).map_err(|e| e.to_string())?;
     let remote = client.discover(&base).await.map_err(|e| e.to_string())?;
     let tz = TimeZone::system();
     let (from, to) = window();
@@ -205,7 +212,7 @@ pub async fn push(app: &AppHandle, item: &Item) -> Result<Option<Item>, String> 
         return Err(format!("This event repeats on {}; change it there.", cal.account));
     }
     let account = account_of(app, &cal)?;
-    let client = caldav::Client::new(&account.user, &password(app, &account)?).map_err(|e| e.to_string())?;
+    let client = caldav_client(app, &account)?;
     let mut remote = item.remote.clone().unwrap_or_else(|| Remote {
         uid: format!("{}@timestack", item.id),
         href: String::new(),
@@ -260,7 +267,7 @@ pub async fn push_delete(app: &AppHandle, item: &Item) -> Result<(), String> {
         return Ok(());
     }
     let account = account_of(app, &cal)?;
-    let client = caldav::Client::new(&account.user, &password(app, &account)?).map_err(|e| e.to_string())?;
+    let client = caldav_client(app, &account)?;
     let href = url::Url::parse(&remote.href).map_err(|e| e.to_string())?;
     client.delete(&href, &remote.etag).await.map_err(|e| e.to_string())
 }

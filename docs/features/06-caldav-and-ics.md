@@ -23,3 +23,11 @@ Code: `crates/timestack-calendar/` (`ics.rs` reader and writer, `map.rs` events 
 
 Verified: Rust tests (ICS reading of a Google-style file with folding, escapes, zones, alarms, repeats and exceptions; Windows zone names; write and read back; mapping with changed, removed and cancelled times; imports with stable IDs; WebDAV reading; a mock CalDAV server in a thread for discovery, REPORT, PUT with ETags, a refused stale PUT, DELETE and a refused password; webcal links). e2e with the sample backend (CalDAV account with a wrong then right password, link subscription and removal, file import twice). The release exe on this PC with a scratch folder (`npm run e2e:app`, Playwright over WebView2's CDP): subscribed to Google's public US holidays link over the network and showed its days in the month view.
 Not verified: a real iCloud, Fastmail or Nextcloud account (needs an app password); pushing an edit to a real server.
+
+## Result (2026-11-25) — the password goes only to the account's server
+Code: `caldav::Client::new(base, …)` and `allowed` in `crates/timestack-calendar/src/caldav.rs`, `caldav_client` in `crates/timestack/src/sync.rs`, `feed::normalize`.
+- The CalDAV password is sent only over HTTPS (plain HTTP only to this PC), only to the account's host or a sibling under its parent domain (iCloud's `pNN-caldav.icloud.com`), never to an address with `user:password@`; every request and every redirect is checked, and the client refuses HTTP once the account is HTTPS. The password is wiped from memory when the client is dropped.
+- Calendar links with a user name or password in them are refused. Errors leave out the link, which is often a secret address.
+
+Verified: unit tests (plain HTTP and credentials in the address refused; a server elsewhere, or a downgrade to HTTP at a sibling, refused before connecting; the local test server cannot send the password elsewhere); the release exe end to end (CalDAV checks unchanged).
+Not verified: iCloud with a real account.

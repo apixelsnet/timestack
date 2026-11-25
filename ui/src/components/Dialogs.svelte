@@ -43,7 +43,7 @@
   let link = $state('');
   let linkName = $state('');
   let space = $state<string>(app.space !== 'all' ? app.space : '');
-  const hint = $derived(service === 'icloud' ? 'Use an app-specific password from appleid.apple.com, not your Apple Account password.'
+  const hint = $derived(service === 'icloud' ? 'Use an app-specific password from account.apple.com (Sign-In and Security), not your Apple Account password.'
     : service === 'fastmail' ? 'Make an app password in Fastmail under Settings › Privacy & Security.'
     : service === 'nextcloud' ? 'Your server address ends in /remote.php/dav/. An app password works best.' : 'The address of the CalDAV server.');
   function setService(s: string) { service = s; url = SERVICES.find((x) => x[0] === s)?.[2] ?? 'https://'; }
@@ -66,12 +66,15 @@
       err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'That did not work.';
     } finally { busy = false; }
   }
-  const MAIL: [string, string, string, string][] = [
-    ['fastmail', 'Fastmail', 'imaps://imap.fastmail.com:993', 'smtps://smtp.fastmail.com:465'],
-    ['icloud', 'iCloud Mail', 'imaps://imap.mail.me.com:993', 'smtp://smtp.mail.me.com:587'],
-    ['yahoo', 'Yahoo Mail', 'imaps://imap.mail.yahoo.com:993', 'smtps://smtp.mail.yahoo.com:465'],
-    ['other', 'Another server', 'imaps://', 'smtps://'],
+  // [key, name, incoming, outgoing, where its app password comes from]
+  const MAIL: [string, string, string, string, string][] = [
+    ['fastmail', 'Fastmail', 'imaps://imap.fastmail.com:993', 'smtps://smtp.fastmail.com:465', 'Make an app password in Fastmail under Settings › Privacy & Security.'],
+    ['gmail', 'Gmail (app password)', 'imaps://imap.gmail.com:993', 'smtps://smtp.gmail.com:465', 'Gmail needs 2-Step Verification on, then an app password from myaccount.google.com/apppasswords. Your Google password does not work here.'],
+    ['icloud', 'iCloud Mail', 'imaps://imap.mail.me.com:993', 'smtp://smtp.mail.me.com:587', 'Use an app-specific password from account.apple.com (Sign-In and Security), not your Apple Account password.'],
+    ['yahoo', 'Yahoo Mail', 'imaps://imap.mail.yahoo.com:993', 'smtps://smtp.mail.yahoo.com:465', 'Make an app password in Yahoo under Account security.'],
+    ['other', 'Another server', 'imaps://', 'smtps://', 'Use an app password where the service offers one.'],
   ];
+  const mailHint = $derived(MAIL.find((x) => x[0] === mailSvc)?.[4] ?? MAIL[4][4]);
   let mailSvc = $state('fastmail');
   let mName = $state('');
   let mAddr = $state('');
@@ -86,6 +89,7 @@
     else if (d.pick) pick = d.pick;
   });
   function setMail(k: string) { mailSvc = k; const s = MAIL.find((x) => x[0] === k); if (s) { mImap = s[2]; mSmtp = s[3]; } }
+  function gmailInstead() { pick = 'imap'; setMail('gmail'); err = ''; }
   async function addMail() {
     err = ''; busy = true;
     try {
@@ -125,7 +129,7 @@
     ['caldav', 'iCloud, Fastmail or another CalDAV server', 'Calendars with an app password'],
     ['ics', 'A calendar link (.ics)', 'Read-only, refreshed every hour'],
     ['file', 'A calendar file (.ics)', 'Adds its events to On this PC'],
-    ['imap', 'Any other mailbox (IMAP)', 'Fastmail, iCloud Mail, Yahoo, your own server'],
+    ['imap', 'Any other mailbox (IMAP)', 'Fastmail, Gmail, iCloud Mail, Yahoo, your own server'],
   ];
 </script>
 
@@ -164,14 +168,20 @@
             <label for="m-imap">Incoming</label><input id="m-imap" class="sinput" bind:value={mImap} />
             <label for="m-smtp">Outgoing</label><input id="m-smtp" class="sinput" bind:value={mSmtp} />
             <label for="m-sp">Space</label><select id="m-sp" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
-            <span></span><small style="color:var(--muted)">Use an app password where the service offers one. It is kept in Windows Credential Manager.</small>
+            <span></span><small style="color:var(--muted)">{mailHint} It is kept in Windows Credential Manager and sent only over an encrypted connection.</small>
           </div>
         {:else if pick === 'google' || pick === 'microsoft'}
           {#if app.providers[pick]}
             <p style="margin:0">Your browser opens {pick === 'google' ? 'Google' : 'Microsoft'}’s sign-in page. After you allow TimeStack, come back here; your calendars appear in a moment.</p>
             <div class="form"><label for="a-sp2">Space</label><select id="a-sp2" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></div>
           {:else}
-            <p class="callout" style="margin:0">{pick === 'google' ? 'Google' : 'Microsoft'} sign-in is not set up in this build of TimeStack: the build needs its client ID ({pick === 'google' ? 'TIMESTACK_GOOGLE_CLIENT_ID' : 'TIMESTACK_MS_CLIENT_ID'}). Calendar links and CalDAV accounts work without it.</p>
+            {#if pick === 'google'}
+              <p class="callout" style="margin:0">Google sign-in is not set up in this build of TimeStack. Gmail still works as a mailbox with an app password, and a Google calendar through its secret address in iCal format (Google Calendar › Settings › your calendar › Integrate calendar) as a calendar link.</p>
+              <div><button class="btn" onclick={gmailInstead}>Add Gmail with an app password</button> <button class="btn" onclick={() => { pick = 'ics'; err = ''; }}>Add a calendar link</button></div>
+            {:else}
+              <p class="callout" style="margin:0">Microsoft sign-in is not set up in this build of TimeStack. Outlook.com and Microsoft 365 accept only Microsoft’s own sign-in, not a password, so their mail cannot be added another way. For the calendar, publish it in Outlook on the web (Settings › Calendar › Shared calendars › Publish a calendar) and add its ICS link here as a calendar link.</p>
+              <div><button class="btn" onclick={() => { pick = 'ics'; err = ''; }}>Add a calendar link</button></div>
+            {/if}
           {/if}
         {:else}
           <div class="form">
@@ -184,6 +194,7 @@
             {:else if pick === 'ics'}
               <label for="a-link">Link</label><input id="a-link" class="sinput" bind:value={link} placeholder="https://… or webcal://…" />
               <label for="a-name">Name</label><input id="a-name" class="sinput" bind:value={linkName} placeholder="Holidays" />
+              <span></span><small style="color:var(--muted)">A private link (a secret address, a published Outlook calendar) works like a password: anyone who has it can see the calendar. TimeStack keeps it on this PC and leaves it out of error messages and logs.</small>
             {:else}
               <label for="a-file">File</label><input id="a-file" type="file" accept=".ics,text/calendar" onchange={importFile} disabled={busy} />
             {/if}

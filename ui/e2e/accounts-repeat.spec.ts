@@ -87,3 +87,17 @@ test('Google and Microsoft sign-in add their calendars', async ({ app }) => {
     await expect(app.locator('button.ev', { hasText: title })).toBeVisible();
   }
 });
+
+test('Gmail has an app-password preset, and private links are explained', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByRole('button', { name: 'Add account' }).click();
+  await app.getByRole('button', { name: /Any other mailbox \(IMAP\)/ }).click();
+  await app.locator('#m-svc').selectOption('gmail');
+  await expect(app.locator('#m-imap')).toHaveValue('imaps://imap.gmail.com:993');
+  await expect(app.locator('#m-smtp')).toHaveValue('smtps://smtp.gmail.com:465');
+  await expect(app.locator('.modal')).toContainText('2-Step Verification');
+  await expect(app.locator('.modal')).toContainText('sent only over an encrypted connection');
+  await app.locator('.modal').getByRole('button', { name: 'Back', exact: true }).click();
+  await app.getByRole('button', { name: /A calendar link \(\.ics\)/ }).click();
+  await expect(app.locator('.modal')).toContainText('works like a password');
+});

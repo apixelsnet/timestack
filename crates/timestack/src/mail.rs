@@ -31,13 +31,9 @@ fn settings(app: &AppHandle) -> serde_json::Value {
     with_store(app, |s| s.settings()).unwrap_or_default()
 }
 
-fn password(app: &AppHandle, account: &Account) -> Result<String, String> {
-    let state = app.state::<AppState>();
-    state
-        .secrets
-        .get(&account.secret_key())
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "The password is missing; remove the account and add it again.".to_owned())
+/// The mailbox password, wiped from memory when dropped.
+fn password(app: &AppHandle, account: &Account) -> Result<zeroize::Zeroizing<String>, String> {
+    crate::sync::password(app, account).map(zeroize::Zeroizing::new)
 }
 
 /// Removes the bodies of mail older than the offline period; returns how many.
@@ -60,7 +56,7 @@ pub async fn add_imap(
     app: &AppHandle,
     name: String,
     address: String,
-    pw: String,
+    pw: zeroize::Zeroizing<String>,
     imap_url: String,
     smtp_url: String,
     space: Option<SpaceId>,

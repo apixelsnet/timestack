@@ -86,7 +86,7 @@ const tbProfile = join(tbRoot, 'e2e.default-release');
 mkdirSync(join(tbProfile, 'Mail', 'Local Folders'), { recursive: true });
 writeFileSync(join(tbProfile, 'prefs.js'), ['mail.accountmanager.accounts", "account1', 'mail.account.account1.server", "server1', 'mail.account.account1.identities", "id1', 'mail.server.server1.type", "imap', 'mail.server.server1.hostname", "imap.e2e.example', 'mail.identity.id1.useremail", "tb@e2e.example'].map((kv) => `user_pref("${kv}");`).join('\n'));
 writeFileSync(join(tbProfile, 'Mail', 'Local Folders', 'Kept'), 'From a@e2e Tue Nov 24 10:00:00 2026\nFrom: A <a@e2e.example>\nSubject: TB kept one\nMessage-ID: <tb1@e2e>\n\nOne.\n\nFrom b@e2e Tue Nov 24 11:00:00 2026\nFrom: B <b@e2e.example>\nSubject: TB kept two\nMessage-ID: <tb2@e2e>\n\nTwo.\n');
-const env = { ...process.env, TIMESTACK_THUNDERBIRD_DIR: tbRoot, TIMESTACK_DATA_DIR: data, TIMESTACK_MOCK_PROVIDER: `http://127.0.0.1:${mock.address().port}/`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
+const env = { ...process.env, TIMESTACK_THUNDERBIRD_DIR: tbRoot, TIMESTACK_DATA_DIR: data, TIMESTACK_MOCK_PROVIDER: `http://127.0.0.1:${mock.address().port}/`, TIMESTACK_TEST_PLAIN_LAN: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
 
 // Credentials the run adds are removed afterwards; ones already there stay.
 const creds = () => new Set(execFileSync('cmdkey', ['/list']).toString().split(/\r?\n/).map((l) => l.match(/target=(TimeStack\/\S+)/)?.[1]).filter(Boolean));
@@ -395,6 +395,10 @@ try {
     await page.locator('#m-name').fill('Test mail');
     await page.locator('#m-addr').fill(me);
     await page.locator('#m-pw').fill('any');
+    // An unencrypted connection to a server elsewhere is refused before connecting.
+    await page.locator('#m-imap').fill('imap+plain://imap.example.com:143');
+    await page.getByRole('button', { name: 'Add mailbox' }).click();
+    check('plain IMAP to another server is refused', await page.locator('.modal [role=alert]', { hasText: 'unencrypted' }).waitFor({ timeout: 5000 }).then(() => true, () => false));
     await page.locator('#m-imap').fill(`imap+plain://${mailHost}:3143`);
     await page.locator('#m-smtp').fill(`smtp+plain://${mailHost}:3025`);
     await page.getByRole('button', { name: 'Add mailbox' }).click();

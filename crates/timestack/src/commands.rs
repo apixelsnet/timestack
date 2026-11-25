@@ -247,7 +247,8 @@ pub async fn add_caldav(
     space: Option<SpaceId>,
 ) -> Res<Account> {
     let base = url::Url::parse(url.trim()).map_err(|_| "Type the server address, starting with https://.".to_owned())?;
-    let client = caldav::Client::new(user.trim(), &password).map_err(msg)?;
+    let password = zeroize::Zeroizing::new(password);
+    let client = caldav::Client::new(&base, user.trim(), &password).map_err(msg)?;
     let found = client.discover(&base).await.map_err(msg)?;
     let host = base.host_str().unwrap_or("CalDAV").trim_start_matches("caldav.").to_owned();
     let name = if host.contains("icloud") {
@@ -345,7 +346,7 @@ pub async fn add_imap(
     smtp: String,
     space: Option<SpaceId>,
 ) -> Res<Account> {
-    let account = crate::mail::add_imap(&app, name, address, password, imap, smtp, space).await?;
+    let account = crate::mail::add_imap(&app, name, address, zeroize::Zeroizing::new(password), imap, smtp, space).await?;
     sync::sync_account(&app, account.clone()).await?;
     Ok(account)
 }

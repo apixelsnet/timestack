@@ -43,8 +43,10 @@ pub enum MailError {
 }
 
 impl From<reqwest::Error> for MailError {
+    /// Without the address, which can carry a private link, so it never
+    /// reaches a message or the log.
     fn from(e: reqwest::Error) -> Self {
-        Self::Api(e.to_string())
+        Self::Api(e.without_url().to_string())
     }
 }
 

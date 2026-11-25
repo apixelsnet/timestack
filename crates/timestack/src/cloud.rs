@@ -64,6 +64,23 @@ fn device(app: &AppHandle) -> String {
     app.state::<AppState>().store.lock().map(|s| s.device().to_owned()).unwrap_or_default()
 }
 
+/// Whether the password and token may be sent to the sync server at `url`:
+/// HTTPS, or HTTP only to this PC or a home-network address written as an
+/// address, and no user name or password in the address.
+fn server_ok(url: &str) -> Result<(), String> {
+    let u = url::Url::parse(url).map_err(|_| "Type the server address, starting with https://.".to_owned())?;
+    if !u.username().is_empty() || u.password().is_some() {
+        return Err("Leave the email and password out of the server address; they have their own fields.".to_owned());
+    }
+    let host = u.host_str().unwrap_or_default();
+    match u.scheme() {
+        "https" => Ok(()),
+        "http" if timestack_core::net::is_private(host) => Ok(()),
+        "http" => Err("Use https:// for a sync server outside your home network, so your password and data are sent encrypted. http:// works only with a home-network address, such as the server's IP address.".to_owned()),
+        _ => Err("Type the server address, starting with https://.".to_owned()),
+    }
+}
+
 fn http() -> Result<reqwest::Client, String> {
     reqwest::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())
 }
@@ -94,9 +111,7 @@ pub fn status(app: &AppHandle) -> Status {
 /// Signs in, or creates the account first. Sends this PC's data on the next sync.
 pub async fn sign_in(app: &AppHandle, url: &str, email: &str, password: &str, create: bool) -> Result<(), String> {
     let url = url.trim().trim_end_matches('/');
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("Type the server address, starting with https://.".to_owned());
-    }
+    server_ok(url)?;
     let name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This PC".to_owned());
     let body = json!({ "email": email.trim(), "password": password, "device": device(app), "name": name });
     let path = if create { "signup" } else { "signin" };
@@ -132,7 +147,7 @@ pub async fn sign_out(app: &AppHandle, other: Option<&str>) -> Result<(), String
 
 fn signed(app: &AppHandle) -> Result<(String, String), String> {
     match (meta(app, "cloud:url"), token(app)) {
-        (Some(u), Some(t)) => Ok((u, t)),
+        (Some(u), Some(t)) => server_ok(&u).map(|()| (u, t)),
         _ => Err("Sign in to your TimeStack account first.".to_owned()),
     }
 }

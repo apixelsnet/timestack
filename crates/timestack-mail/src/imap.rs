@@ -1,6 +1,7 @@
 //! IMAP: folders, new messages since the last sync, flags, moving, and
-//! waiting for new mail with IDLE. `imaps://host:993` (TLS) or
-//! `imap+plain://host:143` (only for a server on this PC or network).
+//! waiting for new mail with IDLE. `imaps://host:993` (TLS), or
+//! `imap+plain://127.0.0.1:143` for a mail bridge on this PC; a plain
+//! connection to anywhere else is refused (`timestack_core::net`).
 //!
 //! Feature doc: docs/features/14-mail-accounts-and-reading.md
 
@@ -49,10 +50,11 @@ pub struct Server {
 }
 
 impl Server {
-    /// Reads `imaps://host:993` or `imap+plain://host:143`.
+    /// Reads `imaps://host:993` or `imap+plain://127.0.0.1:143`.
     ///
     /// # Errors
-    /// When the address is not one of those forms.
+    /// When the address is not one of those forms, carries a user name or
+    /// password, or asks for an unencrypted connection to another machine.
     pub fn parse(url: &str) -> Result<Self> {
         let (scheme, rest) = url
             .split_once("://")
@@ -63,13 +65,28 @@ impl Server {
             _ => return Err(MailError::Format("the incoming server starts with imaps://".into())),
         };
         let rest = rest.trim_end_matches('/');
+        if rest.contains('@') {
+            return Err(MailError::Format(NO_CREDENTIALS.into()));
+        }
         let (host, port) = match rest.rsplit_once(':') {
             Some((h, p)) => (h.to_owned(), p.parse().map_err(|_| MailError::Format("bad port".into()))?),
             None => (rest.to_owned(), if tls { 993 } else { 143 }),
         };
+        if !timestack_core::net::is_bare_host(&host) {
+            return Err(MailError::Format("the incoming server is written like imaps://imap.example.com:993".into()));
+        }
+        if !tls && !timestack_core::net::plain_mail_allowed(&host, timestack_core::net::lan_tests()) {
+            return Err(MailError::Format(
+                "unencrypted connections are only for a mail bridge on this PC (127.0.0.1); use imaps:// for a server elsewhere"
+                    .into(),
+            ));
+        }
         Ok(Self { host, port, tls })
     }
 }
+
+/// Said when a server address carries a user name or password.
+pub(crate) const NO_CREDENTIALS: &str = "leave the user name and password out of the server address; they have their own fields";
 
 /// An IMAP session over TLS or plain TCP.
 pub enum Conn {
@@ -298,6 +315,9 @@ mod tests {
             "TLS default"
         );
         assert_eq!(Server::parse("imap+plain://127.0.0.1:3143").unwrap().port, 3143, "plain with port");
+        assert!(Server::parse("imap+plain://imap.example.com:143").is_err(), "plain to another machine refused");
+        let e = Server::parse("imaps://ana:secret@imap.example.com:993").unwrap_err().to_string();
+        assert!(!e.contains("secret"), "credentials in the address refused without repeating them");
         assert!(Server::parse("http://x").is_err(), "other schemes refused");
         assert_eq!(role("INBOX", &[]), "inbox", "inbox");
         assert_eq!(role("[Gmail]/Sent Mail", &[]), "sent", "gmail sent by name");

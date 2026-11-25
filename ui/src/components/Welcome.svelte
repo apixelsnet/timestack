@@ -21,7 +21,7 @@
     ['google', 'Google', 'Gmail and Google Calendar'],
     ['microsoft', 'Microsoft 365 or Outlook.com', 'Outlook mail and calendar'],
     ['caldav', 'iCloud, Fastmail or another CalDAV server', 'Calendars with an app password'],
-    ['imap', 'Any other mailbox (IMAP)', 'Fastmail, iCloud Mail, Yahoo, your own server'],
+    ['imap', 'Any other mailbox (IMAP)', 'Fastmail, Gmail, iCloud Mail, Yahoo, your own server'],
     ['ics', 'A calendar link (.ics)', 'Holidays, sports, school terms'],
   ];
   const KIND: Record<string, string> = { google: 'Google', microsoft: 'Microsoft', caldav: 'CalDAV', imap: 'Mailbox (IMAP)', ics: 'Calendar link' };
