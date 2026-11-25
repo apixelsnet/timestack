@@ -1,0 +1,44 @@
+// Settings pages and the words "Find a setting" searches.
+// Feature doc: docs/features/03-window-shell.md
+
+export const SECTION_GROUPS: [string, [string, string, string][]][] = [
+  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and region', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell']]],
+  ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person']]],
+  ['Apps', [['calset', 'Calendar', 'cal'], ['mailset', 'Mail', 'inbox'], ['ai', 'AI', 'spark']]],
+  ['Data', [['storage', 'Storage', 'disk'], ['backup', 'Backup and restore', 'backup'], ['import', 'Import', 'import']]],
+  ['', [['about', 'About', 'info']]],
+];
+export const SECTION_NAME: Record<string, string> = Object.fromEntries(SECTION_GROUPS.flatMap((g) => g[1].map((x) => [x[0], x[1]])));
+
+export const SET_INDEX: [string, string][] = [
+  ['Start with Windows, startup, autostart', 'general'], ['When Windows starts, tray', 'general'], ['When you close the window, tray', 'general'], ['Keep the window ready', 'general'],
+  ['Open on, start screen', 'general'], ['Quick add space', 'general'], ['Jump list, taskbar', 'general'], ['Widgets card', 'general'],
+  ['Theme, light or dark mode', 'appearance'], ['Accent color', 'appearance'], ['Density, compact', 'appearance'],
+  ['Text size, zoom', 'access'], ['Reduce motion, animations', 'access'], ['Stronger borders, contrast', 'access'], ['Underline links', 'access'],
+  ['Time format, 12-hour or 24-hour', 'lang'], ['Date format', 'lang'], ['Region, holidays', 'lang'], ['Language', 'lang'],
+  ['Keyboard shortcuts', 'keys'], ['Command palette shortcut, Ctrl+K', 'keys'], ['Quick add shortcut', 'keys'],
+  ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Quiet hours, do not disturb', 'notifications'], ['Sound', 'notifications'],
+  ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Active hours, working hours, schedule', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Switch spaces on a schedule', 'spaces'], ['Show other spaces as busy', 'spaces'], ['Weekly goal hours', 'spaces'],
+  ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'accounts'],
+  ['Week starts on, first day', 'calset'], ['Calendar view', 'calset'], ['Default event length', 'calset'], ['Second time zone', 'calset'],
+  ['Block remote images', 'mailset'], ['Undo send', 'mailset'], ['Mark as read', 'mailset'], ['Screen new senders, screener', 'mailset'],
+  ['AI features', 'ai'], ['AI provider, Claude, OpenAI, Gemini, Mistral', 'ai'], ['API key', 'ai'], ['AI model', 'ai'], ['Local model, Ollama, LM Studio', 'ai'], ['AI per space', 'ai'],
+  ['Storage, database size', 'storage'], ['Offline mail', 'storage'], ['Attachments download', 'storage'],
+  ['Backup, restore', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],
+  ['Version', 'about'], ['Check for updates', 'about'], ['Automatic updates', 'about'], ['Preview builds, beta', 'about'], ['Star on GitHub', 'about'], ['Donate, buy me a coffee, support', 'about'], ['Report a problem', 'about'], ['License', 'about'], ['Data folder', 'about'], ['Reset settings', 'about'],
+];
+
+export const PROVIDERS = [
+  { id: 'anthropic', name: 'Anthropic (Claude)', short: 'Claude', key: 'sk-ant-…', url: '', local: false },
+  { id: 'openai', name: 'OpenAI', short: 'OpenAI', key: 'sk-…', url: '', local: false },
+  { id: 'gemini', name: 'Google Gemini', short: 'Gemini', key: 'AIza…', url: '', local: false },
+  { id: 'mistral', name: 'Mistral', short: 'Mistral', key: 'Mistral API key', url: '', local: false },
+  { id: 'openrouter', name: 'OpenRouter (many models, one key)', short: 'OpenRouter', key: 'sk-or-…', url: '', local: false },
+  { id: 'ollama', name: 'Ollama (on this PC)', short: 'Ollama', key: '', url: 'http://localhost:11434', local: true },
+  { id: 'lmstudio', name: 'LM Studio (on this PC)', short: 'LM Studio', key: '', url: 'http://localhost:1234/v1', local: true },
+  { id: 'custom', name: 'Other, OpenAI-compatible', short: 'Custom', key: 'API key, if needed', url: 'https://', local: false },
+];
+
+export const PALETTE = ['#C4314B', '#E3008C', '#881798', '#5C2E91', '#4F6BED', '#0F6CBD', '#038387', '#498205', '#C19C00', '#CA5010', '#986F0B', '#7A7574'];
+export const REPO = 'https://github.com/apixelsnet/timestack';
+export const SUPPORT = 'https://buymeacoffee.com/pixelsthecoder';

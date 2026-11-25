@@ -1,0 +1,334 @@
+//! Items on the calendar: events, tasks and focus blocks; calendars, habits
+//! and countdowns.
+//!
+//! Feature doc: docs/features/07-today.md
+
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+
+use crate::{Color, Id, SpaceId};
+
+/// What an item is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemKind {
+    /// A meeting, appointment or anything else at a time.
+    #[default]
+    Event,
+    /// Something to do, with or without a time.
+    Task,
+    /// Time kept free for deep work.
+    Focus,
+}
+
+impl ItemKind {
+    /// The name stored in the database.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Event => "event",
+            Self::Task => "task",
+            Self::Focus => "focus",
+        }
+    }
+}
+
+/// The small picture shown before an item's title.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Icon {
+    /// People meeting.
+    #[default]
+    Meet,
+    /// A call.
+    Call,
+    /// Sport or the gym.
+    Fit,
+    /// A meal.
+    Food,
+    /// A trip or a flight.
+    Travel,
+    /// Deep work.
+    Focus,
+    /// Making something.
+    Build,
+    /// Games.
+    Game,
+    /// A doctor or health.
+    Health,
+    /// Home and family.
+    Home,
+    /// Something special.
+    Star,
+    /// A task.
+    Task,
+}
+
+/// The ID of a calendar, such as `local` or a provider's own ID.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CalendarId(String);
+
+impl CalendarId {
+    /// The ID of the calendar for events made in TimeStack.
+    pub const LOCAL: &'static str = "local";
+
+    /// Wraps a calendar ID.
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+
+    /// The calendar for events made in TimeStack.
+    #[must_use]
+    pub fn local() -> Self {
+        Self(Self::LOCAL.to_owned())
+    }
+
+    /// The ID as text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Where a calendar comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    /// Kept on this PC by TimeStack.
+    Local,
+    /// Google Calendar.
+    Google,
+    /// Microsoft 365 or Outlook.com.
+    Microsoft,
+    /// A CalDAV server, such as iCloud.
+    CalDav,
+    /// A subscribed .ics link.
+    Ics,
+}
+
+/// A calendar and the space it belongs to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Calendar {
+    /// Its ID.
+    pub id: CalendarId,
+    /// Its name.
+    pub name: String,
+    /// Where it comes from.
+    pub source: Source,
+    /// The account it belongs to, such as an email address; empty for local.
+    #[serde(default)]
+    pub account: String,
+    /// Its own color, if it has one.
+    #[serde(default)]
+    pub color: Option<Color>,
+    /// The space its events belong to; `None` for items that carry their own.
+    #[serde(default)]
+    pub space: Option<SpaceId>,
+    /// Shown in the calendar.
+    #[serde(default = "yes")]
+    pub visible: bool,
+    /// Events cannot be changed in TimeStack.
+    #[serde(default)]
+    pub read_only: bool,
+}
+
+const fn yes() -> bool {
+    true
+}
+
+/// The calendar every install has.
+#[must_use]
+pub fn local_calendar() -> Calendar {
+    Calendar {
+        id: CalendarId::local(),
+        name: "On this PC".to_owned(),
+        source: Source::Local,
+        account: String::new(),
+        color: None,
+        space: None,
+        visible: true,
+        read_only: false,
+    }
+}
+
+/// An event, task or focus block.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    /// Its ID.
+    pub id: Id,
+    /// Event, task or focus.
+    #[serde(default)]
+    pub kind: ItemKind,
+    /// Its title.
+    pub title: String,
+    /// Its calendar.
+    pub calendar: CalendarId,
+    /// Its own space; when `None`, the calendar's space.
+    #[serde(default)]
+    pub space: Option<SpaceId>,
+    /// The day it is on, or starts on.
+    pub date: Date,
+    /// The last day of an item over several days.
+    #[serde(default)]
+    pub end_date: Option<Date>,
+    /// Start in minutes from midnight; `None` for all day.
+    #[serde(default)]
+    pub start: Option<u16>,
+    /// End in minutes from midnight.
+    #[serde(default)]
+    pub end: Option<u16>,
+    /// Its icon.
+    #[serde(default)]
+    pub icon: Icon,
+    /// Where.
+    #[serde(default)]
+    pub location: String,
+    /// Notes.
+    #[serde(default)]
+    pub notes: String,
+    /// Tags, such as `travel`.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// For tasks: done.
+    #[serde(default)]
+    pub done: bool,
+    /// For tasks: estimated minutes.
+    #[serde(default)]
+    pub estimate: Option<u16>,
+    /// Came from an email.
+    #[serde(default)]
+    pub from_email: bool,
+    /// Last change, Unix milliseconds.
+    #[serde(default)]
+    pub updated: i64,
+}
+
+impl Item {
+    /// Minutes the item takes on its day; 0 for all-day items.
+    #[must_use]
+    pub fn minutes(&self) -> u16 {
+        match (self.start, self.end) {
+            (Some(s), Some(e)) if e > s => e - s,
+            _ => 0,
+        }
+    }
+
+    /// Whether the item is on the given day.
+    #[must_use]
+    pub fn is_on(&self, day: Date) -> bool {
+        let last = self.end_date.unwrap_or(self.date);
+        self.date <= day && day <= last
+    }
+}
+
+/// A repeating goal, such as "gym 3 times a week".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Habit {
+    /// Its ID.
+    pub id: Id,
+    /// What to do.
+    pub title: String,
+    /// The space it belongs to.
+    pub space: SpaceId,
+    /// Times a week.
+    pub per_week: u8,
+    /// Minutes each time.
+    pub minutes: u16,
+    /// Days it was done.
+    #[serde(default)]
+    pub done: Vec<Date>,
+}
+
+impl Habit {
+    /// Times done in the week that starts on `week_start`.
+    #[must_use]
+    pub fn done_in_week(&self, week_start: Date) -> usize {
+        let end = week_start.saturating_add(jiff::Span::new().days(7));
+        self.done.iter().filter(|d| **d >= week_start && **d < end).count()
+    }
+
+    /// Weeks in a row in which the goal was met, ending with the week before
+    /// `week_start`; the current week counts too once it is met.
+    #[must_use]
+    pub fn streak(&self, week_start: Date) -> u32 {
+        let goal = usize::from(self.per_week);
+        let mut streak = u32::from(self.done_in_week(week_start) >= goal);
+        let mut start = week_start;
+        loop {
+            start = start.saturating_sub(jiff::Span::new().days(7));
+            if self.done_in_week(start) < goal || streak > 520 {
+                return streak;
+            }
+            streak += 1;
+        }
+    }
+}
+
+/// Days left to a trip, a launch or a deadline.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Countdown {
+    /// Its ID.
+    pub id: Id,
+    /// What it counts down to.
+    pub title: String,
+    /// The day.
+    pub date: Date,
+    /// The space it belongs to.
+    pub space: SpaceId,
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::date;
+
+    use super::*;
+
+    #[test]
+    fn habit_weeks_and_streaks() {
+        let monday = date(2026, 11, 23);
+        let h = Habit {
+            id: Id::from_string("h"),
+            title: "Gym".into(),
+            space: SpaceId::new("life"),
+            per_week: 2,
+            minutes: 60,
+            done: vec![date(2026, 11, 9), date(2026, 11, 11), date(2026, 11, 16), date(2026, 11, 18), date(2026, 11, 24)],
+        };
+        assert_eq!(h.done_in_week(monday), 1, "one this week");
+        assert_eq!(h.streak(monday), 2, "two full weeks before this one");
+    }
+
+    #[test]
+    fn items_span_days() {
+        let mut it = Item {
+            id: Id::from_string("i"),
+            kind: ItemKind::Event,
+            title: "Tokyo".into(),
+            calendar: CalendarId::local(),
+            space: None,
+            date: date(2026, 12, 3),
+            end_date: Some(date(2026, 12, 9)),
+            start: None,
+            end: None,
+            icon: Icon::Travel,
+            location: String::new(),
+            notes: String::new(),
+            tags: vec![],
+            done: false,
+            estimate: None,
+            from_email: false,
+            updated: 0,
+        };
+        assert!(it.is_on(date(2026, 12, 5)), "inside the trip");
+        assert!(!it.is_on(date(2026, 12, 10)), "after the trip");
+        it.start = Some(600);
+        it.end = Some(690);
+        assert_eq!(it.minutes(), 90, "an hour and a half");
+    }
+}

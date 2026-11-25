@@ -1,0 +1,96 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Icon from './components/Icon.svelte';
+  import Palette from './components/Palette.svelte';
+  import EventEditor from './components/EventEditor.svelte';
+  import Dialogs from './components/Dialogs.svelte';
+  import Today from './views/Today.svelte';
+  import CalendarView from './views/Calendar.svelte';
+  import Mail from './views/Mail.svelte';
+  import Settings from './views/Settings.svelte';
+  import { app, load, openQuick, saveUi, endFocus } from './lib/state.svelte';
+  import { backend } from './lib/backend';
+  import { applyLook } from './lib/look';
+  import { fmtClock } from './lib/time';
+  import { comboOf } from './lib/keys';
+  import type { Nav } from './lib/types';
+
+  const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox']];
+
+  onMount(async () => {
+    await load();
+    requestAnimationFrame(() => { applyLook(); void backend.ready(); });
+  });
+
+  function setSpace(id: string) { app.space = id; saveUi(); }
+  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+
+  function onKey(e: KeyboardEvent) {
+    if (!app.loaded || (window as unknown as { __recording?: boolean }).__recording) return;
+    const combo = comboOf(e);
+    if (e.key === 'Escape') {
+      if (app.palette) { app.palette = null; e.preventDefault(); return; }
+      if (app.editor) { app.editor = null; return; }
+      if (app.dialog) { app.dialog = null; return; }
+      if (app.cal.sel) { app.cal.sel = null; return; }
+    }
+    if (combo === app.settings.keys.palette) { e.preventDefault(); app.palette = app.palette === 'cmd' ? null : 'cmd'; return; }
+    if (typing(e.target) || app.palette || app.editor || app.dialog) return;
+    if (combo === app.settings.keys.quick) { e.preventDefault(); openQuick(''); return; }
+    if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const i = Number(e.key);
+      if (i === 0) setSpace('all'); else if (app.spaces[i - 1]) setSpace(app.spaces[i - 1].id);
+    }
+  }
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+{#if app.error}
+  <div class="boot err" role="alert">TimeStack could not start: {app.error}</div>
+{:else if !app.loaded}
+  <div class="boot">Loading…</div>
+{:else}
+  <div class="app" id="appRoot">
+    <div class="titlebar">
+      <div class="spaces" role="group" aria-label="Space">
+        <button class="spc" aria-pressed={app.space === 'all'} title="Shortcut: 0" onclick={() => setSpace('all')}><span class="all"></span>All</button>
+        {#each app.spaces as s, i (s.id)}
+          <button class="spc sp-{s.id}" aria-pressed={app.space === s.id} title="Shortcut: {i + 1}" onclick={() => setSpace(s.id)}><span class="dot"></span>{s.name}</button>
+        {/each}
+      </div>
+      <span class="grow"></span>
+      <button class="cmdbtn" type="button" aria-label="Search or run a command" onclick={() => (app.palette = 'cmd')}>
+        <Icon name="search" size={14} /><span>Search or run a command</span><span class="kbds">{#each app.settings.keys.palette.split('+') as k, i}{#if i}+{/if}<span class="kbd">{k}</span>{/each}</span>
+      </button>
+      <span class="grow"></span>
+      {#if app.focus.on}
+        <button class="focuspill" type="button" title="Focus timer" onclick={() => (app.nav = 'today')}><Icon name="focus" size={13} /><span>{app.focus.paused ? 'Paused' : 'Focus'} {fmtClock(app.focus.left)}</span></button>
+      {/if}
+      {#if app.sample}<span class="syncst" title="Running in a browser with sample data"><span class="dot" style="--c:var(--warn)"></span><span>Sample data</span></span>{/if}
+    </div>
+    <nav class="rail" aria-label="Sections">
+      {#each NAVS as [id, label, icon] (id)}
+        <button class="nav" aria-current={app.nav === id ? 'page' : 'false'} onclick={() => (app.nav = id)}><Icon name={icon} size={20} />{label}</button>
+      {/each}
+      <button class="nav add" title="Quick add ({app.settings.keys.quick})" onclick={() => openQuick('')}><span class="plus"><Icon name="add" size={16} /></span>Add</button>
+      <button class="nav" aria-current={app.nav === 'settings' ? 'page' : 'false'} onclick={() => (app.nav = 'settings')}><Icon name="gear" size={20} />Settings</button>
+    </nav>
+    <main class="stage">
+      {#if app.nav === 'today'}<section class="view" aria-label="Today"><Today /></section>{/if}
+      {#if app.nav === 'calendar'}<section class="view" aria-label="Calendar"><CalendarView /></section>{/if}
+      {#if app.nav === 'mail'}<section class="view v-mail" aria-label="Mail"><Mail /></section>{/if}
+      {#if app.nav === 'settings'}<section class="view" aria-label="Settings"><Settings /></section>{/if}
+    </main>
+    {#if app.palette}<Palette />{/if}
+    {#if app.editor}<EventEditor />{/if}
+    {#if app.dialog}<Dialogs />{/if}
+    {#if app.toast}
+      <div class="toast" role="status">
+        <span>{app.toast.msg}</span>
+        {#if app.toast.action}<button onclick={() => { const f = app.toast?.fn; app.toast = null; f?.(); }}>{app.toast.action}</button>{/if}
+      </div>
+    {/if}
+    {#if app.focus.on && app.focus.left <= 0}{endFocus(true)}{/if}
+  </div>
+{/if}

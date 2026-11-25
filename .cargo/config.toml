@@ -1,0 +1,6 @@
+# tauri-build links the Visual C++ runtime statically and the Universal C
+# runtime that ships with Windows 10 and 11 dynamically, so timestack.exe
+# needs no redistributable. (+crt-static would remove the UCRT twice.)
+# /IGNORE:4099 silences "no PDB for libcmt.lib": Microsoft does not ship those symbols.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/IGNORE:4099"]

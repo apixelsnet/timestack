@@ -1,0 +1,220 @@
+//! The app: tray icon, window, single instance and start with Windows.
+//!
+//! One process holds the tray and, while it is open, the window. The window's
+//! web view is created when it opens and destroyed when it closes, so the
+//! tray alone stays small; "Keep window ready" hides it instead.
+//!
+//! Feature doc: docs/features/02-agent-and-cli.md, docs/features/03-window-shell.md
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Mutex;
+
+use anyhow::Result;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_autostart::ManagerExt;
+use timestack_core::settings::{AgentSettings, OnClose, StartMode};
+use timestack_store::Store;
+use tracing_appender::non_blocking::WorkerGuard;
+
+use crate::{commands, paths};
+
+/// Label of the one window.
+pub const MAIN: &str = "main";
+
+/// State shared by the commands.
+pub struct AppState {
+    /// The database.
+    pub store: Mutex<Store>,
+    /// The data folder.
+    pub data_dir: PathBuf,
+}
+
+impl AppState {
+    /// The agent settings as saved now.
+    pub fn agent_settings(&self) -> AgentSettings {
+        self.store.lock().ok().and_then(|s| s.settings().ok()).map(|v| AgentSettings::from_json(&v)).unwrap_or_default()
+    }
+}
+
+pub fn run(args: &[String]) -> ExitCode {
+    let dir = match paths::data_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("timestack: {e:#}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let _log = init_logging(&dir);
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "start");
+    match start(args, dir) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            tracing::error!("{e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn init_logging(dir: &Path) -> Option<WorkerGuard> {
+    let appender = tracing_appender::rolling::Builder::new()
+        .rotation(tracing_appender::rolling::Rotation::DAILY)
+        .filename_prefix("timestack")
+        .filename_suffix("log")
+        .max_log_files(7)
+        .build(dir.join("logs"))
+        .ok()?;
+    let (writer, guard) = tracing_appender::non_blocking(appender);
+    let filter = tracing_subscriber::EnvFilter::try_from_env("TIMESTACK_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+    tracing_subscriber::fmt().with_writer(writer).with_ansi(false).with_env_filter(filter).try_init().ok()?;
+    Some(guard)
+}
+
+fn start(args: &[String], dir: PathBuf) -> Result<()> {
+    let store = Store::open(&paths::database(&dir))?;
+    let settings = AgentSettings::from_json(&store.settings()?);
+    let by_windows = args.iter().any(|a| a == "--autostart");
+    let open_window = !args.iter().any(|a| a == "--tray") && (!by_windows || settings.start_mode == StartMode::Open);
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let quick = argv.iter().any(|a| a == "--quick-add");
+            show_window(app, quick.then_some("quick"));
+        }))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
+        .manage(AppState { store: Mutex::new(store), data_dir: dir })
+        .invoke_handler(tauri::generate_handler![
+            commands::bootstrap,
+            commands::ready,
+            commands::items_between,
+            commands::open_tasks,
+            commands::save_item,
+            commands::delete_item,
+            commands::search_items,
+            commands::parse_quick,
+            commands::quick_add,
+            commands::new_id,
+            commands::save_space,
+            commands::delete_space,
+            commands::reorder_spaces,
+            commands::save_calendar,
+            commands::save_settings,
+            commands::reset_settings,
+            commands::save_habit,
+            commands::delete_habit,
+            commands::save_countdown,
+            commands::delete_countdown,
+            commands::open_link,
+            commands::open_data_folder,
+        ])
+        .setup(move |app| {
+            build_tray(app.handle())?;
+            sync_autostart(app.handle(), settings.autostart);
+            if open_window {
+                show_window(app.handle(), None);
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())?;
+
+    app.run(|app, event| match event {
+        // Closing the last window keeps TimeStack in the tray; Quit passes a code.
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } => {
+            let s = app.state::<AppState>().agent_settings();
+            if s.on_close == OnClose::Quit {
+                app.exit(0);
+            } else if s.keep_ready {
+                api.prevent_close();
+                if let Some(w) = app.get_webview_window(&label) {
+                    let _ = w.hide();
+                }
+            }
+        }
+        _ => {}
+    });
+    Ok(())
+}
+
+/// Turns start with Windows on or off to match the setting.
+pub fn sync_autostart(app: &AppHandle, on: bool) {
+    let launch = app.autolaunch();
+    let now = launch.is_enabled().unwrap_or(false);
+    let result = match (on, now) {
+        (true, false) => launch.enable(),
+        (false, true) => launch.disable(),
+        _ => Ok(()),
+    };
+    if let Err(e) = result {
+        tracing::warn!("start with Windows: {e}");
+    }
+}
+
+/// Shows the window, creating it when needed. `command` asks the page to do
+/// something once shown, such as `quick` for quick add or `today`.
+pub fn show_window(app: &AppHandle, command: Option<&str>) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        if let Some(c) = command {
+            let _ = app.emit("command", c);
+        }
+        return;
+    }
+    let script = format!("window.__TIMESTACK_CMD__ = {};", serde_json::to_string(&command).unwrap_or_else(|_| "null".to_owned()));
+    let built = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+        .title("TimeStack")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(760.0, 520.0)
+        .visible(false)
+        .initialization_script(&script)
+        .build();
+    match built {
+        // The page shows the window once it has drawn (the `ready` command);
+        // this is the fallback when it cannot.
+        Ok(w) => {
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if !w.is_visible().unwrap_or(true) {
+                    tracing::warn!("the page did not report ready; showing the window anyway");
+                    let _ = w.show();
+                }
+            });
+        }
+        Err(e) => tracing::error!("cannot open the window: {e}"),
+    }
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open TimeStack", true, None::<&str>)?;
+    let today = MenuItem::with_id(app, "today", "Today", true, None::<&str>)?;
+    let new = MenuItem::with_id(app, "new", "New event…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit TimeStack", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &today, &new, &sep, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("TimeStack")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_window(app, None),
+            "today" => show_window(app, Some("today")),
+            "new" => show_window(app, Some("quick")),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_window(tray.app_handle(), None);
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone().to_owned());
+    }
+    tray.build(app)?;
+    Ok(())
+}

@@ -1,0 +1,21 @@
+# 12 — Command palette and keyboard
+
+Phase 1.
+
+## Scope
+- Ctrl+K opens the palette over every action, view, space, setting, event, email and task.
+- Settings › Keyboard lists every shortcut; each can be recorded anew, with conflict checks; Reset to defaults.
+
+## Notes
+- Defaults: palette Ctrl+K, quick add N, global quick add Ctrl+Alt+Space (registered by the agent).
+
+## Done when
+Every action reachable from a menu is reachable from the palette.
+
+## Result (2026-11-25) — first build
+Code: `ui/src/components/Palette.svelte`, `ui/src/lib/keys.ts`, Settings › Keyboard.
+- Ctrl+K: actions (quick add, focus, go to, theme, views, spaces), events and tasks from the database search, settings. Arrow keys and Enter; no match runs quick add with the words.
+- Keyboard page records new shortcuts with conflict checks; Reset.
+
+Verified in Chromium: "active hours" found Settings › Spaces and Enter opened it.
+Not verified: the global shortcut from any app (Ctrl+Alt+Space): the agent does not register it yet.

@@ -1,0 +1,354 @@
+<script lang="ts">
+  import Icon from '../components/Icon.svelte';
+  import { app, settingsChanged, saveSpace, activeSpaceNow, toast, fail, saveUi } from '../lib/state.svelte';
+  import { backend } from '../lib/backend';
+  import { resetSample } from '../lib/backend/sample';
+  import { applyLook } from '../lib/look';
+  import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
+  import { DOWL, DOW, fmtT, halfHours, nowMinutes } from '../lib/time';
+  import { comboOf, isModifier } from '../lib/keys';
+  import { KEY_DEFAULTS, defaultSettings, type HourRange, type Keys, type Schedule, type Space } from '../lib/types';
+
+  // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
+  const S = $derived(app.settings);
+  const t = (m: number) => fmtT(m, app.settings.h12);
+  const changed = () => settingsChanged();
+  const go = (sec: string) => { app.section = sec; app.setq = ''; saveUi(); };
+  const hits = $derived(app.setq.trim() ? SET_INDEX.filter(([l]) => l.toLowerCase().includes(app.setq.trim().toLowerCase())) : []);
+
+  // ---------------- spaces
+  const ALL = { from: 0, to: 1440 };
+  const PRESETS: [string, string, (d: number) => HourRange | null][] = [
+    ['any', 'Any time', () => ALL],
+    ['weekdays', 'Weekdays, 9 to 6', (d) => (d > 0 && d < 6 ? { from: 540, to: 1080 } : null)],
+    ['evenings', 'Evenings and weekends', (d) => (d > 0 && d < 6 ? { from: 1080, to: 1440 } : ALL)],
+    ['weekends', 'Weekends only', (d) => (d === 0 || d === 6 ? ALL : null)],
+    ['none', 'Never, I switch by hand', () => null],
+  ];
+  const preset = (k: string): Schedule => [0, 1, 2, 3, 4, 5, 6].map((d) => PRESETS.find((p) => p[0] === k)?.[2](d) ?? null);
+  const presetOf = (s: Schedule) => PRESETS.find(([k]) => JSON.stringify(preset(k)) === JSON.stringify(s))?.[0] ?? '';
+  const dayOrder = $derived([0, 1, 2, 3, 4, 5, 6].map((i) => (i + app.settings.weekStart) % 7));
+  const fmtH = (m: number) => (m === 1440 ? 'midnight' : t(m));
+  const rangeTxt = (r: HourRange) => (r.from === 0 && r.to === 1440 ? 'all day' : `${fmtH(r.from)} to ${fmtH(r.to)}`);
+  function summary(s: Schedule) {
+    const p = PRESETS.find(([k]) => JSON.stringify(preset(k)) === JSON.stringify(s));
+    if (p) return p[1];
+    const groups: { r: HourRange; days: number[] }[] = [];
+    let last: { r: HourRange; days: number[] } | null = null;
+    for (const d of dayOrder) {
+      const r = s[d];
+      if (!r) { last = null; continue; }
+      if (last && last.r.from === r.from && last.r.to === r.to) last.days.push(d); else { last = { r, days: [d] }; groups.push(last); }
+    }
+    return groups.map((g) => (g.days.length > 2 ? `${DOW[g.days[0]]}–${DOW[g.days[g.days.length - 1]]}` : g.days.map((d) => DOW[d]).join(', ')) + ' ' + rangeTxt(g.r)).join(' · ');
+  }
+  let pick = $state<string | null>(null);
+  let sched = $state<string | null>(null);
+  let newName = $state('');
+  let spaceMsg = $state('');
+  async function putSpace(s: Space) { try { await saveSpace(s); } catch (e) { fail(e); } }
+  function setColor(s: Space, c: string) { void putSpace({ ...s, color: c.toUpperCase() }); }
+  function setDay(s: Space, d: number, on: boolean) { const sc = [...s.schedule]; sc[d] = on ? { from: 540, to: 1080 } : null; void putSpace({ ...s, schedule: sc }); }
+  function setFrom(s: Space, d: number, v: number) { const sc = [...s.schedule], r = sc[d]; if (!r) return; sc[d] = { from: v, to: Math.max(r.to, v + 30) }; void putSpace({ ...s, schedule: sc }); }
+  function setTo(s: Space, d: number, v: number) { const sc = [...s.schedule], r = sc[d]; if (!r) return; sc[d] = { from: Math.min(r.from, v - 30), to: v }; void putSpace({ ...s, schedule: sc }); }
+  function copyDay(s: Space, d: number) { const r = s.schedule[d]; if (!r) return; void putSpace({ ...s, schedule: s.schedule.map((x) => (x ? { ...r } : null)) }); }
+  async function move(s: Space, dir: number) {
+    const i = app.spaces.findIndex((x) => x.id === s.id), j = i + dir;
+    if (j < 0 || j >= app.spaces.length) return;
+    const list = [...app.spaces]; [list[i], list[j]] = [list[j], list[i]];
+    app.spaces = list;
+    await backend.reorderSpaces(list.map((x) => x.id)).catch(fail);
+  }
+  async function rename(s: Space, name: string) {
+    const n = name.trim();
+    if (!n) { spaceMsg = `${s.id}|A space needs a name.`; return; }
+    if (app.spaces.some((x) => x.id !== s.id && x.name.toLowerCase() === n.toLowerCase())) { spaceMsg = `${s.id}|Another space is called ${n}.`; return; }
+    spaceMsg = '';
+    await putSpace({ ...s, name: n });
+  }
+  function slug(name: string) {
+    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'space';
+    let id = base, i = 2;
+    while (app.spaces.some((x) => x.id === id) || ['all', 'shared', 'mine', 'free'].includes(id)) id = `${base}-${i++}`;
+    return id;
+  }
+  async function addSpace() {
+    const n = newName.trim();
+    if (!n) { spaceMsg = 'add|Type a name first.'; return; }
+    if (app.spaces.some((x) => x.name.toLowerCase() === n.toLowerCase())) { spaceMsg = `add|There is already a space called ${n}.`; return; }
+    const used = new Set(app.spaces.map((s) => s.color.toUpperCase()));
+    const color = PALETTE.find((c) => !used.has(c)) ?? PALETTE[0];
+    await putSpace({ id: slug(n), name: n, color, schedule: preset('none'), hold: false, goalHours: null });
+    newName = ''; spaceMsg = '';
+    toast(`Added ${n}. Move calendars into it under Accounts.`);
+  }
+  async function delSpace(s: Space) {
+    if (app.spaces.length <= 1) { spaceMsg = `${s.id}|Keep at least one space.`; return; }
+    try {
+      await backend.deleteSpace(s.id);
+      app.spaces = app.spaces.filter((x) => x.id !== s.id);
+      if (app.space === s.id) { app.space = 'all'; saveUi(); }
+      applyLook();
+      toast(`Deleted ${s.name}. Its events now show under All.`);
+    } catch (e) { fail(e); }
+  }
+  const act = $derived(activeSpaceNow());
+
+  // ---------------- keyboard (docs/features/12-command-palette.md)
+  const KEY_ROWS: [keyof Keys, string, string][] = [
+    ['palette', 'Command palette', 'Search everything or run a command.'],
+    ['quick', 'Quick add', 'Add an event or task in plain words, inside TimeStack.'],
+    ['global', 'Quick add from any app', 'Works while another app is in front. Registered by the tray agent.'],
+  ];
+  const FIXED: [string, string][] = [['Esc', 'Close a dialog or the details pane'], ['0 to 9', 'Switch space (0 is All)'], ['↑ ↓ and Enter', 'Move and run in the command palette']];
+  let rec = $state<keyof Keys | null>(null);
+  let recMsg = $state('');
+  function record(k: keyof Keys) {
+    rec = k; recMsg = 'Press the new keys. Esc cancels.';
+    (window as unknown as { __recording?: boolean }).__recording = true;
+    const h = (e: KeyboardEvent) => {
+      if (isModifier(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      const stop = () => { window.removeEventListener('keydown', h, true); (window as unknown as { __recording?: boolean }).__recording = false; rec = null; };
+      if (e.key === 'Escape') { recMsg = ''; stop(); return; }
+      const c = comboOf(e);
+      if (k === 'global' && !(e.ctrlKey || e.altKey)) { recMsg = 'A shortcut for any app needs Ctrl or Alt.'; return; }
+      if (/^[0-9]$/.test(c) || c === 'Escape') { recMsg = `${c} is already used by TimeStack.`; return; }
+      const other = (Object.keys(app.settings.keys) as (keyof Keys)[]).find((x) => x !== k && app.settings.keys[x] === c);
+      if (other) { recMsg = `${c} is already the shortcut for ${KEY_ROWS.find((r) => r[0] === other)?.[1]}.`; return; }
+      app.settings.keys[k] = c; recMsg = ''; stop(); changed();
+    };
+    window.addEventListener('keydown', h, true);
+  }
+
+  // ---------------- AI
+  const prov = $derived(PROVIDERS.find((p) => p.id === app.settings.aiProvider) ?? PROVIDERS[0]);
+  let keyText = $state('');
+
+  // ---------------- about
+  let check = $state<'idle' | 'checking' | 'done'>('idle');
+  function checkUpdates() {
+    check = 'checking';
+    setTimeout(() => { check = 'done'; }, 600);
+  }
+  async function resetAll() {
+    try {
+      await backend.resetSettings();
+      app.settings = defaultSettings();
+      if (app.sample) resetSample();
+      applyLook();
+      toast('Settings are back to how they started.');
+    } catch (e) { fail(e); }
+  }
+  const open = (url: string) => { backend.openLink(url).catch(fail); };
+  const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
+</script>
+
+<nav class="snav" aria-label="Settings sections">
+  <h2>Settings</h2>
+  <div class="ssearch"><Icon name="search" size={14} /><input class="sinput" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" bind:value={app.setq} /></div>
+  {#if app.setq.trim()}
+    {#each hits as [l, sec] (l)}<button type="button" class="sres" onclick={() => go(sec)}><span>{l.split(',')[0]}</span><small>{SECTION_NAME[sec]}</small></button>
+    {:else}<div class="sempty">No setting matches “{app.setq}”.</div>{/each}
+  {:else}
+    {#each SECTION_GROUPS as [g, list] (g)}
+      {#if g}<div class="sgh">{g}</div>{:else}<div class="sabout"></div>{/if}
+      {#each list as [id, l, icon] (id)}<button type="button" aria-current={app.section === id} onclick={() => go(id)}><Icon name={icon} size={16} />{l}</button>{/each}
+    {/each}
+  {/if}
+</nav>
+
+<div class="sbody">
+  {#if app.section === 'general'}
+    <h2>General</h2><p class="sintro">How TimeStack starts, quick add, and the taskbar. Time formats are under <button class="linkbtn" onclick={() => go('lang')}>Language and region</button>.</p>
+    <div class="sgroup"><h3>Startup</h3>
+      <div class="srow"><div class="tx"><b>Start with Windows</b><span>TimeStack starts when you sign in to Windows, so reminders arrive from the first minute.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.autostart} onchange={changed} aria-label="Start with Windows" /></div></div>
+      {#if S.autostart}<div class="srow"><div class="tx"><b>When Windows starts</b><span>The tray takes a few MB and opens the window when you need it.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.startMode} onchange={changed} aria-label="When Windows starts"><option value="tray">Start quietly in the tray</option><option value="open">Open the window</option></select></div></div>{/if}
+      <div class="srow"><div class="tx"><b>When you close the window</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.onClose} onchange={changed} aria-label="When you close the window"><option value="tray">Keep running in the tray</option><option value="quit">Quit TimeStack, no reminders</option></select></div></div>
+      {#if S.onClose === 'tray'}<div class="srow"><div class="tx"><b>Keep the window ready</b><span>Closing hides the window instead, so it opens instantly. Uses more memory while hidden.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.keepReady} onchange={changed} aria-label="Keep the window ready" /></div></div>{/if}
+      <div class="srow"><div class="tx"><b>Open on</b><span>The screen TimeStack shows when it starts.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.startView} onchange={changed} aria-label="Open on"><option value="today">Today</option><option value="calendar">Calendar</option><option value="mail">Mail</option></select></div></div>
+    </div>
+    <div class="sgroup"><h3>Quick add</h3>
+      <div class="srow"><div class="tx"><b>New items go to</b><span>Typing a space, like “gym 7pm #life”, still wins.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.qaSpace} onchange={changed} aria-label="Quick add space"><option value="active">The space you are in</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Shortcuts</b><span>Change them under Keyboard.</span></div><div class="ctl"><button class="btn" onclick={() => go('keys')}>Open Keyboard</button></div></div>
+    </div>
+    <div class="sgroup"><h3>Taskbar and Widgets</h3>
+      <div class="notyet"><Icon name="info" size={14} /><span>The jump list and the Widgets card arrive with <b>taskbar and widgets</b>. These choices are kept until then.</span></div>
+      <div class="srow"><div class="tx"><b>Jump list</b><span>Right-click the TimeStack icon on the taskbar for New event, Today and Start focus.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.jumplist} onchange={changed} aria-label="Jump list" /></div></div>
+      <div class="srow"><div class="tx"><b>Widgets card</b><span>Your next events and tasks on the Windows Widgets board (Win+W).</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.widgets} onchange={changed} aria-label="Widgets card" /></div></div>
+    </div>
+  {:else if app.section === 'appearance'}
+    <h2>Appearance</h2><p class="sintro">How TimeStack looks. Changes apply right away. Space colors are under <button class="linkbtn" onclick={() => go('spaces')}>Spaces</button>.</p>
+    <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Theme</b><span>Follow Windows, or always light or dark.</span></div><div class="ctl"><div class="seg" role="group" aria-label="Theme">{#each [['system', 'Windows setting'], ['light', 'Light'], ['dark', 'Dark']] as [v, l] (v)}<button type="button" aria-pressed={S.theme === v} onclick={() => { app.settings.theme = v as typeof S.theme; changed(); }}>{l}</button>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>Accent color</b><span>The main button, the selection, today’s date and the progress ring.</span></div><div class="ctl"><div class="accents"><button type="button" class="def" aria-pressed={!S.accent} onclick={() => { app.settings.accent = ''; changed(); }}>Windows blue</button>{#each PALETTE.filter((c) => c !== '#0F6CBD' && c !== '#7A7574') as c (c)}<button type="button" class="sw" style="background:{c}" aria-label="Accent {c}" aria-pressed={S.accent === c} onclick={() => { app.settings.accent = c; changed(); }}></button>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>Density</b><span>Compact fits more on screen.</span></div><div class="ctl"><div class="seg" role="group" aria-label="Density">{#each [['comfortable', 'Comfortable'], ['compact', 'Compact']] as [v, l] (v)}<button type="button" aria-pressed={S.density === v} onclick={() => { app.settings.density = v as typeof S.density; changed(); }}>{l}</button>{/each}</div></div></div>
+    </div>
+  {:else if app.section === 'access'}
+    <h2>Accessibility</h2><p class="sintro">TimeStack follows Windows contrast themes. These make it easier to read and use.</p>
+    <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Text size</b><span>Everything in the window grows with it.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.textSize} onchange={changed} aria-label="Text size">{#each [100, 110, 125, 150, 175, 200] as n (n)}<option value={n}>{n} %</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Reduce motion</b><span>No sliding or fading.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.reduceMotion} onchange={changed} aria-label="Reduce motion" /></div></div>
+      <div class="srow"><div class="tx"><b>Stronger borders</b><span>Darker lines around cards, rows and buttons.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.strongBorders} onchange={changed} aria-label="Stronger borders" /></div></div>
+      <div class="srow"><div class="tx"><b>Underline links</b></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.underlineLinks} onchange={changed} aria-label="Underline links" /></div></div>
+    </div>
+  {:else if app.section === 'lang'}
+    <h2>Language and region</h2><p class="sintro">How dates and times are written.</p>
+    <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Language</b><span>More languages come later.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lang} onchange={changed} aria-label="Language"><option value="en-US">English (United States)</option></select></div></div>
+      <div class="srow"><div class="tx"><b>Time format</b><span>Now: {t(nowMinutes())}</span></div><div class="ctl"><div class="seg" role="group" aria-label="Time format">{#each [[false, '24-hour'], [true, '12-hour']] as [v, l] (l)}<button type="button" aria-pressed={S.h12 === v} onclick={() => { app.settings.h12 = v as boolean; changed(); }}>{l}</button>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>Date format</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.dateFmt} onchange={changed} aria-label="Date format"><option value="us">Tue, Nov 24</option><option value="eu">Tue 24 Nov</option><option value="iso">2026-11-24</option></select></div></div>
+      <div class="srow"><div class="tx"><b>First day of the week</b></div><div class="ctl"><div class="seg" role="group" aria-label="Week starts on">{#each [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']] as [v, l] (v)}<button type="button" aria-pressed={S.weekStart === v} onclick={() => { app.settings.weekStart = v as number; changed(); }}>{l}</button>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>Region</b><span>For public holidays, which arrive with a later build.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.region} onchange={changed} aria-label="Region">{#each [['US', 'United States'], ['GB', 'United Kingdom'], ['CA', 'Canada'], ['AU', 'Australia'], ['PH', 'Philippines'], ['DE', 'Germany'], ['JP', 'Japan']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+    </div>
+  {:else if app.section === 'keys'}
+    <h2>Keyboard</h2><p class="sintro">Click a shortcut, then press the new keys.</p>
+    <div class="sgroup">
+      {#each KEY_ROWS as [k, l, d] (k)}
+        <div class="srow"><div class="tx"><b>{l}</b><span>{rec === k ? recMsg : d}</span></div><div class="ctl">
+          <span class="kbds">{#each app.settings.keys[k].split('+') as p, i (i)}{#if i}+{/if}<span class="kbd">{p}</span>{/each}</span>
+          <button class="btn" onclick={() => record(k)} aria-pressed={rec === k}>{rec === k ? 'Recording…' : 'Change'}</button></div></div>
+      {/each}
+      {#if recMsg && !rec}<div class="smsg">{recMsg}</div>{/if}
+      <div class="srow"><div class="tx"><b>Reset shortcuts</b></div><div class="ctl"><button class="btn" onclick={() => { app.settings.keys = { ...KEY_DEFAULTS }; changed(); toast('Shortcuts reset.'); }}>Reset</button></div></div>
+    </div>
+    <table class="stbl"><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody>{#each FIXED as [k, d] (k)}<tr><td><span class="kbd">{k}</span></td><td>{d}</td></tr>{/each}</tbody></table>
+  {:else if app.section === 'notifications'}
+    <h2>Notifications</h2><p class="sintro">TimeStack uses Windows notifications, so Focus and Do not disturb apply too.</p>
+    <div class="notyet"><Icon name="info" size={14} /><span>Reminders arrive with the <b>reminders</b> feature; these choices are kept until then.</span></div>
+    <div class="sgroup"><h3>Events</h3>
+      <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.remind} onchange={changed} aria-label="Event reminders" /></div></div>
+      <div class="srow"><div class="tx"><b>Remind me</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.lead} onchange={changed} aria-label="Reminder time">{#each [[0, 'At the start'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.digestAt} onchange={changed} aria-label="Digest time">{#each ['06:30', '07:00', '07:30', '08:00', '08:30'] as v (v)}<option value={v}>{v}</option>{/each}</select><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.digest} onchange={changed} aria-label="Morning digest" /></div></div>
+    </div>
+    <div class="sgroup"><h3>Quiet</h3>
+      <div class="srow"><div class="tx"><b>Quiet hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}.` : 'Turn on to pick the hours.'}</span></div><div class="ctl">
+        {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label="Quiet from">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:12.5px">to</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label="Quiet until">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
+        <input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Quiet hours" /></div></div>
+      <div class="srow"><div class="tx"><b>Sound</b></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.sound} onchange={changed} aria-label="Sound" /></div></div>
+    </div>
+  {:else if app.section === 'spaces'}
+    <h2>Spaces</h2><p class="sintro">Spaces split your calendars, mail and reminders into parts of your life. A space’s color is used for its events, dots and icons. Its <b>active hours</b> are when you are usually in it: TimeStack can switch to it then.</p>
+    <div class="snow">{#if act}<span class="dot sp-{act.id}"></span>{/if}<span>Right now ({DOW[new Date().getDay()]} {t(nowMinutes())}) the active hours point to <b>{act ? act.name : 'no space'}</b>.{S.autoSwitch ? '' : ' Switching is off, so you pick the space yourself.'}</span></div>
+    <div class="sgroup">
+      {#each app.spaces as sp, i (sp.id)}
+        <div class="spacerow sp-{sp.id}">
+          <button type="button" class="swatchbtn" aria-label="Change the color of {sp.name}" aria-expanded={pick === sp.id} onclick={() => (pick = pick === sp.id ? null : sp.id)}></button>
+          <input class="sname" value={sp.name} aria-label="Name of the space" maxlength="24" onchange={(e) => rename(sp, (e.target as HTMLInputElement).value)} />
+          <button type="button" class="schedbtn" aria-expanded={sched === sp.id} title="Active hours: {summary(sp.schedule)}" onclick={() => (sched = sched === sp.id ? null : sp.id)}><Icon name="snooze" size={14} /><span class="t">{summary(sp.schedule)}</span><span class="chev">{sched === sp.id ? '▲' : '▼'}</span></button>
+          <span class="cnt">Goal <select class="ssel" aria-label="Weekly goal for {sp.name}" value={sp.goalHours ?? 0} onchange={(e) => putSpace({ ...sp, goalHours: Number((e.target as HTMLSelectElement).value) || null })}>{#each [0, 2, 4, 6, 8, 10, 14, 20, 25, 30, 35, 40, 45] as h (h)}<option value={h}>{h ? `${h} h a week` : 'None'}</option>{/each}</select></span>
+          <span class="acts"><button type="button" class="btn ghost sm" aria-label="Move {sp.name} up" disabled={i === 0} onclick={() => move(sp, -1)}>↑</button><button type="button" class="btn ghost sm" aria-label="Move {sp.name} down" disabled={i === app.spaces.length - 1} onclick={() => move(sp, 1)}>↓</button><button type="button" class="btn ghost sm" onclick={() => delSpace(sp)}>Delete</button></span>
+        </div>
+        {#if pick === sp.id}
+          <div class="picker">{#each PALETTE as c (c)}<button type="button" class="sw" style="background:{c}" aria-label="Color {c}" aria-pressed={c.toLowerCase() === sp.color.toLowerCase()} onclick={() => setColor(sp, c)}></button>{/each}<label>Custom <input type="color" value={sp.color} onchange={(e) => setColor(sp, (e.target as HTMLInputElement).value)} /></label></div>
+        {/if}
+        {#if sched === sp.id}
+          {@const cur = presetOf(sp.schedule)}{@const first = dayOrder.find((d) => sp.schedule[d])}
+          <div class="schedpanel">
+            <div class="hd"><b>Active hours for {sp.name}</b><span>Tick the days you are in {sp.name} and set the hours for each. Where two spaces overlap, the one higher in the list wins.</span></div>
+            <div class="presets"><span>Start from</span>{#each PRESETS as [k, l] (k)}<button type="button" class="btn sm" aria-pressed={cur === k} onclick={() => putSpace({ ...sp, schedule: preset(k) })}>{l}</button>{/each}</div>
+            <div class="days">
+              {#each dayOrder as d (d)}
+                {@const r = sp.schedule[d]}
+                <label><input type="checkbox" checked={!!r} onchange={(e) => setDay(sp, d, (e.target as HTMLInputElement).checked)} />{DOWL[d]}</label>
+                {#if r}
+                  <select class="ssel" aria-label="{DOWL[d]} from" value={r.from} onchange={(e) => setFrom(sp, d, Number((e.target as HTMLSelectElement).value))}>{#each halfHours(0, 1410, S.h12) as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
+                  <span class="to">to</span>
+                  <select class="ssel" aria-label="{DOWL[d]} until" value={r.to} onchange={(e) => setTo(sp, d, Number((e.target as HTMLSelectElement).value))}>{#each halfHours(30, 1440, S.h12) as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
+                {:else}<span class="off">Not active</span>{/if}
+              {/each}
+            </div>
+            {#if first !== undefined && sp.schedule.filter(Boolean).length > 1}<div><button type="button" class="btn sm" onclick={() => copyDay(sp, first)}>Use {DOWL[first]}’s hours on every ticked day</button></div>{/if}
+            <div class="holdrow"><div class="tx"><b>Hold notifications outside these hours</b><span>Reminders from {sp.name} wait until its hours start.</span></div><input type="checkbox" class="switch" role="switch" checked={sp.hold} onchange={(e) => putSpace({ ...sp, hold: (e.target as HTMLInputElement).checked })} aria-label="Hold notifications" /></div>
+          </div>
+        {/if}
+        {#if spaceMsg.startsWith(sp.id + '|')}<div class="smsg">{spaceMsg.split('|')[1]}</div>{/if}
+      {/each}
+      <div class="srow"><div class="tx"><b>Add a space</b><span>For example Health, Family or School.</span></div><div class="ctl"><input class="sinput" placeholder="Name" maxlength="24" aria-label="New space name" bind:value={newName} onkeydown={(e) => { if (e.key === 'Enter') void addSpace(); }} /><button type="button" class="btn primary" onclick={addSpace}>Add space</button></div></div>
+      {#if spaceMsg.startsWith('add|')}<div class="smsg">{spaceMsg.split('|')[1]}</div>{/if}
+    </div>
+    <div class="sgroup"><h3>Behavior</h3>
+      <div class="srow"><div class="tx"><b>Switch spaces on a schedule</b><span>When a space’s active hours start, the title bar switches to it. You can still pick another space by hand.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.autoSwitch} onchange={changed} aria-label="Switch spaces on a schedule" /></div></div>
+      <div class="srow"><div class="tx"><b>Show other spaces as busy</b><span>Inside a space, events from the others appear as gray busy time with no details.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.busyOthers} onchange={changed} aria-label="Show other spaces as busy" /></div></div>
+    </div>
+  {:else if app.section === 'accounts'}
+    <h2>Accounts</h2><p class="sintro">Your connected accounts, and the space each calendar belongs to.</p>
+    <div class="sgroup"><div class="srow"><div class="tx"><b>Add an account</b><span>Google, Microsoft 365 or Outlook.com, iCloud, or any IMAP mailbox and CalDAV calendar.</span></div><div class="ctl"><button type="button" class="btn primary" onclick={() => (app.dialog = { kind: 'account' })}>Add account</button></div></div></div>
+    <table class="stbl"><thead><tr><th>Calendar</th><th>Account</th><th>Space</th></tr></thead><tbody>
+      {#each app.calendars as c (c.id)}<tr><td><span class="dot {c.space ? 'sp-' + c.space : ''}"></span> {c.name}</td><td>{c.source === 'local' ? 'TimeStack' : c.account}<small>{c.source === 'local' ? 'on this PC' : c.source}</small></td>
+        <td>{#if c.source === 'local'}<span style="color:var(--muted);font-size:12.5px">Each event keeps the space it was added in</span>{:else}<select class="ssel" aria-label="Space for {c.name}" value={c.space ?? ''} onchange={(e) => { c.space = (e.target as HTMLSelectElement).value || null; backend.saveCalendar($state.snapshot(c)).catch(fail); }}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>{/if}</td></tr>{/each}
+    </tbody></table>
+  {:else if app.section === 'calset'}
+    <h2>Calendar</h2><p class="sintro">How the calendar is laid out.</p>
+    <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Week starts on</b></div><div class="ctl"><div class="seg" role="group" aria-label="Week starts on">{#each [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']] as [v, l] (v)}<button type="button" aria-pressed={S.weekStart === v} onclick={() => { app.settings.weekStart = v as number; changed(); }}>{l}</button>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>Open the calendar in</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.calView} onchange={changed} aria-label="Calendar view"><option value="last">The view you used last</option><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="agenda">Agenda</option></select></div></div>
+      <div class="srow"><div class="tx"><b>Default event length</b><span>For new events, and for quick add when no length is given.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.evLen} onchange={changed} aria-label="Default event length">{#each [[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], [90, '1 hour 30 minutes']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Second time zone</b><span>A second clock beside the hours.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.tz2} onchange={changed} aria-label="Second time zone">{#each [['', 'Off'], ['UTC', 'UTC'], ['America/New_York', 'New York'], ['America/Los_Angeles', 'Los Angeles'], ['Europe/London', 'London'], ['Europe/Berlin', 'Berlin'], ['Asia/Manila', 'Manila'], ['Asia/Tokyo', 'Tokyo'], ['Australia/Sydney', 'Sydney']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+    </div>
+  {:else if app.section === 'mailset'}
+    <h2>Mail</h2><p class="sintro">Reading and sending. These apply once a mailbox is connected.</p>
+    <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Block remote images</b><span>Senders can’t tell you opened their email. You can still show images in a single email.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
+      <div class="srow"><div class="tx"><b>Undo send</b><span>How long a sent email waits so you can take it back.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [5, 10, 20, 30] as v (v)}<option value={v}>{v} seconds</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Mark as read</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.markRead} onchange={changed} aria-label="Mark as read">{#each ['When opened', 'After 3 seconds', 'Never'] as v (v)}<option value={v}>{v}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Screen new senders</b><span>The first email from someone new waits in the Screener until you allow or block them.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.screener} onchange={changed} aria-label="Screen new senders" /></div></div>
+    </div>
+  {:else if app.section === 'ai'}
+    <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
+    <div class="notyet"><Icon name="info" size={14} /><span>The AI features arrive with the <b>AI</b> feature. Keys are never stored by this page; they will go to Windows Credential Manager.</span></div>
+    <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>
+    <div class="sgroup"><h3>Provider</h3>
+      <div class="srow"><div class="tx"><b>Provider</b><span>Who runs the model.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
+      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}</b><span>Kept in Windows Credential Manager, never in TimeStack’s files.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} /></div></div>{/if}
+      {#if prov.url}<div class="srow"><div class="tx"><b>Server address</b><span>{prov.local ? 'Where the model server on this PC listens.' : 'The base address of the OpenAI-compatible API.'}</span></div><div class="ctl"><input class="sinput wide" aria-label="Server address" value={S.aiUrl[prov.id] ?? prov.url} onchange={(e) => { app.settings.aiUrl = { ...S.aiUrl, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>{/if}
+      <div class="srow"><div class="tx"><b>Model</b><span>{prov.id === 'anthropic' ? 'Claude Opus 5.5 is the default.' : 'The model to use.'}</span></div><div class="ctl"><input class="sinput" aria-label="Model" value={S.aiModel[prov.id] ?? ''} placeholder="Model name" onchange={(e) => { app.settings.aiModel = { ...S.aiModel, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>
+      <div class="provnote"><Icon name={prov.local ? 'lock' : 'shield'} size={14} /><span>{prov.local ? `Runs on this PC through ${prov.short}. Nothing leaves your computer.` : `Requests go to ${prov.short} under your own account and its data terms. Only the item you point at is sent.`}</span></div>
+    </div>
+    <div class="sgroup"><h3>Where it can help</h3>
+      <div class="srow"><div class="tx"><b>Spaces</b><span>AI only sees mail and events from the spaces ticked here.</span></div><div class="ctl"><div class="aispaces">{#each app.spaces as sp (sp.id)}<label><input type="checkbox" checked={S.aiSpaces[sp.id] !== false} onchange={(e) => { app.settings.aiSpaces = { ...S.aiSpaces, [sp.id]: (e.target as HTMLInputElement).checked }; changed(); }} /><span class="dot sp-{sp.id}"></span>{sp.name}</label>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>Show what will be sent</b><span>The first time each kind of request runs, see exactly what leaves your PC.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiPreview} onchange={changed} aria-label="Show what will be sent" /></div></div>
+    </div>
+  {:else if app.section === 'storage'}
+    <h2>Storage</h2><p class="sintro">What TimeStack keeps on this PC.</p>
+    <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Database</b><span>Your events, tasks, habits, spaces and settings: {mb(app.dbBytes)}.</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>Open folder</button></div></div>
+      <div class="srow"><div class="tx"><b>Offline mail</b><span>How much mail is kept on this PC for search and reading offline.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.offlineMail} onchange={changed} aria-label="Offline mail">{#each [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All mail']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Download attachments</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.attDl} onchange={changed} aria-label="Download attachments"><option value="opened">When I open them</option><option value="all">All, for offline use</option></select></div></div>
+    </div>
+  {:else if app.section === 'backup'}
+    <h2>Backup and restore</h2><p class="sintro">Backups hold your settings, spaces, habits and the events kept on this PC. Calendars and mail come back from their accounts.</p>
+    <div class="notyet"><Icon name="info" size={14} /><span>Encrypted backups arrive with the <b>storage, backup and import</b> feature. The database itself is in the data folder under Storage.</span></div>
+    <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Back up automatically</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupEvery} onchange={changed} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option></select><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.backupAuto} onchange={changed} aria-label="Back up automatically" /></div></div>
+      <div class="srow"><div class="tx"><b>Keep</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupKeep} onchange={changed} aria-label="Keep backups">{#each [['7', 'The last 7'], ['30', 'The last 30'], ['all', 'All of them']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+    </div>
+  {:else if app.section === 'import'}
+    <h2>Import</h2><p class="sintro">Bring in calendars and mail from other apps.</p>
+    <div class="notyet"><Icon name="info" size={14} /><span>Import from Outlook, Thunderbird and .ics files arrives with the <b>storage, backup and import</b> feature.</span></div>
+  {:else if app.section === 'about'}
+    <h2>About</h2>
+    <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>Version {app.version} · Preview · Windows 11, 64-bit</span><span>All your calendars and mail, sorted into spaces.</span></div><button class="btn" onclick={() => open(REPO + '/blob/main/CHANGELOG.md')}><Icon name="ext" size={14} />What’s new</button></div></div>
+    <div class="sgroup"><h3>Updates</h3>
+      <div class="srow"><div class="tx"><b>Check for updates</b><span role="status">{check === 'checking' ? 'Checking for updates…' : check === 'done' ? 'Updates are not set up in this build yet: TimeStack has no published release to check against.' : 'Not checked yet.'}</span></div><div class="ctl"><button type="button" class="btn" disabled={check === 'checking'} onclick={checkUpdates}>{check === 'checking' ? 'Checking…' : 'Check for updates'}</button></div></div>
+      <div class="srow"><div class="tx"><b>Automatic updates</b><span>{{ ask: 'TimeStack checks once a day and asks before installing.', install: 'TimeStack checks once a day and installs when you are not busy.', off: 'No automatic checks. Use Check for updates.' }[S.updates]}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.updates} onchange={changed} aria-label="Automatic updates"><option value="ask">Ask before installing</option><option value="install">Install automatically</option><option value="off">Off</option></select></div></div>
+      <div class="srow"><div class="tx"><b>Get preview builds</b><span>New versions a little before everyone else. They can have rough edges.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.beta} onchange={changed} aria-label="Get preview builds" /></div></div>
+      <div class="provnote"><Icon name="shield" size={14} /><span>Every update is signed. TimeStack checks the signature and the file before installing, and an update never touches your settings, mail or calendars.</span></div>
+    </div>
+    <div class="sgroup"><h3>Support TimeStack</h3>
+      <div class="srow"><div class="tx"><b>Star on GitHub</b><span>Stars help other people find TimeStack.</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO)}><Icon name="starO" size={14} />Star on GitHub</button></div></div>
+      <div class="srow"><div class="tx"><b>Buy me a coffee</b><span>TimeStack is free, with every feature.</span></div><div class="ctl"><button class="btn primary" onclick={() => open(SUPPORT)}><Icon name="heart" size={14} />Support</button></div></div>
+      <div class="srow"><div class="tx"><b>Report a problem or suggest a feature</b><span>Opens a new issue on GitHub. Nothing is sent by itself.</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO + '/issues/new/choose')}><Icon name="ext" size={14} />Open an issue</button></div></div>
+    </div>
+    <div class="sgroup"><h3>Details</h3>
+      <div class="srow"><div class="tx"><b>License</b><span>Free and open source under the Apache License 2.0.</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO + '/blob/main/LICENSE')}>License</button></div></div>
+      <div class="srow"><div class="tx"><b>Your data</b><span>{app.dataDir}. No telemetry.</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>Open folder</button></div></div>
+      <div class="srow"><div class="tx"><b>Built with</b><span>Rust, Tauri 2, WebView2 and Svelte.</span></div><div class="ctl"></div></div>
+      <div class="srow"><div class="tx"><b>Reset settings</b><span>Put every setting back the way it started. Spaces and events stay.</span></div><div class="ctl"><button type="button" class="btn" onclick={resetAll}>Reset</button></div></div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+</style>

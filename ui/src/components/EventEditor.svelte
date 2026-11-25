@@ -1,0 +1,75 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Icon from './Icon.svelte';
+  import { app, saveItem, deleteItem, spaceOf } from '../lib/state.svelte';
+  import { fmtT } from '../lib/time';
+  import { ICONS, type Item } from '../lib/types';
+
+  // Feature doc: docs/features/20-event-editing-and-quick-add.md
+  const start = app.editor as Item;
+  const isNew = !app.items.some((i) => i.id === start.id);
+  let it = $state<Item>({ ...start, tags: [...start.tags] });
+  let allDay = $state(start.start === null);
+  let err = $state('');
+  let title = $state<HTMLInputElement>();
+  onMount(() => title?.focus());
+
+  const steps = Array.from({ length: 97 }, (_, i) => i * 15);
+  const t = (m: number) => (m === 1440 ? 'midnight' : fmtT(m, app.settings.h12));
+  const conflicts = $derived(allDay || it.kind === 'task' ? [] : app.items.filter((o) => o.id !== it.id && o.date === it.date && o.start !== null && o.end !== null && (o.start ?? 0) < (it.end ?? 0) && (o.end ?? 0) > (it.start ?? 0)));
+
+  async function save() {
+    if (!it.title.trim()) { err = 'Give it a title.'; return; }
+    const out: Item = { ...it, title: it.title.trim() };
+    if (allDay) { out.start = null; out.end = null; }
+    else {
+      out.start = out.start ?? 540; out.end = out.end ?? out.start + app.settings.evLen;
+      if ((out.end ?? 0) <= (out.start ?? 0)) { err = 'It must end after it starts.'; return; }
+    }
+    if (out.endDate && out.endDate <= out.date) out.endDate = null;
+    if (out.kind === 'task') out.icon = 'task'; else if (out.kind === 'focus' && out.icon === 'meet') out.icon = 'focus';
+    app.editor = null;
+    await saveItem(out, isNew ? `Added “${out.title}”.` : undefined);
+    if (!isNew) app.cal.sel = out.id;
+  }
+  async function remove() { app.editor = null; await deleteItem(start); }
+</script>
+
+<div class="scrim" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) app.editor = null; }}>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edT" style="width:min(560px,100%)">
+    <div class="modal-h"><div><h3 id="edT">{isNew ? 'New event' : 'Edit'}</h3><p>Saved to {app.calendars.find((c) => c.id === it.calendar)?.name ?? 'this PC'}.</p></div></div>
+    <div class="modal-b">
+      <div class="form">
+        <label for="ed-title">Title</label><input id="ed-title" class="sinput" bind:this={title} bind:value={it.title} onkeydown={(e) => { if (e.key === 'Enter') void save(); }} />
+        <span class="lbl" style="font-size:12.5px;color:var(--muted);font-weight:600">Type</span>
+        <div class="seg" role="group" aria-label="Type">{#each [['event', 'Event'], ['task', 'Task'], ['focus', 'Focus']] as [k, l] (k)}<button type="button" aria-pressed={it.kind === k} onclick={() => (it.kind = k as Item['kind'])}>{l}</button>{/each}</div>
+        <label for="ed-date">Date</label>
+        <div class="line"><input id="ed-date" type="date" class="sinput" bind:value={it.date} /><label style="display:flex;gap:6px;align-items:center;font-weight:400;color:var(--fg)"><input type="checkbox" bind:checked={allDay} />All day</label>
+          {#if allDay}<span style="font-size:12.5px;color:var(--muted)">until</span><input type="date" class="sinput" aria-label="Last day" value={it.endDate ?? ''} onchange={(e) => (it.endDate = (e.target as HTMLInputElement).value || null)} />{/if}</div>
+        {#if !allDay}
+          <label for="ed-from">Time</label>
+          <div class="line"><select id="ed-from" class="ssel" value={it.start ?? 540} onchange={(e) => { const s = Number((e.target as HTMLSelectElement).value); const len = (it.end ?? 0) - (it.start ?? 0) || app.settings.evLen; it.start = s; it.end = Math.min(s + len, 1440); }}>{#each steps.slice(0, 96) as m (m)}<option value={m}>{t(m)}</option>{/each}</select>
+            <span style="font-size:12.5px;color:var(--muted)">to</span>
+            <select class="ssel" aria-label="End" value={it.end ?? 570} onchange={(e) => (it.end = Number((e.target as HTMLSelectElement).value))}>{#each steps.slice(1) as m (m)}<option value={m}>{t(m)}</option>{/each}</select></div>
+        {/if}
+        <label for="ed-space">Space</label>
+        <select id="ed-space" class="ssel" value={it.space ?? ''} onchange={(e) => (it.space = (e.target as HTMLSelectElement).value || null)}><option value="">Every space</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
+        {#if it.kind !== 'task'}
+          <span style="font-size:12.5px;color:var(--muted);font-weight:600">Icon</span>
+          <div class="line">{#each ICONS.filter((x) => x !== 'task') as name (name)}<button type="button" class="btn icon sm" aria-label={name} aria-pressed={it.icon === name} style={it.icon === name ? 'border-color:var(--accent);color:var(--accent)' : ''} onclick={() => (it.icon = name)}><Icon {name} size={14} /></button>{/each}</div>
+        {:else}
+          <label for="ed-est">Estimate</label>
+          <select id="ed-est" class="ssel" value={it.estimate ?? 0} onchange={(e) => (it.estimate = Number((e.target as HTMLSelectElement).value) || null)}>{#each [0, 10, 15, 30, 45, 60, 90, 120] as m (m)}<option value={m}>{m ? `${m} minutes` : 'None'}</option>{/each}</select>
+        {/if}
+        <label for="ed-where">Where</label><input id="ed-where" class="sinput" bind:value={it.location} />
+        <label for="ed-notes">Notes</label><textarea id="ed-notes" class="sinput ssig" bind:value={it.notes}></textarea>
+      </div>
+      {#if conflicts.length}<p class="callout" style="margin:0">Overlaps {conflicts.map((c) => `“${c.title}” (${t(c.start ?? 0)})`).join(', ')}{conflicts.some((c) => spaceOf(c) !== (it.space ?? '')) ? ', in another space' : ''}.</p>{/if}
+    </div>
+    <div class="modal-f">
+      {#if !isNew}<button class="btn ghost" style="color:var(--danger)" onclick={remove}>Delete</button>{/if}
+      <span class="grow err-text" role="alert">{err}</span>
+      <button class="btn" onclick={() => (app.editor = null)}>Cancel</button><button class="btn primary" onclick={save}>Save</button>
+    </div>
+  </div>
+</div>

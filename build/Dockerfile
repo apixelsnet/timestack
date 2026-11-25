@@ -1,0 +1,29 @@
+# Build image for TimeStack: the pinned Rust toolchain plus cargo-xwin for the
+# Windows MSVC target, cargo-deny for dependency checks, minisign for test
+# releases, and Node for the Svelte front end. The first layers match
+# Huedra's image, so the server reuses them.
+FROM rust:1.99.1-bookworm
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends clang lld llvm minisign \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN rustup component add rustfmt clippy \
+ && rustup target add x86_64-pc-windows-msvc
+
+ARG CARGO_XWIN_VERSION=0.23.1
+ARG CARGO_DENY_VERSION=0.20.2
+ARG CARGO_ABOUT_VERSION=0.9.2
+RUN cargo install --locked "cargo-xwin@${CARGO_XWIN_VERSION}" "cargo-deny@${CARGO_DENY_VERSION}" \
+ && cargo install --locked --features cli "cargo-about@${CARGO_ABOUT_VERSION}" \
+ && rm -rf /usr/local/cargo/registry
+
+# cargo-xwin downloads Microsoft's C runtime and Windows SDK files under
+# Microsoft's free terms (docs/features/30-packaging-and-updates.md).
+ENV XWIN_ACCEPT_LICENSE=1 \
+    XWIN_CACHE_DIR=/xwin-cache
+
+ARG NODE_VERSION=24.16.0
+RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+  | tar -xJ -C /usr/local --strip-components=1 \
+ && node --version

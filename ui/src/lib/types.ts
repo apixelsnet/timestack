@@ -1,0 +1,141 @@
+// Shapes shared with the Rust side (serde camelCase). Feature doc: docs/features/03-window-shell.md
+
+export type Nav = 'today' | 'calendar' | 'mail' | 'settings';
+export type ItemKind = 'event' | 'task' | 'focus';
+export type IconName = 'meet' | 'call' | 'fit' | 'food' | 'travel' | 'focus' | 'build' | 'game' | 'health' | 'home' | 'star' | 'task';
+export const ICONS: IconName[] = ['meet', 'call', 'fit', 'food', 'travel', 'focus', 'build', 'game', 'health', 'home', 'star', 'task'];
+
+export interface HourRange { from: number; to: number }
+export type Schedule = (HourRange | null)[];
+
+export interface Space {
+  id: string;
+  name: string;
+  color: string;
+  schedule: Schedule;
+  hold: boolean;
+  goalHours: number | null;
+}
+
+export interface Item {
+  id: string;
+  kind: ItemKind;
+  title: string;
+  calendar: string;
+  space: string | null;
+  date: string;
+  endDate: string | null;
+  start: number | null;
+  end: number | null;
+  icon: IconName;
+  location: string;
+  notes: string;
+  tags: string[];
+  done: boolean;
+  estimate: number | null;
+  fromEmail: boolean;
+  updated: number;
+}
+
+export interface Calendar {
+  id: string;
+  name: string;
+  source: 'local' | 'google' | 'microsoft' | 'caldav' | 'ics';
+  account: string;
+  color: string | null;
+  space: string | null;
+  visible: boolean;
+  readOnly: boolean;
+}
+
+export interface Habit { id: string; title: string; space: string; perWeek: number; minutes: number; done: string[] }
+export interface Countdown { id: string; title: string; date: string; space: string }
+export interface QuickAdd { title: string; date: string; start: number | null; minutes: number; space: string | null; task: boolean }
+
+export interface Bootstrap {
+  version: string;
+  dataDir: string;
+  device: string;
+  today: string;
+  settings: Partial<Settings>;
+  spaces: Space[];
+  calendars: Calendar[];
+  habits: Habit[];
+  countdowns: Countdown[];
+  dbBytes: number;
+}
+
+export interface Keys { palette: string; quick: string; global: string }
+
+export interface Settings {
+  theme: 'system' | 'light' | 'dark';
+  accent: string;
+  density: 'comfortable' | 'compact';
+  weekStart: number;
+  h12: boolean;
+  dateFmt: 'us' | 'iso' | 'eu';
+  region: string;
+  lang: string;
+  startView: Nav;
+  autostart: boolean;
+  startMode: 'tray' | 'open';
+  onClose: 'tray' | 'quit';
+  keepReady: boolean;
+  qaSpace: string;
+  calView: 'last' | 'day' | 'week' | 'month' | 'agenda';
+  evLen: number;
+  tz2: string;
+  remind: boolean;
+  lead: number;
+  digest: boolean;
+  digestAt: string;
+  quiet: boolean;
+  quietFrom: number;
+  quietTo: number;
+  sound: boolean;
+  mailNotify: Record<string, string>;
+  blockImages: boolean;
+  undoSecs: number;
+  markRead: string;
+  screener: boolean;
+  autoSwitch: boolean;
+  busyOthers: boolean;
+  aiOn: boolean;
+  aiProvider: string;
+  aiModel: Record<string, string>;
+  aiUrl: Record<string, string>;
+  aiSpaces: Record<string, boolean>;
+  aiPreview: boolean;
+  updates: 'ask' | 'install' | 'off';
+  beta: boolean;
+  keys: Keys;
+  jumplist: boolean;
+  widgets: boolean;
+  taskbarFocus: boolean;
+  textSize: number;
+  reduceMotion: boolean;
+  strongBorders: boolean;
+  underlineLinks: boolean;
+  offlineMail: string;
+  attDl: string;
+  backupAuto: boolean;
+  backupEvery: string;
+  backupKeep: string;
+  balTab: 'goals' | 'actual';
+  focusMin: number;
+}
+
+export const KEY_DEFAULTS: Keys = { palette: 'Ctrl+K', quick: 'N', global: 'Ctrl+Alt+Space' };
+
+export function defaultSettings(): Settings {
+  return {
+    theme: 'system', accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', region: 'US', lang: 'en-US',
+    startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
+    calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
+    quietTo: 7, sound: true, mailNotify: {}, blockImages: true, undoSecs: 10, markRead: 'When opened', screener: true,
+    autoSwitch: false, busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
+    aiUrl: {}, aiSpaces: {}, aiPreview: true, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
+    widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
+    offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', balTab: 'goals', focusMin: 25,
+  };
+}

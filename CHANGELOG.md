@@ -1,0 +1,15 @@
+# Changelog
+
+Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATCH`.
+
+## Unreleased
+
+### Added
+- **Spaces** with colors, day-by-day active hours (presets: Any time; Weekdays, 9 to 6; Evenings and weekends; Weekends only; Never), weekly goals, reordering, and switching on a schedule.
+- **Today**: progress ring, up next, the day's timeline with free time and stacks, tasks, habits, countdowns, the week's balance against goals, and wins.
+- **Calendar**: day, week, month and agenda views; free time; stacks; load per day; drag to move; event editor; lenses; type filters; a second time zone.
+- **Quick add** in plain words (**N**), and the **command palette** (**Ctrl+K**).
+- **Focus timer**, **habits** with streaks and planning into free time, and **countdowns**.
+- **Tray agent**: start with Windows quietly or with the window, keep running when the window closes, keep the window ready.
+- `timestack add` and `timestack agenda` on the command line.
+- Settings: General, Appearance, Accessibility, Language and region, Keyboard (rebindable shortcuts), Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About.

@@ -1,0 +1,22 @@
+# 11 — Design
+
+Phase 1.
+
+## Scope
+- Windows 11 look: Fluent neutrals, Segoe UI, Fluent-style icons, components, motion. The authority for every screen.
+
+## Notes
+- Type scale: page title 28/600, pane title 20/600, section and card headers 14/600, body 14/400, captions 12.
+- Corners: 4 px controls, 8 px cards. Spacing: side panes 16 px 10 px; content 24 px 32 px 32 px; setting rows at least 64 px tall, 12 px 16 px padding; settings content at most 900 px wide.
+- Solid colors only: no gradients, no tinted surfaces. Accent `#005FB8` light, `#60CDFF` dark, or the user's choice. Space colors are the user's; text on them is chosen by contrast.
+- Motion 150–250 ms ease-out; none with Reduce motion.
+- Tokens live at the top of `ui/src/styles/app.css`.
+
+## Done when
+Every screen uses only the tokens and components named here.
+
+## Result (2026-11-25) — first build
+Code: `ui/src/styles/app.css` (the prototype's tokens and components, light and dark), `ui/src/lib/look.ts`, `ui/src/lib/icons.ts`, `crates/timestack/icons/` (app icon: three stacked bars on Windows blue).
+- Tokens are the CSS variables at the top of `app.css` (not a separate `tokens.css`).
+
+Verified in Chromium and in the exe: light and dark themes, accent, density.

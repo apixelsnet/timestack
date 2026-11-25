@@ -1,0 +1,254 @@
+<script lang="ts">
+  import Icon from '../components/Icon.svelte';
+  import {
+    app, spaceOf, spaceName, calById, visibility, itemsOn, isPast, LENSES, ensureRange, saveUi, newItem, saveItem, deleteItem,
+    toggleDone, inSpace, saveCountdown, toast, fail,
+  } from '../lib/state.svelte';
+  import { backend } from '../lib/backend';
+  import { stacks, freeGaps, loadWord } from '../lib/day';
+  import { DOW, MON, MONL, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
+  import type { Item } from '../lib/types';
+  import type { CalView } from '../lib/state.svelte';
+
+  const H0 = 7, H1 = 24;
+  const ROW = $derived(app.settings.density === 'compact' ? 36 : 46);
+  const h12 = $derived(app.settings.h12);
+  const t = (m: number) => fmtT(m, h12);
+  const cursor = $derived(parseKey(app.cal.cursor));
+  const TYPES: [string, string][] = [['event', 'Events'], ['task', 'Tasks'], ['focus', 'Focus'], ['email', 'From email']];
+
+  const days = $derived.by(() => {
+    if (app.cal.view === 'day') return [app.cal.cursor];
+    const ws = startOfWeek(cursor, app.settings.weekStart);
+    return [0, 1, 2, 3, 4, 5, 6].map((i) => keyOf(addDays(ws, i)));
+  });
+  const weekHeads = $derived([0, 1, 2, 3, 4, 5, 6].map((i) => DOW[(i + app.settings.weekStart) % 7]));
+
+  const label = $derived.by(() => {
+    const v = app.cal.view;
+    if (v === 'week') { const ws = parseKey(days[0]), we = parseKey(days[6]); return [MONL[ws.getMonth()], `${MON[ws.getMonth()]} ${ws.getDate()} – ${ws.getMonth() !== we.getMonth() ? MON[we.getMonth()] + ' ' : ''}${we.getDate()}`]; }
+    if (v === 'day') return [fmtDay(cursor), String(cursor.getFullYear())];
+    if (v === 'month') return [MONL[cursor.getMonth()], String(cursor.getFullYear())];
+    return ['Agenda', `from ${fmtDay(cursor)}`];
+  });
+
+  function setView(v: CalView) { app.cal.view = v; saveUi(); void ensureRange(); }
+  function go(delta: number) {
+    const v = app.cal.view, c = cursor;
+    app.cal.cursor = v === 'day' ? addKey(app.cal.cursor, delta) : v === 'week' ? addKey(app.cal.cursor, 7 * delta) : v === 'agenda' ? addKey(app.cal.cursor, 14 * delta) : keyOf(new Date(c.getFullYear(), c.getMonth() + delta, 1));
+    void ensureRange();
+  }
+  function goToday() { app.cal.cursor = app.today; void ensureRange(); }
+  function openDay(k: string) { app.cal.cursor = k; app.cal.view = 'day'; saveUi(); void ensureRange(); }
+
+  const shown = (k: string) => itemsOn(k).map((it) => ({ it, mode: visibility(it) })).filter((x): x is { it: Item; mode: 'full' | 'busy' } => x.mode !== null);
+  function load(k: string) {
+    const m = itemsOn(k).filter((it) => it.start !== null && it.kind !== 'task' && visibility(it) === 'full').reduce((a, it) => a + Math.max(0, Math.min(it.end ?? 0, 1200) - Math.max(it.start ?? 0, 480)), 0);
+    return loadWord(m);
+  }
+  function gapsFor(k: string) {
+    if (k < app.today) return [];
+    const busy = shown(k).filter((x) => x.it.start !== null).map((x) => ({ from: x.it.start ?? 0, to: x.it.end ?? 0 }));
+    const from = k === app.today ? Math.max(480, Math.ceil(app.now / 15) * 15) : 480;
+    return freeGaps(busy, from, 1260, 60);
+  }
+  const hourLabel = (hr: number) => (h12 ? `${((hr + 11) % 12) + 1} ${hr < 12 ? 'AM' : 'PM'}` : t(hr * 60));
+  const tz2Offset = $derived.by(() => {
+    if (!app.settings.tz2) return null;
+    try {
+      const now = new Date();
+      const there = new Date(now.toLocaleString('en-US', { timeZone: app.settings.tz2 }));
+      return Math.round((there.getTime() - now.getTime()) / 60000);
+    } catch { return null; }
+  });
+
+  // detail
+  const sel = $derived(app.cal.sel ? app.items.find((i) => i.id === app.cal.sel) ?? null : null);
+
+  // new event at a time
+  async function newAt(k: string, start: number, len?: number) {
+    const l = len ?? app.settings.evLen;
+    app.editor = await newItem({ date: k, start, end: Math.min(start + l, 1440) });
+  }
+  function onColDbl(e: MouseEvent, k: string) {
+    if ((e.target as HTMLElement).closest('.ev,.freeblk')) return;
+    const y = e.offsetY; const m = Math.floor((H0 * 60 + (y / ROW) * 60) / 15) * 15;
+    void newAt(k, Math.min(m, 1425));
+  }
+
+  // drag to move (docs/features/20-event-editing-and-quick-add.md)
+  let drag = $state<{ id: string; x: number; y: number; dx: number; dy: number; w: number; moved: boolean } | null>(null);
+  function down(e: PointerEvent, it: Item) {
+    if (e.button !== 0 || calById(it.calendar)?.readOnly) return;
+    const col = (e.currentTarget as HTMLElement).parentElement;
+    drag = { id: it.id, x: e.clientX, y: e.clientY, dx: 0, dy: 0, w: col?.offsetWidth ?? 100, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function move(e: PointerEvent) {
+    if (!drag) return;
+    drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
+    if (Math.abs(drag.dx) > 4 || Math.abs(drag.dy) > 4) drag.moved = true;
+  }
+  async function up(it: Item) {
+    const d = drag; drag = null;
+    if (!d) return;
+    if (!d.moved) { app.cal.sel = it.id; return; }
+    const dMin = Math.round(((d.dy / ROW) * 60) / 15) * 15, dDay = app.cal.view === 'day' ? 0 : Math.round(d.dx / d.w);
+    if (!dMin && !dDay) return;
+    const len = (it.end ?? 0) - (it.start ?? 0);
+    const start = Math.max(0, Math.min(1440 - len, (it.start ?? 0) + dMin));
+    await saveItem({ ...it, date: addKey(it.date, dDay), start, end: start + len }, `Moved “${it.title}” to ${fmtDayKey(addKey(it.date, dDay))}, ${t(start)}.`);
+  }
+  const dragStyle = (id: string) => (drag && drag.id === id && drag.moved ? `transform:translate(${app.cal.view === 'day' ? 0 : Math.round(drag.dx / drag.w) * drag.w}px, ${Math.round(((drag.dy / ROW) * 60) / 15) * 15 * (ROW / 60)}px);z-index:5` : '');
+
+  async function countdownFor(it: Item) {
+    try {
+      await saveCountdown({ id: await backend.newId(), title: it.title, date: it.date, space: spaceOf(it) || (app.spaces[0]?.id ?? '') });
+      toast(`Counting down to “${it.title}” on Today.`);
+    } catch (e) { fail(e); }
+  }
+  async function toggleCal(id: string) {
+    const c = calById(id); if (!c) return;
+    c.visible = !c.visible;
+    await backend.saveCalendar($state.snapshot(c)).catch(fail);
+  }
+</script>
+
+<aside class="calside" class:open={app.cal.side}>
+  <div>
+    {#if app.space === 'all'}
+      <div class="toggle-row">Pick a space in the title bar to hide the others, or to show them as gray busy time.</div>
+    {:else}
+      <label class="toggle-row"><input type="checkbox" bind:checked={app.settings.busyOthers} /><span>Show other spaces as busy while in {spaceName(app.space)}</span></label>
+    {/if}
+  </div>
+  <div><h4>Calendars</h4>
+    {#each app.calendars as c (c.id)}
+      <label class="cal {c.space ? 'sp-' + c.space : ''}" style={c.space ? '' : '--c:var(--accent)'}><input type="checkbox" checked={c.visible} onchange={() => toggleCal(c.id)} /><span class="box"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" style="stroke:var(--surface)" stroke-width="2.4" /></svg></span>{c.name}<em>{c.space ? spaceName(c.space) : 'Each event’s own space'}</em></label>
+    {/each}
+  </div>
+  <div><h4>Lenses</h4>
+    {#each LENSES as l (l.id)}<button class="lens" aria-pressed={app.cal.lens === l.id} onclick={() => (app.cal.lens = app.cal.lens === l.id ? null : l.id)}><Icon name="filter" size={14} />{l.name}</button>{/each}
+  </div>
+</aside>
+
+<div class="calmain">
+  <div class="bar">
+    <button class="btn icon side-toggle" aria-label="Calendars and lenses" onclick={() => (app.cal.side = !app.cal.side)}><Icon name="sliders" size={14} /></button>
+    <h2>{label[0]} <span>{label[1]}</span></h2>
+    <button class="btn icon" aria-label="Previous" onclick={() => go(-1)}>‹</button>
+    <button class="btn" onclick={goToday}>Today</button>
+    <button class="btn icon" aria-label="Next" onclick={() => go(1)}>›</button>
+    <div class="seg" role="group" aria-label="View">{#each ['day', 'week', 'month', 'agenda'] as v (v)}<button aria-pressed={app.cal.view === v} onclick={() => setView(v as CalView)}>{v[0].toUpperCase() + v.slice(1)}</button>{/each}</div>
+    <span class="grow"></span>
+    <button class="btn" onclick={() => newAt(app.cal.view === 'day' ? app.cal.cursor : app.today, Math.max(480, Math.ceil(app.now / 30) * 30))}>New event</button>
+    <label class="search"><Icon name="search" size={14} /><span class="sr">Search calendar</span><input bind:value={app.cal.q} placeholder="Search" autocomplete="off" /></label>
+  </div>
+  <div class="bar2">
+    <div role="group" aria-label="Show" style="display:flex;gap:6px;flex-wrap:wrap">
+      {#each TYPES as [k, l] (k)}<button class="chip" aria-pressed={app.cal.types.includes(k)} onclick={() => (app.cal.types = app.cal.types.includes(k) ? app.cal.types.filter((x) => x !== k) : [...app.cal.types, k])}>{l}</button>{/each}
+    </div>
+    <span class="grow"></span><span style="font-size:12px;color:var(--faint)">Dashed green is free time. Click it to plan something; double-click any time to add an event.</span>
+  </div>
+  <div class="calbody">
+    {#if app.cal.view === 'week' || app.cal.view === 'day'}
+      <div class="wk" style="--n:{days.length};--row:{ROW}px">
+        <div class="wk-h"></div>
+        {#each days as k (k)}
+          {@const d = parseKey(k)}{@const L = load(k)}
+          <div class="wk-h dh {k === app.today ? 'today' : ''}" role="button" tabindex="0" title="Open day" onclick={() => openDay(k)} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}><span class="d"><span>{DOW[d.getDay()]}</span><b>{d.getDate()}</b></span><span class="load"><i style="--p:{Math.round(L.p * 100)}%"></i>{L.word}</span></div>
+        {/each}
+        <div class="ad-label">all day</div>
+        {#each days as k (k)}
+          <div class="ad">{#each shown(k).filter((x) => x.it.start === null && x.mode === 'full') as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {x.it.kind === 'task' ? 'task' : ''} {x.it.done ? 'done' : ''}" onclick={() => (app.cal.sel = x.it.id)}><span class="t"><Icon name={x.it.kind === 'task' ? (x.it.done ? 'check' : 'task') : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}</div>
+        {/each}
+        <div class="gut" style="height:{(H1 - H0) * ROW}px">
+          {#each Array.from({ length: H1 - H0 - 1 }, (_, i) => H0 + 1 + i) as hr (hr)}<span class="hr" style="top:{(hr - H0) * ROW}px">{hourLabel(hr)}{#if tz2Offset !== null}<br /><small style="color:var(--faint)">{t((((hr * 60 + tz2Offset) % 1440) + 1440) % 1440)}</small>{/if}</span>{/each}
+        </div>
+        {#each days as k (k)}
+          {@const list = shown(k).filter((x) => x.it.start !== null)}
+          <div class="dcol {k === app.today ? 'today' : ''}" role="grid" tabindex="-1" style="height:{(H1 - H0) * ROW}px" ondblclick={(e) => onColDbl(e, k)} onpointermove={move}>
+            {#each gapsFor(k) as g (g.from)}
+              <button class="freeblk" style="top:{((g.from - H0 * 60) / 60) * ROW + 2}px;height:{((g.to - g.from) / 60) * ROW - 5}px" title="Plan something here" onclick={() => newAt(k, g.from)}>Free {fmtDur(g.to - g.from)}</button>
+            {/each}
+            {#each stacks(list, (x) => ({ from: x.it.start ?? 0, to: x.it.end ?? 0 })) as cl, ci (ci)}
+              {@const cs = Math.min(...cl.map((p) => p.x.it.start ?? 0))}{@const ce = Math.max(...cl.map((p) => p.x.it.end ?? 0))}{@const ck = k + '|' + cs}
+              {#if cl.length > 1 && cl.every((p) => p.x.mode === 'full') && !app.cal.expanded.includes(ck)}
+                {@const sp = spaceOf(cl[0].x.it)}
+                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" style="top:{((cs - H0 * 60) / 60) * ROW + 1}px;height:{((ce - cs) / 60) * ROW - 4}px;left:2px;width:calc(100% - 5px)" aria-label="Stack of {cl.length} items. Open it" onclick={() => (app.cal.expanded = [...app.cal.expanded, ck])}><span class="n">Stack · {cl.length}</span><span class="lst">{#each cl as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}</span></button>
+              {:else}
+                {#each cl as p (p.x.it.id)}
+                  {@const it = p.x.it}{@const top = ((Math.max(it.start ?? 0, H0 * 60) - H0 * 60) / 60) * ROW + 1}{@const ht = Math.max((((it.end ?? 0) - Math.max(it.start ?? 0, H0 * 60)) / 60) * ROW - 4, 20)}{@const w = 100 / p.lanes}
+                  {#if p.x.mode === 'busy'}
+                    <div class="ev busy" style="top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>Busy · {spaceName(spaceOf(it))}</span></span></div>
+                  {:else}
+                    <button class="ev sp-{spaceOf(it)} {it.kind === 'focus' ? 'focus' : ''} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''} {app.cal.sel === it.id ? 'sel' : ''} {drag?.id === it.id && drag.moved ? 'dragging' : ''}"
+                      style="top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id)}"
+                      aria-label="{it.title}, {t(it.start ?? 0)} to {t(it.end ?? 0)}"
+                      onpointerdown={(e) => down(e, it)} onpointermove={move} onpointerup={() => up(it)} onkeydown={(e) => { if (e.key === 'Enter') app.cal.sel = it.id; }}>
+                      <span class="t"><Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} /><span>{it.title}</span></span><span class="w">{t(it.start ?? 0)}–{t(it.end ?? 0)}</span></button>
+                  {/if}
+                {/each}
+                {#if cl.length > 1 && app.cal.expanded.includes(ck)}<button class="collapse-btn" style="top:{Math.max(0, ((cs - H0 * 60) / 60) * ROW - 9)}px;right:6px" onclick={() => (app.cal.expanded = app.cal.expanded.filter((x) => x !== ck))}>Stack them</button>{/if}
+              {/if}
+            {/each}
+            {#if k === app.today}<div class="now" style="top:{((app.now - H0 * 60) / 60) * ROW}px" aria-hidden="true"></div>{/if}
+          </div>
+        {/each}
+      </div>
+    {:else if app.cal.view === 'month'}
+      {@const start = startOfWeek(new Date(cursor.getFullYear(), cursor.getMonth(), 1), app.settings.weekStart)}
+      <div class="mo">
+        {#each weekHeads as h (h)}<div class="mh">{h}</div>{/each}
+        {#each Array.from({ length: 42 }, (_, i) => i) as i (i)}
+          {@const d = addDays(start, i)}{@const k = keyOf(d)}{@const list = shown(k).filter((x) => x.mode === 'full').sort((a, b) => (a.it.start ?? -1) - (b.it.start ?? -1))}
+          <div class="mc {d.getMonth() !== cursor.getMonth() ? 'out' : ''} {k === app.today ? 'today' : ''}" role="button" tabindex="0" aria-label="{fmtDay(d)}, {list.length} items" onclick={(e) => { if (!(e.target as HTMLElement).closest('.ev')) openDay(k); }} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}>
+            <span class="n">{d.getDate()}</span>
+            {#each list.slice(0, 3) as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {isPast(x.it) ? 'past' : ''}" onclick={() => { app.cal.sel = x.it.id; }}><span class="t"><Icon name={x.it.kind === 'task' ? 'task' : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}
+            {#if list.length > 3}<span class="more">+{list.length - 3} more</span>{/if}
+          </div>
+        {/each}
+      </div>
+    {:else}
+      <div class="ag">
+        {#each Array.from({ length: 14 }, (_, i) => addKey(app.cal.cursor, i)) as k (k)}
+          {@const list = shown(k).filter((x) => x.mode === 'full').sort((a, b) => (a.it.start ?? -1) - (b.it.start ?? -1))}
+          {#if list.length}
+            {@const d = parseKey(k)}
+            <div class="ag-day"><h4>{DOW[d.getDay()]} {d.getDate()}<span>{MON[d.getMonth()]}{k === app.today ? ' · today' : ''}</span></h4><div class="ag-list">
+              {#each list as x (x.it.id)}<button class="ag-it sp-{spaceOf(x.it)}" style={isPast(x.it) ? 'opacity:.55' : ''} onclick={() => (app.cal.sel = x.it.id)}><span class="w">{x.it.start !== null ? t(x.it.start) + '–' + t(x.it.end ?? 0) : 'all day'}</span><span class="ic"><Icon name={x.it.kind === 'task' ? 'task' : x.it.icon} size={14} /></span><span class="ttl">{x.it.title}</span><span class="src">{calById(x.it.calendar)?.name ?? ''}</span></button>{/each}
+            </div></div>
+          {/if}
+        {/each}
+      </div>
+    {/if}
+  </div>
+</div>
+
+{#if sel}
+  {@const it = sel}{@const sp = spaceOf(it)}{@const c = calById(it.calendar)}
+  <aside class="detail">
+    <div class="det-h"><button class="btn ghost sm" onclick={() => (app.cal.sel = null)}>✕ Close</button><span class="grow"></span><span class="kbd">Esc</span></div>
+    {#if !inSpace(sp)}
+      <div class="det"><h4>Busy · {spaceName(sp)}</h4><p class="callout">Details stay hidden while you are in {spaceName(app.space)}. Choose All in the title bar to see it.</p></div>
+    {:else}
+      <div class="det">
+        <div><span class="pill sp-{sp}"><Icon name={it.icon} size={12} /> {spaceName(sp)}</span><h4 style="margin-top:8px">{it.title}</h4>
+          <div class="when">{fmtDayKey(it.date)}{it.endDate ? ' – ' + fmtDayKey(it.endDate) : ''} · {it.start !== null ? `${t(it.start)}–${t(it.end ?? 0)}` : 'all day'}</div></div>
+        <div class="rows">
+          <div class="row"><span>Calendar</span><span>{c?.name ?? it.calendar}</span></div>
+          <div class="row"><span>Type</span><span>{it.kind === 'task' ? 'Task' : it.kind === 'focus' ? 'Focus block' : 'Event'}{it.estimate ? ' · ' + fmtDur(it.estimate) : ''}</span></div>
+          {#if it.location}<div class="row"><span>Where</span><span>{it.location}</span></div>{/if}
+          {#if it.notes}<div class="row"><span>Notes</span><span>{it.notes}</span></div>{/if}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? 'Mark not done' : 'Mark done'}</button>{/if}
+          {#if !c?.readOnly}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags] })}>Edit</button>{/if}
+          <button class="btn" onclick={() => countdownFor(it)}>Count down</button>
+          {#if !c?.readOnly}<button class="btn ghost" style="color:var(--danger)" onclick={() => deleteItem(it)}>Delete</button>{/if}
+        </div>
+        {#if c && c.source !== 'local'}<p class="callout">Edits made here go back to {c.account || c.name}.</p>{/if}
+      </div>
+    {/if}
+  </aside>
+{/if}

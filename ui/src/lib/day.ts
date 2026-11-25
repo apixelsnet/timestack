@@ -1,0 +1,43 @@
+// Free time, stacks and load: the same rules as timestack-core/src/day.rs.
+// Feature doc: docs/features/08-calendar-views.md
+
+export interface Span { from: number; to: number }
+
+export function freeGaps(busy: Span[], from: number, to: number, minLen: number): Span[] {
+  const list = busy.filter((b) => b.to > from && b.from < to).sort((a, b) => a.from - b.from);
+  const gaps: Span[] = [];
+  let cur = from;
+  for (const b of list) {
+    if (b.from > cur) gaps.push({ from: cur, to: Math.min(b.from, to) });
+    cur = Math.max(cur, b.to);
+  }
+  if (cur < to) gaps.push({ from: cur, to });
+  return gaps.filter((g) => g.to - g.from >= minLen);
+}
+
+export interface Placed<T> { x: T; lane: number; lanes: number }
+
+/** Groups overlapping spans into stacks; each stack is a list with lanes. */
+export function stacks<T>(list: T[], span: (x: T) => Span): Placed<T>[][] {
+  const sorted = [...list].sort((a, b) => span(a).from - span(b).from || span(b).to - span(a).to);
+  const out: Placed<T>[][] = [];
+  let cur: Placed<T>[] = [];
+  let end = -1;
+  let laneEnds: number[] = [];
+  const close = () => { for (const p of cur) p.lanes = laneEnds.length; if (cur.length) out.push(cur); cur = []; laneEnds = []; };
+  for (const x of sorted) {
+    const s = span(x);
+    if (cur.length && s.from >= end) close();
+    let lane = laneEnds.findIndex((e) => e <= s.from);
+    if (lane < 0) { lane = laneEnds.length; laneEnds.push(s.to); } else laneEnds[lane] = s.to;
+    cur.push({ x, lane, lanes: 1 });
+    end = cur.length === 1 ? s.to : Math.max(end, s.to);
+  }
+  close();
+  return out;
+}
+
+export function loadWord(minutes: number): { word: string; p: number } {
+  const word = minutes === 0 ? 'Free' : minutes <= 180 ? 'Light' : minutes <= 360 ? 'Busy' : 'Packed';
+  return { word, p: Math.min(minutes / 540, 1) };
+}
