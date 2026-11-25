@@ -37,6 +37,8 @@ Everything is stored in one SQLite database in `%LOCALAPPDATA%\TimeStack`; passw
 
 Download `TimeStack-<version>-setup.exe` (installs for your user, no administrator rights) or `TimeStack-<version>-portable.zip` (unzip anywhere; it keeps its data in the `data` folder beside it) from the [releases](https://github.com/apixelsnet/timestack/releases). TimeStack checks for updates once a day and asks before installing (Settings › About). Every update is signed; settings, mail and calendars are never touched.
 
+On Linux, `TimeStack-<version>-x86_64.AppImage` runs on desktops with WebKitGTK 4.1 (GNOME, KDE); a Flatpak manifest is in `deploy/flatpak`. A macOS build (.dmg) is made by the macOS workflow. Both are previews: they are built and tested here, but not yet run on those desktops.
+
 ## Command line
 
 ```

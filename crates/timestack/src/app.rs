@@ -41,7 +41,17 @@ fn secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_win::CredentialManager)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+fn secrets() -> Box<dyn timestack_os::Secrets> {
+    Box::new(timestack_linux::SystemSecrets)
+}
+
+#[cfg(target_os = "macos")]
+fn secrets() -> Box<dyn timestack_os::Secrets> {
+    Box::new(timestack_mac::SystemSecrets)
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_os::MemorySecrets::default())
 }
@@ -365,6 +375,7 @@ pub fn handle_uri(app: &AppHandle, uri: &str) {
 }
 
 /// The jump list's tasks, as `(label, link)`.
+#[cfg(windows)]
 pub const JUMP_TASKS: [(&str, &str); 4] = [
     ("New event", "timestack:new-event"),
     ("New email", "timestack:new-mail"),

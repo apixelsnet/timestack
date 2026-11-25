@@ -1,6 +1,6 @@
 # Privacy
 
-TimeStack keeps everything on your PC, in `%LOCALAPPDATA%\TimeStack`: the database (`timestack.db`) and the log (`logs\`). Export .ics writes a file to your Downloads folder. Backups are written, encrypted, to the folder you choose (Documents\TimeStack Backups at first). Settings › Import reads Thunderbird's `prefs.js` and Local Folders, and only the files you pick. The window's own storage (WebView2) is in `%LOCALAPPDATA%\net.apixels.timestack`.
+TimeStack keeps everything on your PC, in `%LOCALAPPDATA%\TimeStack` (on Linux `~/.local/share/timestack`, on macOS `~/Library/Application Support/TimeStack`; a portable copy uses the `data` folder beside it): the database (`timestack.db`) and the log (`logs\`). Export .ics writes a file to your Downloads folder. Backups are written, encrypted, to the folder you choose (Documents\TimeStack Backups at first). Settings › Import reads Thunderbird's `prefs.js` and Local Folders, and only the files you pick. The window's own storage (WebView2) is in `%LOCALAPPDATA%\net.apixels.timestack`.
 
 TimeStack connects only to the servers of accounts you add:
 

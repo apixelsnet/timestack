@@ -402,6 +402,7 @@ try {
     await page.locator('.msg', { hasText: 'Seed message' }).click();
     await page.locator('.mread-bar').getByRole('button', { name: /Star/ }).click();
     await page.waitForTimeout(1500);
+    await page.locator('.msg', { hasText: 'Seed message' }).filter({ hasText: 'Starred' }).waitFor({ timeout: 20000 }).catch(() => {});
     const starRow = (await page.locator('.msg', { hasText: 'Seed message' }).textContent()) ?? '';
     const toasts = (await page.locator('.toast').allTextContents()).join(' | ');
     check('star is set on the server', starRow.includes('Starred') && !toasts.includes('said'), `${starRow.slice(0, 60)} | ${toasts}`);

@@ -1,6 +1,7 @@
 # Security
 
 - TimeStack runs as the signed-in user, never elevated.
+- On Linux, secrets are kept in the Secret Service (GNOME Keyring or KWallet), and on macOS in the Keychain, under the service "TimeStack".
 - Account passwords are kept in Windows Credential Manager as generic credentials named `TimeStack/<account id>`, never in TimeStack's files or log.
 - Google and Microsoft sign-in uses OAuth 2.0 with PKCE and a loopback redirect on `127.0.0.1` with a random state; the listener closes after one answer or 5 minutes. `TIMESTACK_MOCK_PROVIDER`, for tests, accepts only `http://127.0.0.1:` addresses.
 - Email HTML is cleaned (no scripts, forms, frames or event handlers) and shown in a sandboxed frame without scripts whose content policy blocks remote images unless you show them. Links in mail open in your browser, and only http, https and mailto links. Attachments open only when you click them, from `%LOCALAPPDATA%\TimeStack\attachments`.

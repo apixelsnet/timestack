@@ -5,7 +5,7 @@ set -euo pipefail
 
 target=x86_64-pc-windows-msvc
 locked=--locked
-linux_crates=(-p timestack-core -p timestack-store -p timestack-win -p timestack-os -p timestack-calendar -p timestack-mail -p timestack-ai -p timestack-server)
+linux_crates=(-p timestack-core -p timestack-store -p timestack-win -p timestack-os -p timestack-calendar -p timestack-mail -p timestack-ai -p timestack-server -p timestack-linux -p timestack-mac -p timestack)
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -46,5 +46,23 @@ size=$(stat -c %s "$exe")
 echo "$size of 15000000 bytes"
 [ "$size" -le 15000000 ] || { echo "timestack.exe is larger than 15 MB" >&2; exit 1; }
 
+step "build (linux app)"
+cargo build --release $locked -p timestack
+linux_exe="${CARGO_TARGET_DIR:-target}/release/timestack"
+
+step "smoke (linux app under a virtual display)"
+smoke=$(mktemp -d)
+TIMESTACK_DATA_DIR="$smoke" "$linux_exe" --version
+TIMESTACK_DATA_DIR="$smoke" "$linux_exe" add "Smoke test fri 10:00 1h"
+TIMESTACK_DATA_DIR="$smoke" "$linux_exe" agenda --days 7 | grep -q "Smoke test"
+set +e
+TIMESTACK_DATA_DIR="$smoke" xvfb-run -a timeout 20 "$linux_exe" --tray > "$smoke/run.log" 2>&1
+code=$?
+set -e
+grep -iE "panicked|error" "$smoke/run.log" || true
+[ "$code" = 124 ] || { echo "the Linux app exited with $code instead of running"; cat "$smoke/run.log"; exit 1; }
+echo "the Linux app ran for 20 seconds"
+
 step "package (portable zip, installer, release files)"
 bash build/package.sh "$exe" "${CARGO_TARGET_DIR:-target}/package"
+bash build/appimage.sh "$linux_exe" "${CARGO_TARGET_DIR:-target}/package"

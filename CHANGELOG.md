@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **Linux** (preview): the same app on Linux with the Secret Service, desktop notifications, an AppImage and a Flatpak manifest. **macOS** (preview): the Keychain, notifications, and a workflow that builds a signed, notarized .dmg.
 - **TimeStack account and devices** on your own sync server (axum and Postgres): spaces, tasks, TimeStack's own events, habits, countdowns and settings sync between PCs; private subscribe links per space; a booking page that turns requests into events.
 - **AI** (optional): Summarize, Draft reply and Find dates in mail, Ask about your plans and Write my brief on Today, Check connection; Anthropic (Claude Opus 5.5 by default), OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server; per-space switches and a preview of what is sent; a read-only local MCP server (`timestack mcp`).
 - **Installer and portable zip**, and **updates**: a daily check, Ask before installing (default), Install automatically or Off, signed releases, the Update available dialog with what's new, and `timestack update`.

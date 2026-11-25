@@ -1,0 +1,37 @@
+# Flatpak manifest for TimeStack (GNOME runtime, which has WebKitGTK 4.1).
+# Build: flatpak-builder --user --install build deploy/flatpak/net.apixels.timestack.yml
+# Feature doc: docs/features/34-linux.md
+app-id: net.apixels.timestack
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: timestack
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.StatusNotifierWatcher
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+  build-args:
+    - --share=network
+modules:
+  - name: timestack
+    buildsystem: simple
+    build-commands:
+      - cd ui && npm ci && npm run build
+      - cargo build --release --locked -p timestack
+      - install -Dm755 target/release/timestack /app/bin/timestack
+      - install -Dm644 build/linux/timestack.desktop /app/share/applications/net.apixels.timestack.desktop
+      - sed -i 's/^Icon=.*/Icon=net.apixels.timestack/' /app/share/applications/net.apixels.timestack.desktop
+      - install -Dm644 crates/timestack/icons/icon.png /app/share/icons/hicolor/256x256/apps/net.apixels.timestack.png
+    sources:
+      - type: dir
+        path: ../..
