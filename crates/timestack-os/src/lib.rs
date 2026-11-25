@@ -1,6 +1,6 @@
 //! What TimeStack needs from the operating system, as traits. Each system
-//! has its own side: `timestack-win` for Windows; macOS and Linux later
-//! (docs/features/33-macos.md, docs/features/34-linux.md).
+//! has its own side: `timestack-win` for Windows, `timestack-mac` for
+//! macOS and `timestack-linux` for Linux.
 //!
 //! Feature doc: docs/features/06-caldav-and-ics.md
 
