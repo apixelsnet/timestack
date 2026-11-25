@@ -300,6 +300,18 @@ impl Store {
         )?)
     }
 
+    /// How many emails are kept, and the bytes of their bodies and raw form.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn mail_size(&self) -> Result<(u64, u64)> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(raw)),0) + COALESCE(SUM(LENGTH(body_html)),0) + COALESCE(SUM(LENGTH(body_text)),0) FROM messages",
+            [],
+            |r| Ok((r.get::<_, i64>(0)?.unsigned_abs(), r.get::<_, i64>(1)?.unsigned_abs())),
+        )?)
+    }
+
     // ------------------------------------------------------------ screener
 
     /// `allow` or `block` for a sender, if decided.

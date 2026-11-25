@@ -175,6 +175,15 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mirror_now,
             commands::export_ics,
             commands::import_tasks,
+            commands::backup_status,
+            commands::backup_now,
+            commands::backup_password,
+            commands::backup_restore,
+            commands::mail_storage,
+            commands::mail_free_space,
+            commands::import_mail,
+            commands::import_mail_path,
+            commands::thunderbird_scan,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;

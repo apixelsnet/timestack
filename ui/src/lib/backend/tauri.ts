@@ -56,6 +56,15 @@ export function tauriBackend(): Backend {
     mirrorNow: () => invoke('mirror_now'),
     exportIcs: (space) => invoke('export_ics', { space }),
     importTasks: (account, token, space) => invoke('import_tasks', { account, token, space }),
+    backupStatus: () => invoke('backup_status'),
+    backupNow: () => invoke('backup_now'),
+    backupPassword: (password) => invoke('backup_password', { password }),
+    backupRestore: (path, password) => invoke('backup_restore', { path, password }),
+    mailStorage: () => invoke('mail_storage'),
+    mailFreeSpace: () => invoke('mail_free_space'),
+    importMail: (account, files) => invoke('import_mail', { account, files }),
+    importMailPath: (account, path) => invoke('import_mail_path', { account, path }),
+    thunderbirdScan: () => invoke('thunderbird_scan'),
     onMail: (handler) => {
       void listen<string>('mail-sent', (e) => handler('sent', e.payload));
       void listen<string>('mail-error', (e) => handler('error', e.payload));

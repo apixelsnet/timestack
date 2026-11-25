@@ -1,13 +1,13 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, settingsChanged, saveSpace, activeSpaceNow, toast, fail, saveUi, reloadData, spaceName } from '../lib/state.svelte';
+  import { app, settingsChanged, saveSpace, activeSpaceNow, toast, fail, saveUi, reloadData, spaceName, loadMail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
   import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
   import { DOWL, DOW, fmtT, halfHours, nowMinutes } from '../lib/time';
   import { comboOf, isModifier } from '../lib/keys';
-  import { KEY_DEFAULTS, defaultSettings, type HourRange, type Keys, type Schedule, type Space } from '../lib/types';
+  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type TbProfile, type HourRange, type Keys, type Schedule, type Space } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
@@ -159,6 +159,60 @@
     const o = app.settings.ooo;
     const problems = await backend.mailAutoReply(o.on, o.from, o.to, o.msg, []).catch((e) => [String(e)]);
     if (problems.length) toast(problems.join(' '));
+  }
+  // ---------------- import (docs/features/29-storage-backup-and-import.md)
+  const mailboxes = $derived(app.accounts.filter((a) => a.mail));
+  let importBox = $state('');
+  $effect(() => { if (!mailboxes.some((a) => a.id === importBox)) importBox = mailboxes[0]?.id ?? ''; });
+  let tb = $state<TbProfile[] | null>(null);
+  $effect(() => { if (app.section === 'import' && tb === null) void backend.thunderbirdScan().then((p) => (tb = p)).catch(() => (tb = [])); });
+  const said = ([added, skipped]: [number, number]) => `Imported ${added} ${added === 1 ? 'email' : 'emails'}${skipped ? `; ${skipped} were here already` : ''}.`;
+  async function pickMail(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    try {
+      const enc = await Promise.all(files.map(async (f) => {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return [f.name, btoa(bin)] as [string, string];
+      }));
+      toast(said(await backend.importMail(importBox, enc)));
+      await loadMail();
+    } catch (err) { fail(err); }
+  }
+  async function importTb(path: string) {
+    try { toast(said(await backend.importMailPath(importBox, path))); await loadMail(); } catch (err) { fail(err); }
+  }
+  // ---------------- storage and backup (docs/features/29-storage-backup-and-import.md)
+  let bk = $state<BackupStatus | null>(null);
+  let mailStore = $state<[number, number] | null>(null);
+  let pw1 = $state('');
+  let pw2 = $state('');
+  let restoring = $state('');
+  let backingUp = $state(false);
+  async function loadBackups() { bk = await backend.backupStatus().catch(() => null); }
+  $effect(() => { if (app.section === 'backup') void loadBackups(); if (app.section === 'storage') void backend.mailStorage().then((m) => (mailStore = m)).catch(() => {}); });
+  async function savePassword() {
+    if (pw1.length < 8) { toast('Use at least 8 characters.'); return; }
+    try { await backend.backupPassword(pw1); pw1 = ''; toast('Backup password set.'); await loadBackups(); } catch (e) { fail(e); }
+  }
+  async function backupNow() {
+    backingUp = true;
+    try { const p = await backend.backupNow(); toast(`Backed up to ${p.split(/[\\/]/).pop()}.`); await loadBackups(); } catch (e) { fail(e); } finally { backingUp = false; }
+  }
+  async function restore(path: string) {
+    try {
+      const r = await backend.backupRestore(path, pw2);
+      restoring = ''; pw2 = '';
+      await reloadData();
+      toast(`Restored ${r.items} ${r.items === 1 ? 'event or task' : 'events and tasks'}, ${r.spaces} spaces and ${r.others} habits and countdowns.`);
+      await loadBackups();
+    } catch (e) { fail(e); }
+  }
+  async function freeSpace() {
+    try { const n = await backend.mailFreeSpace(); mailStore = await backend.mailStorage(); toast(n ? `Removed the bodies of ${n} older emails.` : 'Nothing to remove.'); } catch (e) { fail(e); }
   }
   // ---------------- task imports (docs/features/21-tasks.md)
   let importFrom = $state('todoist');
@@ -436,18 +490,54 @@
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Database</b><span>Your events, tasks, habits, spaces and settings: {mb(app.dbBytes)}.</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>Open folder</button></div></div>
       <div class="srow"><div class="tx"><b>Offline mail</b><span>How much mail is kept on this PC for search and reading offline.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.offlineMail} onchange={changed} aria-label="Offline mail">{#each [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All mail']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Mail on this PC</b><span>{mailStore ? `${mailStore[0]} ${mailStore[0] === 1 ? 'email' : 'emails'}, ${mb(mailStore[1])}. Mail older than the offline period keeps its line in the list; its body is removed and read again from the server when opened.` : 'Counting…'}</span></div><div class="ctl"><button class="btn" onclick={freeSpace}>Free up space</button></div></div>
       <div class="srow"><div class="tx"><b>Download attachments</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.attDl} onchange={changed} aria-label="Download attachments"><option value="opened">When I open them</option><option value="all">All, for offline use</option></select></div></div>
     </div>
   {:else if app.section === 'backup'}
     <h2>Backup and restore</h2><p class="sintro">Backups hold your settings, spaces, habits and the events kept on this PC. Calendars and mail come back from their accounts.</p>
-    <div class="notyet"><Icon name="info" size={14} /><span>Encrypted backups arrive with the <b>storage, backup and import</b> feature. The database itself is in the data folder under Storage.</span></div>
+    <div class="sgroup"><h3>Password</h3>
+      <div class="srow"><div class="tx"><b>Backup password</b><span>{bk?.hasPassword ? 'Set. Backups are encrypted with it; keep it somewhere safe, as a backup cannot be opened without it.' : 'Backups are encrypted with a password of your choice. It is kept in Windows Credential Manager.'}</span></div><div class="ctl">
+        <input type="password" class="sinput" aria-label="New backup password" placeholder={bk?.hasPassword ? 'New password' : 'Password'} autocomplete="new-password" bind:value={pw1} />
+        <button class="btn" onclick={savePassword}>{bk?.hasPassword ? 'Change' : 'Set password'}</button></div></div>
+    </div>
+    <div class="sgroup"><h3>Where</h3>
+      <div class="srow"><div class="tx"><b>Backup folder</b><span>A folder on this PC, a USB drive, or a shared folder on your home server (\\server\share).</span></div><div class="ctl"><input class="sinput wide" aria-label="Backup folder" value={S.backupDir || bk?.dir || ''} onchange={(e) => { app.settings.backupDir = (e.target as HTMLInputElement).value.trim(); changed(); setTimeout(loadBackups, 600); }} /></div></div>
+      <div class="srow"><div class="tx"><b>Back up now</b><span>{bk?.last ? `Last backup ${new Date(bk.last).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'No backup yet.'}</span></div><div class="ctl"><button class="btn primary" disabled={!bk?.hasPassword || backingUp} onclick={backupNow}>{backingUp ? 'Backing up…' : 'Back up now'}</button></div></div>
+    </div>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Back up automatically</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupEvery} onchange={changed} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option></select><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.backupAuto} onchange={changed} aria-label="Back up automatically" /></div></div>
-      <div class="srow"><div class="tx"><b>Keep</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupKeep} onchange={changed} aria-label="Keep backups">{#each [['7', 'The last 7'], ['30', 'The last 30'], ['all', 'All of them']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Keep</b><span>Older backups are removed.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupKeep} onchange={changed} aria-label="Keep backups">{#each [['7', 'The last 7'], ['30', 'The last 30'], ['all', 'All of them']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+    </div>
+    <div class="sgroup"><h3>Restore</h3>
+      {#each bk?.files ?? [] as f (f.path)}
+        <div class="srow bkrow"><div class="tx"><b>{f.name}</b><span>{mb(f.bytes)}</span></div><div class="ctl">
+          {#if restoring === f.path}<input type="password" class="sinput" aria-label="Password for {f.name}" placeholder="Backup password" bind:value={pw2} /><button class="btn primary" onclick={() => restore(f.path)}>Restore</button><button class="btn ghost" onclick={() => (restoring = '')}>Cancel</button>
+          {:else}<button class="btn" onclick={() => { restoring = f.path; pw2 = ''; }}>Restore…</button>{/if}</div></div>
+      {:else}<p class="sintro">No backups in this folder. On a new PC, set the folder to where your backups are, then restore one.</p>{/each}
+      <div class="provnote"><Icon name="shield" size={14} /><span>Restoring puts back settings, spaces, habits, countdowns and TimeStack’s own events and tasks, over the ones with the same names. Add your accounts again to bring back their calendars and mail.</span></div>
     </div>
   {:else if app.section === 'import'}
-    <h2>Import</h2><p class="sintro">Bring in calendars and mail from other apps.</p>
-    <div class="notyet"><Icon name="info" size={14} /><span>Import from Outlook, Thunderbird and .ics files arrives with the <b>storage, backup and import</b> feature.</span></div>
+    <h2>Import</h2><p class="sintro">Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.</p>
+    <div class="sgroup"><h3>Files</h3>
+      <div class="srow"><div class="tx"><b>Calendar (.ics)</b><span>Events from a calendar file, such as one saved from Outlook (File › Save Calendar) or Thunderbird (Events and Tasks › Export).</span></div><div class="ctl"><button class="btn" onclick={() => (app.dialog = { kind: 'account', pick: 'file' })}><Icon name="import" size={14} />Import .ics</button></div></div>
+      <div class="srow"><div class="tx"><b>Email (.eml, .mbox)</b><span>Single emails (.eml, as Outlook and most apps save them) or whole mailboxes (.mbox).</span></div><div class="ctl">
+        {#if mailboxes.length}<select class="ssel" aria-label="Import email into" bind:value={importBox}>{#each mailboxes as a (a.id)}<option value={a.id}>{a.name} ({a.user})</option>{/each}</select>
+        <label class="btn"><Icon name="import" size={14} />Choose files<input type="file" multiple accept=".eml,.mbox,message/rfc822,application/mbox" aria-label="Email files" hidden onchange={pickMail} /></label>
+        {:else}<span class="muted">Add a mailbox under Accounts first.</span>{/if}</div></div>
+    </div>
+    <div class="sgroup"><h3>Thunderbird</h3>
+      {#if tb === null}<p class="sintro">Looking for Thunderbird…</p>
+      {:else if !tb.length}<p class="sintro">Thunderbird is not set up on this PC.</p>
+      {:else}{#each tb as p (p.name)}
+        {#each p.accounts as a (a.address + a.imap)}<div class="srow"><div class="tx"><b>{a.name}</b><span>{a.address} · {a.imap.replace(/^imaps?:\/\//, '')}</span></div><div class="ctl">{#if app.accounts.some((x) => x.user === a.address)}<span class="muted">Added</span>{:else}<button class="btn" onclick={() => (app.dialog = { kind: 'account', pick: 'imap', mailbox: { name: a.name, address: a.address, imap: a.imap, smtp: a.smtp } })}>Add mailbox</button>{/if}</div></div>{/each}
+        {#each p.folders as [name, path, bytes] (path)}<div class="srow"><div class="tx"><b>Local Folders › {name}</b><span>{mb(bytes)}</span></div><div class="ctl"><button class="btn" disabled={!mailboxes.length} onclick={() => importTb(path)}>Import</button></div></div>{/each}
+      {/each}
+      <div class="provnote"><Icon name="info" size={14} /><span>Mail on IMAP servers comes in by adding the mailbox; its password is not read from Thunderbird. Local Folders are copied into the Archive of {mailboxes.find((a) => a.id === importBox)?.name ?? 'the mailbox chosen above'}.</span></div>{/if}
+    </div>
+    <div class="sgroup"><h3>Outlook</h3>
+      <div class="srow"><div class="tx"><b>Outlook.com and Microsoft 365</b><span>Mail and calendars come in when you add the account. Nothing needs importing.</span></div><div class="ctl"><button class="btn" onclick={() => go('accounts')}>Accounts</button></div></div>
+      <div class="provnote"><Icon name="info" size={14} /><span>Outlook data files (.pst) cannot be read. From classic Outlook, save a calendar as .ics and emails as .eml, then import them above.</span></div>
+    </div>
   {:else if app.section === 'about'}
     <h2>About</h2>
     <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>Version {app.version} · Preview · Windows 11, 64-bit</span><span>All your calendars and mail, sorted into spaces.</span></div><button class="btn" onclick={() => open(REPO + '/blob/main/CHANGELOG.md')}><Icon name="ext" size={14} />What’s new</button></div></div>
