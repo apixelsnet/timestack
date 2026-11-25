@@ -10,6 +10,7 @@ mod app;
 mod cli;
 mod commands;
 mod mail;
+mod mirror;
 mod paths;
 mod providers;
 mod quick;

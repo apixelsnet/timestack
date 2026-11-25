@@ -167,6 +167,9 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mail_invite,
             commands::mail_unsubscribe,
             commands::mail_auto_reply,
+            commands::mirror_calendar,
+            commands::mirror_now,
+            commands::export_ics,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;

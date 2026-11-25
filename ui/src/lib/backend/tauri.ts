@@ -52,6 +52,9 @@ export function tauriBackend(): Backend {
     mailInvite: (id, answer) => invoke('mail_invite', { id, answer }),
     mailUnsubscribe: (id) => invoke('mail_unsubscribe', { id }),
     mailAutoReply: (on, from, to, message, accounts) => invoke('mail_auto_reply', { on, from, to, message, accounts }),
+    mirrorCalendar: (account, name) => invoke('mirror_calendar', { account, name }),
+    mirrorNow: () => invoke('mirror_now'),
+    exportIcs: (space) => invoke('export_ics', { space }),
     onMail: (handler) => {
       void listen<string>('mail-sent', (e) => handler('sent', e.payload));
       void listen<string>('mail-error', (e) => handler('error', e.payload));

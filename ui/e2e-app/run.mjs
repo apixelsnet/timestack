@@ -7,7 +7,7 @@
 // Feature docs: 03-window-shell, 06-caldav-and-ics, 20-event-editing-and-quick-add.
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -46,6 +46,8 @@ const mock = createServer((req, res) => {
     const base = `http://127.0.0.1:${mock.address().port}/`;
     if (u.pathname === '/auth') { res.writeHead(302, { Location: `${u.searchParams.get('redirect_uri')}?code=c1&state=${u.searchParams.get('state')}` }); return res.end(); }
     if (u.pathname === '/token') return json({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600, id_token: `h.${b64({ email: 'e2e@example.com' })}.s` });
+    if (u.pathname === '/google/calendars' && req.method === 'POST') return json({ id: 'mirror-cal' });
+    if (u.pathname === '/graph/me/calendars/C1/events' && req.method === 'POST') { const b = JSON.parse(body || '{}'); return json({ id: 'hold1', subject: b.subject, start: b.start, end: b.end, changeKey: 'h' }); }
     if (u.pathname === '/google/users/me/calendarList') return json({ items: [{ id: 'e2e@example.com', summary: 'E2E Google', accessRole: 'owner', primary: true }] });
     if (u.pathname.startsWith('/google/calendars/') && req.method === 'GET') return json({ items: [{ id: 'g1', status: 'confirmed', summary: 'Google e2e meeting', start: { dateTime: `${tomorrow}T10:00:00Z` }, end: { dateTime: `${tomorrow}T11:00:00Z` }, etag: '"1"' }] });
     if (u.pathname.startsWith('/google/calendars/')) { const b = JSON.parse(body || '{}'); return json({ id: req.method === 'POST' ? 'g2' : 'g1', status: 'confirmed', summary: b.summary, start: b.start, end: b.end, etag: '"2"' }); }
@@ -155,6 +157,29 @@ try {
   await page.locator('.mread-bar').getByRole('button', { name: 'Archive' }).click();
   await page.waitForTimeout(800);
   check('Outlook archive goes to Outlook', seen.some((l) => l.startsWith('POST /graph/me/messages/om1/move') && l.includes('archive')));
+  await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+  await page.locator('.snav button', { hasText: 'Accounts' }).click();
+  await page.getByLabel('Copy space').selectOption({ label: 'Life' });
+  await page.getByLabel('Copy target').selectOption(await page.getByLabel('Copy target').locator('option', { hasText: /New “TimeStack · Life” at Google/ }).first().getAttribute('value'));
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.locator('.toast', { hasText: 'Life is copied to' }).waitFor({ timeout: 20000 }).catch(() => {});
+  check('live sync makes the calendar and copies the space', seen.some((l) => l.startsWith('POST /google/calendars ') && l.includes('TimeStack · Life')) && seen.some((l) => l.startsWith('POST /google/calendars/mirror-cal/events') && l.includes('E2E lunch')));
+  await page.getByLabel('Copy kind').selectOption('busy');
+  await page.getByLabel('Copy space').selectOption({ label: 'Life' });
+  await page.getByLabel('Copy target').selectOption(await page.getByLabel('Copy target').locator('option', { hasText: /Outlook e2e/ }).first().getAttribute('value'));
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.locator('.toast', { hasText: 'shows as busy' }).waitFor({ timeout: 20000 }).catch(() => {});
+  const hold = seen.find((l) => l.startsWith('POST /graph/me/calendars/C1/events')) ?? '';
+  check('busy hold goes to Outlook without details', hold.includes('"Busy"') && !hold.includes('E2E lunch'), hold.slice(0, 120));
+  await page.locator('.rail .nav', { hasText: 'Calendar' }).click();
+  await page.getByRole('button', { name: 'Export .ics' }).click();
+  const saved = (await page.locator('.toast', { hasText: 'Saved TimeStack' }).textContent({ timeout: 10000 }).catch(() => '')) ?? '';
+  const file = saved.match(/Saved (.+\.ics)/)?.[1];
+  const downloads = join(process.env.USERPROFILE ?? '', 'Downloads');
+  const fp = file ? join(downloads, file) : '';
+  const ok = !!fp && existsSync(fp) && readFileSync(fp, 'utf8').includes('BEGIN:VCALENDAR');
+  check('.ics export is written', ok, file);
+  if (fp && existsSync(fp)) rmSync(fp);
 
   // Reminders (26): Windows notification registration, a reminder 2 minutes out, links and the global shortcut.
   const reg = (k) => { try { execFileSync('reg', ['query', k], { stdio: 'ignore' }); return true; } catch { return false; } };

@@ -40,8 +40,12 @@ pub fn start(app: AppHandle) {
         loop {
             let due: Vec<Account> =
                 with_store(&app, |s| s.accounts()).unwrap_or_default().into_iter().filter(|a| a.sync_due(now_ms())).collect();
+            let any = !due.is_empty();
             for account in due {
                 let _ = sync_account(&app, account).await;
+            }
+            if any {
+                let _ = crate::mirror::run(&app).await;
             }
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
@@ -57,6 +61,7 @@ pub async fn sync_all(app: &AppHandle) -> Vec<String> {
             problems.push(format!("{name}: {e}"));
         }
     }
+    problems.extend(crate::mirror::run(app).await);
     problems
 }
 
@@ -119,7 +124,8 @@ pub fn calendar_for(account: &Account, key: &str, name: String, color: Option<Co
     }
 }
 
-fn password(app: &AppHandle, account: &Account) -> Result<String, String> {
+/// An account's password from the secret store.
+pub fn password(app: &AppHandle, account: &Account) -> Result<String, String> {
     let state = app.state::<AppState>();
     state
         .secrets
@@ -142,7 +148,11 @@ async fn sync_caldav(app: &AppHandle, account: &Account) -> Result<usize, String
     let ts = |d: Date| tz.to_timestamp(d.at(0, 0, 0, 0)).map_err(|e| e.to_string());
     let (from_ts, to_ts) = (ts(from)?, ts(to)?);
     let mut total = 0;
+    let mirrors = crate::mirror::live_targets(app);
     for rc in remote {
+        if mirrors.contains(rc.url.as_str()) {
+            continue;
+        }
         let color = rc.color.as_deref().and_then(|c| c.parse::<Color>().ok());
         let mut cal = calendar_for(account, &key_of(rc.url.as_str()), rc.name.clone(), color, false);
         cal.remote = rc.url.to_string();

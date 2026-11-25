@@ -267,6 +267,29 @@ impl Client {
         }
     }
 
+    /// Makes a new calendar; returns its ID.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn create_calendar(&self, name: &str) -> Result<String> {
+        let resp = self
+            .http
+            .post(self.base.join("me/calendars")?)
+            .bearer_auth(&self.token)
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .json(&serde_json::json!({ "name": name }))
+            .send()
+            .await?;
+        match resp.status().as_u16() {
+            401 | 403 => Err(CalendarError::Auth),
+            s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
+            _ => {
+                let v: serde_json::Value = serde_json::from_str(&resp.text().await?)?;
+                Ok(v.get("id").and_then(|i| i.as_str()).unwrap_or_default().to_owned())
+            }
+        }
+    }
+
     /// Deletes an event.
     ///
     /// # Errors

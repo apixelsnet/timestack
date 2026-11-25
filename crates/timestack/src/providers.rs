@@ -44,6 +44,11 @@ pub fn provider(kind: AccountKind) -> Option<oauth::Provider> {
     Some(p)
 }
 
+/// The calendar API's base for an account kind.
+pub fn calendar_base(kind: AccountKind) -> String {
+    api_base(kind)
+}
+
 /// The mail API's base for an account kind.
 pub fn mail_base(kind: AccountKind) -> String {
     match (kind, mock()) {
@@ -195,8 +200,9 @@ async fn sync_google_calendars(app: &AppHandle, account: &Account) -> Result<usi
     let (from, to) = crate::sync::window();
     let (tmin, tmax) = (rfc3339(from, &tz), rfc3339(to, &tz));
     let mut total = 0;
+    let mirrors = crate::mirror::live_targets(app);
     for gc in client.calendars().await.map_err(|e| e.to_string())? {
-        if gc.access_role == "freeBusyReader" {
+        if gc.access_role == "freeBusyReader" || mirrors.contains(&gc.id) {
             continue;
         }
         let color = gc.background_color.as_deref().and_then(|c| c.to_uppercase().parse::<Color>().ok());
@@ -248,7 +254,11 @@ async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<
     let (from, to) = crate::sync::window();
     let (start, end) = (rfc3339(from, &tz), rfc3339(to, &tz));
     let mut total = 0;
+    let mirrors = crate::mirror::live_targets(app);
     for mc in client.calendars().await.map_err(|e| e.to_string())? {
+        if mirrors.contains(&mc.id) {
+            continue;
+        }
         let color = mc.hex_color.as_deref().and_then(|c| c.to_uppercase().parse::<Color>().ok());
         let cal = ensure_calendar(app, calendar(account, &mc.id, mc.name.clone(), color, !mc.can_edit))?;
         let key = format!("delta:{}", cal.id);

@@ -75,6 +75,7 @@ export const LENSES: { id: string; name: string; test: (it: Item) => boolean }[]
 
 /** How an item shows: in full, as gray busy time, or not at all. */
 export function visibility(it: Item): 'full' | 'busy' | null {
+  if (it.notes === 'Held by TimeStack') return null;
   const c = calById(it.calendar);
   if (c && !c.visible) return null;
   const type = it.fromEmail ? 'email' : it.kind;

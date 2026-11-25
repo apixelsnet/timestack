@@ -221,6 +221,7 @@ impl Client {
     pub async fn put(&self, calendar: &str, event_id: Option<&str>, etag: &str, body: &serde_json::Value) -> Result<GEvent> {
         let base = format!("calendars/{}/events", url_part(calendar));
         let req = match event_id {
+            Some(id) if etag.is_empty() => self.http.patch(self.base.join(&format!("{base}/{}", url_part(id)))?),
             Some(id) => {
                 self.http.patch(self.base.join(&format!("{base}/{}", url_part(id)))?).header(reqwest::header::IF_MATCH, etag)
             }
@@ -232,6 +233,29 @@ impl Client {
             412 => Err(CalendarError::Conflict),
             s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
             _ => Ok(serde_json::from_str(&resp.text().await?)?),
+        }
+    }
+
+    /// Makes a new calendar; returns its ID.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn create_calendar(&self, name: &str) -> Result<String> {
+        let resp = self
+            .http
+            .post(self.base.join("calendars")?)
+            .bearer_auth(&self.token)
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .json(&serde_json::json!({ "summary": name }))
+            .send()
+            .await?;
+        match resp.status().as_u16() {
+            401 | 403 => Err(CalendarError::Auth),
+            s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
+            _ => {
+                let v: serde_json::Value = serde_json::from_str(&resp.text().await?)?;
+                Ok(v.get("id").and_then(|i| i.as_str()).unwrap_or_default().to_owned())
+            }
         }
     }
 
