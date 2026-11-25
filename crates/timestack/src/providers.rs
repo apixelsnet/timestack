@@ -99,6 +99,8 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
         space,
         synced: 0,
         error: None,
+        mail: false,
+        smtp: String::new(),
     };
     {
         let state = app.state::<AppState>();

@@ -57,7 +57,7 @@ pub fn start(app: AppHandle) {
     });
 }
 
-fn show(app: &AppHandle, xml: String) {
+pub(crate) fn show(app: &AppHandle, xml: String) {
     let _ = app.run_on_main_thread(move || {
         #[cfg(windows)]
         if let Err(e) = timestack_win::toast::show(&xml) {
@@ -86,12 +86,12 @@ pub fn item_toast(item: &Item, minutes: i32, sound: bool) -> String {
 }
 
 #[cfg(windows)]
-fn timestack_win_xml(title: &str, line: &str, launch: &str, actions: &[(&str, &str)], silent: bool) -> String {
+pub(crate) fn timestack_win_xml(title: &str, line: &str, launch: &str, actions: &[(&str, &str)], silent: bool) -> String {
     timestack_win::toast::xml(title, line, launch, actions, silent)
 }
 
 #[cfg(not(windows))]
-fn timestack_win_xml(title: &str, line: &str, _launch: &str, _actions: &[(&str, &str)], _silent: bool) -> String {
+pub(crate) fn timestack_win_xml(title: &str, line: &str, _launch: &str, _actions: &[(&str, &str)], _silent: bool) -> String {
     format!("{title}: {line}")
 }
 

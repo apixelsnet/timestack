@@ -11,6 +11,21 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
+import { connect as tcp } from 'node:net';
+
+// A test mail server (GreenMail, auth off) for the mail checks: TIMESTACK_E2E_MAIL_HOST,
+// with IMAP on 3143 and SMTP on 3025. Without it the mail checks are skipped.
+const mailHost = process.env.TIMESTACK_E2E_MAIL_HOST;
+function smtpSend(from, to, subject, text) {
+  return new Promise((resolve, reject) => {
+    const s = tcp(3025, mailHost);
+    const lines = [`HELO e2e`, `MAIL FROM:<${from}>`, `RCPT TO:<${to}>`, 'DATA',
+      `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nMessage-ID: <${Date.now()}.${Math.random()}@e2e>\r\nDate: ${new Date().toUTCString()}\r\n\r\n${text}\r\n.`, 'QUIT'];
+    let i = 0;
+    s.on('data', () => { if (i < lines.length) s.write(lines[i++] + '\r\n'); else s.end(); });
+    s.on('end', resolve); s.on('error', reject);
+  });
+}
 import { join } from 'node:path';
 
 const exe = process.argv[2];
@@ -155,6 +170,52 @@ try {
   const quick = await page.locator('#pin').waitFor({ timeout: 4000 }).then(() => true).catch(() => false);
   check('Ctrl+Alt+Space opens quick add', quick);
   if (quick) await page.keyboard.press('Escape');
+
+  if (mailHost) {
+    const me = `e2e${Date.now()}@example.test`;
+    await smtpSend('seed@example.test', me, 'Seed message', 'Hello from before the account existed.');
+    await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+    await page.locator('.snav button', { hasText: 'Accounts' }).click();
+    await page.getByRole('button', { name: 'Add account' }).first().click();
+    await page.getByRole('button', { name: /Any other mailbox/ }).click();
+    await page.locator('#m-svc').selectOption('other');
+    await page.locator('#m-name').fill('Test mail');
+    await page.locator('#m-addr').fill(me);
+    await page.locator('#m-pw').fill('any');
+    await page.locator('#m-imap').fill(`imap+plain://${mailHost}:3143`);
+    await page.locator('#m-smtp').fill(`smtp+plain://${mailHost}:3025`);
+    await page.getByRole('button', { name: 'Add mailbox' }).click();
+    await page.locator('.acct-row', { hasText: me }).waitFor({ timeout: 30000 });
+    await page.locator('.rail .nav', { hasText: 'Mail' }).click();
+    check('IMAP mailbox reads its inbox', await page.locator('.msg', { hasText: 'Seed message' }).waitFor({ timeout: 15000 }).then(() => true, () => false));
+    await smtpSend('stranger@example.test', me, 'First contact', 'Hi, we have not met.');
+    await page.locator('.fold', { hasText: 'Screener' }).click();
+    let screened = false;
+    for (let i = 0; i < 20 && !screened; i++) {
+      await page.waitForTimeout(1500);
+      await page.locator('.fold', { hasText: 'Screener' }).click();
+      screened = (await page.locator('.msg', { hasText: 'First contact' }).count()) > 0;
+    }
+    check('new mail arrives by IDLE, from a new sender into the Screener', screened);
+    await page.locator('.fold', { hasText: 'All inboxes' }).click();
+    await page.getByRole('button', { name: 'New mail' }).click();
+    await page.locator('#cTo').fill(me);
+    await page.locator('#cSubj').fill('Round trip');
+    await page.locator('#cBody').click();
+    await page.keyboard.type('Sent through SMTP by TimeStack.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    let back = false;
+    for (let i = 0; i < 30 && !back; i++) {
+      await page.waitForTimeout(1500);
+      await page.locator('.fold', { hasText: 'All inboxes' }).click();
+      back = (await page.locator('.msg', { hasText: 'Round trip' }).count()) > 0;
+    }
+    check('sending through SMTP after the Undo time, and it arrives', back);
+    await page.locator('.msg', { hasText: 'Seed message' }).click();
+    await page.locator('.mread-bar').getByRole('button', { name: /Star/ }).click();
+    await page.waitForTimeout(1500);
+    check('star is set on the server', (await page.locator('.msg', { hasText: 'Seed message' }).textContent())?.includes('Starred') && !(await page.locator('.toast', { hasText: 'said' }).count()));
+  }
 } catch (e) {
   check('run', false, String(e?.message ?? e));
 } finally {

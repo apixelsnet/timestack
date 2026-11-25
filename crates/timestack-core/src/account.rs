@@ -59,6 +59,12 @@ pub struct Account {
     /// The last sync problem, in plain words.
     #[serde(default)]
     pub error: Option<String>,
+    /// The account also carries mail.
+    #[serde(default)]
+    pub mail: bool,
+    /// For IMAP accounts: the outgoing server, such as `smtps://smtp.example.com:465`.
+    #[serde(default)]
+    pub smtp: String,
 }
 
 impl Account {

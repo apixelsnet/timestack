@@ -14,6 +14,7 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 - `timestack add` and `timestack agenda` on the command line.
 - **Accounts**: CalDAV (iCloud, Fastmail, Nextcloud and others) with two-way sync, calendar links (.ics and webcal://, every hour), and importing .ics files. Passwords are kept in Windows Credential Manager.
 - **Google** and **Microsoft 365 / Outlook.com** calendars: sign in through the browser, two-way sync (only changes after the first read).
+- **Mail** for any IMAP mailbox: stacks (People, Plans, Updates, Newsletters, Receipts), the Screener for new senders, Attachments, search, safe HTML with remote images blocked until shown, archive, delete, star, pin, mute, snooze onto the calendar, email to task, invitations, bookings and bills to the calendar, new-mail notifications per space, and writing with Undo send, Send later, files, signatures and Insert free times.
 - **Reminders** as Windows notifications with Join (Teams, Zoom, Meet, Webex) and Snooze, missed reminders after sleep, quiet hours, holding a space's reminders outside its hours, a morning digest, and the next three items in the tray menu.
 - **Quick add from any app** with Ctrl+Alt+Space (changeable), and changing an event's end by dragging its bottom edge.
 - **Repeating events** in the editor, and deleting one time or every time.

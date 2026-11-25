@@ -4,11 +4,12 @@
   import Palette from './components/Palette.svelte';
   import EventEditor from './components/EventEditor.svelte';
   import Dialogs from './components/Dialogs.svelte';
+  import Compose from './components/Compose.svelte';
   import Today from './views/Today.svelte';
   import CalendarView from './views/Calendar.svelte';
   import Mail from './views/Mail.svelte';
   import Settings from './views/Settings.svelte';
-  import { app, load, openQuick, saveUi, endFocus } from './lib/state.svelte';
+  import { app, load, openQuick, saveUi, endFocus, loadMail } from './lib/state.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
   import { fmtClock } from './lib/time';
@@ -17,6 +18,7 @@
 
   const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox']];
 
+  $effect(() => { void app.space; void loadMail(); });
   onMount(async () => {
     await load();
     requestAnimationFrame(() => { applyLook(); void backend.ready(); });
@@ -30,12 +32,14 @@
     const combo = comboOf(e);
     if (e.key === 'Escape') {
       if (app.palette) { app.palette = null; e.preventDefault(); return; }
+      if (app.compose) return;
       if (app.editor) { app.editor = null; return; }
       if (app.dialog) { app.dialog = null; return; }
       if (app.cal.sel) { app.cal.sel = null; return; }
     }
     if (combo === app.settings.keys.palette) { e.preventDefault(); app.palette = app.palette === 'cmd' ? null : 'cmd'; return; }
-    if (typing(e.target) || app.palette || app.editor || app.dialog) return;
+    if (typing(e.target) || app.palette || app.editor || app.dialog || app.compose) return;
+    if (app.nav === 'mail' && /^[a-z#]$/.test(e.key) && e.key !== app.settings.keys.quick.toLowerCase()) return;
     if (combo === app.settings.keys.quick) { e.preventDefault(); openQuick(''); return; }
     if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
       const i = Number(e.key);
@@ -71,7 +75,7 @@
     </div>
     <nav class="rail" aria-label="Sections">
       {#each NAVS as [id, label, icon] (id)}
-        <button class="nav" aria-current={app.nav === id ? 'page' : 'false'} onclick={() => (app.nav = id)}><Icon name={icon} size={20} />{label}</button>
+        <button class="nav" aria-current={app.nav === id ? 'page' : 'false'} onclick={() => (app.nav = id)}><Icon name={icon} size={20} />{label}{#if id === 'mail' && app.mail.counts.inbox}<span class="badge">{app.mail.counts.inbox}</span>{/if}</button>
       {/each}
       <button class="nav add" title="Quick add ({app.settings.keys.quick})" onclick={() => openQuick('')}><span class="plus"><Icon name="add" size={16} /></span>Add</button>
       <button class="nav" aria-current={app.nav === 'settings' ? 'page' : 'false'} onclick={() => (app.nav = 'settings')}><Icon name="gear" size={20} />Settings</button>
@@ -85,6 +89,7 @@
     {#if app.palette}<Palette />{/if}
     {#if app.editor}<EventEditor />{/if}
     {#if app.dialog}<Dialogs />{/if}
+    {#if app.compose}<Compose />{/if}
     {#if app.toast}
       <div class="toast" role="status">
         <span>{app.toast.msg}</span>

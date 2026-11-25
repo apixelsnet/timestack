@@ -3,7 +3,7 @@
   import Ring from '../components/Ring.svelte';
   import {
     app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, endFocus, settingsChanged,
-    habitWeek, habitStreak, logHabit, planHabit, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem,
+    habitWeek, habitStreak, logHabit, planHabit, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo,
   } from '../lib/state.svelte';
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
   import type { Item } from '../lib/types';
@@ -184,7 +184,12 @@
     </div>
 
     <div class="card"><h3><Icon name="mail" size={15} />Email that needs you<span class="grow"></span><button class="btn ghost sm" onclick={() => (app.nav = 'mail')}>Open mail</button></h3>
-      <p class="empty" style="padding:12px">No mailbox yet. Email that needs a reply shows here once one is connected.</p></div>
+      {#each app.mail.needs as m (m.id)}
+        {@const a = app.accounts.find((x) => x.id === m.account)}
+        <div class="fe"><div class="row1"><span class="dot {a?.space ? 'sp-' + a.space : ''}"></span><b>{m.from.name || m.from.address}</b><span>{a?.name}</span></div><div class="s">{m.subject}</div>
+          <div class="acts"><button class="btn sm ghost" onclick={() => { app.nav = 'mail'; app.mail.folder = 'inbox'; void loadMail().then(() => openMail(m.id)); }}>Read</button>{#if m.needsReply}<button class="btn sm ghost" onclick={() => { void openMail(m.id).then(() => replyTo(m, 'reply')); }}>Reply</button>{/if}</div></div>
+      {:else}<p class="empty" style="padding:12px">{app.accounts.some((a) => a.mail) ? 'All caught up.' : 'No mailbox yet. Email that needs a reply shows here once one is connected.'}</p>{/each}
+    </div>
 
     <div class="card">
       <h3><Icon name="focus" size={15} />This week<span class="grow"></span>

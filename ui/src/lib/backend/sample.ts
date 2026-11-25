@@ -2,6 +2,7 @@
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
 import type { Account, Bootstrap, Calendar, Countdown, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
@@ -11,7 +12,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; accounts: Account[]; seq: number }
+interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; senders: Record<string, string>; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -52,7 +53,13 @@ function seed(): Db {
       { id: 'studio', name: 'Studio', color: '#CA5010', schedule: Array(7).fill(all(0, 1440)), hold: false, goalHours: 8 },
     ],
     calendars: [{ id: 'local', name: 'On this PC', source: 'local', account: '', color: null, space: null, visible: true, readOnly: false, remote: '' }],
-    accounts: [],
+    accounts: [
+      { id: 'mb-life', kind: 'imap', name: 'Personal', url: 'imaps://imap.example.com', user: 'ana@example.com', space: 'life', synced: Date.now(), error: null, mail: true, smtp: 'smtps://smtp.example.com' },
+      { id: 'mb-work', kind: 'imap', name: 'Contoso', url: 'imaps://imap.contoso.com', user: 'ana@contoso.com', space: 'work', synced: Date.now(), error: null, mail: true, smtp: 'smtps://smtp.contoso.com' },
+    ],
+    mail: sampleMail(),
+    outbox: [],
+    senders: {},
     items,
     habits: [
       { id: 'h1', title: 'Gym', space: 'life', perWeek: 3, minutes: 60, done: [ws] },
@@ -68,7 +75,7 @@ function seed(): Db {
 }
 
 function load(): Db {
-  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
+  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], senders: {}, ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
   return seed();
 }
 
@@ -97,6 +104,8 @@ function readIcs(text: string): { uid: string; title: string; date: string; star
   }
   return out;
 }
+
+const mailHandlers: ((event: 'sent' | 'error', detail: string) => void)[] = [];
 
 export function sampleBackend(): Backend {
   let db = load();
@@ -147,6 +156,7 @@ export function sampleBackend(): Backend {
     saveCountdown: async (c) => { const i = db.countdowns.findIndex((x) => x.id === c.id); if (i >= 0) db.countdowns[i] = c; else db.countdowns.push(c); await ok(); },
     deleteCountdown: async (cid) => { db.countdowns = db.countdowns.filter((c) => c.id !== cid); await ok(); },
     openLink: async (url) => { window.open(url, '_blank', 'noopener'); },
+    openUrl: async (url) => { window.open(url, '_blank', 'noopener'); },
     openDataFolder: async () => {},
     accounts: async () => db.accounts,
     addCalDav: async (url, user, password, space) => {
@@ -154,7 +164,7 @@ export function sampleBackend(): Backend {
       if (!/^https?:\/\//.test(url)) throw new Error('Type the server address, starting with https://.');
       if (password === 'wrong') throw new Error('the server did not accept the user name or password');
       const aid = id(), name = url.includes('icloud') ? 'iCloud' : url.includes('fastmail') ? 'Fastmail' : new URL(url).host;
-      const acc: Account = { id: aid, kind: 'caldav', name, url, user, space, synced: Date.now(), error: null };
+      const acc: Account = { id: aid, kind: 'caldav', name, url, user, space, synced: Date.now(), error: null, mail: false, smtp: '' };
       db.accounts.push(acc);
       const today = todayKey();
       for (const [key, cname, color] of [['home', 'Home', '#C4314B'], ['family', 'Family', '#498205']]) {
@@ -171,7 +181,7 @@ export function sampleBackend(): Backend {
     addIcs: async (url, name, space) => {
       await wait(200);
       if (!/^(https?|webcal):\/\//.test(url)) throw new Error('calendar links start with https:// or webcal://');
-      const aid = id(), acc: Account = { id: aid, kind: 'ics', name: name || 'Holidays', url, user: '', space, synced: Date.now(), error: null };
+      const aid = id(), acc: Account = { id: aid, kind: 'ics', name: name || 'Holidays', url, user: '', space, synced: Date.now(), error: null, mail: false, smtp: '' };
       db.accounts.push(acc);
       const cid = `${aid}:main`;
       db.calendars.push({ id: cid, name: acc.name, source: 'ics', account: acc.name, color: null, space, visible: true, readOnly: true, remote: '' });
@@ -202,7 +212,7 @@ export function sampleBackend(): Backend {
     signIn: async (provider, space) => {
       await wait(300);
       const aid = id(), google = provider === 'google', user = google ? 'ana.sample@gmail.com' : 'ana@contoso.com';
-      const acc: Account = { id: aid, kind: provider, name: google ? 'Google' : 'Microsoft', url: '', user, space, synced: Date.now(), error: null };
+      const acc: Account = { id: aid, kind: provider, name: google ? 'Google' : 'Microsoft', url: '', user, space, synced: Date.now(), error: null, mail: false, smtp: '' };
       db.accounts.push(acc);
       const cid = `${aid}:main`, today = todayKey();
       db.calendars.push({ id: cid, name: google ? user : 'Calendar', source: provider, account: user, color: google ? '#039BE5' : '#0F6CBD', space, visible: true, readOnly: false, remote: google ? user : 'AAMk' });
@@ -212,6 +222,87 @@ export function sampleBackend(): Backend {
         remote: { uid: 'p1', href: '', etag: '"1"', recurring: false } });
       save(); return acc;
     },
+    addImap: async (name, address, password, imap, smtp, space) => {
+      await wait(250);
+      if (!/^imaps?(\+plain)?:\/\//.test(imap)) throw new Error('the incoming server starts with imaps://');
+      if (password === 'wrong') throw new Error('the mail server did not accept the user name or password');
+      const acc: Account = { id: id(), kind: 'imap', name: name || address, url: imap, user: address, space, synced: Date.now(), error: null, mail: true, smtp };
+      db.accounts.push(acc); save(); return acc;
+    },
+    mailList: async (q) => {
+      const now = Date.now(), words = q.query.toLowerCase().split(/\s+/).filter(Boolean);
+      const inboxVisible = (m: SampleMail) => m.folder === 'inbox' && !m.screened && !(m.snoozed && m.snoozed > now);
+      return db.mail.filter((m) => {
+        const f = q.folder;
+        const inFolder = f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6) : f === 'screener' ? m.folder === 'inbox' && m.screened
+          : f === 'starred' ? m.starred && m.folder !== 'trash' : f === 'snoozed' ? !!m.snoozed && m.snoozed > now : f === 'files' ? m.attachments.length > 0 && m.folder !== 'trash' && !m.screened : m.folder === f;
+        if (!inFolder) return false;
+        if (q.accounts.length && !q.accounts.includes(m.account)) return false;
+        if (q.unread && !m.unread) return false;
+        if (q.starred && !m.starred) return false;
+        if (q.files && !m.attachments.length) return false;
+        const hay = `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date);
+    },
+    mailCounts: async (accounts) => {
+      const out: Record<string, number> = {}, now = Date.now();
+      for (const m of db.mail) {
+        if (!m.unread || m.muted || (m.snoozed && m.snoozed > now) || (accounts.length && !accounts.includes(m.account))) continue;
+        const f = m.folder === 'inbox' && m.screened ? 'screener' : m.folder;
+        out[f] = (out[f] ?? 0) + 1;
+        if (f === 'inbox') out[`stack:${m.stack}`] = (out[`stack:${m.stack}`] ?? 0) + 1;
+      }
+      return out;
+    },
+    mailBody: async (mid) => {
+      const m = db.mail.find((x) => x.id === mid);
+      return { html: m?.html ?? '', text: m?.text ?? '', thread: m ? db.mail.filter((x) => x.thread === m.thread && x.id !== m.id).sort((a, b) => a.date - b.date) : [] };
+    },
+    mailAction: async (ids, action) => {
+      for (const m of db.mail.filter((x) => ids.includes(x.id))) {
+        if (action === 'read') m.unread = false; else if (action === 'unread') m.unread = true;
+        else if (action === 'star') m.starred = true; else if (action === 'unstar') m.starred = false;
+        else if (['archive', 'trash', 'spam', 'inbox'].includes(action)) { m.folder = action; m.screened = false; }
+        else if (action === 'pin') m.pinned = true; else if (action === 'unpin') m.pinned = false;
+        else if (action === 'mute') m.muted = true; else if (action === 'unmute') m.muted = false;
+        else if (action === 'unsnooze') m.snoozed = null;
+        else if (action.startsWith('snooze:')) m.snoozed = Number(action.slice(7));
+      }
+      save();
+    },
+    mailSend: async (d) => {
+      const acc = db.accounts.find((a) => a.id === d.account);
+      if (!acc) throw new Error('Pick the account to send from.');
+      if (!/@/.test(d.to + d.cc)) throw new Error('add at least one recipient');
+      const oid = id(), undo = Number(db.settings.undoSecs ?? 10) * 1000;
+      const at = Math.max(Date.now() + undo, d.sendAt ?? 0);
+      const msg: SampleMail = { id: `sent-${oid}`, account: acc.id, folder: 'sent', remote: '', thread: d.inReplyTo || oid, messageId: oid, from: { name: 'Ana', address: acc.user }, to: d.to.split(/[,;]/).map((a) => ({ name: '', address: a.trim() })).filter((c) => c.address),
+        cc: [], subject: d.subject || '(No subject)', snippet: d.html.replace(/<[^>]+>/g, ' ').trim().slice(0, 120), date: at, unread: false, starred: false, pinned: false, muted: false, stack: 'people', screened: false, snoozed: null, tasked: false,
+        attachments: d.files.map((f, i) => ({ index: i, name: f.name, mime: f.mime, size: f.data.length })), unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text: '' };
+      db.outbox.push({ id: oid, at, draft: JSON.stringify(d), msg });
+      save();
+      setTimeout(() => { const i = db.outbox.findIndex((o) => o.id === oid); if (i >= 0) { db.mail.push(db.outbox[i].msg); db.outbox.splice(i, 1); save(); mailHandlers.forEach((h) => h('sent', oid)); } }, at - Date.now());
+      return oid;
+    },
+    mailUnsend: async (oid) => { const i = db.outbox.findIndex((o) => o.id === oid); if (i < 0) return null; const [o] = db.outbox.splice(i, 1); save(); return o.draft; },
+    mailScreen: async (mid, verdict) => {
+      const m = db.mail.find((x) => x.id === mid); if (!m) return;
+      db.senders[m.from.address] = verdict;
+      for (const x of db.mail.filter((x) => x.from.address === m.from.address && x.screened)) { x.screened = false; if (verdict === 'block') x.folder = 'trash'; }
+      save();
+    },
+    mailAttachment: async () => {},
+    mailToTask: async (mid) => {
+      const m = db.mail.find((x) => x.id === mid);
+      if (!m) throw new Error('That email is gone.');
+      m.tasked = true;
+      const acc = db.accounts.find((a) => a.id === m.account);
+      const it: Item = { id: id(), kind: 'task', title: `Reply: ${m.subject}`, calendar: 'local', space: acc?.space ?? null, date: todayKey(), endDate: null, start: null, end: null, icon: 'task', location: '', notes: `From ${m.from.name || m.from.address}: ${m.snippet}`,
+        tags: [], done: false, estimate: null, fromEmail: true, updated: Date.now(), repeat: null, skip: [], series: null, remote: null };
+      db.items.push(it); save(); return it;
+    },
+    onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
     onDataChanged: () => {},
     startCommand: () => new URLSearchParams(location.search).get('cmd'),

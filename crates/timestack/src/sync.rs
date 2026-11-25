@@ -67,7 +67,7 @@ pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize
         AccountKind::CalDav => sync_caldav(app, &account).await,
         AccountKind::Google => crate::providers::sync_google(app, &account).await,
         AccountKind::Microsoft => crate::providers::sync_microsoft(app, &account).await,
-        AccountKind::Imap => Ok(0),
+        AccountKind::Imap => crate::mail::sync_imap(app, &account).await,
     };
     account.synced = now_ms();
     account.error = result.as_ref().err().cloned();

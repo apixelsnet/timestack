@@ -43,6 +43,21 @@ export interface Item {
 
 export interface Remote { uid: string; href: string; etag: string; recurring: boolean }
 
+export interface Contact { name: string; address: string }
+export interface Attachment { index: number; name: string; mime: string; size: number }
+export interface Suggestion { kind: 'invite' | 'reservation' | 'due'; title: string; date: string; start: number | null; end: number | null; location: string; uid: string; organizer: string }
+export type Stack = 'people' | 'plans' | 'updates' | 'newsletters' | 'receipts';
+export interface Message {
+  id: string; account: string; folder: string; remote: string; thread: string; messageId: string;
+  from: Contact; to: Contact[]; cc: Contact[]; subject: string; snippet: string; date: number;
+  unread: boolean; starred: boolean; pinned: boolean; muted: boolean; stack: Stack; screened: boolean;
+  snoozed: number | null; tasked: boolean; attachments: Attachment[]; unsubscribe: string | null; images: boolean;
+  suggestion: Suggestion | null; needsReply: boolean; inReplyTo: string;
+}
+export interface MailQuery { folder: string; accounts: string[]; unread: boolean; starred: boolean; files: boolean; query: string; offset: number }
+export interface MailBody { html: string; text: string; thread: Message[] }
+export interface DraftIn { account: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null }
+
 export type AccountKind = 'caldav' | 'ics' | 'google' | 'microsoft' | 'imap';
 export interface Account {
   id: string;
@@ -53,6 +68,8 @@ export interface Account {
   space: string | null;
   synced: number;
   error: string | null;
+  mail: boolean;
+  smtp: string;
 }
 
 export interface Calendar {

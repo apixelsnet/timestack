@@ -2,7 +2,7 @@
 // this keeps what is on screen and asks the backend for the rest.
 // Feature doc: docs/features/03-window-shell.md
 import { backend } from './backend';
-import { defaultSettings, type Account, type Calendar, type Countdown, type Habit, type Item, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type Calendar, type Countdown, type DraftIn, type Habit, type Item, type MailBody, type Message, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -51,6 +51,8 @@ class AppState {
   toast = $state<Toast | null>(null);
   focus = $state({ on: false, paused: false, total: 1500, left: 1500, label: '' });
   focusLog = $state<Record<string, number>>({});
+  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[] });
+  compose = $state<(DraftIn & { title: string }) | null>(null);
 }
 
 export const app = new AppState();
@@ -121,7 +123,9 @@ export async function load() {
     const cmd = backend.startCommand();
     if (cmd) runCommand(cmd);
     backend.onCommand(runCommand);
-    backend.onDataChanged(() => { void reloadData(); });
+    backend.onDataChanged(() => { void reloadData(); void loadMail(); });
+    backend.onMail((ev, detail) => { if (ev === 'sent') { toast('Sent.'); void loadMail(); } else toast(`Not sent yet: ${detail} It tries again in a minute.`); });
+    void loadMail();
     setInterval(tick, 20_000);
   } catch (e) {
     app.error = typeof e === 'string' ? e : e instanceof Error ? e.message : 'TimeStack could not read its data.';
@@ -354,3 +358,106 @@ export async function saveCountdown(c: Countdown) {
   app.countdowns.sort((a, b) => a.date.localeCompare(b.date));
 }
 export const daysTo = (k: string) => daysBetween(app.today, k);
+
+// ------------------------------------------------------------ mail (docs/features/14-19)
+export const mailAccounts = () => app.accounts.filter((a) => a.mail);
+/** Mail accounts in the space that is showing. */
+export const spaceMailIds = () => mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space).map((a) => a.id);
+
+export async function loadMail() {
+  const accounts = spaceMailIds();
+  if (!mailAccounts().length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; return; }
+  const [list, counts, inbox] = await Promise.all([
+    backend.mailList({ folder: app.mail.folder, accounts, unread: app.mail.chips.includes('unread'), starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), query: app.mail.q, offset: 0 }),
+    backend.mailCounts(accounts),
+    backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, query: '', offset: 0 }),
+  ]);
+  app.mail.list = app.mail.chips.includes('plan') ? list.filter((m) => m.suggestion) : list;
+  app.mail.counts = counts;
+  app.mail.needs = inbox.filter((m) => !m.muted && (m.needsReply || (m.suggestion && !m.tasked))).slice(0, 3);
+}
+
+export async function openMail(id: string) {
+  app.mail.sel = id;
+  app.mail.body = null;
+  const m = app.mail.list.find((x) => x.id === id);
+  app.mail.body = await backend.mailBody(id);
+  if (m?.unread && app.settings.markRead !== 'Never') {
+    const read = async () => { if (app.mail.sel === id) { m.unread = false; await backend.mailAction([id], 'read').catch(fail); void loadMail(); } };
+    if (app.settings.markRead === 'After 3 seconds') setTimeout(read, 3000); else await read();
+  }
+}
+
+export async function mailDo(ids: string[], action: string, message?: string) {
+  if (!ids.length) return;
+  const moving = ['archive', 'trash', 'spam', 'inbox'].includes(action) || action.startsWith('snooze:');
+  if (moving && ids.includes(app.mail.sel ?? '')) {
+    const i = app.mail.list.findIndex((m) => m.id === app.mail.sel);
+    const next = app.mail.list.filter((m) => !ids.includes(m.id))[Math.max(0, i)] ?? null;
+    app.mail.sel = next?.id ?? null;
+    app.mail.body = next ? await backend.mailBody(next.id) : null;
+  }
+  try {
+    await backend.mailAction(ids, action);
+    await loadMail();
+    const undo = { archive: 'inbox', trash: 'inbox', spam: 'inbox', star: 'unstar', pin: 'unpin', mute: 'unmute' }[action];
+    if (message) toast(message, undo ? { action: 'Undo', fn: () => { void backend.mailAction(ids, undo).then(loadMail); } } : {});
+  } catch (e) { fail(e); await loadMail(); }
+}
+
+export function newMail(init: Partial<DraftIn & { title: string }> = {}) {
+  const accounts = mailAccounts();
+  const inSpace = accounts.find((a) => app.space !== 'all' && a.space === app.space) ?? accounts[0];
+  if (!inSpace) { toast('Add a mailbox under Settings › Accounts first.'); return; }
+  const account = init.account ?? inSpace.id;
+  const sig = (app.settings as unknown as { sigs?: Record<string, string> }).sigs?.[account];
+  app.compose = { account, to: '', cc: '', subject: '', html: sig ? `<p><br></p><p>--<br>${sig.replace(/\n/g, '<br>')}</p>` : '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', ...init };
+}
+
+const quote = (m: Message, body: MailBody | null) =>
+  `<p><br></p><p>On ${new Date(m.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}, ${m.from.name || m.from.address} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:8px;border-left:2px solid #ccc">${body?.html || body?.text || m.snippet}</blockquote>`;
+
+export function replyTo(m: Message, mode: 'reply' | 'replyall' | 'forward') {
+  const me = app.accounts.find((a) => a.id === m.account)?.user ?? '';
+  const subject = mode === 'forward' ? (m.subject.startsWith('Fwd:') ? m.subject : `Fwd: ${m.subject}`) : (m.subject.startsWith('Re:') ? m.subject : `Re: ${m.subject}`);
+  const others = [...m.to, ...m.cc].map((c) => c.address).filter((a) => a !== me && a !== m.from.address);
+  newMail({
+    account: m.account,
+    to: mode === 'forward' ? '' : m.folder === 'sent' ? m.to.map((c) => c.address).join(', ') : m.from.address,
+    cc: mode === 'replyall' ? others.join(', ') : '',
+    subject,
+    inReplyTo: mode === 'forward' ? '' : m.messageId,
+    title: mode === 'forward' ? 'Forward' : 'Reply',
+    html: quote(m, app.mail.body),
+  });
+}
+
+/** Sends after the Undo time; the toast offers Undo while it waits. */
+export async function sendMail(d: DraftIn) {
+  try {
+    const id = await backend.mailSend($state.snapshot(d) as DraftIn);
+    app.compose = null;
+    const later = d.sendAt && d.sendAt > Date.now() + 60_000;
+    toast(later ? `Scheduled for ${new Date(d.sendAt ?? 0).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : 'Sending…', {
+      action: 'Undo',
+      fn: () => { void backend.mailUnsend(id).then((draft) => { if (draft) { app.compose = { ...JSON.parse(draft), files: [], title: 'New mail' }; toast('Not sent. The email is open again.'); } else toast('It was already sent.'); }); },
+    });
+  } catch (e) { fail(e); }
+}
+
+/** Free times in the next three working days, for a reply. */
+export function freeTimesText(): string {
+  const out: string[] = [];
+  for (let d = 0; out.length < 3 && d < 10; d++) {
+    const k = addKey(app.today, d), wd = parseKey(k).getDay();
+    if (wd === 0 || wd === 6) continue;
+    const busy = app.items.filter((i) => i.date === k && i.start !== null).map((i) => ({ from: i.start ?? 0, to: i.end ?? 0 }));
+    const from = d === 0 ? Math.max(9 * 60, Math.ceil(app.now / 30) * 30) : 9 * 60;
+    const gap = freeGaps(busy, from, 17 * 60, 60)[0];
+    if (gap) {
+      const f = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      out.push(`${parseKey(k).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}, ${f(gap.from)}–${f(gap.to)}`);
+    }
+  }
+  return out.length ? `I'm free: ${out.join('; ')}.` : 'My week is full; could we look at next week?';
+}

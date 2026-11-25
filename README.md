@@ -12,6 +12,7 @@ All your calendars and mail, sorted into spaces. A native Windows app in Rust: a
 | **Today**: progress ring, up next, your day with free time and stacks, tasks, habits, countdowns, the week's balance, wins | Today |
 | **Calendar**: day, week, month and agenda; free time drawn; overlapping events stacked; load per day; drag to move; second time zone | Calendar |
 | **Quick add** in plain words: `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day` | **N**, **Ctrl+Alt+Space** from any app, the Add button, or the tray's New event |
+| **Mail** (IMAP: Fastmail, iCloud, Yahoo, your own server): stacks, Screener, Attachments, search, safe HTML with images blocked, snooze onto the calendar, pin, mute, email to task, dates found in mail, Undo send, Send later, keyboard shortcuts | Mail |
 | **Reminders**: Windows notifications with Join and Snooze, catch-up after sleep, quiet hours, morning digest; the tray shows what is next | Settings › Notifications |
 | **Command palette** over actions, events, tasks, spaces and settings | **Ctrl+K** |
 | **Focus timer**, **habits** with streaks and one-click planning into free time, **countdowns** | Today |

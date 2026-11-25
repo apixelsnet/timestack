@@ -20,7 +20,7 @@ fn new_database_has_default_spaces_and_local_calendar() {
     let names: Vec<String> = s.spaces().unwrap().into_iter().map(|s| s.name).collect();
     assert_eq!(names, ["Life", "Work", "Studio"], "three default spaces in order");
     assert_eq!(s.calendars().unwrap().len(), 1, "one local calendar");
-    assert_eq!(s.schema_version().unwrap(), 2, "schema 2");
+    assert_eq!(s.schema_version().unwrap(), 3, "schema 3");
     assert_eq!(s.device().len(), 26, "device ID made");
 }
 
@@ -137,6 +137,8 @@ fn provider_calendars_are_replaced_quietly_and_accounts_cascade() {
         space: None,
         synced: 0,
         error: None,
+        mail: false,
+        smtp: String::new(),
     };
     s.put_account(&acct).unwrap();
     let cal_id = CalendarId::new("A1:main");

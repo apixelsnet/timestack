@@ -67,6 +67,58 @@ CREATE TABLE change_log(
 ALTER TABLE items ADD COLUMN recurring INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX items_recurring ON items(recurring, date) WHERE deleted=0 AND recurring=1;
 ",
+    r"
+CREATE TABLE messages(
+  id TEXT PRIMARY KEY,
+  account TEXT NOT NULL,
+  folder TEXT NOT NULL,
+  date INTEGER NOT NULL,
+  thread TEXT NOT NULL DEFAULT '',
+  unread INTEGER NOT NULL DEFAULT 0,
+  starred INTEGER NOT NULL DEFAULT 0,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 0,
+  stack TEXT NOT NULL DEFAULT 'people',
+  screened INTEGER NOT NULL DEFAULT 0,
+  snoozed INTEGER,
+  has_files INTEGER NOT NULL DEFAULT 0,
+  needs_reply INTEGER NOT NULL DEFAULT 0,
+  subject TEXT NOT NULL DEFAULT '',
+  people TEXT NOT NULL DEFAULT '',
+  body_text TEXT NOT NULL DEFAULT '',
+  body_html TEXT NOT NULL DEFAULT '',
+  raw BLOB,
+  data TEXT NOT NULL
+);
+CREATE INDEX messages_by_folder ON messages(folder, date DESC);
+CREATE INDEX messages_by_account ON messages(account, folder, date DESC);
+CREATE INDEX messages_by_thread ON messages(thread);
+CREATE VIRTUAL TABLE messages_fts USING fts5(subject, people, body_text, content='messages', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER messages_ai AFTER INSERT ON messages BEGIN
+  INSERT INTO messages_fts(rowid,subject,people,body_text) VALUES(new.rowid,new.subject,new.people,new.body_text);
+END;
+CREATE TRIGGER messages_ad AFTER DELETE ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts,rowid,subject,people,body_text) VALUES('delete',old.rowid,old.subject,old.people,old.body_text);
+END;
+CREATE TRIGGER messages_au AFTER UPDATE OF subject, people, body_text ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts,rowid,subject,people,body_text) VALUES('delete',old.rowid,old.subject,old.people,old.body_text);
+  INSERT INTO messages_fts(rowid,subject,people,body_text) VALUES(new.rowid,new.subject,new.people,new.body_text);
+END;
+CREATE TABLE outbox(
+  id TEXT PRIMARY KEY,
+  account TEXT NOT NULL,
+  send_at INTEGER NOT NULL,
+  raw BLOB NOT NULL,
+  sender TEXT NOT NULL,
+  recipients TEXT NOT NULL,
+  draft TEXT NOT NULL
+);
+CREATE TABLE senders(
+  address TEXT PRIMARY KEY,
+  verdict TEXT NOT NULL CHECK(verdict IN ('allow','block')),
+  at INTEGER NOT NULL
+);
+",
 ];
 
 /// Brings the schema up to date. Returns whether the database was new.

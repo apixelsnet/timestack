@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { Account, Bootstrap, Calendar, Countdown, Habit, Item, QuickAdd, Settings, Space } from '../types';
+import type { Account, Bootstrap, Calendar, Countdown, DraftIn, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -28,6 +28,7 @@ export interface Backend {
   saveCountdown(countdown: Countdown): Promise<void>;
   deleteCountdown(id: string): Promise<void>;
   openLink(url: string): Promise<void>;
+  openUrl(url: string): Promise<void>;
   openDataFolder(): Promise<void>;
   accounts(): Promise<Account[]>;
   addCalDav(url: string, user: string, password: string, space: string | null): Promise<Account>;
@@ -37,6 +38,17 @@ export interface Backend {
   syncNow(): Promise<string[]>;
   testReminder(): Promise<void>;
   signIn(provider: 'google' | 'microsoft', space: string | null): Promise<Account>;
+  addImap(name: string, address: string, password: string, imap: string, smtp: string, space: string | null): Promise<Account>;
+  mailList(q: MailQuery): Promise<Message[]>;
+  mailCounts(accounts: string[]): Promise<Record<string, number>>;
+  mailBody(id: string): Promise<MailBody>;
+  mailAction(ids: string[], action: string): Promise<void>;
+  mailSend(draft: DraftIn): Promise<string>;
+  mailUnsend(id: string): Promise<string | null>;
+  mailScreen(id: string, verdict: 'allow' | 'block'): Promise<void>;
+  mailAttachment(id: string, index: number): Promise<void>;
+  mailToTask(id: string): Promise<Item>;
+  onMail(handler: (event: 'sent' | 'error', detail: string) => void): void;
   onCommand(handler: (command: string) => void): void;
   onDataChanged(handler: () => void): void;
   startCommand(): string | null;

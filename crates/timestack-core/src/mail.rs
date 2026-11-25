@@ -1,0 +1,172 @@
+//! Email as TimeStack keeps it: messages, folders, stacks and attachments.
+//!
+//! Feature doc: docs/features/14-mail-accounts-and-reading.md
+
+use serde::{Deserialize, Serialize};
+
+use crate::Id;
+
+/// A person: a name and an address.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contact {
+    /// Display name; may be empty.
+    #[serde(default)]
+    pub name: String,
+    /// Email address, lower case.
+    pub address: String,
+}
+
+impl Contact {
+    /// The name, or the address when there is no name.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        if self.name.is_empty() { &self.address } else { &self.name }
+    }
+}
+
+/// Where an inbox message is filed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stack {
+    /// People who wrote to you.
+    #[default]
+    People,
+    /// Invitations, bookings and anything with a date.
+    Plans,
+    /// Notifications from services.
+    Updates,
+    /// Mailing lists and newsletters.
+    Newsletters,
+    /// Orders, receipts and invoices.
+    Receipts,
+}
+
+impl Stack {
+    /// The name stored in the database.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::People => "people",
+            Self::Plans => "plans",
+            Self::Updates => "updates",
+            Self::Newsletters => "newsletters",
+            Self::Receipts => "receipts",
+        }
+    }
+}
+
+/// A file attached to a message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attachment {
+    /// Its place among the message's attachments.
+    pub index: usize,
+    /// File name.
+    pub name: String,
+    /// Media type, such as `application/pdf`.
+    pub mime: String,
+    /// Size in bytes.
+    pub size: usize,
+}
+
+/// Something in an email that belongs on the calendar or task list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Suggestion {
+    /// `invite`, `reservation`, `due`.
+    pub kind: String,
+    /// What it is, such as "Flight to Tokyo".
+    pub title: String,
+    /// The day, `YYYY-MM-DD`.
+    pub date: String,
+    /// Start in minutes from midnight; `None` for all day.
+    #[serde(default)]
+    pub start: Option<u16>,
+    /// End in minutes from midnight.
+    #[serde(default)]
+    pub end: Option<u16>,
+    /// Where.
+    #[serde(default)]
+    pub location: String,
+    /// The invitation's UID, for answering it.
+    #[serde(default)]
+    pub uid: String,
+    /// Who sent the invitation.
+    #[serde(default)]
+    pub organizer: String,
+}
+
+/// One email, without its body.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Message {
+    /// Its ID in TimeStack.
+    pub id: Id,
+    /// The account it belongs to.
+    pub account: Id,
+    /// Folder: `inbox`, `sent`, `drafts`, `archive`, `trash`, `spam`, or a folder name.
+    pub folder: String,
+    /// Its place at the provider: IMAP `folder/uid`, Gmail or Graph ID.
+    pub remote: String,
+    /// The conversation it belongs to.
+    pub thread: String,
+    /// The Message-ID header.
+    #[serde(default)]
+    pub message_id: String,
+    /// Sender.
+    pub from: Contact,
+    /// Recipients.
+    #[serde(default)]
+    pub to: Vec<Contact>,
+    /// Copied.
+    #[serde(default)]
+    pub cc: Vec<Contact>,
+    /// Subject.
+    pub subject: String,
+    /// The first words of the text.
+    #[serde(default)]
+    pub snippet: String,
+    /// When it was sent, Unix milliseconds.
+    pub date: i64,
+    /// Not read yet.
+    #[serde(default)]
+    pub unread: bool,
+    /// Starred (flagged).
+    #[serde(default)]
+    pub starred: bool,
+    /// Kept at the top of the list.
+    #[serde(default)]
+    pub pinned: bool,
+    /// Quiet: no notifications, left out of Today.
+    #[serde(default)]
+    pub muted: bool,
+    /// Its stack in the inbox.
+    #[serde(default)]
+    pub stack: Stack,
+    /// The first email from a new sender, waiting in the Screener.
+    #[serde(default)]
+    pub screened: bool,
+    /// Hidden until this time, Unix milliseconds.
+    #[serde(default)]
+    pub snoozed: Option<i64>,
+    /// A task was made from it.
+    #[serde(default)]
+    pub tasked: bool,
+    /// Its attachments.
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
+    /// The List-Unsubscribe address.
+    #[serde(default)]
+    pub unsubscribe: Option<String>,
+    /// Remote images in the body.
+    #[serde(default)]
+    pub images: bool,
+    /// Something to put on the calendar.
+    #[serde(default)]
+    pub suggestion: Option<Suggestion>,
+    /// Needs a reply: from a person, asks something, not answered yet.
+    #[serde(default)]
+    pub needs_reply: bool,
+    /// The In-Reply-To header.
+    #[serde(default)]
+    pub in_reply_to: String,
+}

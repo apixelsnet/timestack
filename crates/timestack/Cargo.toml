@@ -13,6 +13,7 @@ timestack-store.workspace = true
 timestack-win.workspace = true
 timestack-os.workspace = true
 timestack-calendar.workspace = true
+timestack-mail.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
 url.workspace = true
