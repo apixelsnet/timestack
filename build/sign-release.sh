@@ -10,5 +10,5 @@ set -euo pipefail
 dir=$1
 key=$2
 for f in release.toml release-notes.md; do
-  printf '%s\n' "${MINISIGN_PASSWORD:-}" | minisign -S -s "$key" -m "$dir/$f" -t "TimeStack $f"
+  printf '%s\n' "${MINISIGN_PASSWORD:-}" | tr -d '\r' | minisign -S -s "$key" -m "$dir/$f" -t "TimeStack $f"
 done
