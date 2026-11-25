@@ -58,6 +58,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The runner has about 14 GB free; the Linux and Windows builds, tests and
+      # packages need more. Remove the SDKs this build does not use.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
       - name: Pick the version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,7 +107,7 @@ jobs:
       - name: Check, test, build and package
         run: |
           docker run --rm -e TIMESTACK_UPDATE_URL -e TIMESTACK_UPDATE_KEY -e TIMESTACK_GOOGLE_CLIENT_ID \
-            -e TIMESTACK_GOOGLE_CLIENT_SECRET -e TIMESTACK_MS_CLIENT_ID -e CARGO_TARGET_DIR=/src/target \
+            -e TIMESTACK_GOOGLE_CLIENT_SECRET -e TIMESTACK_MS_CLIENT_ID -e CARGO_TARGET_DIR=/src/target -e CARGO_PROFILE_DEV_DEBUG=0 \
             -v "$PWD:/src" -w /src timestack-build bash build/ci.sh
 
       - name: Sign release.toml and the release notes
