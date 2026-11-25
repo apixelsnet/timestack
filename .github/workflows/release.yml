@@ -101,6 +101,25 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
 
+      # Fails in a minute, not after the build, when the key, its password or
+      # the public key variable do not belong together.
+      - name: Check the signing key
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          umask 077
+          sudo apt-get install -y -qq minisign >/dev/null
+          d=$(mktemp -d)
+          printf '%s\n' "$MINISIGN_KEY" | tr -d '\r' > "$d/update.key"
+          printf 'untrusted comment: TimeStack update key\n%s\n' "$TIMESTACK_UPDATE_KEY" | tr -d '\r' > "$d/update.pub"
+          echo "TimeStack signing check" > "$d/check.txt"
+          printf '%s\n' "$MINISIGN_PASSWORD" | tr -d '\r' | minisign -S -s "$d/update.key" -m "$d/check.txt" \
+            || { echo "The MINISIGN_KEY and MINISIGN_PASSWORD secrets do not belong together (docs/MAINTAINER-GUIDE.md, part 3)."; rm -rf "$d"; exit 1; }
+          minisign -Vm "$d/check.txt" -p "$d/update.pub" \
+            || { echo "The TIMESTACK_UPDATE_KEY variable is not the public half of MINISIGN_KEY (docs/MAINTAINER-GUIDE.md, part 3)."; rm -rf "$d"; exit 1; }
+          rm -rf "$d"
+
       - name: Build image
         run: docker build -t timestack-build build
 
@@ -116,7 +135,7 @@ jobs:
           MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
         run: |
           umask 077
-          printf '%s\n' "$MINISIGN_KEY" > "$RUNNER_TEMP/update.key"
+          printf '%s\n' "$MINISIGN_KEY" | tr -d '\r' > "$RUNNER_TEMP/update.key"
           docker run --rm -e MINISIGN_PASSWORD -v "$PWD:/src" -v "$RUNNER_TEMP:/key" -w /src timestack-build \
             bash build/sign-release.sh target/package /key/update.key
           rm -f "$RUNNER_TEMP/update.key"

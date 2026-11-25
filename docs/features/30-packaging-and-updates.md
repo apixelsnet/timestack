@@ -29,3 +29,7 @@ Not verified: a run on GitHub (it needs the update key variables and secrets fir
 
 ## Result (2026-11-25) — release runner disk
 The first Release run failed linking the tests: "No space left on device" (a GitHub runner has about 14 GB free). The workflow now removes SDKs it does not use (.NET, Android, GHC, CodeQL, Boost) and builds the test binaries without debug information (`CARGO_PROFILE_DEV_DEBUG=0`); release builds are unchanged.
+
+## Result (2026-11-25) — signing key check
+The second Release run built and packaged, then stopped at signing: "Wrong password for that key". The workflow now checks the signing key before the build (**Check the signing key**: signs a test file with `MINISIGN_KEY` and `MINISIGN_PASSWORD`, and checks it against `TIMESTACK_UPDATE_KEY`), so a wrong secret fails in a minute with a message naming the secret, instead of after the build. Carriage returns from Windows are removed from the key and password.
+Verified: with a throwaway key in the build container, the check passes for the right password, a password or key with Windows line endings, and fails for a wrong password ("do not belong together") and another public key ("not the public half").
