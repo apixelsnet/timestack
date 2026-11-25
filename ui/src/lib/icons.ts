@@ -60,6 +60,7 @@ export const PATHS: Record<string, string> = {
   disk: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 9.5h12M11 11.3h.01"/>',
   backup: '<path d="M4.5 12.5a3 3 0 0 1-.4-6 4 4 0 0 1 7.8 0 3 3 0 0 1-.4 6"/><path d="M8 13.5V8.2M6 10l2-2 2 2"/>',
   import: '<path d="M8 2v7.5M5 6.5l3 3 3-3"/><path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/>',
+  export: '<path d="M8 9.5V2M5 5l3-3 3 3"/><path d="M2.5 10.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/>',
   chart: '<path d="M2.5 13.5h11M4.5 11V8.5M8 11V4.5M11.5 11V6.5"/>',
   ext: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5V13a.5.5 0 0 1-.5.5h-8A.5.5 0 0 1 3 13V5a.5.5 0 0 1 .5-.5H7"/>',
 };

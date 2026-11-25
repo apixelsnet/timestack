@@ -741,41 +741,18 @@ pub fn program_path() -> Res<String> {
     std::env::current_exe().map(|p| p.display().to_string()).map_err(|e| e.to_string())
 }
 
-// ------------------------------------------------------------ account and devices (32)
+// ------------------------------------------------------------ settings file (29)
 
-/// Signed in or not, the server and the last sync.
+/// Writes the settings file to Downloads, shows it, and returns its path.
 #[tauri::command]
-pub fn cloud_status(app: tauri::AppHandle) -> Res<crate::cloud::Status> {
-    Ok(crate::cloud::status(&app))
+pub fn export_settings(app: tauri::AppHandle) -> Res<String> {
+    let path = crate::settings_io::export(&app)?;
+    let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
+    Ok(path.display().to_string())
 }
 
-/// Signs in to the sync server, or creates the account; then syncs.
+/// Puts a settings file's settings and spaces in place; this PC's own stay.
 #[tauri::command]
-pub async fn cloud_sign_in(app: tauri::AppHandle, url: String, email: String, password: String, create: bool) -> Res<usize> {
-    crate::cloud::sign_in(&app, &url, &email, &password, create).await?;
-    crate::cloud::sync(&app).await
-}
-
-/// Signs this PC (or another device) out.
-#[tauri::command]
-pub async fn cloud_sign_out(app: tauri::AppHandle, device: Option<String>) -> Res<()> {
-    crate::cloud::sign_out(&app, device.as_deref()).await
-}
-
-/// The account's devices.
-#[tauri::command]
-pub async fn cloud_devices(app: tauri::AppHandle) -> Res<serde_json::Value> {
-    crate::cloud::devices(&app).await
-}
-
-/// Syncs now; returns how many changes arrived.
-#[tauri::command]
-pub async fn cloud_sync(app: tauri::AppHandle) -> Res<usize> {
-    crate::cloud::sync(&app).await
-}
-
-/// Publishes or stops a space's subscribe link.
-#[tauri::command]
-pub async fn cloud_feed(app: tauri::AppHandle, space: String, on: bool) -> Res<Option<String>> {
-    crate::cloud::feed(&app, &space, on).await
+pub fn import_settings(app: tauri::AppHandle, text: String) -> Res<crate::settings_io::Imported> {
+    crate::settings_io::import(&app, &text)
 }

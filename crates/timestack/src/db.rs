@@ -60,7 +60,7 @@ pub fn open(path: &Path, secrets: &dyn Secrets, convert: bool, encrypt: bool) ->
     match crypt::file_state(path)? {
         FileState::Encrypted => {
             let key = stored_key(secrets).ok().flatten().context(
-                "the database is encrypted, and its key is not in this PC's credential store. On a new PC, bring your things over with a backup or the sync server instead of copying the data folder",
+                "the database is encrypted, and its key is not in this PC's credential store. On a new PC, restore a backup or import your settings instead of copying the data folder",
             )?;
             Ok(Store::open_encrypted(path, &key)?)
         }

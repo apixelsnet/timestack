@@ -69,7 +69,7 @@ TimeStack does not need administrator rights, and no other software is needed.
 
 The first time TimeStack starts, it opens on a short **setup**. It walks through the next sections of this guide in four steps: your spaces, your calendars and mail, reminders and startup, and backups. Choose **Set up TimeStack** to go through it, or **Skip setup** to do it later. To run it again: **Settings › General › Run setup again**.
 
-Already use TimeStack on another PC? Choose **I already use TimeStack**, then sign in to your sync server or restore a backup ([section 9](#9-move-to-a-new-pc-or-use-two-pcs)).
+Already use TimeStack on another PC? Choose **I already use TimeStack**, then import your settings file or restore a backup, and sign in to your accounts again ([section 9](#9-move-to-a-new-pc-or-use-two-pcs)).
 
 After the setup:
 
@@ -219,35 +219,34 @@ Calendars and mail are safe at Google, Microsoft and your other accounts. **Back
 
 ## 9. Move to a new PC, or use two PCs
 
-> Copying the data folder to another PC does not work for an installed TimeStack: the data is encrypted with a key that stays on the old PC. Use one of these instead.
+> Copying the data folder to another PC does not work for an installed TimeStack: the data is encrypted with a key that stays on the old PC. Use the steps below instead.
 
-### Option A: Restore a backup (one PC at a time)
+Your calendars and mail live in their own accounts, so on each PC you sign in to them again. Your settings travel in a file you carry yourself.
+
+### Your settings and spaces: a settings file
+
+1. On the old PC, open **Settings › Backup and restore** and choose **Export settings**. A file named **TimeStack settings** with today's date appears in Downloads.
+2. Copy it to the new PC (a USB stick, email to yourself, OneDrive).
+3. On the new PC, choose **I already use TimeStack › Choose the settings file** in the setup, or **Import settings** in **Settings › Backup and restore**.
+
+The file holds your settings and spaces, and no passwords or accounts. Choices that belong to one PC (start with Windows, the backup folder, the app lock) stay as they are on the new PC.
+
+### Your calendars and mail: sign in again
+
+On the new PC, add each account again in **Settings › Accounts** ([section 5](#5-connect-your-calendars) and [section 6](#6-connect-your-mail)). Their calendars and mail come back by themselves.
+
+### TimeStack's own events, tasks, habits and countdowns: a backup
 
 1. Install TimeStack on the new PC ([section 2](#2-download-and-install)).
 2. Open **Settings › Backup and restore**.
 3. Set the **Backup folder** to the folder that has your backups.
 4. Choose **Restore…** next to the backup you want, type the **Backup password**, and choose **Restore**.
-5. Add your accounts again in **Settings › Accounts** ([section 5](#5-connect-your-calendars)). Account passwords are never put in backups, for your safety.
 
-### Option B: A TimeStack account (several PCs, kept the same)
+Account passwords are never put in backups or settings files, for your safety.
 
-This needs a TimeStack sync server. It runs on your own server or home server; whoever looks after it gives you its address. To run one yourself, see the [maintainer guide](MAINTAINER-GUIDE.md#7-run-your-own-sync-server).
+### Two PCs at once
 
-1. Open **Settings › Devices and sharing**.
-2. Under **TimeStack account**, enter the **Sync server** address, for example `https://sync.example.com`.
-3. On the first PC, enter your **Email** and a **Password** (at least 10 characters) and choose **Create account**.
-4. On every other PC, enter the same three and choose **Sign in**.
-
-Your spaces, tasks, habits, countdowns, TimeStack's own events and settings now stay the same on every PC. They sync every 2 minutes, or at once with **Sync now**. Calendars and mail are not sent to the sync server: each PC gets them straight from their accounts.
-
-On the same page you can also turn on:
-
-- **Subscribe links:** a private link per space that a phone or another calendar app can subscribe to.
-- **Booking page:** a page where other people can ask for a meeting in your free time. Requests appear on your calendar as "Meeting with …".
-
-To take a PC off your account, choose **Sign out** on it, or sign it out from the list of devices on another PC.
-
----
+Set up both the same way with a settings file. Each PC gets calendars and mail from your accounts, so those stay the same on both. Events and tasks you keep only in TimeStack stay on the PC where you made them; to have them on both, put them in a Google, Microsoft or CalDAV calendar instead.
 
 ### Lock TimeStack (optional)
 
@@ -332,15 +331,15 @@ Open **Settings › Accounts** and read the message next to the account. Most of
 3. Check that **Do not disturb** is off in Windows.
 4. Check the space's **Hold notifications outside these hours** in **Settings › Spaces**.
 
-### Backups and sync
+### Backups and settings files
 
 #### I forgot the backup password
 
 A backup cannot be opened without it. There is no way around this, by design. Set a new password and make a new backup; older backups stay locked.
 
-#### A second PC does not show my tasks
+#### "This is not a TimeStack settings file"
 
-Check that both PCs use the same **Sync server** and **Email** in **Settings › Devices and sharing**, then choose **Sync now** on both.
+Pick the file made by **Export settings** (its name starts with **TimeStack settings**). A backup file (`.tsbackup`) is restored under **Restore** instead.
 
 ---
 

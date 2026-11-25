@@ -82,7 +82,6 @@ const SAMPLE_OFFER = {
   changelog: 'https://github.com/apixelsnet/timestack/blob/main/CHANGELOG.md',
 };
 
-const sampleCloud: { password: string; status: { url: string | null; email: string | null; last: number | null } } = { password: '', status: { url: null, email: null, last: null } };
 const sampleKeys: Record<string, string> = {};
 type AiSet = { aiOn?: boolean; aiProvider?: string; aiModel?: Record<string, string> };
 function sampleAiReady(st: AiSet) {
@@ -417,20 +416,31 @@ export function sampleBackend(): Backend {
     aiPlans: async (q) => { await wait(250); sampleAiReady(db.settings); return q.trim() ? 'You are free on Thursday afternoon after 14:00.' : 'A design review at 13:00 is the main event today; you have two free hours this afternoon, and one email needs a reply.'; },
     programPath: async () => 'C:\\Users\\you\\AppData\\Local\\Programs\\TimeStack\\timestack.exe',
     // Account and devices in the browser sample: a pretend server in memory.
-    cloudStatus: async () => ({ ...sampleCloud.status }),
-    cloudSignIn: async (url, email, password, create) => {
-      await wait(250);
-      if (!/^https?:\/\//.test(url.trim())) throw new Error('Type the server address, starting with https://.');
-      if (create && password.length < 10) throw new Error('Use a password of at least 10 characters.');
-      if (!create && password !== sampleCloud.password) throw new Error('The email or password is not right.');
-      if (create) sampleCloud.password = password;
-      sampleCloud.status = { url: url.trim().replace(/\/+$/, ''), email: email.trim(), last: Date.now() };
-      return 0;
+    // The settings file (docs/features/29-storage-backup-and-import.md); in a browser it downloads.
+    exportSettings: async () => {
+      const own = Object.fromEntries(Object.entries(db.settings).filter(([k]) => !DEVICE_KEYS.includes(k)));
+      const text = JSON.stringify({ timestack: 'settings', version: 1, exported: todayKey(), settings: own, spaces: db.spaces }, null, 2);
+      const name = `TimeStack settings ${todayKey()}.json`;
+      try {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        a.download = name;
+        a.click();
+      } catch { /* not in a browser */ }
+      return `Downloads\\${name}`;
     },
-    cloudSignOut: async (device) => { if (!device) sampleCloud.status = { url: null, email: null, last: sampleCloud.status.last }; },
-    cloudDevices: async () => [{ device: 'this-pc', name: 'This PC', seen: Date.now(), me: true }, { device: 'laptop', name: 'LAPTOP', seen: Date.now() - 3_600_000, me: false }],
-    cloudSync: async () => { await wait(200); if (!sampleCloud.status.url) throw new Error('Sign in to your TimeStack account first.'); sampleCloud.status.last = Date.now(); return 2; },
-    cloudFeed: async (space, on) => (on ? `${sampleCloud.status.url}/feeds/${space}-sample.ics` : null),
+    importSettings: async (text) => {
+      let f: { timestack?: string; version?: number; settings?: Record<string, unknown>; spaces?: Space[] };
+      try { f = JSON.parse(text); } catch { throw new Error('This is not a TimeStack settings file.'); }
+      if (f.timestack !== 'settings') throw new Error('This is not a TimeStack settings file.');
+      if (!f.version || f.version > 1) throw new Error('This settings file is from a newer TimeStack. Update TimeStack first.');
+      const incoming = Object.fromEntries(Object.entries(f.settings ?? {}).filter(([k]) => !DEVICE_KEYS.includes(k)));
+      const own = Object.fromEntries(Object.entries(db.settings).filter(([k]) => DEVICE_KEYS.includes(k)));
+      db.settings = { ...incoming, ...own };
+      for (const sp of f.spaces ?? []) { const i = db.spaces.findIndex((x) => x.id === sp.id); if (i >= 0) db.spaces[i] = sp; else db.spaces.push(sp); }
+      await ok();
+      return { settings: Object.keys(incoming).length, spaces: (f.spaces ?? []).length };
+    },
     onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
     // The lock lives in sessionStorage, so a reload keeps it, as the app's does.
@@ -451,6 +461,8 @@ export function sampleBackend(): Backend {
 
 /** Starts the sample over (Settings › About › Reset in the browser). */
 const LOCK = 'timestack-sample-locked';
+/** Settings that belong to one PC (as in crates/timestack-core/src/settings_file.rs). */
+const DEVICE_KEYS = ['autostart', 'startMode', 'onClose', 'keepReady', 'backupDir', 'backupAuto', 'backupEvery', 'backupKeep', 'mirrors', 'updates', 'beta', 'jumplist', 'mcpOn', 'sigs', 'welcomed', 'appLock', 'lockAfter'];
 const lockedHandlers: (() => void)[] = [];
 
 export function resetSample() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }

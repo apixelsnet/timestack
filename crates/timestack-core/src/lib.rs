@@ -17,6 +17,7 @@ pub mod quickadd;
 pub mod recur;
 pub mod reminders;
 pub mod settings;
+pub mod settings_file;
 pub mod space;
 pub mod update;
 

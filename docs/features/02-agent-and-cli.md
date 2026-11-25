@@ -6,7 +6,6 @@ Phase 1.
 - `timestack.exe` with no arguments starts the agent: a tray icon, no web engine.
 - Start with Windows (HKCU Run key); quietly in the tray or with the window.
 - Single instance: a second start asks the running agent to open the window.
-- Named pipe for the current user only: `open`, `today`, `quit`, `add`.
 - `timestack add "Lunch with Sam fri 12:30"` and `timestack agenda [--days N]` from any terminal.
 
 ## Notes
@@ -23,10 +22,9 @@ Code: `crates/timestack/src/main.rs`, `app.rs`, `cli.rs`, `quick.rs`, `crates/ti
 - Single instance: `tauri-plugin-single-instance`; a second start shows the window (`--quick-add` opens quick add).
 - Start with Windows: `tauri-plugin-autostart` (HKCU Run, argument `--autostart`), kept in step with the setting on start and on every save. Started by Windows, the window opens only when "When Windows starts" is Open the window.
 - `timestack add <words>` and `timestack agenda [--days N]` open the database directly and print to the terminal (AttachConsole).
-- No named pipe yet: commands reach the running app through the single-instance plugin, and the CLI writes to the shared database.
 
 Verified on this PC (scratch data folder): `--version`; `add Lunch with Sam fri 12:30 1h #life` → "Fri, Nov 27, 12:30–13:30 in Life"; `agenda --days 4`; the app started with its window (main process 32 MB working set with the window open); a second start made no second process; with autostart off, no Run value was written. exe 5,420,544 bytes.
-Not verified: the tray menu items and left click (need a person at the tray); idle memory with the window closed; start with Windows after a sign-in; the tray agenda entries (not built).
+Not verified: the tray menu items and left click (need a person at the tray); idle memory with the window closed; start with Windows after a sign-in.
 
 ## Result (2026-11-25) — tray agenda and links
 The tray menu now starts with the next three items of the day (refreshed every 20 seconds with the reminder check) and the tooltip names the next one. `timestack.exe --uri timestack://…` hands a link to the running app (used by notification buttons). Verified by the real-exe e2e run; the tray menu itself was not seen.

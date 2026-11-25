@@ -3,7 +3,7 @@
 Phase 2.
 
 ## Scope
-- Compose, reply, forward, rich text, signatures per mailbox, send-as, drafts, Undo send (10 s outbox), Send later, insert free times.
+- Compose, reply, forward, rich text, signatures per mailbox, drafts, Undo send (10 s outbox), Send later, insert free times.
 
 ## Notes
 - SMTP through lettre for IMAP accounts; Gmail and Graph send through their APIs.
@@ -18,7 +18,7 @@ Code: `crates/timestack-mail/src/compose.rs` (mail-builder), `smtp.rs` (lettre: 
 - A copy goes to the Sent folder by IMAP APPEND, except on servers that keep one themselves (Gmail, Outlook).
 
 Verified: Rust test (built message read back: subject, threading, text part, attachment). e2e (send, Undo, send again; reply prefill). the release exe on this PC (`npm run e2e:app` with `TIMESTACK_E2E_MAIL_HOST` pointing at a GreenMail test server on the build server, IMAP and SMTP without TLS, sign-in off): a message written in the window was sent through SMTP after the Undo time and arrived in the inbox.
-Not verified: STARTTLS and TLS servers; Gmail and Outlook sending (next).
+Not verified: STARTTLS and TLS servers.
 
 ## Result (2026-11-25) — sending from Gmail and Outlook
 Gmail accounts send through the Gmail API (`messages/send`, raw MIME in base64url) and Outlook accounts through Graph (`sendMail` with MIME); both keep the sent copy themselves. Verified with mock servers in Rust tests; not with real mailboxes.
