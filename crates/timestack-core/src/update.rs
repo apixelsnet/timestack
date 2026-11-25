@@ -517,7 +517,18 @@ mod tests {
     #[test]
     fn pre_releases_follow_semantic_versioning() {
         let v = |t: &str| t.parse::<Version>().unwrap();
-        let order = ["0.1.0", "0.2.0-alpha.1", "0.2.0-alpha.2", "0.2.0-beta.1", "0.2.0-beta.10", "0.2.0-rc.1", "0.2.0", "0.2.1", "1.0.0-rc.1", "1.0.0"];
+        let order = [
+            "0.1.0",
+            "0.2.0-alpha.1",
+            "0.2.0-alpha.2",
+            "0.2.0-beta.1",
+            "0.2.0-beta.10",
+            "0.2.0-rc.1",
+            "0.2.0",
+            "0.2.1",
+            "1.0.0-rc.1",
+            "1.0.0",
+        ];
         for w in order.windows(2) {
             assert!(v(w[0]) < v(w[1]), "{} before {}", w[0], w[1]);
         }
