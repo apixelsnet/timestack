@@ -194,6 +194,12 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::ai_email,
             commands::ai_plans,
             commands::program_path,
+            commands::cloud_status,
+            commands::cloud_sign_in,
+            commands::cloud_sign_out,
+            commands::cloud_devices,
+            commands::cloud_sync,
+            commands::cloud_feed,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;

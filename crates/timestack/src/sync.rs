@@ -49,6 +49,12 @@ pub fn start(app: AppHandle) {
                 let _ = crate::mail::free_space(&app);
             }
             crate::backup::run_if_due(&app);
+            if crate::cloud::status(&app).url.is_some()
+                && cloud_due()
+                && let Err(e) = crate::cloud::sync(&app).await
+            {
+                tracing::warn!("device sync: {e}");
+            }
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
@@ -257,4 +263,17 @@ pub async fn push_delete(app: &AppHandle, item: &Item) -> Result<(), String> {
     let client = caldav::Client::new(&account.user, &password(app, &account)?).map_err(|e| e.to_string())?;
     let href = url::Url::parse(&remote.href).map_err(|e| e.to_string())?;
     client.delete(&href, &remote.etag).await.map_err(|e| e.to_string())
+}
+
+static CLOUD_LAST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Device sync runs every 2 minutes.
+fn cloud_due() -> bool {
+    let now = now_ms();
+    let last = CLOUD_LAST.load(std::sync::atomic::Ordering::Relaxed);
+    if now - last < 115_000 {
+        return false;
+    }
+    CLOUD_LAST.store(now, std::sync::atomic::Ordering::Relaxed);
+    true
 }

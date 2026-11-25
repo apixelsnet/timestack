@@ -8,6 +8,7 @@
 //! Feature doc: docs/features/01-foundation.md
 
 pub mod backup;
+pub mod cloud;
 mod mail;
 mod schema;
 
@@ -647,6 +648,10 @@ impl Store {
         self.conn.execute(
             "INSERT INTO meta(key,value) VALUES('settings',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             [&data],
+        )?;
+        self.conn.execute(
+            "INSERT INTO meta(key,value) VALUES('settings-at',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [now_ms().to_string()],
         )?;
         self.log("settings", "settings", "put", Some(&data))
     }

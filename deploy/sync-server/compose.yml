@@ -1,0 +1,25 @@
+# TimeStack sync server and its Postgres database, for your own server.
+# Put a strong POSTGRES_PASSWORD in .env next to this file, copy the built
+# timestack-server binary here, then: docker compose up -d --build
+# Serve it to the internet only through HTTPS (a reverse proxy in front).
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: timestack
+      POSTGRES_DB: timestack
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+  server:
+    build: .
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      DATABASE_URL: postgres://timestack:${POSTGRES_PASSWORD}@db/timestack
+      LISTEN: 0.0.0.0:8080
+    ports:
+      - "${PORT:-8480}:8080"
+volumes:
+  db:

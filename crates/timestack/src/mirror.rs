@@ -204,12 +204,11 @@ impl Writer {
     }
 }
 
-/// Writes a space's events (or all) to an .ics file in Downloads; returns its path.
-pub fn export(app: &AppHandle, space: Option<&str>) -> Result<std::path::PathBuf, String> {
+/// A space's events (or all), from a year ago to two years ahead, as .ics text.
+pub fn ics_text(app: &AppHandle, space: Option<&str>) -> Result<String, String> {
     let today = jiff::ZonedDateTime::now().date();
     let (from, to) = (today.saturating_sub(jiff::Span::new().days(365)), today.saturating_add(jiff::Span::new().days(730)));
     let calendars = with_store(app, |s| s.calendars())?;
-    let spaces = with_store(app, |s| s.spaces())?;
     let items: Vec<Item> = with_store(app, |s| s.items_between(from, to))?
         .into_iter()
         .filter(|it| it.notes != mirror::HOLD_NOTE)
@@ -232,7 +231,14 @@ pub fn export(app: &AppHandle, space: Option<&str>) -> Result<std::path::PathBuf
             exdates: &[],
         })
         .collect();
-    let text = ics::write(&outs, &TimeZone::system(), jiff::ZonedDateTime::now().datetime());
+    Ok(ics::write(&outs, &TimeZone::system(), jiff::ZonedDateTime::now().datetime()))
+}
+
+/// Writes a space's events (or all) to an .ics file in Downloads; returns its path.
+pub fn export(app: &AppHandle, space: Option<&str>) -> Result<std::path::PathBuf, String> {
+    let text = ics_text(app, space)?;
+    let today = jiff::ZonedDateTime::now().date();
+    let spaces = with_store(app, |s| s.spaces())?;
     let name =
         space.and_then(|s| spaces.iter().find(|x| x.id.as_str() == s)).map_or_else(|| "All".to_owned(), |s| s.name.clone());
     let safe: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').collect();
