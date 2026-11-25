@@ -29,3 +29,20 @@ Code: `ui/src/components/SpaceEditor.svelte` (moved out of `ui/src/views/Setting
 - Buttons and fields name their space for screen readers: Name of Work, Active hours for Work, Delete Work.
 
 Verified: e2e on the sample (Settings › Spaces as before; in the setup: rename, delete, Or add, Add space, color, active hours preset, weekly goal, the last space cannot be deleted); the layout in Chromium at 1280 px.
+
+## Result (2026-11-25) — drag to reorder, no weekly goal
+Code: `ui/src/components/SpaceEditor.svelte`, the `grip` icon in `ui/src/lib/icons.ts`, `.spacerow` in `ui/src/styles/app.css`.
+- Each space is one row: drag handle, color, name, Delete (trash icon). The Up and Down buttons are gone.
+- Reorder by dragging the handle: the row lifts (accent border, shadow) and follows the pointer, the others slide aside to show where it lands, Escape cancels, and the list scrolls when the pointer nears the edge of a scrolling dialog. With the keyboard, the Up and Down arrow keys on a focused handle move the space and keep focus on it. Screen readers hear "Reorder Work", how to use it, and "Work moved to position 2 of 3."
+- Delete works at once and its toast offers Undo, as for events and mail; Undo puts the space back in its place.
+- The weekly goal is no longer set or shown anywhere. `goal_hours` stays in the data and in settings files, unused, so older files still import.
+Verified: e2e on the sample (keyboard reorder keeps focus; Delete, Undo, Delete; in the setup, dragging Reading above Life with the mouse); in Chromium at 1100 and 560 px, the lifted row and sliding rows, and the live announcement.
+Not verified: dragging in the exe (WebView2) with a mouse and with touch.
+
+## Result (2026-11-25) — no active hours
+A space is a name and a color that filters calendars and mail; you pick it. Active hours were hard to follow and little used, so they are gone for now.
+Code: `ui/src/components/SpaceEditor.svelte` (no hours button or panel, no "Right now" line, no Switch spaces on a schedule), `ui/src/lib/state.svelte.ts` (`activeSpaceNow` and `autoSwitch` removed), `ui/src/lib/presets.ts` removed, `autoSwitch` no longer a setting; `crates/timestack/src/reminders.rs` no longer holds a space's reminders outside its hours.
+- `schedule` and `hold` stay in each space's data and in settings files, unused, so older data still loads; new spaces get an empty schedule. `Preset` and `active_space_at` stay in `timestack-core` with their tests.
+- Order is now only the order of the space buttons in the title bar.
+Verified: e2e on the sample (no Active hours buttons, no Switch spaces on a schedule, Show other spaces as busy still there; the setup without hours; the command palette finds "space colors"); `build/ci.sh` for the agent change.
+Not verified: in the exe, that a Work reminder outside 9 to 6 now arrives on time.

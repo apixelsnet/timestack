@@ -22,3 +22,14 @@ Verified: e2e on the sample (the whole setup: rename a space, drop one, active h
 ## Result (2026-11-25) — spaces step uses the full editor
 Code: `ui/src/components/SpaceEditor.svelte`, shared with Settings › Spaces; `ui/src/components/Welcome.svelte` no longer keeps its own drafts. Changes save at once, as in Settings, so Back and Skip setup keep them. The dialog is 760 px wide.
 Verified: e2e on the sample (rename Work, delete Studio, + Health, add Reading with a color, Life on Evenings and weekends, a 10-hour goal for Job, then the title bar and Settings › Spaces; the last space cannot be deleted). The release exe end to end is updated to rename Studio and add Health in the setup.
+
+## Result (2026-11-25) — simpler spaces step
+The spaces step text no longer mentions a weekly goal or active hours and says a space is dragged by its handle to change the order. The editor changes are in `docs/features/09-spaces.md`.
+Verified: e2e on the sample (rename Work, delete Studio, + Health, add Reading with a color, drag Reading to the top, then the title bar and Settings › Spaces show Reading first).
+
+## Result (2026-11-25) — reminders step
+Event reminders and Morning digest are one dropdown each (Never, Off), as in Settings › Notifications; see `docs/features/26-reminders.md`.
+
+## Result (2026-11-25) — Back in Add account
+Code: `ui/src/components/Dialogs.svelte`. A choice in Calendars and mail opens Add account straight on its form, and that form has no Back (it used to lead to a second copy of the list behind it); Cancel returns to the setup. Back now goes to the screen you came from inside the dialog, and shows only when there is one.
+Verified: e2e on the sample (iCloud, Fastmail or another CalDAV server from the setup: no Back, Cancel returns to Calendars and mail; Settings › Accounts › Add account still goes back to its list).

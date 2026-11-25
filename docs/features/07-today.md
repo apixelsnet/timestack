@@ -19,3 +19,7 @@ Code: `ui/src/views/Today.svelte`, `ui/src/components/Ring.svelte`, `freeToday` 
 
 Verified in Chromium with sample data: every card renders; quick-added items appear; planning a task moves it into the gap. In the exe: Today renders from an empty database.
 Not verified: "Email that needs you" with real mail (14).
+
+## Result (2026-11-25) — This week without goals
+Code: `ui/src/views/Today.svelte`. This week shows planned and done so far per space only; the Goals view and its rings are gone with the weekly goal (`balTab` is no longer a setting). With nothing planned it says "Nothing planned this week yet."
+Verified: e2e on the sample; the card in Chromium.

@@ -10,7 +10,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Encrypted database**: everything TimeStack keeps on your PC is encrypted (ChaCha20-Poly1305), with the key in Windows Credential Manager. An existing database is converted on the next start. Portable copies stay unencrypted so they open on any PC.
 - **App lock** (optional, off by default): Windows Hello before the window shows anything, when it opens, after a time away, or on Lock now. *(Settings › Privacy and security)*
 - **Gmail with an app password** as a mailbox, and help in Add account on where each service makes its app password. Without Google or Microsoft sign-in in a build, Add account points to what still works.
-- **First-start setup**: a new install opens on a short setup for spaces, calendars and mail, reminders and startup, and backups, or brings your things from another PC. Skip it at any time, or run it again from Settings › General. Its spaces step has everything Settings › Spaces has: add spaces (or pick a ready name such as Health or Family), delete, rename, color, active hours per day, weekly goals and order.
+- **First-start setup**: a new install opens on a short setup for spaces, calendars and mail, reminders and startup, and backups, or brings your things from another PC. Skip it at any time, or run it again from Settings › General. Its spaces step has everything Settings › Spaces has: add spaces (or pick a ready name such as Health or Family), delete, rename, color, active hours per day and order.
 - **Guides**: a step-by-step [setup guide](docs/SETUP.md) for people using TimeStack, and a [maintainer guide](docs/MAINTAINER-GUIDE.md) for the release key, Google and Microsoft sign-in, releases and the macOS build.
 - **Releases started by hand**: Actions › Release › Run workflow picks the next version by Semantic Versioning from the changes since the last release (or takes a bigger bump or an exact version, never a smaller one), optionally as a pre-release (alpha, beta or rc), and tags it.
 - **Linux** (preview): the same app on Linux with the Secret Service, desktop notifications, an AppImage and a Flatpak manifest. **macOS** (preview): the Keychain, notifications, and a workflow that builds a signed, notarized .dmg.
@@ -18,12 +18,12 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Installer and portable zip**, and **updates**: a daily check, Ask before installing (default), Install automatically or Off, signed releases, the Update available dialog with what's new, and `timestack update`.
 - **Encrypted backups** (Argon2id and XChaCha20-Poly1305) to a folder, automatic every day or week, with restore; mail older than the offline period frees its space.
 - **Import** of .ics, .eml and .mbox files and of Thunderbird accounts and Local Folders.
-- **Insights**: balance against goals, planned and done, focus, meeting load, tasks, habits and a weekly review, week by week.
+- **Insights**: hours per space, planned and done, focus, meeting load, tasks, habits and a weekly review, week by week.
 - **Jump list** on the taskbar icon: New event, New email, Today, Start focus.
 - **Import tasks** from Google Tasks, Microsoft To Do and Todoist (one-way; importing again adds only new ones).
 - **Live sync** of a space into a "TimeStack · Space" calendar at Google, Microsoft or CalDAV, and **busy holds** in another account's calendar; **Export .ics**.
-- **Spaces** with colors, day-by-day active hours (presets: Any time; Weekdays, 9 to 6; Evenings and weekends; Weekends only; Never), weekly goals, reordering, and switching on a schedule.
-- **Today**: progress ring, up next, the day's timeline with free time and stacks, tasks, habits, countdowns, the week's balance against goals, and wins.
+- **Spaces** with names and colors, drag to reorder (or the arrow keys on the handle), and Undo after Delete. You pick the space; it filters calendars and mail.
+- **Today**: progress ring, up next, the day's timeline with free time and stacks, tasks, habits, countdowns, the week's planned and done hours per space, and wins.
 - **Calendar**: day, week, month and agenda views; free time; stacks; load per day; drag to move; event editor; lenses; type filters; a second time zone.
 - **Quick add** in plain words (**N**), and the **command palette** (**Ctrl+K**).
 - **Focus timer**, **habits** with streaks and planning into free time, and **countdowns**.
@@ -33,14 +33,16 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Google** and **Microsoft 365 / Outlook.com** calendars: sign in through the browser, two-way sync (only changes after the first read).
 - **Gmail and Outlook mail** with the Google and Microsoft sign-in; answering invitations by email; rules; one-click unsubscribe; automatic replies (on Gmail and Outlook servers, and by TimeStack for IMAP mailboxes).
 - **Mail** for any IMAP mailbox: stacks (People, Plans, Updates, Newsletters, Receipts), the Screener for new senders, Attachments, search, safe HTML with remote images blocked until shown, archive, delete, star, pin, mute, snooze onto the calendar, email to task, invitations, bookings and bills to the calendar, new-mail notifications per space, and writing with Undo send, Send later, files, signatures and Insert free times.
-- **Reminders** as Windows notifications with Join (Teams, Zoom, Meet, Webex) and Snooze, missed reminders after sleep, quiet hours, holding a space's reminders outside its hours, a morning digest, and the next three items in the tray menu.
+- **Reminders** as Windows notifications with Join (Teams, Zoom, Meet, Webex) and Snooze, missed reminders after sleep, quiet hours, a morning digest (on at 07:30), and the next three items in the tray menu. Reminders and the digest are each one dropdown, with Never or Off as the first choice. *(Settings › Notifications and the first-start setup)*
 - **Quick add from any app** with Ctrl+Alt+Space (changeable), and changing an event's end by dragging its bottom edge.
 - **Repeating events** in the editor, and deleting one time or every time.
 - Settings: General, Appearance, Accessibility, Language and time, Keyboard (rebindable shortcuts), Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About.
 
 ### Changed
 - **Space switcher**: a plain selector bar with the space color under the selected one, in place of rounded capsules.
+- **Settings, Insights and the agenda** fill the window and follow it as you resize, instead of stopping at a fixed width.
 
 ### Fixed
 - **Passwords go only where they should**: mail only over encrypted connections (plain only to a mail bridge on this PC), CalDAV only over HTTPS and only to the account's own server; addresses with a user name or password in them are refused; error messages and the log leave out web addresses, so private calendar links stay private; passwords are wiped from memory after use.
 - After a restore or a sync from another PC, new spaces, habits, countdowns and settings show at once instead of after a restart.
+- **Add account** opened from the first-start setup no longer offers Back to a second copy of the list; Cancel returns to the setup, and Back appears only when there is a screen to go back to.

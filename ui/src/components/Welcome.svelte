@@ -7,6 +7,7 @@
   import { app, settingsChanged, flushSettings, reloadData, toast, fail, saveUi } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { fmtT } from '../lib/time';
+  import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
 
   type Step = 'start' | 'returning' | 'spaces' | 'accounts' | 'startup' | 'backup' | 'done';
   const STEPS: Step[] = ['spaces', 'accounts', 'startup', 'backup'];
@@ -113,7 +114,7 @@
       <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'start')}>Back</button><span class="grow"></span><button class="btn" onclick={() => (step = 'spaces')}>Set up as new instead</button></div>
 
     {:else if step === 'spaces'}
-      <div class="modal-h"><div><h3 id="wT">Your spaces</h3><p>A space is one part of your life. Each calendar and mailbox belongs to one, so switching space shows only what belongs there. Add the spaces you need, delete the ones you do not, and give each a name, a color, the hours you are usually in it and a weekly goal.</p></div></div>
+      <div class="modal-h"><div><h3 id="wT">Your spaces</h3><p>A space is one part of your life. Each calendar and mailbox belongs to one, so switching space shows only what belongs there. Add the spaces you need, delete the ones you do not, and give each a name and a color. Drag a space by its handle to change the order.</p></div></div>
       <div class="modal-b">
         <SpaceEditor />
         <p class="whint">All of this stays under Settings › Spaces.</p>
@@ -144,8 +145,8 @@
       <div class="modal-b wrows">
         <div class="srow"><div class="tx"><b>Start with Windows</b><span>Reminders arrive from the moment you sign in.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.autostart} onchange={changed} aria-label="Start with Windows" /></div></div>
         {#if S.autostart}<div class="srow"><div class="tx"><b>When Windows starts</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.startMode} onchange={changed} aria-label="When Windows starts"><option value="tray">Start quietly in the tray</option><option value="open">Open the window</option></select></div></div>{/if}
-        <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join.</span></div><div class="ctl">{#if S.remind}<select class="ssel" bind:value={app.settings.lead} onchange={changed} aria-label="Reminder time">{#each [[0, 'At the start'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>{/if}<input type="checkbox" class="switch" role="switch" bind:checked={app.settings.remind} onchange={changed} aria-label="Event reminders" /></div></div>
-        <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl">{#if S.digest}<select class="ssel" bind:value={app.settings.digestAt} onchange={changed} aria-label="Digest time">{#each ['06:30', '07:00', '07:30', '08:00', '08:30'] as v (v)}<option value={v}>{v}</option>{/each}</select>{/if}<input type="checkbox" class="switch" role="switch" bind:checked={app.settings.digest} onchange={changed} aria-label="Morning digest" /></div></div>
+        <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join.</span></div><div class="ctl"><select class="ssel" value={remindValue(S)} onchange={(e) => { setRemind(app.settings, Number((e.target as HTMLSelectElement).value)); changed(); }} aria-label="Event reminders">{#each LEADS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+        <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" value={digestValue(S)} onchange={(e) => { setDigest(app.settings, (e.target as HTMLSelectElement).value); changed(); }} aria-label="Morning digest">{#each DIGESTS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
         <div class="srow"><div class="tx"><b>Quiet hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}. Change the hours in Settings › Notifications.` : 'Notifications at any hour.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Quiet hours" /></div></div>
       </div>
       <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'accounts')}>Back</button><span class="grow"></span><button class="btn primary" onclick={() => (step = 'backup')}>Next</button></div>

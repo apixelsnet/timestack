@@ -30,6 +30,7 @@ export const PATHS: Record<string, string> = {
   sent: '<path d="M14 2 6.6 9.4M14 2 9.6 14l-3-4.6L2 6.4z"/>',
   draft: '<path d="M11 2.5 13.5 5 6 12.5H3.5V10z"/>',
   archive: '<rect x="1.8" y="2.6" width="12.4" height="3.2" rx="1"/><path d="M2.8 5.8V13a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1V5.8M6.3 8.6h3.4"/>',
+  grip: '<circle cx="5.8" cy="3.4" r="1.2"/><circle cx="10.2" cy="3.4" r="1.2"/><circle cx="5.8" cy="8" r="1.2"/><circle cx="10.2" cy="8" r="1.2"/><circle cx="5.8" cy="12.6" r="1.2"/><circle cx="10.2" cy="12.6" r="1.2"/>',
   trash: '<path d="M2.6 4.2h10.8M6.2 4.2V2.6h3.6v1.6M3.8 4.2l.7 9.2a1 1 0 0 0 1 .9h5a1 1 0 0 0 1-.9l.7-9.2"/>',
   reply: '<path d="M6.5 3.5 2.5 7.5l4 4M2.8 7.5h6.4c2.4 0 4.3 1.9 4.3 4.3v.7"/>',
   replyall: '<path d="M8.5 3.5 4.5 7.5l4 4M4.8 7.5h4.4c2.4 0 4.3 1.9 4.3 4.3v.7M5 3.5 1 7.5l4 4"/>',
@@ -65,4 +66,4 @@ export const PATHS: Record<string, string> = {
   ext: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5V13a.5.5 0 0 1-.5.5h-8A.5.5 0 0 1 3 13V5a.5.5 0 0 1 .5-.5H7"/>',
 };
 
-export const FILLED = new Set(['fit', 'travel']);
+export const FILLED = new Set(['fit', 'travel', 'grip']);

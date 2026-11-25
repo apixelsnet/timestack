@@ -16,7 +16,7 @@ test('theme and accent apply right away and persist', async ({ app }) => {
   await expect(app.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
-test('spaces: rename, color, hours, add, reorder and delete', async ({ app }) => {
+test('spaces: rename, color, add, reorder, delete and undo', async ({ app }) => {
   await settings(app, 'Spaces');
   const name = app.locator('.sname').nth(2);
   await name.fill('Music');
@@ -24,23 +24,18 @@ test('spaces: rename, color, hours, add, reorder and delete', async ({ app }) =>
   await expect(app.locator('.spc', { hasText: 'Music' })).toBeVisible();
   await app.locator('.swatchbtn').first().click();
   await app.getByRole('button', { name: 'Color #498205' }).click();
-  await app.locator('.schedbtn').nth(2).click();
-  await app.locator('.presets button', { hasText: 'Weekends only' }).click();
-  await expect(app.locator('.schedbtn').nth(2)).toContainText('Weekends only');
   await app.getByLabel('New space name').fill('Health');
   await app.getByRole('button', { name: 'Add space' }).click();
   await expect(app.locator('.spc', { hasText: 'Health' })).toBeVisible();
-  await app.getByRole('button', { name: 'Move Health up' }).click();
+  await app.getByRole('button', { name: 'Reorder Health' }).press('ArrowUp');
   await expect(app.locator('.sname').nth(2)).toHaveValue('Health');
-  await app.locator('.spacerow').nth(2).getByRole('button', { name: 'Delete' }).click();
+  await expect(app.getByRole('button', { name: 'Reorder Health' })).toBeFocused();
+  await app.getByRole('button', { name: 'Delete Health' }).click();
   await expect(app.locator('.spc', { hasText: 'Health' })).toHaveCount(0);
-});
-
-test('switching spaces on a schedule picks the active space', async ({ app }) => {
-  await settings(app, 'Spaces');
-  await expect(app.locator('.snow')).toContainText('Work');
-  await app.getByLabel('Switch spaces on a schedule').check();
-  await expect(app.locator('.spc', { hasText: 'Work' })).toHaveAttribute('aria-pressed', 'true');
+  await app.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(app.locator('.sname').nth(2)).toHaveValue('Health');
+  await app.getByRole('button', { name: 'Delete Health' }).click();
+  await expect(app.locator('.spc', { hasText: 'Health' })).toHaveCount(0);
 });
 
 test('a shortcut can be recorded, conflicts are refused, and reset', async ({ app }) => {
@@ -72,4 +67,31 @@ test('a test reminder can be sent', async ({ app }) => {
   await settings(app, 'Notifications');
   await app.getByRole('button', { name: 'Send a test reminder' }).click();
   await expect(app.locator('.toast')).toContainText('Sent a test reminder');
+});
+
+test('event reminders and the morning digest turn off from their own dropdown', async ({ app }) => {
+  await settings(app, 'Notifications');
+  await expect(app.getByLabel('Event reminders')).toHaveValue('10');
+  await expect(app.getByLabel('Morning digest')).toHaveValue('07:30');
+  await app.getByLabel('Event reminders').selectOption({ label: 'Never' });
+  await app.getByLabel('Morning digest').selectOption({ label: 'Off' });
+  await app.clock.runFor(1000);
+  await app.reload();
+  await settings(app, 'Notifications');
+  await expect(app.getByLabel('Event reminders')).toHaveValue('-1');
+  await expect(app.getByLabel('Morning digest')).toHaveValue('off');
+  await app.getByLabel('Event reminders').selectOption('15');
+  await expect(app.getByLabel('Event reminders')).toHaveValue('15');
+  await app.clock.runFor(1000);
+  await app.reload();
+  await settings(app, 'Notifications');
+  await expect(app.getByLabel('Event reminders')).toHaveValue('15');
+  await expect(app.getByLabel('Morning digest')).toHaveValue('off');
+});
+
+test('spaces have no active hours to set', async ({ app }) => {
+  await settings(app, 'Spaces');
+  await expect(app.getByRole('button', { name: /^Active hours/ })).toHaveCount(0);
+  await expect(app.getByText('Switch spaces on a schedule')).toHaveCount(0);
+  await expect(app.getByLabel('Show other spaces as busy')).toBeVisible();
 });

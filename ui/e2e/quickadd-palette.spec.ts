@@ -26,7 +26,7 @@ test('quick add makes tasks and all-day events', async ({ app }) => {
 test('the command palette finds settings, events and actions', async ({ app }) => {
   await app.keyboard.press('Control+k');
   const q = app.locator('.palette.cmd input');
-  await q.fill('active hours');
+  await q.fill('space colors');
   await expect(app.locator('.ci')).toHaveCount(1);
   await app.keyboard.press('Enter');
   await expect(app.locator('.sbody h2')).toHaveText('Spaces');

@@ -129,7 +129,6 @@ export async function load() {
     restoreUi();
     app.nav = app.settings.startView;
     if (app.settings.calView !== 'last') app.cal.view = app.settings.calView;
-    autoSwitch();
     applyLook();
     await refresh();
     app.loaded = true;
@@ -163,7 +162,6 @@ function tick() {
   const t = todayKey();
   app.now = nowMinutes();
   if (t !== app.today) { app.today = t; void refresh(); }
-  autoSwitch();
 }
 
 export function runCommand(cmd: string) {
@@ -224,7 +222,6 @@ function writeSettings() {
 }
 export function settingsChanged() {
   applyLook();
-  autoSwitch();
   clearTimeout(saveTimer);
   savePending = true;
   saveTimer = setTimeout(writeSettings, 250);
@@ -237,17 +234,6 @@ if (typeof window !== 'undefined') window.addEventListener('pagehide', flushSett
 /** Saves any waiting change and waits until it is written. */
 export async function settingsSaved() { flushSettings(); await lastSave; }
 
-/** The first space whose active hours contain now. */
-export function activeSpaceNow(): Space | undefined {
-  const d = new Date(), wd = d.getDay(), m = d.getHours() * 60 + d.getMinutes();
-  return app.spaces.find((s) => { const r = s.schedule[wd]; return !!r && m >= r.from && m < r.to; });
-}
-let lastAuto = '';
-function autoSwitch() {
-  if (!app.settings.autoSwitch) return;
-  const a = activeSpaceNow()?.id ?? 'all';
-  if (a !== lastAuto) { lastAuto = a; app.space = a; saveUi(); }
-}
 
 export async function saveSpace(s: Space) {
   await backend.saveSpace($state.snapshot(s) as Space);

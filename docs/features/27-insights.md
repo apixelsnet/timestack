@@ -14,3 +14,7 @@ Code: `ui/src/lib/insights.ts` (`weekInsights`, pure), `ui/src/views/Insights.sv
 - Decided: "done" is time in events that have ended; a meeting is a timed event with the meeting icon; busy holds and tasks never count as time; focus comes from the focus timer's log.
 Verified: e2e unit test with hand-counted items (planned and done per space, holds ignored, next week ignored, focus total and streak, meetings by day, overdue tasks, habits); e2e on the sample: the Work hours shown equal the sum of the Work events this week read from the app's own items; week navigation; Move to today. The release exe opens Insights.
 Not verified: a week with real provider data.
+
+## Result (2026-11-25) — without goals
+Code: `ui/src/lib/insights.ts` (no `goal` per space), `ui/src/views/Insights.svelte`. Balance shows planned and done per space, with no goal line; the Weekly review says "Work: 7 h 30 m planned, 6 h done." for each space with planned time. Insights now fills the window width (it shrank to its content before).
+Verified: e2e unit test and the sample week; the page in Chromium at 1100 px.

@@ -30,6 +30,10 @@
   // ---- accounts (docs/features/06-caldav-and-ics.md)
   type Pick = null | 'caldav' | 'ics' | 'file' | 'google' | 'microsoft' | 'imap';
   let pick = $state<Pick>(null);
+  /** The screens before this one in the dialog, for Back. Opened straight on a form, it is empty. */
+  let trail = $state<Pick[]>([]);
+  function go(to: Pick) { trail.push(pick); pick = to; err = ''; }
+  function back() { pick = trail.pop() ?? null; err = ''; }
   const SERVICES: [string, string, string][] = [
     ['icloud', 'iCloud', 'https://caldav.icloud.com/'],
     ['fastmail', 'Fastmail', 'https://caldav.fastmail.com/'],
@@ -87,9 +91,10 @@
     if (d?.kind !== 'account' || !d.pick && !d.mailbox) return;
     if (d.mailbox) { pick = 'imap'; mailSvc = 'other'; mName = d.mailbox.name; mAddr = d.mailbox.address; mImap = d.mailbox.imap; mSmtp = d.mailbox.smtp || mSmtp; }
     else if (d.pick) pick = d.pick;
+    trail = [];
   });
   function setMail(k: string) { mailSvc = k; const s = MAIL.find((x) => x[0] === k); if (s) { mImap = s[2]; mSmtp = s[3]; } }
-  function gmailInstead() { pick = 'imap'; setMail('gmail'); err = ''; }
+  function gmailInstead() { go('imap'); setMail('gmail'); }
   async function addMail() {
     err = ''; busy = true;
     try {
@@ -158,7 +163,7 @@
         <p>{pick === 'caldav' ? 'The password is kept in Windows Credential Manager.' : pick === 'ics' ? 'Holidays, sports, school terms: anything with a .ics or webcal link.' : pick === 'file' ? 'An .ics file exported from another calendar.' : 'Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager.'}</p></div></div>
       <div class="modal-b">
         {#if pick === null}
-          {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => (pick = k)}><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl">›</div></button>{/each}
+          {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => go(k)}><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl">›</div></button>{/each}
         {:else if pick === 'imap'}
           <div class="form">
             <label for="m-svc">Service</label><select id="m-svc" class="ssel" value={mailSvc} onchange={(e) => setMail((e.target as HTMLSelectElement).value)}>{#each MAIL as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
@@ -177,10 +182,10 @@
           {:else}
             {#if pick === 'google'}
               <p class="callout" style="margin:0">Google sign-in is not set up in this build of TimeStack. Gmail still works as a mailbox with an app password, and a Google calendar through its secret address in iCal format (Google Calendar › Settings › your calendar › Integrate calendar) as a calendar link.</p>
-              <div><button class="btn" onclick={gmailInstead}>Add Gmail with an app password</button> <button class="btn" onclick={() => { pick = 'ics'; err = ''; }}>Add a calendar link</button></div>
+              <div><button class="btn" onclick={gmailInstead}>Add Gmail with an app password</button> <button class="btn" onclick={() => go('ics')}>Add a calendar link</button></div>
             {:else}
               <p class="callout" style="margin:0">Microsoft sign-in is not set up in this build of TimeStack. Outlook.com and Microsoft 365 accept only Microsoft’s own sign-in, not a password, so their mail cannot be added another way. For the calendar, publish it in Outlook on the web (Settings › Calendar › Shared calendars › Publish a calendar) and add its ICS link here as a calendar link.</p>
-              <div><button class="btn" onclick={() => { pick = 'ics'; err = ''; }}>Add a calendar link</button></div>
+              <div><button class="btn" onclick={() => go('ics')}>Add a calendar link</button></div>
             {/if}
           {/if}
         {:else}
@@ -205,7 +210,7 @@
     {/if}
     <div class="modal-f">
       {#if (habit && exists(habit.id)) || (cd && exists(cd.id))}<button class="btn ghost" style="color:var(--danger)" onclick={remove}>Delete</button>{/if}
-      {#if !habit && !cd && !del && pick !== null}<button class="btn ghost" onclick={() => { pick = null; err = ''; }}>Back</button>{/if}
+      {#if !habit && !cd && !del && trail.length}<button class="btn ghost" onclick={back}>Back</button>{/if}
       <span class="grow err-text" role="alert">{err}</span>
       {#if habit || cd}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" onclick={save}>Save</button>
       {:else if del}<button class="btn" onclick={close}>Cancel</button><button class="btn" onclick={() => { close(); void deleteItem(del, false); }}>This time</button><button class="btn primary" onclick={() => { close(); void deleteItem(del, true); }}>Every time</button>

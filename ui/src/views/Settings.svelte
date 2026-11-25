@@ -7,6 +7,7 @@
   import { applyLook } from '../lib/look';
   import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
   import { fmtT, nowMinutes } from '../lib/time';
+  import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
   import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type TbProfile, type Keys } from '../lib/types';
 
@@ -338,9 +339,8 @@
   {:else if app.section === 'notifications'}
     <h2>Notifications</h2><p class="sintro">TimeStack uses Windows notifications, so Focus and Do not disturb apply too.</p>
     <div class="sgroup"><h3>Events</h3>
-      <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join. Missed while the PC slept: shown for 10 minutes after.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.remind} onchange={changed} aria-label="Event reminders" /></div></div>
-      <div class="srow"><div class="tx"><b>Remind me</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.lead} onchange={changed} aria-label="Reminder time">{#each [[0, 'At the start'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
-      <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.digestAt} onchange={changed} aria-label="Digest time">{#each ['06:30', '07:00', '07:30', '08:00', '08:30'] as v (v)}<option value={v}>{v}</option>{/each}</select><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.digest} onchange={changed} aria-label="Morning digest" /></div></div>
+      <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join. Missed while the PC slept: shown for 10 minutes after.</span></div><div class="ctl"><select class="ssel" value={remindValue(S)} onchange={(e) => { setRemind(app.settings, Number((e.target as HTMLSelectElement).value)); changed(); }} aria-label="Event reminders">{#each LEADS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" value={digestValue(S)} onchange={(e) => { setDigest(app.settings, (e.target as HTMLSelectElement).value); changed(); }} aria-label="Morning digest">{#each DIGESTS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
     </div>
     <div class="sgroup"><h3>Quiet</h3>
       <div class="srow"><div class="tx"><b>Quiet hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}.` : 'Turn on to pick the hours.'}</span></div><div class="ctl">

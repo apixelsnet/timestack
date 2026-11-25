@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Insights: one week's balance against goals, planned and done, focus,
+  // Insights: one week's hours per space, planned and done, focus,
   // meeting load, tasks, habits and a short review.
   // Feature doc: docs/features/27-insights.md
   import Icon from '../components/Icon.svelte';
@@ -12,16 +12,13 @@
   const w = $derived(weekInsights({ items: app.items, spaces: app.spaces, habits: app.habits, focusLog: app.focusLog, spaceOf, weekStart: ws, today: app.today, now: app.now }));
   const label = (k: string) => { const d = parseKey(k); return `${MON[d.getMonth()]} ${d.getDate()}`; };
   const hrs = (min: number) => (min ? fmtDur(min) : '0 h');
-  const maxSpace = $derived(Math.max(60, ...w.spaces.map((s) => Math.max(s.planned, s.goal))));
+  const maxSpace = $derived(Math.max(60, ...w.spaces.map((s) => s.planned)));
   const maxFocus = $derived(Math.max(30, ...w.focusByDay));
   const maxMeet = $derived(Math.max(60, ...w.meetings.byDay));
   const plannedAll = $derived(w.spaces.reduce((a, s) => a + s.planned, 0));
   const review = $derived.by(() => {
     const out: string[] = [];
-    for (const s of w.spaces.filter((s) => s.goal)) {
-      const pct = Math.round((100 * s.planned) / s.goal);
-      out.push(`${s.name}: ${hrs(s.planned)} planned against a ${hrs(s.goal)} goal (${pct}%)${s.planned < s.goal ? `, ${hrs(s.goal - s.planned)} short` : ''}.`);
-    }
+    for (const s of w.spaces.filter((s) => s.planned)) out.push(`${s.name}: ${hrs(s.planned)} planned, ${hrs(s.done)} done.`);
     out.push(`${w.tasks.done} ${w.tasks.done === 1 ? 'task' : 'tasks'} done; ${w.tasks.overdue.length} overdue.`);
     if (w.meetings.count) out.push(`${w.meetings.count} ${w.meetings.count === 1 ? 'meeting' : 'meetings'} took ${hrs(w.meetings.minutes)}${plannedAll ? `, ${Math.round((100 * w.meetings.minutes) / plannedAll)}% of planned time` : ''}.`);
     out.push(w.focusTotal ? `${hrs(w.focusTotal)} of focus time.` : 'No focus time yet.');
@@ -40,16 +37,15 @@
 
   <div class="grid">
     <div class="card wide"><h3><Icon name="focus" size={15} />Balance</h3>
-      <div class="key"><span><i class="pl"></i>Planned</span><span><i class="dn"></i>Done</span><span><i class="gl"></i>Goal</span></div>
+      <div class="key"><span><i class="pl"></i>Planned</span><span><i class="dn"></i>Done</span></div>
       {#each w.spaces as s (s.id)}
         <div class="srow-i sp-{s.id}" data-space={s.id}>
           <span class="nm"><span class="dot"></span>{s.name}</span>
           <span class="bars">
             <i class="pl" style="width:{(100 * s.planned) / maxSpace}%"></i>
             <i class="dn" style="width:{(100 * s.done) / maxSpace}%"></i>
-            {#if s.goal}<i class="gl" style="left:{(100 * s.goal) / maxSpace}%"></i>{/if}
           </span>
-          <b class="num">{hrs(s.done)} <small>of {hrs(s.planned)}{s.goal ? ` · goal ${hrs(s.goal)}` : ''}</small></b>
+          <b class="num">{hrs(s.done)} <small>of {hrs(s.planned)}</small></b>
         </div>
       {/each}
     </div>
@@ -83,7 +79,7 @@
 </div>
 
 <style>
-  .ins{padding:20px 24px; display:flex; flex-direction:column; gap:16px; max-width:1100px}
+  .ins{flex:1; min-width:0; overflow:auto; padding:20px clamp(16px, 3vw, 48px); display:flex; flex-direction:column; gap:16px}
   .bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
   .bar h2{margin:0; font-size:20px; font-weight:600}
   .sub{color:var(--muted); font-size:13px; margin-left:8px}
@@ -94,7 +90,6 @@
   .key i{display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px}
   .key .pl{background:var(--sunken); border:1px solid var(--line-strong)}
   .key .dn{background:var(--accent)}
-  .key .gl{width:2px; background:var(--fg)}
   .srow-i{display:grid; grid-template-columns:140px 1fr 200px; align-items:center; gap:12px; padding:6px 0}
   .nm{display:flex; align-items:center; gap:8px; font-size:14px}
   .dot{width:8px; height:8px; border-radius:50%; background:var(--c, var(--accent))}
@@ -102,7 +97,6 @@
   .bars i{position:absolute; left:0; top:0; bottom:0; border-radius:2px}
   .bars .pl{background:color-mix(in srgb, var(--c, var(--accent)) 35%, var(--sunken))}
   .bars .dn{background:var(--c, var(--accent))}
-  .bars .gl{width:2px; top:-3px; bottom:-3px; background:var(--fg); border-radius:0}
   .num{font-size:14px; font-weight:600; text-align:right}
   .num small{font-weight:400; color:var(--muted); font-size:12px}
   .big{display:flex; flex-direction:column; gap:2px; margin-bottom:12px}
