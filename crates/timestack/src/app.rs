@@ -187,6 +187,13 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::update_status,
             commands::update_check,
             commands::update_install,
+            commands::ai_key,
+            commands::ai_has_key,
+            commands::ai_check,
+            commands::ai_preview,
+            commands::ai_email,
+            commands::ai_plans,
+            commands::program_path,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;

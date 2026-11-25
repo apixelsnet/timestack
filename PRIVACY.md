@@ -12,6 +12,7 @@ TimeStack connects only to the servers of accounts you add:
 - **Copies in other calendars** (live sync, busy holds): the account you pick, after every sync, with the copied events (busy holds send only the times and "Busy").
 - **Import tasks**: when you press it, `tasks.googleapis.com` (Google Tasks), `graph.microsoft.com` (To Do) or `api.todoist.com` with the token you paste, which is not kept.
 - **Updates**: `github.com` (the update channel release files) once a day unless Updates is Off, and when you choose Check for updates. Nothing about you is sent.
+- **AI** (only when AI features is on and you press an AI button): the AI provider you chose (`api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.mistral.ai`, `openrouter.ai`, or the server you set; Ollama and LM Studio stay on this PC) receives the email thread, or your next two weeks of events and open tasks, from the spaces you allow, under your own account and its data terms. Show what will be sent shows the text first.
 - **Unsubscribe**: when you press it, the sender's unsubscribe address (a web request or an email).
 
-Passwords, the backup password, and Google and Microsoft refresh tokens are kept in Windows Credential Manager; access tokens only in memory. Nothing else is sent anywhere, and there is no telemetry. When AI arrives, it is listed here.
+Passwords, the backup password, AI keys, and Google and Microsoft refresh tokens are kept in Windows Credential Manager; access tokens only in memory. Nothing else is sent anywhere, and there is no telemetry. The local MCP server (`timestack mcp`, off by default) answers only the AI app that starts it on this PC, read-only.

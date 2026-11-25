@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **AI** (optional): Summarize, Draft reply and Find dates in mail, Ask about your plans and Write my brief on Today, Check connection; Anthropic (Claude Opus 5.5 by default), OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server; per-space switches and a preview of what is sent; a read-only local MCP server (`timestack mcp`).
 - **Installer and portable zip**, and **updates**: a daily check, Ask before installing (default), Install automatically or Off, signed releases, the Update available dialog with what's new, and `timestack update`.
 - **Encrypted backups** (Argon2id and XChaCha20-Poly1305) to a folder, automatic every day or week, with restore; mail older than the offline period frees its space.
 - **Import** of .ics, .eml and .mbox files and of Thunderbird accounts and Local Folders.

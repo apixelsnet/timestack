@@ -1,0 +1,20 @@
+<script lang="ts">
+  // Show what will be sent: the first request of each kind shows its text.
+  // Feature doc: docs/features/31-ai.md
+  import { app } from '../lib/state.svelte';
+  const p = $derived(app.aiPreview);
+</script>
+
+{#if p}
+<div class="scrim" role="presentation" onkeydown={(e) => { if (e.key === 'Escape') p.resolve(false); }}>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="aiT" style="width:min(620px,100%)">
+    <div class="modal-h"><div><h3 id="aiT">What “{p.kind}” sends</h3><p>This text goes to your AI provider. You see it once for each kind of request; Settings › AI › Show what will be sent turns it off.</p></div></div>
+    <div class="modal-b"><pre class="sent">{p.text}</pre></div>
+    <div class="modal-f"><button class="btn" onclick={() => p.resolve(false)}>Cancel</button><button class="btn primary" onclick={() => p.resolve(true)}>Send</button></div>
+  </div>
+</div>
+{/if}
+
+<style>
+  .sent{margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; font:12.5px/1.45 var(--font-ui); background:var(--sunken); border-radius:4px; padding:10px}
+</style>

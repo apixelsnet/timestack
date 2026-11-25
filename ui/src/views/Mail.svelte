@@ -1,9 +1,9 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, saveItem, newItem, refresh, openItem } from '../lib/state.svelte';
+  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, saveItem, newItem, refresh, openItem, aiRun } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
-  import type { Message } from '../lib/types';
+  import type { AiFound, Message } from '../lib/types';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 18-screener, 19-attachments
   const STACKS: [string, string, string][] = [['people', 'People', 'people'], ['plans', 'Plans', 'plans'], ['updates', 'Updates', 'updates'], ['newsletters', 'Newsletters', 'newsletters'], ['receipts', 'Receipts', 'receipts']];
@@ -71,6 +71,28 @@
     const it = await newItem({ kind: 'task', icon: 'task', title: `Email: ${m.subject}`, date: keyOf(when), start: when.getHours() * 60 + when.getMinutes(), end: when.getHours() * 60 + when.getMinutes() + 15, fromEmail: true, notes: `Snoozed email from ${m.from.name || m.from.address}`, space: acct(m.account)?.space ?? null });
     await saveItem(it);
     await mailDo([m.id], `snooze:${when.getTime()}`, `Snoozed until ${when.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. It is on your calendar.`);
+  }
+  // AI (docs/features/31-ai.md): only suggestions; nothing changes without a click.
+  let aiBusy = $state(false);
+  let aiOut = $state<{ id: string; text: string; found: AiFound[] } | null>(null);
+  async function aiCall<T>(kind: 'summary' | 'reply' | 'dates', m: Message): Promise<T | null> {
+    aiBusy = true;
+    try { return await aiRun(kind, m.id, () => backend.aiEmail(kind, m.id) as Promise<T>); } catch (e) { fail(e); return null; } finally { aiBusy = false; }
+  }
+  async function aiSummary(m: Message) { const t = await aiCall<string>('summary', m); if (t) aiOut = { id: m.id, text: t, found: [] }; }
+  async function aiDates(m: Message) { const f = await aiCall<AiFound[]>('dates', m); if (f) aiOut = { id: m.id, text: '', found: f }; }
+  async function aiReply(m: Message) {
+    const t = await aiCall<string>('reply', m);
+    if (!t) return;
+    replyTo(m, 'reply');
+    if (app.compose) app.compose = { ...app.compose, html: `<p>${t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>${app.compose.html}` };
+    toast('The draft is in the reply. Read it and change it before you send.');
+  }
+  async function addFound(f: AiFound) {
+    try {
+      const it = await newItem({ title: f.title, date: f.date, start: f.start, end: f.end ?? (f.start !== null ? f.start + 60 : null), kind: f.kind === 'due' ? 'task' : 'event', ...(f.kind === 'due' ? { icon: 'task' as const } : {}) });
+      await saveItem(it, `Added “${f.title}” to your ${f.kind === 'due' ? 'tasks' : 'calendar'}.`);
+    } catch (e) { fail(e); }
   }
   async function invite(m: Message, answer: 'yes' | 'maybe' | 'no') {
     try {
@@ -202,6 +224,7 @@
         <button class="btn ghost sm" title={m.tasked ? 'Task added' : 'Make a task from this email'} disabled={m.tasked} onclick={() => toTask(m)}><Icon name={m.tasked ? 'check' : 'task'} size={15} />Task</button>
         <span class="grow"></span>
         {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>Unsubscribe</button>{/if}
+        {#if app.settings.aiOn}<button class="btn ghost sm" disabled={aiBusy} onclick={() => aiSummary(m)}><Icon name="spark" size={14} />Summarize</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiReply(m)}>Draft reply</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiDates(m)}>Find dates</button>{/if}
         <button class="btn sm" title="Reply (R)" onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} />Reply</button>
         <button class="btn ghost sm" title="Reply all (A)" aria-label="Reply all" onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
         <button class="btn ghost sm" title="Forward (F)" aria-label="Forward" onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
@@ -211,6 +234,13 @@
         <div class="mhead {a?.space ? 'sp-' + a.space : ''}"><span class="av">{initials(out ? 'You' : (m.from.name || m.from.address))}</span><div class="who"><b>{m.from.name || m.from.address}</b> <span style="color:var(--faint);font-size:12px">&lt;{m.from.address}&gt;</span><div>To {m.to.map((c) => c.name || c.address).join(', ')}{m.cc.length ? ' · Cc ' + m.cc.map((c) => c.name || c.address).join(', ') : ''} · {a?.name}</div></div><span class="tm">{new Date(m.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div>
         {#if m.screened}
           <div class="banner" style="--c:var(--shared)"><span class="ic"><Icon name="people" size={18} /></span><div class="tx"><b>First email from {m.from.address}</b><span>Allow them and their email goes to your inbox from now on. Block them and it goes to Trash without a notification.</span></div><button class="btn primary sm" onclick={() => screen(m, 'allow')}>Allow</button><button class="btn sm" onclick={() => screen(m, 'block')}>Block</button></div>
+        {/if}
+        {#if aiOut && aiOut.id === m.id}
+          <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
+            {#if aiOut.text}<span class="aitext">{aiOut.text}</span>{/if}
+            {#each aiOut.found as f, i (i)}<div class="aifound"><span>{f.title} · {f.date}{f.start !== null ? ', ' + fmtT(f.start, app.settings.h12) : ''}</span><button class="btn sm" onclick={() => addFound(f)}>{f.kind === 'due' ? 'Add task' : 'Add to calendar'}</button></div>
+            {:else}{#if !aiOut.text}<span>No dates found in this email.</span>{/if}{/each}
+            <small>Written by AI. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (aiOut = null)}>×</button></div>
         {/if}
         {#if m.suggestion}
           {@const s = m.suggestion}{@const match = s.uid ? app.items.find((i) => i.remote?.uid === s.uid) : undefined}{@const moved = !!match && (match.date !== s.date || match.start !== s.start)}

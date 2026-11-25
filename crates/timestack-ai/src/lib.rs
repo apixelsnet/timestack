@@ -1,0 +1,476 @@
+//! Optional AI, under TimeStack's AI rules: off until a key (or a local
+//! server) is set, only for the spaces allowed, nothing changed without a
+//! preview, and every extraction validated. One [`Ai`] over three wire
+//! formats: Anthropic Messages, Gemini, and OpenAI-compatible chat (OpenAI,
+//! Mistral, OpenRouter, Ollama, LM Studio, any other). No vendor SDKs.
+//!
+//! Feature doc: docs/features/31-ai.md
+
+use std::time::Duration;
+
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// The default Claude model.
+pub const DEFAULT_MODEL: &str = "claude-opus-5-5";
+/// The Anthropic API version sent.
+const ANTHROPIC_VERSION: &str = "2026-10-21";
+/// The User-Agent sent.
+const USER_AGENT: &str = concat!("TimeStack/", env!("CARGO_PKG_VERSION"));
+
+/// Why an AI call failed.
+#[derive(Debug, thiserror::Error)]
+pub enum AiError {
+    /// The key was refused.
+    #[error("the provider did not accept the key")]
+    Auth,
+    /// The provider answered with an error.
+    #[error("the provider answered {status}: {message}")]
+    Status {
+        /// HTTP status.
+        status: u16,
+        /// The provider's message.
+        message: String,
+    },
+    /// The model declined the request.
+    #[error("the model declined this request")]
+    Refused,
+    /// The answer could not be read.
+    #[error("the answer could not be read: {0}")]
+    Answer(String),
+    /// The provider could not be reached.
+    #[error("the provider could not be reached: {0}")]
+    Http(#[from] reqwest::Error),
+    /// A bad server address.
+    #[error("the server address is not valid: {0}")]
+    Url(#[from] url::ParseError),
+}
+
+/// Result of an AI call.
+pub type Result<T> = std::result::Result<T, AiError>;
+
+/// The wire format a provider speaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Wire {
+    /// Anthropic Messages.
+    Anthropic,
+    /// Google Gemini.
+    Gemini,
+    /// OpenAI-compatible chat completions.
+    OpenAi,
+}
+
+/// A provider from Settings › AI.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Provider {
+    /// Its wire format.
+    pub wire: Wire,
+    /// The API base, ending in `/`.
+    pub base: String,
+    /// The key, when one is needed.
+    pub key: Option<String>,
+    /// The model.
+    pub model: String,
+}
+
+impl Provider {
+    /// The provider for a Settings ID (`anthropic`, `openai`, `gemini`,
+    /// `mistral`, `openrouter`, `ollama`, `lmstudio`, `custom`), with the
+    /// address and model chosen there (empty for the defaults).
+    #[must_use]
+    pub fn for_id(id: &str, url: &str, model: &str, key: Option<String>) -> Self {
+        let (wire, base, default_model) = match id {
+            "anthropic" => (Wire::Anthropic, "https://api.anthropic.com/v1/", DEFAULT_MODEL),
+            "gemini" => (Wire::Gemini, "https://generativelanguage.googleapis.com/v1beta/", "gemini-2.5-flash"),
+            "openai" => (Wire::OpenAi, "https://api.openai.com/v1/", "gpt-5-mini"),
+            "mistral" => (Wire::OpenAi, "https://api.mistral.ai/v1/", "mistral-small-latest"),
+            "openrouter" => (Wire::OpenAi, "https://openrouter.ai/api/v1/", "anthropic/claude-opus-5-5"),
+            "ollama" => (Wire::OpenAi, "http://localhost:11434/v1/", "llama3.2"),
+            "lmstudio" => (Wire::OpenAi, "http://localhost:1234/v1/", ""),
+            _ => (Wire::OpenAi, "", ""),
+        };
+        let mut base = if url.trim().is_empty() { base.to_owned() } else { url.trim().to_owned() };
+        if id == "ollama" && !base.trim_end_matches('/').ends_with("/v1") {
+            base = format!("{}/v1", base.trim_end_matches('/'));
+        }
+        if !base.ends_with('/') {
+            base.push('/');
+        }
+        let model = if model.trim().is_empty() { default_model.to_owned() } else { model.trim().to_owned() };
+        Self { wire, base, key: key.filter(|k| !k.trim().is_empty()), model }
+    }
+}
+
+/// A client for one provider.
+pub struct Ai {
+    p: Provider,
+    http: reqwest::Client,
+}
+
+fn status_error(status: u16, body: &str) -> AiError {
+    if status == 401 || status == 403 {
+        return AiError::Auth;
+    }
+    let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+    let message = v
+        .pointer("/error/message")
+        .or_else(|| v.get("message"))
+        .or_else(|| v.get("error"))
+        .and_then(Value::as_str)
+        .map_or_else(|| body.chars().take(200).collect(), str::to_owned);
+    AiError::Status { status, message }
+}
+
+impl Ai {
+    /// A client.
+    ///
+    /// # Errors
+    /// When the HTTP client cannot be made.
+    pub fn new(p: Provider) -> Result<Self> {
+        let http = reqwest::Client::builder().timeout(Duration::from_secs(180)).build()?;
+        Ok(Self { p, http })
+    }
+
+    fn url(&self, path: &str) -> Result<url::Url> {
+        Ok(url::Url::parse(&self.p.base)?.join(path)?)
+    }
+
+    fn auth(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        let req = req.header(reqwest::header::USER_AGENT, USER_AGENT);
+        match (self.p.wire, &self.p.key) {
+            (Wire::Anthropic, Some(k)) => req.header("x-api-key", k).header("anthropic-version", ANTHROPIC_VERSION),
+            (Wire::Anthropic, None) => req.header("anthropic-version", ANTHROPIC_VERSION),
+            (Wire::Gemini, Some(k)) => req.header("x-goog-api-key", k),
+            (Wire::OpenAi, Some(k)) => req.bearer_auth(k),
+            _ => req,
+        }
+    }
+
+    async fn send(&self, req: reqwest::RequestBuilder) -> Result<Value> {
+        let resp = self.auth(req).send().await?;
+        let status = resp.status().as_u16();
+        let body = resp.text().await?;
+        if !(200..300).contains(&status) {
+            return Err(status_error(status, &body));
+        }
+        serde_json::from_str(&body).map_err(|e| AiError::Answer(e.to_string()))
+    }
+
+    /// Check connection: the key and model are accepted. Spends no tokens
+    /// (it reads the model's description). Returns the model's name.
+    ///
+    /// # Errors
+    /// [`AiError::Auth`] for a refused key; others when the server or model is not there.
+    pub async fn check(&self) -> Result<String> {
+        let v = match self.p.wire {
+            Wire::Anthropic => self.send(self.http.get(self.url(&format!("models/{}", self.p.model))?)).await?,
+            Wire::Gemini => self.send(self.http.get(self.url(&format!("models/{}", self.p.model))?)).await?,
+            Wire::OpenAi => {
+                let v = self.send(self.http.get(self.url("models")?)).await?;
+                let ids: Vec<&str> = v
+                    .get("data")
+                    .and_then(Value::as_array)
+                    .map(|d| d.iter().filter_map(|m| m.get("id").and_then(Value::as_str)).collect())
+                    .unwrap_or_default();
+                if !self.p.model.is_empty() && !ids.is_empty() && !ids.contains(&self.p.model.as_str()) {
+                    return Err(AiError::Answer(format!(
+                        "the server has no model “{}” (it has {})",
+                        self.p.model,
+                        ids.iter().take(5).copied().collect::<Vec<_>>().join(", ")
+                    )));
+                }
+                return Ok(if self.p.model.is_empty() {
+                    ids.first().copied().unwrap_or("the server's model").to_owned()
+                } else {
+                    self.p.model.clone()
+                });
+            }
+        };
+        Ok(v.get("display_name").or_else(|| v.get("displayName")).and_then(Value::as_str).unwrap_or(&self.p.model).to_owned())
+    }
+
+    /// One answer to one request: a system prompt and a user message.
+    ///
+    /// # Errors
+    /// [`AiError::Refused`] when the model declines; others as [`Ai::check`].
+    pub async fn complete(&self, system: &str, user: &str, max_tokens: u32) -> Result<String> {
+        match self.p.wire {
+            Wire::Anthropic => {
+                let body = json!({
+                    "model": self.p.model,
+                    "max_tokens": max_tokens,
+                    "system": system,
+                    "messages": [{ "role": "user", "content": user }],
+                    "output_config": { "effort": "low" },
+                    "fallbacks": "default",
+                });
+                let req =
+                    self.http.post(self.url("messages")?).header("anthropic-beta", "server-side-fallback-2026-07-01").json(&body);
+                let v = self.send(req).await?;
+                if v.get("stop_reason").and_then(Value::as_str) == Some("refusal") {
+                    return Err(AiError::Refused);
+                }
+                let text: String = v
+                    .get("content")
+                    .and_then(Value::as_array)
+                    .map(|blocks| {
+                        blocks
+                            .iter()
+                            .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+                            .filter_map(|b| b.get("text").and_then(Value::as_str))
+                            .collect::<Vec<_>>()
+                            .join("")
+                    })
+                    .unwrap_or_default();
+                non_empty(text)
+            }
+            Wire::Gemini => {
+                let body = json!({
+                    "systemInstruction": { "parts": [{ "text": system }] },
+                    "contents": [{ "role": "user", "parts": [{ "text": user }] }],
+                    "generationConfig": { "maxOutputTokens": max_tokens },
+                });
+                let v =
+                    self.send(self.http.post(self.url(&format!("models/{}:generateContent", self.p.model))?).json(&body)).await?;
+                if v.pointer("/promptFeedback/blockReason").is_some()
+                    || v.pointer("/candidates/0/finishReason").and_then(Value::as_str) == Some("SAFETY")
+                {
+                    return Err(AiError::Refused);
+                }
+                let text: String = v
+                    .pointer("/candidates/0/content/parts")
+                    .and_then(Value::as_array)
+                    .map(|p| p.iter().filter_map(|x| x.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join(""))
+                    .unwrap_or_default();
+                non_empty(text)
+            }
+            Wire::OpenAi => {
+                let body = json!({
+                    "model": self.p.model,
+                    "max_tokens": max_tokens,
+                    "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user }],
+                });
+                let v = self.send(self.http.post(self.url("chat/completions")?).json(&body)).await?;
+                if v.pointer("/choices/0/finish_reason").and_then(Value::as_str) == Some("content_filter") {
+                    return Err(AiError::Refused);
+                }
+                non_empty(v.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or_default().to_owned())
+            }
+        }
+    }
+}
+
+fn non_empty(text: String) -> Result<String> {
+    let t = text.trim().to_owned();
+    if t.is_empty() { Err(AiError::Answer("the answer was empty".to_owned())) } else { Ok(t) }
+}
+
+// ------------------------------------------------------------ prompts
+
+/// The instructions for a thread summary.
+pub const SUMMARY: &str = "You summarize an email thread for the person who received it. Write at most three short sentences in plain US English: what it is about, what is asked of them, and any date or deadline. No preamble, no lists, no markdown.";
+/// The instructions for a reply draft.
+pub const REPLY: &str = "You draft a reply to the last email in a thread, for the person who received it. Write only the body: short, polite, plain US English, matching the thread's formality. Do not invent facts, dates or commitments; where the person must decide something, write [choose] for them to fill in. No subject line, no signature.";
+/// The instructions for questions about one's plans.
+pub const ASK: &str = "You answer questions about the person's calendar and tasks, using only the list you are given (dates are YYYY-MM-DD, times are 24-hour). Answer in one to three plain sentences in US English. If the list does not answer the question, say so.";
+/// The instructions for the daily brief.
+pub const BRIEF: &str = "You write a short morning brief from the person's events, tasks and email needing a reply for today. At most four sentences in plain US English: what matters most, the busiest stretch, free time worth using, and replies due. No lists, no markdown.";
+/// The instructions for finding dates in an email.
+pub const DATES: &str = r#"You find events and deadlines in an email. Answer only with JSON: {"items":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"kind":"event" or "due"}]}. Use only dates the email states; resolve relative dates against the date given. At most five items. If there are none, answer {"items":[]}."#;
+
+/// A date the AI found in an email, after validation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Found {
+    /// A short title.
+    pub title: String,
+    /// The day.
+    pub date: Date,
+    /// Start (minutes after midnight).
+    pub start: Option<u16>,
+    /// End (minutes after midnight).
+    pub end: Option<u16>,
+    /// `event` or `due`.
+    pub kind: String,
+}
+
+fn minutes(v: Option<&Value>) -> Option<Option<u16>> {
+    match v {
+        None | Some(Value::Null) => Some(None),
+        Some(Value::String(s)) => {
+            let (h, m) = s.split_once(':')?;
+            let (h, m): (u16, u16) = (h.parse().ok()?, m.parse().ok()?);
+            (h < 24 && m < 60).then_some(Some(h * 60 + m))
+        }
+        _ => None,
+    }
+}
+
+/// Validates the AI's answer to [`DATES`]: JSON only (a fenced block is
+/// unwrapped), each item with a title, a real date within two years of
+/// `today`, times that make sense; anything else is dropped.
+#[must_use]
+pub fn found_dates(answer: &str, today: Date) -> Vec<Found> {
+    let text = answer.trim().trim_start_matches("```json").trim_start_matches("```").trim_end_matches("```").trim();
+    let Ok(v) = serde_json::from_str::<Value>(text) else { return Vec::new() };
+    let (from, to) = (today.saturating_sub(jiff::Span::new().days(31)), today.saturating_add(jiff::Span::new().days(730)));
+    v.get("items")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .take(5)
+                .filter_map(|it| {
+                    let title: String = it.get("title")?.as_str()?.trim().chars().take(120).collect();
+                    let date: Date = it.get("date")?.as_str()?.parse().ok()?;
+                    let start = minutes(it.get("start"))?;
+                    let end = minutes(it.get("end"))?;
+                    let kind = match it.get("kind").and_then(Value::as_str) {
+                        Some("due") => "due",
+                        _ => "event",
+                    };
+                    let times_ok = match (start, end) {
+                        (Some(s), Some(e)) => e > s,
+                        (None, Some(_)) => false,
+                        _ => true,
+                    };
+                    (!title.is_empty() && date >= from && date <= to && times_ok).then(|| Found {
+                        title,
+                        date,
+                        start,
+                        end,
+                        kind: kind.to_owned(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    use jiff::civil::date;
+
+    use super::*;
+
+    /// Serves canned answers; returns the base and the requests seen.
+    fn serve(pages: Vec<(&'static str, u16, &'static str)>) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut s = stream.unwrap();
+                let mut buf = vec![0u8; 65536];
+                let n = s.read(&mut buf).unwrap();
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let line = req.lines().next().unwrap_or("").to_owned();
+                log.lock().unwrap().push(req.clone());
+                let (code, body) = pages.iter().find(|(p, _, _)| line.contains(p)).map_or((404, "{}"), |(_, c, b)| (*c, *b));
+                let resp = format!(
+                    "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                s.write_all(resp.as_bytes()).unwrap();
+            }
+        });
+        (base, seen)
+    }
+
+    fn with_base(id: &str, base: &str, key: Option<&str>) -> Ai {
+        Ai::new(Provider::for_id(id, base, "", key.map(str::to_owned))).unwrap()
+    }
+
+    #[tokio::test]
+    async fn each_adapter_checks_and_summarizes() {
+        let (base, seen) = serve(vec![
+            ("GET /models/claude-opus-5-5", 200, r#"{"id":"claude-opus-5-5","display_name":"Claude Opus 5.5"}"#),
+            (
+                "POST /messages",
+                200,
+                r#"{"content":[{"type":"thinking","thinking":""},{"type":"text","text":"Sam asks for lunch on Friday."}],"stop_reason":"end_turn"}"#,
+            ),
+        ]);
+        let a = with_base("anthropic", &base, Some("sk-ant-test"));
+        assert_eq!(a.check().await.unwrap(), "Claude Opus 5.5", "Anthropic check");
+        assert_eq!(
+            a.complete(SUMMARY, "thread", 400).await.unwrap(),
+            "Sam asks for lunch on Friday.",
+            "Anthropic summary, text blocks only"
+        );
+        let req = seen.lock().unwrap().last().cloned().unwrap();
+        assert!(
+            req.contains("x-api-key: sk-ant-test")
+                && req.contains("anthropic-version: 2026-10-21")
+                && req.contains("\"model\":\"claude-opus-5-5\""),
+            "{req}"
+        );
+
+        let (base, seen) = serve(vec![
+            ("GET /models/gemini-2.5-flash", 200, r#"{"name":"models/gemini-2.5-flash","displayName":"Gemini 2.5 Flash"}"#),
+            (
+                ":generateContent",
+                200,
+                r#"{"candidates":[{"content":{"parts":[{"text":"A lunch invite."}]},"finishReason":"STOP"}]}"#,
+            ),
+        ]);
+        let g = with_base("gemini", &base, Some("AIza-test"));
+        assert_eq!(g.check().await.unwrap(), "Gemini 2.5 Flash", "Gemini check");
+        assert_eq!(g.complete(SUMMARY, "thread", 400).await.unwrap(), "A lunch invite.", "Gemini summary");
+        assert!(seen.lock().unwrap().last().unwrap().contains("x-goog-api-key: AIza-test"), "Gemini key header");
+
+        let (base, seen) = serve(vec![
+            ("GET /v1/models", 200, r#"{"data":[{"id":"llama3.2"},{"id":"qwen3"}]}"#),
+            (
+                "POST /v1/chat/completions",
+                200,
+                r#"{"choices":[{"message":{"role":"assistant","content":"Lunch on Friday?"},"finish_reason":"stop"}]}"#,
+            ),
+        ]);
+        let o = with_base("ollama", base.trim_end_matches('/'), None);
+        assert_eq!(o.check().await.unwrap(), "llama3.2", "Ollama check, /v1 added");
+        assert_eq!(o.complete(SUMMARY, "thread", 400).await.unwrap(), "Lunch on Friday?", "OpenAI-compatible summary");
+        assert!(!seen.lock().unwrap().last().unwrap().to_ascii_lowercase().contains("authorization"), "no key, no header");
+        let missing = Ai::new(Provider::for_id("ollama", &base, "mistral", None)).unwrap();
+        assert!(missing.check().await.is_err(), "a model the server does not have");
+    }
+
+    #[tokio::test]
+    async fn refusals_and_errors() {
+        let (base, _) = serve(vec![
+            ("GET /models/", 401, r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#),
+            (
+                "POST /messages",
+                200,
+                r#"{"content":[],"stop_reason":"refusal","stop_details":{"type":"refusal","category":null}}"#,
+            ),
+        ]);
+        let a = with_base("anthropic", &base, Some("bad"));
+        assert!(matches!(a.check().await, Err(AiError::Auth)), "refused key");
+        assert!(matches!(a.complete(SUMMARY, "x", 10).await, Err(AiError::Refused)), "refusal");
+        let (base, _) = serve(vec![("POST /chat/completions", 429, r#"{"error":{"message":"rate limited"}}"#)]);
+        let o = with_base("custom", &base, Some("k"));
+        assert!(matches!(o.complete(SUMMARY, "x", 10).await, Err(AiError::Status { status: 429, .. })), "rate limit");
+    }
+
+    #[test]
+    fn dates_are_validated() {
+        let today = date(2026, 11, 24);
+        let answer = "```json\n{\"items\":[{\"title\":\"Dentist\",\"date\":\"2026-11-27\",\"start\":\"09:30\",\"end\":\"10:00\",\"kind\":\"event\"},{\"title\":\"Tax return\",\"date\":\"2027-01-31\",\"start\":null,\"end\":null,\"kind\":\"due\"},{\"title\":\"Backwards\",\"date\":\"2026-11-28\",\"start\":\"10:00\",\"end\":\"09:00\"},{\"title\":\"Long ago\",\"date\":\"1999-01-01\"},{\"title\":\"\",\"date\":\"2026-12-01\"},{\"title\":\"Bad hour\",\"date\":\"2026-12-01\",\"start\":\"25:00\"}]}\n```";
+        let f = found_dates(answer, today);
+        assert_eq!(f.len(), 2, "{f:?}");
+        assert_eq!((f[0].start, f[0].end, f[1].kind.as_str()), (Some(570), Some(600), "due"), "times and kinds");
+        assert!(found_dates("Sure! Here you go.", today).is_empty(), "not JSON");
+        assert_eq!(Provider::for_id("openrouter", "", "", Some(" ".into())).key, None, "a blank key is no key");
+        assert_eq!(
+            Provider::for_id("lmstudio", "http://localhost:1234/v1", "", None).base,
+            "http://localhost:1234/v1/",
+            "slash added"
+        );
+    }
+}

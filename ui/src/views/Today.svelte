@@ -3,10 +3,11 @@
   import Ring from '../components/Ring.svelte';
   import {
     app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, endFocus, settingsChanged,
-    habitWeek, habitStreak, logHabit, planHabit, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo,
+    habitWeek, habitStreak, logHabit, planHabit, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
   } from '../lib/state.svelte';
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
   import type { Item } from '../lib/types';
+  import { backend } from '../lib/backend';
 
   const h12 = $derived(app.settings.h12);
   const t = (m: number) => fmtT(m, h12);
@@ -65,6 +66,14 @@
   const tasksDoneWeek = $derived(app.items.filter((it) => it.kind === 'task' && it.done && it.date >= ws && it.date <= app.today).length);
   const eventsDone = $derived(weekItems.filter((it) => it.date < app.today || (it.date === app.today && (it.end ?? 0) <= app.now)).length);
 
+  // AI (docs/features/31-ai.md)
+  let question = $state('');
+  let answer = $state('');
+  let asking = $state(false);
+  async function ask(q: string) {
+    asking = true;
+    try { const a = await aiRun(q.trim() ? 'ask' : 'brief', null, () => backend.aiPlans(q)); if (a) answer = a; } catch (e) { fail(e); } finally { asking = false; }
+  }
   async function addHabit() {
     const id = (await newItem({})).id;
     app.dialog = { kind: 'habit', habit: { id, title: '', space: app.space !== 'all' ? app.space : (app.spaces[0]?.id ?? ''), perWeek: 3, minutes: 30, done: [] } };
@@ -212,6 +221,16 @@
       {/if}
     </div>
 
+    {#if app.settings.aiOn}
+      <div class="card aiask"><h3><Icon name="spark" size={15} />Ask about your plans</h3>
+        <form class="askrow" onsubmit={(e) => { e.preventDefault(); void ask(question); }}>
+          <input class="sinput" aria-label="Question about your plans" placeholder="When am I free on Thursday?" bind:value={question} />
+          <button class="btn" disabled={asking || !question.trim()}>Ask</button>
+          <button type="button" class="btn ghost" disabled={asking} onclick={() => ask('')}>Write my brief</button>
+        </form>
+        {#if answer}<p class="answer" role="status">{answer}</p><small class="aifoot">Written by AI from your calendar and tasks.</small>{/if}
+      </div>
+    {/if}
     <div class="card"><h3><Icon name="star" size={15} />Wins this week</h3>
       <div class="wins">
         <div class="win"><b>{tasksDoneWeek}</b><span>tasks done</span></div>

@@ -81,6 +81,15 @@ const SAMPLE_OFFER = {
   changelog: 'https://github.com/apixelsnet/timestack/blob/main/CHANGELOG.md',
 };
 
+const sampleKeys: Record<string, string> = {};
+type AiSet = { aiOn?: boolean; aiProvider?: string; aiModel?: Record<string, string> };
+function sampleAiReady(st: AiSet) {
+  if (!st.aiOn) throw new Error('Turn on AI features in Settings › AI first.');
+  const p = st.aiProvider ?? 'anthropic';
+  if (!sampleKeys[p] && p !== 'ollama' && p !== 'lmstudio' && p !== 'custom') throw new Error('Add an API key in Settings › AI first.');
+}
+function sampleModel(st: AiSet) { const p = st.aiProvider ?? 'anthropic'; return p === 'anthropic' ? 'Claude Opus 5.5' : st.aiModel?.[p] || 'the default model'; }
+
 /** Backups in the browser sample live only in memory. */
 const sampleBackup: { password: string; files: { path: string; name: string; bytes: number; at: number }[]; data: Record<string, string> } = { password: '', files: [], data: {} };
 
@@ -387,6 +396,24 @@ export function sampleBackend(): Backend {
     updateCheck: async () => { await wait(300); return SAMPLE_OFFER; },
     updateInstall: async () => { await wait(300); return SAMPLE_OFFER.version; },
     onUpdate: () => {},
+    // AI in the browser sample: canned answers, the same rules as the app.
+    aiKey: async (provider, key) => { if (key.trim()) sampleKeys[provider] = key.trim(); else delete sampleKeys[provider]; },
+    aiHasKey: async (provider) => !!sampleKeys[provider],
+    aiCheck: async () => { await wait(200); sampleAiReady(db.settings); return sampleModel(db.settings); },
+    aiPreview: async (_kind, mid) => {
+      const m = db.mail.find((x) => x.id === mid);
+      return m ? `From: ${m.from.name} <${m.from.address}>\nSubject: ${m.subject}\n\n${m.snippet}` : 'Today is 2026-11-24 (Tuesday).\n\nEvents:\n- 2026-11-24 13:00–14:00 Design review\n\nOpen tasks:\n- Pay rent (due 2026-11-24)';
+    },
+    aiEmail: async (kind, mid) => {
+      await wait(250); sampleAiReady(db.settings);
+      const m = db.mail.find((x) => x.id === mid);
+      if (!m) throw new Error('That email is gone.');
+      if (kind === 'summary') return `${m.from.name} writes about “${m.subject}” and asks for an answer by Friday.`;
+      if (kind === 'reply') return `Hi ${m.from.name.split(' ')[0]},\n\nThank you. Friday works for me; [choose] a time.\n`;
+      return [{ title: m.subject, date: addKey(todayKey(), 3), start: 750, end: 810, kind: 'event' as const }];
+    },
+    aiPlans: async (q) => { await wait(250); sampleAiReady(db.settings); return q.trim() ? 'You are free on Thursday afternoon after 14:00.' : 'A design review at 13:00 is the main event today; you have two free hours this afternoon, and one email needs a reply.'; },
+    programPath: async () => 'C:\\Users\\you\\AppData\\Local\\Programs\\TimeStack\\timestack.exe',
     onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
     onDataChanged: () => {},

@@ -1,0 +1,23 @@
+[package]
+name = "timestack-ai"
+description = "TimeStack's optional AI: one provider trait over Anthropic, Gemini and OpenAI-compatible servers, and its prompts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+timestack-core.workspace = true
+jiff.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

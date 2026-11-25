@@ -50,6 +50,7 @@ class AppState {
   dialog = $state<Dialog>(null);
   toast = $state<Toast | null>(null);
   update = $state<import('./types').UpdateOffer | null>(null);
+  aiPreview = $state<{ kind: string; text: string; resolve: (ok: boolean) => void } | null>(null);
   focus = $state({ on: false, paused: false, total: 1500, left: 1500, label: '' });
   focusLog = $state<Record<string, number>>({});
   mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[] });
@@ -472,4 +473,19 @@ export function freeTimesText(): string {
     }
   }
   return out.length ? `I'm free: ${out.join('; ')}.` : 'My week is full; could we look at next week?';
+}
+
+// ------------------------------------------------------------ AI (docs/features/31-ai.md)
+const AI_KIND: Record<string, string> = { summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief' };
+/** Runs an AI request; the first time of each kind (with Show what will be sent on), shows what leaves the PC and asks. */
+export async function aiRun<T>(kind: string, id: string | null, run: () => Promise<T>): Promise<T | null> {
+  if (app.settings.aiPreview && !(app.settings.aiSeen ?? []).includes(kind)) {
+    const text = await backend.aiPreview(kind, id);
+    const ok = await new Promise<boolean>((resolve) => { app.aiPreview = { kind: AI_KIND[kind] ?? kind, text, resolve }; });
+    app.aiPreview = null;
+    if (!ok) return null;
+    app.settings.aiSeen = [...(app.settings.aiSeen ?? []), kind];
+    settingsChanged();
+  }
+  return run();
 }
