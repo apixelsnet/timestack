@@ -32,6 +32,8 @@ pub struct AppState {
     pub data_dir: PathBuf,
     /// Passwords and tokens.
     pub secrets: Box<dyn timestack_os::Secrets>,
+    /// Access tokens in memory, by account ID, with when they end (Unix ms).
+    pub tokens: Mutex<std::collections::HashMap<String, (String, i64)>>,
 }
 
 #[cfg(windows)]
@@ -97,7 +99,12 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             show_window(app, quick.then_some("quick"));
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .manage(AppState { store: Mutex::new(store), data_dir: dir, secrets: secrets() })
+        .manage(AppState {
+            store: Mutex::new(store),
+            data_dir: dir,
+            secrets: secrets(),
+            tokens: Mutex::new(std::collections::HashMap::new()),
+        })
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
             commands::ready,
@@ -127,6 +134,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::import_ics,
             commands::remove_account,
             commands::sync_now,
+            commands::sign_in,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;

@@ -6,5 +6,7 @@ TimeStack connects only to the servers of accounts you add:
 
 - **CalDAV accounts** (iCloud, Fastmail, Nextcloud, others): the server address you entered, with your user name and app password, every 2 minutes and when you change an event there.
 - **Calendar links**: the link you subscribed to, every hour.
+- **Google accounts**: `accounts.google.com` and `oauth2.googleapis.com` to sign in and renew access, and `www.googleapis.com` (Calendar API) every 2 minutes and when you change an event.
+- **Microsoft accounts**: `login.microsoftonline.com` to sign in and renew access, and `graph.microsoft.com` every 2 minutes and when you change an event.
 
-Passwords are kept in Windows Credential Manager. Nothing else is sent anywhere, and there is no telemetry. When Google, Microsoft, mail, updates or AI arrive, they are listed here.
+Passwords and Google and Microsoft refresh tokens are kept in Windows Credential Manager; access tokens only in memory. Nothing else is sent anywhere, and there is no telemetry. When Google, Microsoft, mail, updates or AI arrive, they are listed here.

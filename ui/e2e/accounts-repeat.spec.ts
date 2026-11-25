@@ -75,3 +75,15 @@ test('the editor makes an event repeat', async ({ app }) => {
   await app.locator('button.ev', { hasText: 'Team lunch' }).first().click();
   await expect(app.locator('.detail')).toContainText('Every weekday');
 });
+
+test('Google and Microsoft sign-in add their calendars', async ({ app }) => {
+  for (const [name, title] of [['Google', 'Dentist (Google)'], ['Microsoft 365 or Outlook.com', 'Quarterly review (Outlook)']]) {
+    await settings(app, 'Accounts');
+    await app.getByRole('button', { name: 'Add account' }).click();
+    await app.getByRole('button', { name: new RegExp(`^${name.split(' ')[0]}`) }).click();
+    await app.getByRole('button', { name: /^Sign in with/ }).click();
+    await expect(app.locator('.toast')).toContainText('Signed in to');
+    await nav(app, 'Calendar');
+    await expect(app.locator('button.ev', { hasText: title })).toBeVisible();
+  }
+});

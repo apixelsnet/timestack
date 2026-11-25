@@ -29,6 +29,7 @@ class AppState {
   habits = $state<Habit[]>([]);
   countdowns = $state<Countdown[]>([]);
   accounts = $state<Account[]>([]);
+  providers = $state({ google: false, microsoft: false });
   settings = $state<Settings>(defaultSettings());
   items = $state<Item[]>([]);
   cal = $state({
@@ -109,6 +110,7 @@ export async function load() {
     app.habits = b.habits;
     app.countdowns = b.countdowns;
     app.accounts = b.accounts;
+    app.providers = b.providers;
     restoreUi();
     app.nav = app.settings.startView;
     if (app.settings.calView !== 'last') app.cal.view = app.settings.calView;

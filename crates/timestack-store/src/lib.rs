@@ -405,6 +405,38 @@ impl Store {
         Ok(())
     }
 
+    /// Deletes an item a provider owns without logging it.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn delete_item_quiet(&mut self, id: &Id) -> Result<()> {
+        self.conn.execute("UPDATE items SET deleted=1, updated=?2 WHERE id=?1", params![id.as_str(), now_ms()])?;
+        Ok(())
+    }
+
+    /// A value TimeStack keeps for itself, such as a sync position.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn meta(&self, key: &str) -> Result<Option<String>> {
+        Ok(self.conn.query_row("SELECT value FROM meta WHERE key=?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    /// Keeps a value for TimeStack itself; `None` removes it. Not logged.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn set_meta(&mut self, key: &str, value: Option<&str>) -> Result<()> {
+        match value {
+            Some(v) => self.conn.execute(
+                "INSERT INTO meta(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![key, v],
+            )?,
+            None => self.conn.execute("DELETE FROM meta WHERE key=?1", [key])?,
+        };
+        Ok(())
+    }
+
     /// Removes an account with its calendars and their items. The calendar
     /// IDs of an account start with its ID.
     ///

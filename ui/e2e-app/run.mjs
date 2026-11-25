@@ -9,13 +9,38 @@ import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 
 const exe = process.argv[2];
 const data = process.argv[3] ?? mkdtempSync(join(tmpdir(), 'timestack-e2e-'));
 const port = 9333;
 const link = process.env.TIMESTACK_E2E_ICS ?? 'https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics';
-const env = { ...process.env, TIMESTACK_DATA_DIR: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
+// A mock of Google's and Microsoft's sign-in and calendar APIs.
+const seen = [];
+const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const mock = createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    seen.push(`${req.method} ${u.pathname} ${body}`);
+    const json = (o, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    const base = `http://127.0.0.1:${mock.address().port}/`;
+    if (u.pathname === '/auth') { res.writeHead(302, { Location: `${u.searchParams.get('redirect_uri')}?code=c1&state=${u.searchParams.get('state')}` }); return res.end(); }
+    if (u.pathname === '/token') return json({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600, id_token: `h.${b64({ email: 'e2e@example.com' })}.s` });
+    if (u.pathname === '/google/users/me/calendarList') return json({ items: [{ id: 'e2e@example.com', summary: 'E2E Google', accessRole: 'owner', primary: true }] });
+    if (u.pathname.startsWith('/google/calendars/') && req.method === 'GET') return json({ items: [{ id: 'g1', status: 'confirmed', summary: 'Google e2e meeting', start: { dateTime: `${tomorrow}T10:00:00Z` }, end: { dateTime: `${tomorrow}T11:00:00Z` }, etag: '"1"' }] });
+    if (u.pathname.startsWith('/google/calendars/')) { const b = JSON.parse(body || '{}'); return json({ id: req.method === 'POST' ? 'g2' : 'g1', status: 'confirmed', summary: b.summary, start: b.start, end: b.end, etag: '"2"' }); }
+    if (u.pathname === '/graph/me') return json({ mail: 'e2e@contoso.com' });
+    if (u.pathname === '/graph/me/calendars') return json({ value: [{ id: 'C1', name: 'Outlook e2e', canEdit: true }] });
+    if (u.pathname.endsWith('/calendarView/delta') || u.pathname === '/graph/delta2') return json({ value: u.pathname === '/graph/delta2' ? [] : [{ id: 'm1', subject: 'Outlook e2e meeting', type: 'singleInstance', start: { dateTime: `${tomorrow}T14:00:00.0000000`, timeZone: 'UTC' }, end: { dateTime: `${tomorrow}T15:00:00.0000000`, timeZone: 'UTC' }, changeKey: 'k' }], '@odata.deltaLink': `${base}graph/delta2` });
+    return json({}, 404);
+  });
+});
+await new Promise((r) => mock.listen(0, '127.0.0.1', r));
+const env = { ...process.env, TIMESTACK_DATA_DIR: data, TIMESTACK_MOCK_PROVIDER: `http://127.0.0.1:${mock.address().port}/`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
 
 // Start with autostart off, so the run leaves nothing in the Run key.
 execFileSync(exe, ['agenda'], { env });
@@ -73,6 +98,26 @@ try {
   await page.waitForTimeout(500);
   const times = await page.locator('button.ev', { hasText: 'E2E standup' }).count();
   check('daily repeat expands in the week', times >= 1, `${times} times`);
+
+  for (const [choice, title] of [[/^Google/, 'Google e2e meeting'], [/^Microsoft/, 'Outlook e2e meeting']]) {
+    await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+    await page.locator('.snav button', { hasText: 'Accounts' }).click();
+    await page.getByRole('button', { name: 'Add account' }).first().click();
+    await page.getByRole('button', { name: choice }).click();
+    await page.getByRole('button', { name: /^Sign in with/ }).click();
+    await page.locator('.toast', { hasText: 'Signed in' }).waitFor({ timeout: 20000 });
+    await page.locator('.rail .nav', { hasText: 'Calendar' }).click();
+    await page.locator('.bar .seg button', { hasText: 'Agenda' }).click();
+    await page.locator('.bar .btn', { hasText: 'Today' }).click();
+    const found = await page.locator('.ag-it', { hasText: title }).count();
+    check(`${title.split(' ')[0]} sign-in and sync`, found === 1);
+  }
+  await page.locator('.ag-it', { hasText: 'Google e2e meeting' }).click();
+  await page.locator('.detail').getByRole('button', { name: 'Edit' }).click();
+  await page.locator('#ed-title').fill('Google e2e meeting (moved)');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForTimeout(800);
+  check('edit goes to Google', seen.some((l) => l.startsWith('PATCH /google/calendars/') && l.includes('(moved)')));
 } catch (e) {
   check('run', false, String(e?.message ?? e));
 } finally {
@@ -81,6 +126,7 @@ try {
   try { execFileSync('taskkill', ['/F', '/IM', 'timestack.exe'], { stdio: 'ignore' }); } catch { /* already gone */ }
 }
 
+mock.close();
 const agenda = execFileSync(exe, ['agenda', '--days', '7'], { env }).toString();
 check('CLI agenda sees the quick-added event', agenda.includes('E2E lunch'));
 if (!process.argv[3]) rmSync(data, { recursive: true, force: true });

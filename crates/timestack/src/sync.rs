@@ -27,7 +27,8 @@ pub fn with_store<T>(app: &AppHandle, f: impl FnOnce(&mut Store) -> timestack_st
     f(&mut store).map_err(|e| e.to_string())
 }
 
-fn window() -> (Date, Date) {
+/// The days kept for calendars that sync.
+pub fn window() -> (Date, Date) {
     let today = jiff::ZonedDateTime::now().date();
     (today.saturating_sub(jiff::Span::new().days(DAYS_BACK)), today.saturating_add(jiff::Span::new().days(DAYS_AHEAD)))
 }
@@ -64,7 +65,9 @@ pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize
     let result = match account.kind {
         AccountKind::Ics => sync_ics(app, &account).await,
         AccountKind::CalDav => sync_caldav(app, &account).await,
-        AccountKind::Google | AccountKind::Microsoft | AccountKind::Imap => Ok(0),
+        AccountKind::Google => crate::providers::sync_google(app, &account).await,
+        AccountKind::Microsoft => crate::providers::sync_microsoft(app, &account).await,
+        AccountKind::Imap => Ok(0),
     };
     account.synced = now_ms();
     account.error = result.as_ref().err().cloned();
@@ -76,7 +79,9 @@ pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize
     result
 }
 
-fn ensure_calendar(app: &AppHandle, cal: Calendar) -> Result<Calendar, String> {
+/// Adds a calendar of an account, or updates it keeping the space and
+/// visibility the person chose.
+pub fn ensure_calendar(app: &AppHandle, cal: Calendar) -> Result<Calendar, String> {
     with_store(app, |s| {
         let existing = s.calendars()?.into_iter().find(|c| c.id == cal.id);
         let merged = match existing {
@@ -166,12 +171,17 @@ fn account_of(app: &AppHandle, cal: &Calendar) -> Result<Account, String> {
         .ok_or_else(|| "The account of this calendar is gone.".to_owned())
 }
 
-/// Sends a change to a CalDAV event to its server and records the new
-/// version. Items of other calendars are left alone.
-pub async fn push(app: &AppHandle, item: &Item) -> Result<(), String> {
-    let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(()) };
+/// Sends a change to an event of an account's calendar and records the new
+/// version. Returns the item as stored when the server gave it a new ID.
+/// Items of local calendars are left alone.
+pub async fn push(app: &AppHandle, item: &Item) -> Result<Option<Item>, String> {
+    let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(None) };
+    if matches!(cal.source, Source::Google | Source::Microsoft) {
+        let account = account_of(app, &cal)?;
+        return crate::providers::push(app, &cal, &account, item).await;
+    }
     if cal.source != Source::CalDav {
-        return Ok(());
+        return Ok(None);
     }
     if item.remote.as_ref().is_some_and(|r| r.recurring) {
         return Err(format!("This event repeats on {}; change it there.", cal.account));
@@ -208,13 +218,25 @@ pub async fn push(app: &AppHandle, item: &Item) -> Result<(), String> {
     remote.href = href.to_string();
     remote.etag = etag;
     let mut saved = item.clone();
+    // Stored under the ID the next sync gives it, so it is not read twice.
+    saved.id = timestack_core::Id::from_string(map::item_id(&cal.id, &remote.uid));
     saved.remote = Some(remote);
-    with_store(app, |s| s.put_item_quiet(&saved))
+    with_store(app, |s| {
+        if saved.id != item.id {
+            s.delete_item_quiet(&item.id)?;
+        }
+        s.put_item_quiet(&saved)
+    })?;
+    Ok(Some(saved))
 }
 
 /// Deletes a CalDAV event on its server.
 pub async fn push_delete(app: &AppHandle, item: &Item) -> Result<(), String> {
     let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(()) };
+    if matches!(cal.source, Source::Google | Source::Microsoft) {
+        let account = account_of(app, &cal)?;
+        return crate::providers::push_delete(app, &cal, &account, item).await;
+    }
     let Some(remote) = item.remote.as_ref().filter(|r| !r.href.is_empty()) else { return Ok(()) };
     if cal.source != Source::CalDav {
         return Ok(());

@@ -14,3 +14,15 @@ Phase 1.
 
 ## Done when
 A Google account adds, its calendars appear in a space, and an edit in either place shows in the other within 2 minutes.
+
+## Result (2026-11-25) — Google Calendar
+Code: `crates/timestack-calendar/src/google.rs`, `oauth.rs`, `b64.rs`; `crates/timestack/src/providers.rs` (`sign_in`, `access_token`, `sync_google`, `push`, `push_delete`); store `meta`/`set_meta`, `put_item_quiet`, `delete_item_quiet`; UI: Add account › Google.
+- Sign-in: `crates/timestack-calendar/src/oauth.rs` (PKCE S256, loopback redirect on `127.0.0.1:<free port>` with state check and a 5-minute limit, code exchange, refresh) and `crates/timestack/src/providers.rs`. The browser opens the provider's page; the refresh token goes to Windows Credential Manager, access tokens stay in memory and are refreshed a minute before they end. A refresh token the provider withdrew shows "Sign in again" under the account.
+- Client IDs are set when TimeStack is built (`TIMESTACK_GOOGLE_CLIENT_ID`, `TIMESTACK_GOOGLE_CLIENT_SECRET`, `TIMESTACK_MS_CLIENT_ID`, passed through by `build/remote-build.sh`); a build without one says so in the Add account dialog. Registering the clients (Google Cloud "Desktop app", Microsoft Entra "Mobile and desktop" with `http://127.0.0.1` redirect) is the owner's step; this build has none.
+- `TIMESTACK_MOCK_PROVIDER=http://127.0.0.1:<port>/` points sign-in and both APIs at a test server (only local addresses are accepted).
+- New events made in TimeStack are stored under the provider's ID once it answers, so the next sync does not read them twice (the same fix now applies to CalDAV).
+- Sync: the calendar list (free/busy-only calendars left out; reader calendars read-only), then events from 60 days back to 400 ahead with repeating events as single times. After the first full read, each sync asks only for events changed since the last one (`updatedMin`, with cancelled ones), so a sync with no changes is one small request per calendar; a full read once a day.
+- Writes: PATCH with the event's ETag (a 412 means it changed at Google; the next sync reads it again), POST for new events, DELETE. One time of a repeating event is changed at Google.
+
+Verified: Rust tests (PKCE lengths and the auth link; email from the ID token; the loopback answering a favicon request, returning the code, refusing a wrong state; a mock Google API for the calendar list, events, item mapping of timed, all-day, repeating and cancelled events, a PATCH refused with 412, DELETE, an expired token as 401). e2e with the sample backend. The release exe on this PC (`npm run e2e:app`) against a mock Google: sign-in through the loopback, token exchange, sync, an event shown in the agenda, and an edit sent as a PATCH with the new title.
+Not verified: a real Google account (needs a registered client ID); Gmail (14).
