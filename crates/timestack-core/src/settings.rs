@@ -61,6 +61,11 @@ pub struct AgentSettings {
     pub global_key: String,
     /// Tasks on the taskbar icon's jump list.
     pub jumplist: bool,
+    /// Ask for Windows Hello before the window shows anything.
+    pub app_lock: bool,
+    /// Lock after this many minutes without input; 0 locks only when the
+    /// window opens or is hidden.
+    pub lock_after: u16,
 }
 
 impl Default for AgentSettings {
@@ -81,6 +86,8 @@ impl Default for AgentSettings {
             sound: true,
             global_key: "Ctrl+Alt+Space".to_owned(),
             jumplist: true,
+            app_lock: false,
+            lock_after: 15,
         }
     }
 }
@@ -113,6 +120,10 @@ impl AgentSettings {
         out.quiet = flag("quiet", out.quiet);
         out.sound = flag("sound", out.sound);
         out.jumplist = flag("jumplist", out.jumplist);
+        out.app_lock = flag("appLock", out.app_lock);
+        if let Some(v) = get("lockAfter").and_then(|v| v.as_u64()).and_then(|v| u16::try_from(v).ok()) {
+            out.lock_after = v;
+        }
         if let Some(v) = get("lead").and_then(|v| v.as_u64()).and_then(|v| u16::try_from(v).ok()) {
             out.lead = v;
         }
@@ -147,5 +158,8 @@ mod tests {
         assert_eq!(s.start_mode, StartMode::Open, "start mode read");
         assert_eq!(s.on_close, OnClose::Tray, "unknown value keeps the default");
         assert_eq!(s.ev_len, 45, "event length read");
+        assert!(!s.app_lock, "the app lock is off unless turned on");
+        let on = AgentSettings::from_json(&serde_json::json!({"appLock": true, "lockAfter": 5}));
+        assert!(on.app_lock && on.lock_after == 5, "app lock read");
     }
 }

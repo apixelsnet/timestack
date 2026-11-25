@@ -51,7 +51,7 @@ fn run_command(args: &[String]) -> Result<()> {
 }
 
 fn open() -> Result<Store> {
-    Ok(Store::open(&paths::database(&paths::data_dir()?))?)
+    crate::db::open(&paths::database(&paths::data_dir()?), crate::app::secrets().as_ref(), false, !paths::portable())
 }
 
 fn add(words: &[String]) -> Result<()> {

@@ -19,7 +19,7 @@ use crate::sync::with_store;
 
 const TOKEN: &str = "TimeStack/cloud-token";
 /// Settings that belong to one PC and never sync.
-const DEVICE_KEYS: [&str; 15] = [
+const DEVICE_KEYS: [&str; 17] = [
     "autostart",
     "startMode",
     "onClose",
@@ -35,6 +35,8 @@ const DEVICE_KEYS: [&str; 15] = [
     "mcpOn",
     "sigs",
     "welcomed",
+    "appLock",
+    "lockAfter",
 ];
 
 /// What Settings › Devices shows.

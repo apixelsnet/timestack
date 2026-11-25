@@ -26,3 +26,11 @@ Verified in Chromium and in the exe: light and dark themes, accent, density.
 
 ## Result (2026-11-25) — first-start setup
 Component: `ui/src/components/Welcome.svelte`, a modal on the usual scrim, 640 px wide. Welcome and You are ready use the 28 px display title with a 56 px accent tile (8 px corners); the steps use the 20 px dialog title, `srow` setting rows, the account choices as 4 px-corner tiles in two columns, and a progress bar of four 24×4 px segments (accent when reached). Solid colors only.
+
+## Result (2026-11-25) — space switcher and lock screen
+Code: `.spaces` and `.spc` in `ui/src/styles/app.css`, the switcher in `ui/src/App.svelte`, `ui/src/components/LockScreen.svelte`.
+- The space switcher is a Windows 11 selector bar: text items (13 px) with a 4 px hover corner and no fill; the selected one is semibold with a 3 px bar in its space color on the title bar's bottom edge. Color marks are 8 px squares with 2 px corners; All has the layers icon. No capsule shapes or tinted fills.
+- The lock screen: the app's background only, a 56 px accent square with the lock icon, "TimeStack is locked" at 28 px and one Unlock button.
+- Settings › Privacy and security shows the encryption status as an icon and a word, not a badge.
+
+Verified: the switcher in light and dark in Chromium; e2e on the sample.

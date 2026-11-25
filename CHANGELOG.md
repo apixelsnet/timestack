@@ -5,6 +5,8 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **Encrypted database**: everything TimeStack keeps on your PC is encrypted (ChaCha20-Poly1305), with the key in Windows Credential Manager. An existing database is converted on the next start. Portable copies stay unencrypted so they open on any PC.
+- **App lock** (optional, off by default): Windows Hello before the window shows anything, when it opens, after a time away, or on Lock now. *(Settings › Privacy and security)*
 - **Gmail with an app password** as a mailbox, and help in Add account on where each service makes its app password. Without Google or Microsoft sign-in in a build, Add account points to what still works.
 - **First-start setup**: a new install opens on a short setup for spaces, calendars and mail, reminders and startup, and backups, or brings your things from another PC. Skip it at any time, or run it again from Settings › General. Its spaces step has everything Settings › Spaces has: add spaces (or pick a ready name such as Health or Family), delete, rename, color, active hours per day, weekly goals and order.
 - **Guides**: a step-by-step [setup guide](docs/SETUP.md) for people using TimeStack, and a [maintainer guide](docs/MAINTAINER-GUIDE.md) for the release key, Google and Microsoft sign-in, releases, the macOS build and the sync server.
@@ -35,6 +37,9 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 - **Quick add from any app** with Ctrl+Alt+Space (changeable), and changing an event's end by dragging its bottom edge.
 - **Repeating events** in the editor, and deleting one time or every time.
 - Settings: General, Appearance, Accessibility, Language and region, Keyboard (rebindable shortcuts), Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About.
+
+### Changed
+- **Space switcher**: a plain selector bar with the space color under the selected one, in place of rounded capsules.
 
 ### Fixed
 - **Passwords go only where they should**: mail only over encrypted connections (plain only to a mail bridge on this PC), CalDAV only over HTTPS and only to the account's own server, the sync server over HTTPS or a home-network IP address; addresses with a user name or password in them are refused; error messages and the log leave out web addresses, so private calendar links stay private; passwords are wiped from memory after use.

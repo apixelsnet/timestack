@@ -43,6 +43,10 @@ pub struct Bootstrap {
     accounts: Vec<Account>,
     providers: serde_json::Value,
     db_bytes: i64,
+    /// The database file is encrypted on disk.
+    encrypted: bool,
+    /// A portable copy, whose database is left unencrypted.
+    portable: bool,
 }
 
 #[tauri::command]
@@ -61,6 +65,9 @@ pub fn bootstrap(state: tauri::State<'_, AppState>) -> Res<Bootstrap> {
         accounts: s.accounts().map_err(msg)?,
         providers: crate::providers::available(),
         db_bytes: s.size_bytes().unwrap_or(0),
+        encrypted: timestack_store::crypt::file_state(&crate::paths::database(&state.data_dir))
+            .is_ok_and(|f| f == timestack_store::FileState::Encrypted),
+        portable: crate::paths::portable(),
     })
 }
 

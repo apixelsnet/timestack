@@ -158,3 +158,54 @@ fn provider_calendars_are_replaced_quietly_and_accounts_cascade() {
     assert_eq!(s.calendars().unwrap().len(), 1, "its calendar removed");
     assert!(s.items_between(date(2026, 12, 1), date(2027, 1, 31)).unwrap().is_empty(), "its items removed");
 }
+
+fn scratch() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("timestack-test-{}", Id::generate().unwrap()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn an_encrypted_database_keeps_nothing_readable_on_disk() {
+    let dir = scratch();
+    let path = dir.join("t.db");
+    let key = DbKey::generate().unwrap();
+    {
+        let mut s = Store::open_encrypted(&path, &key).unwrap();
+        s.put_item(&item("Dentist appointment zebra", date(2026, 11, 24), Some(600))).unwrap();
+    }
+    assert_eq!(crypt::file_state(&path).unwrap(), FileState::Encrypted, "not an ordinary SQLite file");
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(!bytes.windows(5).any(|w| w == b"zebra"), "the title is not in the file");
+    let s = Store::open_encrypted(&path, &key).unwrap();
+    assert_eq!(s.search("zebra", 10).unwrap().len(), 1, "search works on the encrypted file");
+    drop(s);
+    let wrong = DbKey::generate().unwrap();
+    assert!(matches!(Store::open_encrypted(&path, &wrong), Err(StoreError::Key(_))), "a wrong key is refused");
+    assert!(Store::open(&path).is_err(), "no key, no data");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn an_unencrypted_database_is_converted_with_its_data() {
+    let dir = scratch();
+    let path = dir.join("t.db");
+    let device = {
+        let mut s = Store::open(&path).unwrap();
+        s.put_item(&item("Quarterly review walrus", date(2026, 11, 24), Some(600))).unwrap();
+        s.device().to_owned()
+    };
+    assert_eq!(crypt::file_state(&path).unwrap(), FileState::Plain, "starts unencrypted");
+    let key = DbKey::generate().unwrap();
+    assert!(Store::open_encrypted(&path, &key).is_err(), "an unencrypted file is not opened as encrypted");
+    crypt::encrypt_file(&path, &key).unwrap();
+    assert_eq!(crypt::file_state(&path).unwrap(), FileState::Encrypted, "converted");
+    assert!(!std::fs::read(&path).unwrap().windows(6).any(|w| w == b"walrus"), "the title is gone from the file");
+    assert!(!dir.join("t.db.encrypting").exists(), "no copy left behind");
+    let s = Store::open_encrypted(&path, &key).unwrap();
+    assert_eq!(s.device(), device, "same database");
+    assert_eq!(s.search("walrus", 10).unwrap().len(), 1, "data and search index kept");
+    drop(s);
+    assert!(crypt::encrypt_file(&path, &key).is_err(), "an encrypted file is not converted twice");
+    std::fs::remove_dir_all(&dir).ok();
+}

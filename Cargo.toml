@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["vendor/libsqlite3-sys"]
 
 [workspace.package]
 version = "0.1.0"
@@ -75,3 +76,8 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# SQLite3 Multiple Ciphers in place of plain SQLite, so the database is
+# encrypted on disk (vendor/README.md).
+[patch.crates-io]
+libsqlite3-sys = { path = "vendor/libsqlite3-sys" }

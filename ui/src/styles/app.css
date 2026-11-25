@@ -72,11 +72,18 @@ button{cursor:pointer}
   background:var(--surface); border:1px solid var(--line); border-radius:8px; overflow:hidden; box-shadow:var(--shadow)}
 .titlebar{grid-column:1 / -1; display:flex; align-items:center; gap:12px; padding-left:14px; border-bottom:1px solid var(--line); background:var(--raised); min-width:0}
 .titlebar .name{font-family:var(--font-display); font-weight:600; font-size:14px; letter-spacing:-.2px; display:flex; gap:8px; align-items:center}
-.spaces{display:flex; gap:4px; margin-left:8px; overflow-x:auto; scrollbar-width:none; min-width:0}
-.spc{border:0; background:transparent; border-radius:999px; padding:4px 11px; font-size:12.5px; font-weight:600; color:var(--muted); display:inline-flex; align-items:center; gap:7px; white-space:nowrap}
-.spc:hover{background:var(--sunken)}
-.spc[aria-pressed="true"]{background:color-mix(in srgb, var(--c,var(--ink)) 13%, var(--surface)); color:color-mix(in srgb, var(--c,var(--fg)) 70%, var(--fg))}
-.spc .all{width:10px; height:10px; border-radius:50%; box-shadow:inset 0 0 0 2px var(--muted)}
+/* Space switcher: a Windows 11 selector bar. Text items with a 4 px hover
+   corner; the selected one gets a 3 px bar in its space color on the title
+   bar's bottom edge. Color marks are small squares, not capsules. */
+.spaces{display:flex; gap:2px; margin-left:4px; overflow-x:auto; scrollbar-width:none; min-width:0; align-self:stretch; align-items:center}
+.spc{position:relative; border:0; background:transparent; border-radius:4px; height:32px; padding:0 10px; font-size:13px; font-weight:400; color:var(--muted); display:inline-flex; align-items:center; gap:8px; white-space:nowrap}
+.spc:hover{background:var(--sunken); color:var(--fg)}
+.spc:active{background:var(--line)}
+.spc[aria-pressed="true"]{color:var(--fg); font-weight:600}
+.spc[aria-pressed="true"]::after{content:""; position:absolute; left:10px; right:10px; bottom:-6px; height:3px; border-radius:1.5px 1.5px 0 0; background:var(--c, var(--accent))}
+.spc .dot{width:8px; height:8px; border-radius:2px}
+.spc .all{display:inline-grid; color:var(--muted)}
+.spc[aria-pressed="true"] .all{color:var(--fg)}
 .syncst{display:inline-flex; gap:6px; align-items:center; color:var(--faint); font-size:12px; white-space:nowrap; border:0; background:transparent; padding:4px 8px; border-radius:8px}
 .syncst:hover{background:var(--sunken); color:var(--muted)}
 .caption{display:flex; align-self:stretch}
@@ -382,7 +389,6 @@ button{cursor:pointer}
 .btn.tint{background:var(--surface); border-color:var(--line-strong); color:var(--fg)}
 .btn.tint:hover{background:var(--sunken)}
 .pill{background:var(--sunken); color:var(--fg)}
-.spc[aria-pressed="true"]{background:var(--surface); color:var(--fg); box-shadow:0 0 0 1px var(--line-strong)}
 .hero .sum span{background:var(--sunken); border-color:var(--sunken)}
 .next{background:var(--surface); border:1px solid var(--line)}
 .next .ico{background:var(--c); color:var(--on-color)}

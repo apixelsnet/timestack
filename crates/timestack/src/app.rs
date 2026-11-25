@@ -34,25 +34,27 @@ pub struct AppState {
     pub secrets: Box<dyn timestack_os::Secrets>,
     /// Access tokens in memory, by account ID, with when they end (Unix ms).
     pub tokens: Mutex<std::collections::HashMap<String, (String, i64)>>,
+    /// The app lock (docs/features/36-app-lock.md).
+    pub lock: crate::lock::Lock,
 }
 
 #[cfg(windows)]
-fn secrets() -> Box<dyn timestack_os::Secrets> {
+pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_win::CredentialManager)
 }
 
 #[cfg(target_os = "linux")]
-fn secrets() -> Box<dyn timestack_os::Secrets> {
+pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_linux::SystemSecrets)
 }
 
 #[cfg(target_os = "macos")]
-fn secrets() -> Box<dyn timestack_os::Secrets> {
+pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_mac::SystemSecrets)
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-fn secrets() -> Box<dyn timestack_os::Secrets> {
+pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_os::MemorySecrets::default())
 }
 
@@ -98,7 +100,8 @@ fn init_logging(dir: &Path) -> Option<WorkerGuard> {
 }
 
 fn start(args: &[String], dir: PathBuf) -> Result<()> {
-    let store = Store::open(&paths::database(&dir))?;
+    let secrets = secrets();
+    let store = crate::db::open(&paths::database(&dir), secrets.as_ref(), true, !paths::portable())?;
     let settings = AgentSettings::from_json(&store.settings()?);
     let by_windows = args.iter().any(|a| a == "--autostart");
     let start_uri = args.iter().position(|a| a == "--uri").and_then(|i| args.get(i + 1)).cloned();
@@ -131,10 +134,15 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
         .manage(AppState {
             store: Mutex::new(store),
             data_dir: dir,
-            secrets: secrets(),
+            secrets,
             tokens: Mutex::new(std::collections::HashMap::new()),
+            lock: crate::lock::Lock::new(settings.app_lock),
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(guarded(tauri::generate_handler![
+            crate::lock::lock_status,
+            crate::lock::lock_now,
+            crate::lock::unlock,
+            crate::lock::lock_verify,
             commands::bootstrap,
             commands::ready,
             commands::items_between,
@@ -210,7 +218,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::cloud_devices,
             commands::cloud_sync,
             commands::cloud_feed,
-        ])
+        ]))
         .setup(move |app| {
             build_tray(app.handle())?;
             crate::sync::start(app.handle().clone());
@@ -246,6 +254,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
         // Closing the last window keeps TimeStack in the tray; Quit passes a code.
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
         RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } => {
+            crate::lock::lock_if_on(app);
             let s = app.state::<AppState>().agent_settings();
             if s.on_close == OnClose::Quit {
                 app.exit(0);
@@ -259,6 +268,21 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
         _ => {}
     });
     Ok(())
+}
+
+/// Refuses every command but the lock's own while the app lock is locked
+/// (docs/features/36-app-lock.md).
+fn guarded(
+    inner: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let locked = invoke.message.webview().state::<AppState>().lock.is_locked();
+        if locked && !crate::lock::OPEN.contains(&invoke.message.command()) {
+            invoke.resolver.reject("TimeStack is locked.");
+            return true;
+        }
+        inner(invoke)
+    }
 }
 
 /// Turns start with Windows on or off to match the setting.

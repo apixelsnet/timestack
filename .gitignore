@@ -6,3 +6,4 @@
 /crates/timestack/gen
 /ui/test-results
 /ui/playwright-report
+/vendor/sqlite3mc

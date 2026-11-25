@@ -9,9 +9,11 @@
 
 pub mod backup;
 pub mod cloud;
+pub mod crypt;
 mod mail;
 mod schema;
 
+pub use crypt::{DbKey, FileState};
 pub use mail::{MailQuery, Outgoing};
 
 use std::path::Path;
@@ -47,6 +49,9 @@ pub enum StoreError {
     /// A backup could not be opened: wrong password, or not a backup.
     #[error("{0}")]
     Backup(String),
+    /// The database key is wrong or missing, or encrypting the file failed.
+    #[error("encryption: {0}")]
+    Key(String),
 }
 
 /// Result of a store call.
@@ -162,6 +167,21 @@ impl Store {
     /// When the file cannot be opened, is from a newer version, or a migration fails.
     pub fn open(path: &Path) -> Result<Self> {
         Self::init(Connection::open(path)?)
+    }
+
+    /// Opens or creates the encrypted database at `path` with `key`, and
+    /// brings its schema up to date. A new file is created encrypted.
+    ///
+    /// # Errors
+    /// When the key does not open the file, the file is an unencrypted one
+    /// (convert it with [`crypt::encrypt_file`] first), or as for [`Store::open`].
+    pub fn open_encrypted(path: &Path, key: &DbKey) -> Result<Self> {
+        if crypt::file_state(path)? == FileState::Plain {
+            return Err(StoreError::Key("the database is not encrypted yet".into()));
+        }
+        let conn = Connection::open(path)?;
+        crypt::apply_key(&conn, key)?;
+        Self::init(conn)
     }
 
     /// A database in memory, for tests and the sample build.
