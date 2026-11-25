@@ -31,18 +31,23 @@ All your calendars and mail, sorted into spaces. A native Windows app in Rust: a
 
 Everything is stored in one SQLite database in `%LOCALAPPDATA%\TimeStack`; passwords for accounts are kept in Windows Credential Manager. No telemetry.
 
+## Install
+
+Download `TimeStack-<version>-setup.exe` (installs for your user, no administrator rights) or `TimeStack-<version>-portable.zip` (unzip anywhere; it keeps its data in the `data` folder beside it) from the [releases](https://github.com/apixelsnet/timestack/releases). TimeStack checks for updates once a day and asks before installing (Settings › About). Every update is signed; settings, mail and calendars are never touched.
+
 ## Command line
 
 ```
 timestack                      Start TimeStack (tray icon and window)
 timestack add <words>          Add an event, such as: timestack add Lunch with Sam fri 12:30 #life
 timestack agenda [--days N]    Show the next N days (1 to 31, default 1)
+timestack update [--check]     Install a newer release (or only look for one)
 timestack --version            Show the version
 ```
 
 ## Building
 
-The Rust code is built in a container (`build/Dockerfile`): `bash build/remote-build.sh` runs `build/ci.sh` (front end, format, clippy for Linux and Windows, cargo deny, tests, docs, the Windows release build) on a build server and copies `dist/timestack.exe` back. The front end alone: `cd ui && npm ci && npm run dev` serves the window in a browser with sample data.
+The Rust code is built in a container (`build/Dockerfile`): `bash build/remote-build.sh` runs `build/ci.sh` (front end, format, clippy for Linux and Windows, cargo deny, tests, docs, the Windows release build) on a build server and copies `dist/timestack.exe`, the installer, the portable zip and the unsigned release files back. The front end alone: `cd ui && npm ci && npm run dev` serves the window in a browser with sample data.
 
 Google and Microsoft sign-in need client IDs at build time: set `TIMESTACK_GOOGLE_CLIENT_ID` (and `TIMESTACK_GOOGLE_CLIENT_SECRET`, which Google issues for desktop apps) and `TIMESTACK_MS_CLIENT_ID` before `build/remote-build.sh`.
 

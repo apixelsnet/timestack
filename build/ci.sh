@@ -42,3 +42,6 @@ step "size (at most 15 MB)"
 size=$(stat -c %s "$exe")
 echo "$size of 15000000 bytes"
 [ "$size" -le 15000000 ] || { echo "timestack.exe is larger than 15 MB" >&2; exit 1; }
+
+step "package (portable zip, installer, release files)"
+bash build/package.sh "$exe" "${CARGO_TARGET_DIR:-target}/package"

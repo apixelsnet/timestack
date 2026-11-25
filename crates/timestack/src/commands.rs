@@ -658,3 +658,31 @@ pub fn import_mail_path(app: tauri::AppHandle, account: Id, path: String) -> Res
 pub fn thunderbird_scan() -> Res<Vec<crate::mail::TbProfile>> {
     Ok(crate::mail::thunderbird())
 }
+
+// ------------------------------------------------------------ updates (30)
+
+/// Whether this build updates, its version, and a release waiting.
+#[tauri::command]
+pub fn update_status(state: tauri::State<'_, AppState>) -> Res<crate::update::Status> {
+    Ok(crate::update::status(&*store(&state)?))
+}
+
+/// Looks for a newer release now.
+#[tauri::command]
+pub async fn update_check(app: tauri::AppHandle) -> Res<Option<crate::update::Offer>> {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
+    crate::update::check(&state.store, None).await
+}
+
+/// Installs the newer release, then starts it and quits this one.
+#[tauri::command]
+pub async fn update_install(app: tauri::AppHandle) -> Res<String> {
+    let v = crate::update::install(None).await?;
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+        crate::update::relaunch(&handle);
+    });
+    Ok(v.to_string())
+}

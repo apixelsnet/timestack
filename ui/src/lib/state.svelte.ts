@@ -49,6 +49,7 @@ class AppState {
   editor = $state<Item | null>(null);
   dialog = $state<Dialog>(null);
   toast = $state<Toast | null>(null);
+  update = $state<import('./types').UpdateOffer | null>(null);
   focus = $state({ on: false, paused: false, total: 1500, left: 1500, label: '' });
   focusLog = $state<Record<string, number>>({});
   mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[] });
@@ -127,6 +128,7 @@ export async function load() {
     if (cmd) runCommand(cmd);
     backend.onCommand(runCommand);
     backend.onDataChanged(() => { void reloadData(); void loadMail(); });
+  backend.onUpdate((offer) => { app.update = offer; });
     backend.onMail((ev, detail) => { if (ev === 'sent') { toast('Sent.'); void loadMail(); } else toast(`Not sent yet: ${detail} It tries again in a minute.`); });
     void loadMail();
     setInterval(tick, 20_000);
@@ -163,6 +165,7 @@ export function runCommand(cmd: string) {
     const start = Math.min(Math.max(480, Math.ceil(app.now / 30) * 30), 1410);
     void newItem({ date: app.today, start, end: Math.min(start + app.settings.evLen, 1440) }).then((it) => { app.editor = it; });
   } else if (cmd === 'new-mail') { app.nav = 'mail'; newMail(); }
+  else if (cmd === 'update') { void backend.updateStatus().then((s) => { if (s.offer) app.update = s.offer; else { app.nav = 'settings'; app.section = 'about'; } }); }
   else if (cmd === 'focus') { app.nav = 'today'; if (!app.focus.on) startFocus(app.settings.focusMin, ''); }
   else if (cmd.startsWith('open:')) {
     const id = cmd.slice(5);

@@ -95,6 +95,18 @@ pub(crate) fn timestack_win_xml(title: &str, line: &str, _launch: &str, _actions
     format!("{title}: {line}")
 }
 
+/// Tells that a newer TimeStack is available (Updates: Ask before installing).
+pub fn notify_update(app: &AppHandle, version: &str) {
+    let xml = timestack_win_xml(
+        &format!("TimeStack {version} is available"),
+        "See what's new and install it from TimeStack.",
+        "timestack://update",
+        &[],
+        false,
+    );
+    show(app, xml);
+}
+
 /// Shows a sample reminder.
 pub fn test(app: &AppHandle) {
     let s = app.state::<AppState>().agent_settings();

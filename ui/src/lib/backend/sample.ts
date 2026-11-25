@@ -74,6 +74,13 @@ function seed(): Db {
   };
 }
 
+const SAMPLE_OFFER = {
+  version: '0.2.0',
+  notes: [{ kind: 'heading' as const, text: 'Added' }, { kind: 'item' as const, text: 'Insights for each week.' }, { kind: 'item' as const, text: 'A jump list on the taskbar.' }, { kind: 'heading' as const, text: 'Fixed' }, { kind: 'item' as const, text: 'Sync after sleep.' }],
+  more: 3,
+  changelog: 'https://github.com/apixelsnet/timestack/blob/main/CHANGELOG.md',
+};
+
 /** Backups in the browser sample live only in memory. */
 const sampleBackup: { password: string; files: { path: string; name: string; bytes: number; at: number }[]; data: Record<string, string> } = { password: '', files: [], data: {} };
 
@@ -375,6 +382,11 @@ export function sampleBackend(): Backend {
     },
     importMailPath: async function (this: Backend, account: string) { return this.importMail(account, [['Inbox', btoa('From a@x Tue Nov 24 2026\nFrom: Old Friend <old@friend.example>\nSubject: Thunderbird letter\n\nKept for years.\n')]]); },
     thunderbirdScan: async () => [{ name: 'abcd1234.default-release', accounts: [{ name: 'Fastmail', address: 'ana@fastmail.example', imap: 'imaps://imap.fastmail.com:993', smtp: 'smtps://smtp.fastmail.com:465' }], folders: [['Inbox', 'C:\\Users\\you\\AppData\\Roaming\\Thunderbird\\Profiles\\abcd1234.default-release\\Mail\\Local Folders\\Inbox', 20480]] }],
+    // The browser sample has a newer release waiting, so the dialog can be tried.
+    updateStatus: async () => ({ available: true, current: '0.1.0', offer: null, checked: null }),
+    updateCheck: async () => { await wait(300); return SAMPLE_OFFER; },
+    updateInstall: async () => { await wait(300); return SAMPLE_OFFER.version; },
+    onUpdate: () => {},
     onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
     onDataChanged: () => {},

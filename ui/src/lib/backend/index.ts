@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { BackupStatus, TbProfile, Account, Bootstrap, Calendar, Countdown, DraftIn, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space } from '../types';
+import type { BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DraftIn, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -64,6 +64,10 @@ export interface Backend {
   importMail(account: string, files: [string, string][]): Promise<[number, number]>;
   importMailPath(account: string, path: string): Promise<[number, number]>;
   thunderbirdScan(): Promise<TbProfile[]>;
+  updateStatus(): Promise<UpdateStatus>;
+  updateCheck(): Promise<UpdateOffer | null>;
+  updateInstall(): Promise<string>;
+  onUpdate(handler: (offer: UpdateOffer) => void): void;
   onMail(handler: (event: 'sent' | 'error', detail: string) => void): void;
   onCommand(handler: (command: string) => void): void;
   onDataChanged(handler: () => void): void;

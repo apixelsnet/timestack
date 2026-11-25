@@ -17,13 +17,19 @@ mod providers;
 mod quick;
 mod reminders;
 mod sync;
+mod update;
 
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("add" | "agenda" | "--version" | "-V" | "help" | "--help" | "-h" | "/?") => cli::run(&args),
+        Some("add" | "agenda" | "update" | "--version" | "-V" | "help" | "--help" | "-h" | "/?") => cli::run(&args),
+        Some("--after-update") => {
+            // The program that installed this one is still closing.
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            app::run(&args[1..])
+        }
         _ => app::run(&args),
     }
 }
