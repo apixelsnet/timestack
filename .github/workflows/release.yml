@@ -8,8 +8,10 @@
 #     default) picks the next version under Semantic Versioning from the
 #     Conventional Commits since the last release; patch, minor or major, or
 #     an exact version, are accepted only when they are at least that
-#     (build/next-version.sh). The workflow tags the commit it built as
-#     v<version>. The first release, with none before it, is the version in
+#     (build/next-version.sh). A pre-release (alpha, beta or rc) of that
+#     version, such as 0.2.0-beta.1, is published as a GitHub pre-release and
+#     offered in TimeStack only with Get preview builds on. The workflow tags
+#     the commit it built as v<version>. The first release, with none before it, is the version in
 #     Cargo.toml.
 #   - Push a tag yourself: git tag v0.2.0 && git push origin v0.2.0 (checked
 #     the same way).
@@ -30,7 +32,7 @@ name: Release
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-*']
   workflow_dispatch:
     inputs:
       bump:
@@ -38,8 +40,13 @@ on:
         type: choice
         options: [auto, patch, minor, major]
         default: auto
+      prerelease:
+        description: A pre-release of that version (alpha, beta or rc), such as 0.2.0-beta.1. Offered only to people with Get preview builds on.
+        type: choice
+        options: [none, alpha, beta, rc]
+        default: none
       version:
-        description: Or an exact version, such as 0.2.0. Wins over the bump; refused when below what the commits need.
+        description: Or an exact version, such as 0.2.0 or 0.2.0-beta.1. Wins over the bump and pre-release; refused when below what the commits need.
         type: string
         required: false
       publish:
@@ -106,12 +113,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUMP: ${{ inputs.bump }}
           WANT: ${{ inputs.version }}
+          STAGE: ${{ inputs.prerelease }}
           PUBLISH: ${{ inputs.publish }}
         run: |
           [ -n "$TIMESTACK_UPDATE_KEY" ] || { echo "Set the TIMESTACK_UPDATE_KEY variable (docs/MAINTAINER-GUIDE.md, part 3)."; exit 1; }
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             [ "$GITHUB_REF_NAME" = main ] || { echo "Run the release from the main branch."; exit 1; }
-            version=$(bash build/next-version.sh "${BUMP:-auto}" "$WANT")
+            version=$(bash build/next-version.sh "${BUMP:-auto}" "$WANT" "$STAGE")
             tag="v$version"
             if [ "$PUBLISH" = true ] && gh release view "$tag" >/dev/null 2>&1; then
               echo "$tag is already released: choose a higher version."; exit 1
@@ -244,8 +252,10 @@ jobs:
           p=target/package
           sudo chown -R "$(id -u)" target
           # Creates the tag on the commit just built when the run was started by hand.
+          # A Semantic Versioning pre-release (0.2.0-beta.1) is a GitHub pre-release; a release is the latest.
+          case $VERSION in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
           gh release create "$TAG" "$p/TimeStack-$VERSION-setup.exe" "$p/TimeStack-$VERSION-portable.zip" \
-            --target "$GITHUB_SHA" --title "TimeStack $VERSION" --notes-file "$p/release-notes.md" --prerelease
+            --target "$GITHUB_SHA" --title "TimeStack $VERSION" --notes-file "$p/release-notes.md" $kind
           gh release view update-channel >/dev/null 2>&1 || gh release create update-channel --prerelease \
             --title "Update channel" --notes "Files TimeStack checks for updates. Download TimeStack from the versioned releases."
           # The program and the notes first, the manifest last, so a check never sees a manifest without its program.
@@ -254,8 +264,9 @@ jobs:
 
       # Dates the released section of CHANGELOG.md and sets the version in
       # Cargo.toml and Cargo.lock on main, so the repository matches the release.
+      # Not for a pre-release: its changes stay under Unreleased until the release.
       - name: Date the changelog
-        if: github.event_name == 'push' || inputs.publish
+        if: (github.event_name == 'push' || inputs.publish) && !contains(env.VERSION, '-')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

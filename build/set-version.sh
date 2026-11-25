@@ -4,11 +4,13 @@
 # still passes. The Release workflow runs it before building.
 #
 #   bash build/set-version.sh 0.2.0
+#   bash build/set-version.sh 0.2.0-beta.1
 #
 # Feature doc: docs/features/30-packaging-and-updates.md
 set -euo pipefail
 version=${1:-}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Give a version as MAJOR.MINOR.PATCH, such as 0.2.0." >&2; exit 1; }
+[[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]] ||
+  { echo "Give a version as MAJOR.MINOR.PATCH, such as 0.2.0, or a pre-release such as 0.2.0-beta.1." >&2; exit 1; }
 
 # The [package] name of each workspace crate.
 members=$(for f in crates/*/Cargo.toml; do

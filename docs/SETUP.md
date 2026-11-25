@@ -281,6 +281,7 @@ TimeStack checks for a new version once a day and **asks before installing** it.
 - An update replaces only the program. Your settings, events and mail stay as they are.
 - Every update is signed. TimeStack refuses one whose signature is not valid.
 - **What's new** under **Settings › About** shows the changes in your version.
+- To try new versions early, turn on **Get preview builds** under **Settings › About**. TimeStack then also offers pre-releases, such as **0.2.0-beta.1**, which come before the release (0.2.0) and can have rough edges. With it off, you get only releases.
 
 ---
 

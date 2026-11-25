@@ -226,6 +226,8 @@ Once parts 2 to 5 are done, a release is started by hand from GitHub.
    | Only fixes and other changes | patch | 0.2.0 → 0.2.1 |
 
    You can choose **patch**, **minor** or **major**, or type an exact version such as `1.0.0`, but only one at least as big as the changes need: a smaller one stops the run in its first minute and says which version is needed. The very first release is the version in `Cargo.toml` (0.1.0).
+
+   **A pre-release first.** To let people with **Get preview builds** on try a version before everyone, set **prerelease** to **beta** (or **alpha**, or **rc** for a release candidate). The run then makes the next pre-release of the version the changes need, numbered after the ones already out: `0.2.0-beta.1`, `0.2.0-beta.2`, then `0.2.0-rc.1`. A pre-release comes before its release (`0.2.0-beta.1` < `0.2.0`), is published as a GitHub pre-release, and leaves `CHANGELOG.md` as it is. Going back a stage (a beta after an rc) is refused. When it is ready, run again with **prerelease** at **none** to release `0.2.0` itself.
 5. Leave **Publish the release** ticked. Untick it for a trial run: everything is built, tested and signed, nothing is published, and the installer and portable zip are kept with the run for one day.
 6. Choose the green **Run workflow** button.
 7. Wait for the green check mark. The first run takes about 35 minutes; later runs reuse the build image, downloads and compiled code kept from the run before, and are much quicker. A red cross means something failed: open the run, then the failed step, and read its last lines. A wrong signing key or password fails in the first minute (**Check the signing key**).
@@ -239,7 +241,7 @@ The workflow then:
 - updates the fixed **update-channel** release, which installed copies check once a day;
 - attaches winget manifests to the run, for a pull request to the winget catalog.
 
-When the release is published, the workflow also adds a commit to **main** (`chore(release): <version>`) that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`. If that version was already released, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
+When a release (not a pre-release) is published, the workflow also adds a commit to **main** (`chore(release): <version>`) that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`. If that version was already released, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
 
 > [!TIP]
 > You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`. The tag is checked the same way, so a version smaller than the changes need is refused.

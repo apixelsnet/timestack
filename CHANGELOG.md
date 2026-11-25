@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Pre-releases** (such as 0.2.0-beta.1, before 0.2.0) for people who turn on **Get preview builds** *(Settings › About)*; everyone else is offered only releases.
 - **Export and import settings**: your settings and spaces in one file, to set up another PC the same way; then sign in to your accounts there. *(Settings › Backup and restore, and the first-start setup)*
 - **Encrypted database**: everything TimeStack keeps on your PC is encrypted (ChaCha20-Poly1305), with the key in Windows Credential Manager. An existing database is converted on the next start. Portable copies stay unencrypted so they open on any PC.
 - **App lock** (optional, off by default): Windows Hello before the window shows anything, when it opens, after a time away, or on Lock now. *(Settings › Privacy and security)*
