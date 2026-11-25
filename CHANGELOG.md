@@ -5,15 +5,14 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 ## Unreleased
 
 ### Added
+- **Export and import settings**: your settings and spaces in one file, to set up another PC the same way; then sign in to your accounts there. *(Settings › Backup and restore, and the first-start setup)*
 - **Encrypted database**: everything TimeStack keeps on your PC is encrypted (ChaCha20-Poly1305), with the key in Windows Credential Manager. An existing database is converted on the next start. Portable copies stay unencrypted so they open on any PC.
 - **App lock** (optional, off by default): Windows Hello before the window shows anything, when it opens, after a time away, or on Lock now. *(Settings › Privacy and security)*
 - **Gmail with an app password** as a mailbox, and help in Add account on where each service makes its app password. Without Google or Microsoft sign-in in a build, Add account points to what still works.
 - **First-start setup**: a new install opens on a short setup for spaces, calendars and mail, reminders and startup, and backups, or brings your things from another PC. Skip it at any time, or run it again from Settings › General. Its spaces step has everything Settings › Spaces has: add spaces (or pick a ready name such as Health or Family), delete, rename, color, active hours per day, weekly goals and order.
-- **Guides**: a step-by-step [setup guide](docs/SETUP.md) for people using TimeStack, and a [maintainer guide](docs/MAINTAINER-GUIDE.md) for the release key, Google and Microsoft sign-in, releases, the macOS build and the sync server.
+- **Guides**: a step-by-step [setup guide](docs/SETUP.md) for people using TimeStack, and a [maintainer guide](docs/MAINTAINER-GUIDE.md) for the release key, Google and Microsoft sign-in, releases and the macOS build.
 - **Releases started by hand**: Actions › Release › Run workflow picks the next version (patch, minor or major, or an exact one) and tags it.
-- **HTTPS for the sync server**: an optional Caddy service (`docker compose --profile https up -d`) that gets its own certificate for your domain.
 - **Linux** (preview): the same app on Linux with the Secret Service, desktop notifications, an AppImage and a Flatpak manifest. **macOS** (preview): the Keychain, notifications, and a workflow that builds a signed, notarized .dmg.
-- **TimeStack account and devices** on your own sync server (axum and Postgres): spaces, tasks, TimeStack's own events, habits, countdowns and settings sync between PCs; private subscribe links per space; a booking page that turns requests into events.
 - **AI** (optional): Summarize, Draft reply and Find dates in mail, Ask about your plans and Write my brief on Today, Check connection; Anthropic (Claude Opus 5.5 by default), OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server; per-space switches and a preview of what is sent; a read-only local MCP server (`timestack mcp`).
 - **Installer and portable zip**, and **updates**: a daily check, Ask before installing (default), Install automatically or Off, signed releases, the Update available dialog with what's new, and `timestack update`.
 - **Encrypted backups** (Argon2id and XChaCha20-Poly1305) to a folder, automatic every day or week, with restore; mail older than the offline period frees its space.
@@ -36,11 +35,11 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 - **Reminders** as Windows notifications with Join (Teams, Zoom, Meet, Webex) and Snooze, missed reminders after sleep, quiet hours, holding a space's reminders outside its hours, a morning digest, and the next three items in the tray menu.
 - **Quick add from any app** with Ctrl+Alt+Space (changeable), and changing an event's end by dragging its bottom edge.
 - **Repeating events** in the editor, and deleting one time or every time.
-- Settings: General, Appearance, Accessibility, Language and region, Keyboard (rebindable shortcuts), Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About.
+- Settings: General, Appearance, Accessibility, Language and time, Keyboard (rebindable shortcuts), Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About.
 
 ### Changed
 - **Space switcher**: a plain selector bar with the space color under the selected one, in place of rounded capsules.
 
 ### Fixed
-- **Passwords go only where they should**: mail only over encrypted connections (plain only to a mail bridge on this PC), CalDAV only over HTTPS and only to the account's own server, the sync server over HTTPS or a home-network IP address; addresses with a user name or password in them are refused; error messages and the log leave out web addresses, so private calendar links stay private; passwords are wiped from memory after use.
+- **Passwords go only where they should**: mail only over encrypted connections (plain only to a mail bridge on this PC), CalDAV only over HTTPS and only to the account's own server; addresses with a user name or password in them are refused; error messages and the log leave out web addresses, so private calendar links stay private; passwords are wiped from memory after use.
 - After a restore or a sync from another PC, new spaces, habits, countdowns and settings show at once instead of after a restart.

@@ -27,7 +27,6 @@
 - [Getting started](#getting-started)
 - [Frequently asked questions](#frequently-asked-questions)
 - [Command line](#command-line)
-- [Your own sync server](#your-own-sync-server)
 - [For developers](#for-developers)
 - [Support the project](#support-the-project)
 - [License](#license) · [Disclaimer](#disclaimer)
@@ -55,7 +54,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | **Import** | Tasks from Google Tasks, Microsoft To Do and Todoist; .ics, .eml and .mbox files; Thunderbird accounts and Local Folders. |
 | **Encrypted backups** | To a folder or a shared folder on your home server, every day or week, and restore on a new PC. *(Settings › Backup and restore)* |
 | **AI, if you want it** | Off until you add a key. Email summaries, reply drafts, dates found in mail, questions about your plans and a daily brief, with Claude, OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server. Nothing is sent without your click. *(Settings › AI)* |
-| **Every PC the same** | Sign in to your own TimeStack sync server and your spaces, tasks, habits, countdowns and settings follow you. Private subscribe links and a booking page too. *(Settings › Devices and sharing)* |
+| **Settings to another PC** | Export your settings and spaces to a file and import it on another PC; then sign in to your accounts there. *(Settings › Backup and restore)* |
 | **Made for Windows** | Tray icon, start with Windows, taskbar jump list, light and dark themes, accent color, text size, rebindable shortcuts and the command palette (**Ctrl+K**). |
 | **Private** | Everything is stored on your PC, in an encrypted database; passwords are kept in Windows Credential Manager. An optional app lock asks for Windows Hello. See [PRIVACY.md](PRIVACY.md). *(Settings › Privacy and security)* |
 
@@ -76,7 +75,7 @@ The **[setup guide](docs/SETUP.md)** walks through every step: installing, addin
 ## Frequently asked questions
 
 **Does TimeStack send my data anywhere?**
-Only to the accounts you add (Google, Microsoft, your mail server and so on), to GitHub once a day to look for updates, and to the AI provider or sync server you choose, if you choose one. There is no telemetry. [PRIVACY.md](PRIVACY.md) lists every connection.
+Only to the accounts you add (Google, Microsoft, your mail server and so on), to GitHub once a day to look for updates, and to the AI provider you choose, if you choose one. There is no telemetry. [PRIVACY.md](PRIVACY.md) lists every connection.
 
 **Why does Windows show "Windows protected your PC"?**
 TimeStack does not yet have a Windows code-signing certificate. Choose **More info**, then **Run anyway**. Every update is signed with the project's own key, and TimeStack installs an update only when that signature is valid.
@@ -85,7 +84,7 @@ TimeStack does not yet have a Windows code-signing certificate. Choose **More in
 No. Updates replace only the program. TimeStack checks once a day and asks before installing (**Settings › About**).
 
 **I moved to a new PC. How do I get my things back?**
-Calendars and mail come back from their accounts by themselves. For everything else, restore a backup (**Settings › Backup and restore**) or sign in to your sync server (**Settings › Devices and sharing**). The [setup guide](docs/SETUP.md#9-move-to-a-new-pc-or-use-two-pcs) shows both.
+Calendars and mail come back from their accounts by themselves. Sign in to your accounts again on the new PC and they come back. Import a settings file for your settings and spaces, and restore a backup for the events, tasks, habits and countdowns kept only in TimeStack (both in **Settings › Backup and restore**). The [setup guide](docs/SETUP.md#9-move-to-a-new-pc-or-use-two-pcs) shows how.
 
 **Why does Google or Microsoft sign-in say it is not set up?**
 Google and Microsoft sign-in need a client ID that is built into official releases. A build made without it still works with iCloud, Fastmail, CalDAV, IMAP and calendar links.
@@ -101,14 +100,10 @@ timestack mcp                  Serve the read-only MCP server to an AI app (Sett
 timestack --version            Show the version
 ```
 
-## Your own sync server
-
-The TimeStack account that keeps several PCs the same runs on **your own server**, not on a service run by someone else. `deploy/sync-server/` has everything needed to run it with Docker. The [maintainer guide](docs/MAINTAINER-GUIDE.md#7-run-your-own-sync-server) explains each step, including how to put it behind HTTPS.
-
 ## For developers
 
 - **[CONTRIBUTING.md](CONTRIBUTING.md):** how to build, test and send a change.
-- **[Maintainer guide](docs/MAINTAINER-GUIDE.md):** the one-time setup for releases (the update signing key, Google and Microsoft sign-in), publishing a release, the macOS build and the sync server.
+- **[Maintainer guide](docs/MAINTAINER-GUIDE.md):** the one-time setup for releases (the update signing key, Google and Microsoft sign-in), publishing a release and the macOS build.
 - **`docs/features/`:** one short document per feature, with what was built, tested and not yet tested.
 
 The Rust code is built in a container (`build/Dockerfile`): `bash build/remote-build.sh` runs `build/ci.sh` (front end, format, clippy for Linux and Windows, cargo deny, tests, docs and the Windows release build) on a build server and copies `dist/timestack.exe`, the installer and the portable zip back. The window alone: `cd ui && npm ci && npm run dev` serves it in a browser with sample data. Tests: `cargo test` (part of `build/ci.sh`), `cd ui && npm run e2e` (the window against sample data) and `npm run e2e:app` (the built program, end to end).

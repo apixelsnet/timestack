@@ -16,4 +16,3 @@ Code: `visibility` and `LENSES` in `ui/src/lib/state.svelte.ts`; calendar bar an
 - Type chips, calendar toggles (saved), lenses (From email, Deep work, Travel, Evenings), search box over loaded items; other spaces as gray busy time.
 
 Verified: store test for prefix search, place search and removal from the index after edits and deletes.
-Not verified: saved custom lenses (not built).

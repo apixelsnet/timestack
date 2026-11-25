@@ -212,12 +212,8 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::ai_email,
             commands::ai_plans,
             commands::program_path,
-            commands::cloud_status,
-            commands::cloud_sign_in,
-            commands::cloud_sign_out,
-            commands::cloud_devices,
-            commands::cloud_sync,
-            commands::cloud_feed,
+            commands::export_settings,
+            commands::import_settings,
         ]))
         .setup(move |app| {
             build_tray(app.handle())?;
@@ -226,6 +222,8 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             crate::mail::start(app.handle().clone());
             crate::update::start(app.handle().clone());
             crate::update::remove_previous();
+            // A sign-in token that 0.1.0 kept is no longer used; remove it.
+            let _ = app.state::<AppState>().secrets.delete("TimeStack/cloud-token");
             register_shortcut(app.handle(), &settings.global_key);
             sync_jumplist(settings.jumplist);
             #[cfg(windows)]

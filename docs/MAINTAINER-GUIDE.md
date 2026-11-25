@@ -12,10 +12,9 @@ You do parts 2 to 5 **once**. After that, a release is one button ([part 6](#6-p
 4. [Set up "Sign in with Google"](#4-set-up-sign-in-with-google)
 5. [Set up "Sign in with Microsoft"](#5-set-up-sign-in-with-microsoft)
 6. [Publish a release](#6-publish-a-release)
-7. [Run your own sync server](#7-run-your-own-sync-server)
-8. [Build for macOS](#8-build-for-macos)
-9. [Build on your own PC with the client IDs](#9-build-on-your-own-pc-with-the-client-ids)
-10. [Everything GitHub stores, at a glance](#10-everything-github-stores-at-a-glance)
+7. [Build for macOS](#7-build-for-macos)
+8. [Build on your own PC with the client IDs](#8-build-on-your-own-pc-with-the-client-ids)
+9. [Everything GitHub stores, at a glance](#9-everything-github-stores-at-a-glance)
 
 ---
 
@@ -247,74 +246,7 @@ If that version was already released, the run stops and says so.
 
 ---
 
-## 7. Run your own sync server
-
-**What it is for.** A TimeStack account keeps spaces, tasks, habits, countdowns and settings the same on several PCs, and serves subscribe links and booking pages. It runs on a server **you** own, such as a home server or a small rented server. Without one, everything else in TimeStack still works.
-
-### Step 1: Start the server
-
-On the server, with [Docker](https://docs.docker.com/engine/install/) installed:
-
-1. Build the server program: `bash build/ci.sh` (in the build container) writes `target/release/timestack-server`.
-2. Make a folder on the server, for example `~/timestack-sync`, and copy into it the two files from `deploy/sync-server/` (`compose.yml` and `Dockerfile`) and the `timestack-server` program.
-3. In that folder, make a file named `.env` with a long random database password:
-   ```bash
-   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
-   ```
-4. Start it:
-   ```bash
-   docker compose up -d --build
-   ```
-5. The server now answers on port **8480** of that machine. In TimeStack, the **Sync server** address is `http://<server IP address>:8480`. Plain `http://` is accepted only with a home-network IP address (such as one starting with 192.168.), never a name, so a password cannot be sent unencrypted to a server elsewhere.
-
-That is enough on your own home network.
-
-### Step 2: Put HTTPS in front of it (before using it outside your home)
-
-**What HTTPS is, in plain words.** Plain `http://` sends everything as readable text. Anyone between your PC and the server (public Wi-Fi, a hotel network, an internet provider) could read your password, your tasks and your sign-in token, and could even change them on the way. `https://` locks the connection, so only your PC and your server can read it, and it proves your PC is talking to *your* server and not an impostor. Browsers show it as the padlock next to the address.
-
-Your home network is usually trusted, so plain `http://` is fine there. **As soon as a PC uses TimeStack away from home, it must reach the sync server through HTTPS.**
-
-Pick one of these:
-
-| Option | Good for | What you need |
-| --- | --- | --- |
-| **A. Home network only** | One home, PCs that do not leave it | Nothing: keep `http://<server IP address>:8480` |
-| **B. Tailscale** | Your own PCs anywhere, with nothing opened to the internet | A free [Tailscale](https://tailscale.com) account, on the server and each PC |
-| **C. Caddy with a domain** | Booking pages and subscribe links that other people open | A domain name, and ports 80 and 443 forwarded to the server |
-
-**Option B: Tailscale.**
-
-1. Install Tailscale on the server and on each PC, and sign in to the same Tailscale account on all of them.
-2. In the Tailscale admin console, under **DNS**, turn on **MagicDNS** and **HTTPS Certificates**.
-3. On the server, run:
-   ```bash
-   sudo tailscale serve --bg 8480
-   ```
-4. It prints an address like `https://server-name.tail1234.ts.net`. Use it as the **Sync server** in TimeStack.
-
-Only your own devices can reach it, so booking pages and subscribe links work only for you.
-
-**Option C: Caddy with a domain.** The compose file includes [Caddy](https://caddyserver.com), which gets and renews a free HTTPS certificate by itself.
-
-1. Get a domain name (a free dynamic DNS name works too), and point a name such as `sync.example.com` at your home's public address.
-2. On your router, forward ports **80** and **443** to the server.
-3. Add the name to `.env` on the server:
-   ```bash
-   echo "DOMAIN=sync.example.com" >> .env
-   ```
-4. Start the server with the HTTPS part:
-   ```bash
-   docker compose --profile https up -d --build
-   ```
-5. Use `https://sync.example.com` as the **Sync server** in TimeStack.
-
-> [!NOTE]
-> The sync server has no email verification, password reset or rate limits yet, and anyone who can reach it can make an account. To reset a password, an administrator changes it in the Postgres database.
-
----
-
-## 8. Build for macOS
+## 7. Build for macOS
 
 **What it is for.** The macOS version is built on GitHub's Mac computers by the **macOS** workflow. It never runs by itself: on a private repository, every Mac minute counts as 10 of the free GitHub Actions minutes, so a 20-minute build uses about 200 of the 2,000 free minutes a month.
 
@@ -340,7 +272,7 @@ Without Apple secrets the `.dmg` is **unsigned**: on a Mac, right-click the app 
 
 ---
 
-## 9. Build on your own PC with the client IDs
+## 8. Build on your own PC with the client IDs
 
 `bash build/remote-build.sh` passes these to the build when they are set in your shell or in `build/local.env` (which is never committed):
 
@@ -354,7 +286,7 @@ Leave `TIMESTACK_UPDATE_KEY` out of your own builds unless you also sign their r
 
 ---
 
-## 10. Everything GitHub stores, at a glance
+## 9. Everything GitHub stores, at a glance
 
 **Settings › Secrets and variables › Actions**
 

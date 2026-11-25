@@ -2,13 +2,11 @@
 //!
 //! Every record carries an `updated` time, the device that changed it, and
 //! a `deleted` mark instead of being erased; every write also adds a row to
-//! the change log, so a TimeStack account can later sync devices
-//! (docs/features/32-accounts-and-devices.md).
+//! the change log.
 //!
 //! Feature doc: docs/features/01-foundation.md
 
 pub mod backup;
-pub mod cloud;
 pub mod crypt;
 mod mail;
 mod schema;
@@ -421,7 +419,7 @@ impl Store {
         Ok(())
     }
 
-    /// Writes an item a provider owns without logging it for device sync.
+    /// Writes an item a provider owns without a change-log row.
     ///
     /// # Errors
     /// When SQLite fails.
@@ -515,7 +513,7 @@ impl Store {
 
     /// Replaces every item of a calendar that a provider owns with `items`:
     /// new and changed ones are written, those no longer there are marked
-    /// deleted. Not logged for device sync: the provider is the source.
+    /// deleted. No change-log row: the provider is the source.
     /// Returns how many items the calendar has now.
     ///
     /// # Errors

@@ -21,7 +21,7 @@ Code: `crates/timestack/src/commands.rs` (22 commands), `tauri.conf.json`, `capa
 - Native Windows title bar (snap layouts kept); the app bar below it carries the space switcher, the command palette button and the focus pill. Rail: Today, Calendar, Mail, Add, Settings.
 - The window is created hidden and shown by the page's `ready` command after the first paint (3 s fallback), so there is no white flash.
 - Settings are one JSON object in `meta`; Rust reads `autostart`, `startMode`, `onClose`, `keepReady`, `evLen` (`AgentSettings`). Saves are debounced 250 ms.
-- Settings pages: General, Appearance, Accessibility, Language and region, Keyboard, Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About, with "Find a setting". Pages for features not built yet say so and keep their choices.
+- Settings pages: General, Appearance, Accessibility, Language and time, Keyboard, Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About, with "Find a setting". Pages for features not built yet say so and keep their choices.
 - `npm run dev` serves the window in a browser with the sample backend (made-up spaces, events, tasks, habits, countdowns in localStorage).
 
 Verified: `npm run check` (0 errors, 0 warnings) and build; in Chromium at 1440 x 900 with sample data: Today, Calendar, Settings › Spaces, quick add, command palette, event editor, dark theme. In the release exe on this PC: the window opened on Today in Windows' dark theme from the real database.

@@ -22,7 +22,7 @@ Code: `crates/timestack-mail/` (`parse.rs` with mail-parser, `clean.rs` with amm
 - New-mail notifications per space (Settings › Notifications › email: All email, Important people only, Off), not in quiet hours, not for muted or screened mail.
 
 Verified: Rust tests (parsing people, threads, dates, HTML, attachments and their bytes; cleaning; stacks and needs-a-reply; store lists, stacks, screener, files, search, counts, pins kept over a sync, outbox). e2e with the sample backend (inbox, stacks, reading marks read, thread, search, images, keyboard). the release exe on this PC (`npm run e2e:app` with `TIMESTACK_E2E_MAIL_HOST` pointing at a GreenMail test server on the build server, IMAP and SMTP without TLS, sign-in off): the inbox read after adding the mailbox; a message from a new sender arrived through IDLE.
-Not verified: a real provider over TLS (Fastmail, iCloud, Yahoo); 100,000 messages; Gmail and Outlook mail (they come next).
+Not verified: a real provider over TLS (Fastmail, iCloud, Yahoo); 100,000 messages.
 
 ## Result (2026-11-25) — Gmail and Outlook mail
 Code: `crates/timestack-mail/src/gmail.rs`, `graph.rs`, `b64.rs`; `sync_gmail`, `sync_graph`, `intake`, `web_action` in `crates/timestack/src/mail.rs`; mail scopes in `crates/timestack-calendar/src/oauth.rs`.

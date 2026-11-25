@@ -10,7 +10,6 @@ mod ai;
 mod app;
 mod backup;
 mod cli;
-mod cloud;
 mod commands;
 mod db;
 mod lock;
@@ -21,6 +20,7 @@ mod paths;
 mod providers;
 mod quick;
 mod reminders;
+mod settings_io;
 mod sync;
 mod update;
 

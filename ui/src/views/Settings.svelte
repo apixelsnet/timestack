@@ -8,7 +8,7 @@
   import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
   import { fmtT, nowMinutes } from '../lib/time';
   import { comboOf, isModifier } from '../lib/keys';
-  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type CloudDevice, type CloudStatus, type TbProfile, type Keys } from '../lib/types';
+  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type TbProfile, type Keys } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
@@ -61,49 +61,20 @@
   // ---------------- AI
   const prov = $derived(PROVIDERS.find((p) => p.id === app.settings.aiProvider) ?? PROVIDERS[0]);
   let keyText = $state('');
-  // ---------------- account and devices (docs/features/32-accounts-and-devices.md)
-  let cloud = $state<CloudStatus | null>(null);
-  let devs = $state<CloudDevice[]>([]);
-  let cUrl = $state('');
-  let cEmail = $state('');
-  let cPw = $state('');
-  let cBusy = $state(false);
-  async function loadCloud() {
-    cloud = await backend.cloudStatus().catch(() => null);
-    devs = cloud?.url ? await backend.cloudDevices().catch(() => []) : [];
+  // ---------------- settings file (docs/features/29-storage-backup-and-import.md)
+  async function exportSettings() {
+    try { const p = await backend.exportSettings(); toast(`Saved ${p.split(/[\\/]/).pop()} in Downloads.`); } catch (e) { fail(e); }
   }
-  $effect(() => { if (app.section === 'devices') void loadCloud(); });
-  async function cloudIn(create: boolean) {
-    cBusy = true;
+  async function importSettings(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
     try {
-      const n = await backend.cloudSignIn(cUrl, cEmail, cPw, create);
-      cPw = '';
+      const r = await backend.importSettings(await f.text());
       await reloadData();
-      await loadCloud();
-      toast(create ? 'Your TimeStack account is ready. This PC is syncing.' : `Signed in. ${n} ${n === 1 ? 'change' : 'changes'} arrived from your other devices.`);
-    } catch (e) { fail(e); } finally { cBusy = false; }
-  }
-  async function cloudNow() {
-    cBusy = true;
-    try { const n = await backend.cloudSync(); await reloadData(); await loadCloud(); toast(n ? `${n} ${n === 1 ? 'change' : 'changes'} arrived.` : 'Up to date.'); } catch (e) { fail(e); } finally { cBusy = false; }
-  }
-  async function cloudOut(device: string | null) {
-    try { await backend.cloudSignOut(device); await loadCloud(); toast(device ? 'That device is signed out.' : 'This PC is signed out. Your data stays here.'); } catch (e) { fail(e); }
-  }
-  async function setFeed(space: string, on: boolean) {
-    try {
-      const url = await backend.cloudFeed(space, on);
-      const next = { ...S.feeds };
-      if (url) next[space] = url; else delete next[space];
-      app.settings.feeds = next;
-      changed();
-      if (url) toast('The subscribe link is ready. Copy it into a calendar app.');
-    } catch (e) { fail(e); }
-  }
-  function setBooking(patch: Partial<typeof app.settings.booking>) {
-    app.settings.booking = { ...S.booking, ...patch };
-    if (app.settings.booking.on && !app.settings.booking.slug) toast('Choose a link name for the booking page.');
-    changed();
+      toast(`Imported your settings and ${r.spaces} ${r.spaces === 1 ? 'space' : 'spaces'}. Sign in to your accounts under Accounts.`);
+    } catch (x) { fail(x); }
   }
   // ---------------- AI (docs/features/31-ai.md)
   let hasKey = $state(false);
@@ -296,7 +267,7 @@
 
 <div class="sbody">
   {#if app.section === 'general'}
-    <h2>General</h2><p class="sintro">How TimeStack starts, quick add, and the taskbar. Time formats are under <button class="linkbtn" onclick={() => go('lang')}>Language and region</button>.</p>
+    <h2>General</h2><p class="sintro">How TimeStack starts, quick add, and the taskbar. Time formats are under <button class="linkbtn" onclick={() => go('lang')}>Language and time</button>.</p>
     <div class="sgroup"><h3>Startup</h3>
       <div class="srow"><div class="tx"><b>Start with Windows</b><span>TimeStack starts when you sign in to Windows, so reminders arrive from the first minute.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.autostart} onchange={changed} aria-label="Start with Windows" /></div></div>
       {#if S.autostart}<div class="srow"><div class="tx"><b>When Windows starts</b><span>The tray takes a few MB and opens the window when you need it.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.startMode} onchange={changed} aria-label="When Windows starts"><option value="tray">Start quietly in the tray</option><option value="open">Open the window</option></select></div></div>{/if}
@@ -334,7 +305,7 @@
     <div class="sgroup"><h3>Data on this PC</h3>
       <div class="srow"><div class="tx"><b>Encryption</b><span>{app.encrypted ? 'Your events, tasks, mail and settings on this PC are encrypted (ChaCha20-Poly1305). The key is kept in Windows Credential Manager, never in a file, so a copy of the data folder cannot be read elsewhere.' : app.portable ? 'Not encrypted: this is a portable copy, made to be carried to other PCs, and the key would stay behind on this one. Install TimeStack to have it encrypted.' : 'Not encrypted yet. TimeStack encrypts the database the next time it starts, when Windows Credential Manager can be used.'}</span></div><div class="ctl"><span class="encst" style="color:{app.encrypted ? 'var(--free)' : 'var(--warn)'}"><Icon name={app.encrypted ? 'lock' : 'info'} size={14} />{app.encrypted ? 'Encrypted' : 'Not encrypted'}</span></div></div>
       <div class="srow"><div class="tx"><b>Passwords and keys</b><span>Account passwords, sign-in tokens, AI keys and the backup password are kept in Windows Credential Manager, sent only over encrypted connections, and never written to TimeStack’s files, backups or log.</span></div></div>
-      <div class="provnote"><Icon name="info" size={14} /><span>To move to a new PC, use Backup and restore or a TimeStack account; a copied data folder cannot be opened without this PC’s key.</span></div>
+      <div class="provnote"><Icon name="info" size={14} /><span>To move to a new PC, use Export settings and a backup under Backup and restore; a copied data folder cannot be opened without this PC’s key.</span></div>
     </div>
   {:else if app.section === 'access'}
     <h2>Accessibility</h2><p class="sintro">TimeStack follows Windows contrast themes. These make it easier to read and use.</p>
@@ -345,13 +316,12 @@
       <div class="srow"><div class="tx"><b>Underline links</b></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.underlineLinks} onchange={changed} aria-label="Underline links" /></div></div>
     </div>
   {:else if app.section === 'lang'}
-    <h2>Language and region</h2><p class="sintro">How dates and times are written.</p>
+    <h2>Language and time</h2><p class="sintro">How dates and times are written.</p>
     <div class="sgroup">
-      <div class="srow"><div class="tx"><b>Language</b><span>More languages come later.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lang} onchange={changed} aria-label="Language"><option value="en-US">English (United States)</option></select></div></div>
+      <div class="srow"><div class="tx"><b>Language</b><span>TimeStack is in English (United States).</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lang} onchange={changed} aria-label="Language"><option value="en-US">English (United States)</option></select></div></div>
       <div class="srow"><div class="tx"><b>Time format</b><span>Now: {t(nowMinutes())}</span></div><div class="ctl"><div class="seg" role="group" aria-label="Time format">{#each [[false, '24-hour'], [true, '12-hour']] as [v, l] (l)}<button type="button" aria-pressed={S.h12 === v} onclick={() => { app.settings.h12 = v as boolean; changed(); }}>{l}</button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Date format</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.dateFmt} onchange={changed} aria-label="Date format"><option value="us">Tue, Nov 24</option><option value="eu">Tue 24 Nov</option><option value="iso">2026-11-24</option></select></div></div>
       <div class="srow"><div class="tx"><b>First day of the week</b></div><div class="ctl"><div class="seg" role="group" aria-label="Week starts on">{#each [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']] as [v, l] (v)}<button type="button" aria-pressed={S.weekStart === v} onclick={() => { app.settings.weekStart = v as number; changed(); }}>{l}</button>{/each}</div></div></div>
-      <div class="srow"><div class="tx"><b>Region</b><span>For public holidays, which arrive with a later build.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.region} onchange={changed} aria-label="Region">{#each [['US', 'United States'], ['GB', 'United Kingdom'], ['CA', 'Canada'], ['AU', 'Australia'], ['PH', 'Philippines'], ['DE', 'Germany'], ['JP', 'Japan']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
     </div>
   {:else if app.section === 'keys'}
     <h2>Keyboard</h2><p class="sintro">Click a shortcut, then press the new keys.</p>
@@ -468,31 +438,6 @@
       <div class="srow"><div class="tx"><b>Local MCP server</b><span>Lets AI apps on this PC, such as Claude Desktop, read your agenda and tasks through <code>timestack mcp</code>. Read-only, and only the spaces ticked above.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.mcpOn} onchange={changed} aria-label="Local MCP server" /></div></div>
       {#if app.settings.mcpOn}<div class="srow"><div class="tx"><b>Add it to your AI app</b><span>In Claude Desktop: Settings › Developer › Edit config, then add:</span><pre class="mcpcfg">{mcpConfig}</pre></div><div class="ctl"><button class="btn" onclick={() => navigator.clipboard.writeText(mcpConfig).then(() => toast('Copied.'))}>Copy</button></div></div>{/if}
     </div>
-  {:else if app.section === 'devices'}
-    <h2>Devices and sharing</h2><p class="sintro">A TimeStack account on your own sync server keeps your spaces, tasks, habits, countdowns, TimeStack’s own events and settings the same on every PC. Calendars and mail keep syncing straight from their accounts.</p>
-    {#if !cloud?.url}
-      <div class="sgroup"><h3>TimeStack account</h3>
-        <div class="srow"><div class="tx"><b>Sync server</b><span>The address of your TimeStack sync server (see deploy/sync-server).</span></div><div class="ctl"><input class="sinput wide" aria-label="Sync server" placeholder="https://sync.example.com" bind:value={cUrl} /></div></div>
-        <div class="srow"><div class="tx"><b>Email</b></div><div class="ctl"><input class="sinput wide" type="email" aria-label="Account email" autocomplete="username" bind:value={cEmail} /></div></div>
-        <div class="srow"><div class="tx"><b>Password</b><span>At least 10 characters for a new account. It is not kept on this PC.</span></div><div class="ctl"><input class="sinput wide" type="password" aria-label="Account password" autocomplete="current-password" bind:value={cPw} /></div></div>
-        <div class="srow"><div class="tx"></div><div class="ctl"><button class="btn primary" disabled={cBusy} onclick={() => cloudIn(false)}>Sign in</button><button class="btn" disabled={cBusy} onclick={() => cloudIn(true)}>Create account</button></div></div>
-      </div>
-    {:else}
-      <div class="sgroup"><h3>TimeStack account</h3>
-        <div class="srow"><div class="tx"><b>Signed in as {cloud.email}</b><span>{cloud.url} · {cloud.last ? `Synced ${new Date(cloud.last).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'}</span></div><div class="ctl"><button class="btn" disabled={cBusy} onclick={cloudNow}>{cBusy ? 'Syncing…' : 'Sync now'}</button><button class="btn ghost" onclick={() => cloudOut(null)}>Sign out</button></div></div>
-        {#each devs as d (d.device)}<div class="srow"><div class="tx"><b>{d.name}{d.me ? ' (this PC)' : ''}</b><span>Last seen {new Date(d.seen).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</span></div><div class="ctl">{#if !d.me}<button class="btn ghost sm" onclick={() => cloudOut(d.device)}>Sign out</button>{/if}</div></div>{/each}
-      </div>
-      <div class="sgroup"><h3>Subscribe links</h3>
-        <p class="sintro" style="margin:0 0 8px">A private link to a space’s events, for any calendar app or a person you trust. Anyone with the link can read the events.</p>
-        {#each app.spaces as sp (sp.id)}<div class="srow"><div class="tx"><b>{sp.name}</b>{#if S.feeds[sp.id]}<span class="feedurl">{S.feeds[sp.id]}</span>{/if}</div><div class="ctl">{#if S.feeds[sp.id]}<button class="btn sm" onclick={() => navigator.clipboard.writeText(S.feeds[sp.id]).then(() => toast('Copied.'))}>Copy</button>{/if}<input type="checkbox" class="switch" role="switch" aria-label="Subscribe link for {sp.name}" checked={!!S.feeds[sp.id]} onchange={(e) => setFeed(sp.id, (e.target as HTMLInputElement).checked)} /></div></div>{/each}
-      </div>
-      <div class="sgroup"><h3>Booking page</h3>
-        <div class="srow"><div class="tx"><b>Booking page</b><span>{S.booking.on && S.booking.slug ? `${cloud.url}/book/${S.booking.slug}` : 'People pick a free time in one space; it lands on your calendar at the next sync. Only free times are uploaded, never your events.'}</span></div><div class="ctl">{#if S.booking.on && S.booking.slug}<button class="btn sm" onclick={() => navigator.clipboard.writeText(`${cloud?.url}/book/${S.booking.slug}`).then(() => toast('Copied.'))}>Copy</button>{/if}<input type="checkbox" class="switch" role="switch" aria-label="Booking page" checked={S.booking.on} onchange={(e) => setBooking({ on: (e.target as HTMLInputElement).checked })} /></div></div>
-        <div class="srow"><div class="tx"><b>Link name</b><span>Lowercase letters, digits and dashes.</span></div><div class="ctl"><input class="sinput" aria-label="Booking link name" value={S.booking.slug} onchange={(e) => setBooking({ slug: (e.target as HTMLInputElement).value.trim().toLowerCase() })} /></div></div>
-        <div class="srow"><div class="tx"><b>Title</b></div><div class="ctl"><input class="sinput wide" aria-label="Booking title" value={S.booking.title} onchange={(e) => setBooking({ title: (e.target as HTMLInputElement).value })} /></div></div>
-        <div class="srow"><div class="tx"><b>From the free time of</b></div><div class="ctl"><select class="ssel" aria-label="Booking space" value={S.booking.space} onchange={(e) => setBooking({ space: (e.target as HTMLSelectElement).value })}>{#each app.spaces as sp (sp.id)}<option value={sp.id}>{sp.name}</option>{/each}</select>{#each [30, 60] as m (m)}<label class="chk"><input type="checkbox" checked={S.booking.minutes.includes(m)} onchange={(e) => setBooking({ minutes: (e.target as HTMLInputElement).checked ? [...S.booking.minutes, m].sort((a, b) => a - b) : S.booking.minutes.filter((x) => x !== m) })} />{m} minutes</label>{/each}</div></div>
-      </div>
-    {/if}
   {:else if app.section === 'storage'}
     <h2>Storage</h2><p class="sintro">What TimeStack keeps on this PC.</p>
     <div class="sgroup">
@@ -503,6 +448,11 @@
     </div>
   {:else if app.section === 'backup'}
     <h2>Backup and restore</h2><p class="sintro">Backups hold your settings, spaces, habits and the events kept on this PC. Calendars and mail come back from their accounts.</p>
+    <div class="sgroup"><h3>Settings file</h3>
+      <p class="sintro" style="margin:0 0 8px">Set up another PC the same way: export here, import there, then sign in to your accounts on it. The file holds your settings and spaces, not passwords or accounts.</p>
+      <div class="srow"><div class="tx"><b>Export settings</b><span>Saves “TimeStack settings” with today’s date in Downloads.</span></div><div class="ctl"><button class="btn" onclick={exportSettings}><Icon name="export" size={14} />Export settings</button></div></div>
+      <div class="srow"><div class="tx"><b>Import settings</b><span>From a file exported on another PC. This PC’s own choices, such as start with Windows, the backup folder and the app lock, stay as they are.</span></div><div class="ctl"><label class="btn"><Icon name="import" size={14} />Import settings<input type="file" accept=".json,application/json" aria-label="Settings file" hidden onchange={importSettings} /></label></div></div>
+    </div>
     <div class="sgroup"><h3>Password</h3>
       <div class="srow"><div class="tx"><b>Backup password</b><span>{bk?.hasPassword ? 'Set. Backups are encrypted with it; keep it somewhere safe, as a backup cannot be opened without it.' : 'Backups are encrypted with a password of your choice. It is kept in Windows Credential Manager.'}</span></div><div class="ctl">
         <input type="password" class="sinput" aria-label="New backup password" placeholder={bk?.hasPassword ? 'New password' : 'Password'} autocomplete="new-password" bind:value={pw1} />

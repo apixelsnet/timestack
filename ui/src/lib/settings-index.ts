@@ -2,8 +2,8 @@
 // Feature doc: docs/features/03-window-shell.md
 
 export const SECTION_GROUPS: [string, [string, string, string][]][] = [
-  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and region', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell'], ['privacy', 'Privacy and security', 'lock']]],
-  ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person'], ['devices', 'Devices and sharing', 'people']]],
+  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and time', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell'], ['privacy', 'Privacy and security', 'lock']]],
+  ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person']]],
   ['Apps', [['calset', 'Calendar', 'cal'], ['mailset', 'Mail', 'inbox'], ['ai', 'AI', 'spark']]],
   ['Data', [['storage', 'Storage', 'disk'], ['backup', 'Backup and restore', 'backup'], ['import', 'Import', 'import']]],
   ['', [['about', 'About', 'info']]],
@@ -15,7 +15,7 @@ export const SET_INDEX: [string, string][] = [
   ['Open on, start screen', 'general'], ['Run setup again, first start, welcome', 'general'], ['Quick add space', 'general'], ['Jump list, taskbar', 'general'], ['Widgets card', 'general'],
   ['Theme, light or dark mode', 'appearance'], ['Accent color', 'appearance'], ['Density, compact', 'appearance'],
   ['Text size, zoom', 'access'], ['Reduce motion, animations', 'access'], ['Stronger borders, contrast', 'access'], ['Underline links', 'access'],
-  ['Time format, 12-hour or 24-hour', 'lang'], ['Date format', 'lang'], ['Region, holidays', 'lang'], ['Language', 'lang'],
+  ['Time format, 12-hour or 24-hour', 'lang'], ['Date format', 'lang'], ['Language', 'lang'],
   ['Keyboard shortcuts', 'keys'], ['Command palette shortcut, Ctrl+K', 'keys'], ['Quick add shortcut', 'keys'],
   ['App lock, Windows Hello, PIN, fingerprint', 'privacy'], ['Lock now', 'privacy'], ['Lock after, away', 'privacy'], ['Encryption, database', 'privacy'],
   ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Quiet hours, do not disturb', 'notifications'], ['Sound', 'notifications'],
@@ -25,7 +25,7 @@ export const SET_INDEX: [string, string][] = [
   ['Block remote images', 'mailset'], ['Undo send', 'mailset'], ['Mark as read', 'mailset'], ['Screen new senders, screener', 'mailset'],
   ['AI features', 'ai'], ['AI provider, Claude, OpenAI, Gemini, Mistral', 'ai'], ['API key', 'ai'], ['AI model', 'ai'], ['Local model, Ollama, LM Studio', 'ai'], ['AI per space', 'ai'],
   ['Storage, database size', 'storage'], ['Offline mail', 'storage'], ['Attachments download', 'storage'],
-  ['Backup, restore', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],
+  ['Backup, restore', 'backup'], ['Export settings, import settings, new PC, another PC', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],
   ['Version', 'about'], ['Check for updates', 'about'], ['Automatic updates', 'about'], ['Preview builds, beta', 'about'], ['Star on GitHub', 'about'], ['Donate, buy me a coffee, support', 'about'], ['Report a problem', 'about'], ['License', 'about'], ['Data folder', 'about'], ['Reset settings', 'about'],
 ];
 

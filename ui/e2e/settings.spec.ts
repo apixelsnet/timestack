@@ -59,7 +59,7 @@ test('a shortcut can be recorded, conflicts are refused, and reset', async ({ ap
 });
 
 test('text size and 12-hour time apply', async ({ app }) => {
-  await settings(app, 'Language and region');
+  await settings(app, 'Language and time');
   await app.locator('.sbody .seg button', { hasText: '12-hour' }).click();
   await settings(app, 'Accessibility');
   await app.getByLabel('Text size').selectOption('125');

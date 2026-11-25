@@ -46,20 +46,20 @@
     } catch (e) { fail(e); } finally { bkBusy = false; }
   }
 
-  // ---------------- another PC
-  let cUrl = $state('');
-  let cEmail = $state('');
-  let cPw = $state('');
-  let cBusy = $state(false);
-  async function signIn() {
-    cBusy = true;
+  // ---------------- another PC: a settings file, then accounts again
+  let imported = $state('');
+  async function importSettings(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
     try {
-      await backend.cloudSignIn(cUrl.trim(), cEmail.trim(), cPw, false);
-      cPw = '';
+      const r = await backend.importSettings(await f.text());
       await reloadData();
-      toast('Signed in. Your spaces, tasks and settings are here.');
+      imported = `Your settings and ${r.spaces} ${r.spaces === 1 ? 'space are' : 'spaces are'} here.`;
+      toast(imported + ' Now sign in to your accounts.');
       step = 'accounts';
-    } catch (e) { fail(e); } finally { cBusy = false; }
+    } catch (x) { fail(x); }
   }
   function restoreBackup() {
     finish(false);
@@ -97,17 +97,12 @@
       </div>
 
     {:else if step === 'returning'}
-      <div class="modal-h"><div><h3 id="wT">Bring your things from another PC</h3><p>Calendars and mail come back from their accounts. Your spaces, tasks, habits and settings come from your sync server or a backup.</p></div></div>
+      <div class="modal-h"><div><h3 id="wT">Bring your things from another PC</h3><p>Your calendars and mail come back when you sign in to their accounts again, in the next step. Your settings and spaces come from a settings file; the events, tasks, habits and countdowns kept only in TimeStack come from a backup.</p></div></div>
       <div class="modal-b">
         <div class="wcard">
-          <b>Sign in to your sync server</b>
-          <span>If you use a TimeStack account on your own server.</span>
-          <div class="form">
-            <label for="w-url">Sync server</label><input id="w-url" class="sinput" placeholder="https://sync.example.com" bind:value={cUrl} />
-            <label for="w-email">Email</label><input id="w-email" class="sinput" type="email" autocomplete="username" bind:value={cEmail} />
-            <label for="w-pw">Password</label><input id="w-pw" class="sinput" type="password" autocomplete="current-password" bind:value={cPw} />
-          </div>
-          <div><button class="btn primary" disabled={cBusy || !cUrl.trim() || !cEmail.trim() || !cPw} onclick={signIn}>{cBusy ? 'Signing in…' : 'Sign in'}</button></div>
+          <b>Import your settings</b>
+          <span>A file from Export settings (Settings › Backup and restore) on your other PC.</span>
+          <div><label class="btn primary"><Icon name="import" size={14} />Choose the settings file<input type="file" accept=".json,application/json" aria-label="Settings file" hidden onchange={importSettings} /></label></div>
         </div>
         <div class="wcard">
           <b>Restore a backup</b>

@@ -88,10 +88,20 @@ test('the last space cannot be deleted', async ({ page }) => {
   await expect(page.locator('.welcome .spacerow')).toHaveCount(1);
 });
 
+test('someone with another PC imports their settings, then signs in to accounts', async ({ page }) => {
+  await page.getByRole('button', { name: 'I already use TimeStack' }).click();
+  await expect(page.getByRole('heading', { name: 'Bring your things from another PC' })).toBeVisible();
+  const file = { timestack: 'settings', version: 1, exported: '2026-11-24', settings: { theme: 'dark', appLock: true, autostart: false }, spaces: [{ id: 'health', name: 'Health', color: '#498205', schedule: [null, null, null, null, null, null, null], hold: false, goalHours: 3 }] };
+  await page.getByLabel('Settings file').setInputFiles({ name: 'TimeStack settings 2026-11-24.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(page.getByRole('heading', { name: 'Calendars and mail' })).toBeVisible();
+  await expect(page.locator('.toast')).toContainText('Now sign in to your accounts');
+  await expect(page.locator('.titlebar .spaces')).toContainText('Health');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
 test('someone with another PC is sent to restore a backup', async ({ page }) => {
   await page.getByRole('button', { name: 'I already use TimeStack' }).click();
   await expect(page.getByRole('heading', { name: 'Bring your things from another PC' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Restore a backup' }).click();
   await expect(page.getByRole('heading', { name: 'Backup and restore' })).toBeVisible();
   await expect(page.locator('.toast')).toContainText('Choose the folder with your backups');

@@ -15,10 +15,6 @@ import { connect as tcp } from 'node:net';
 // A test mail server (GreenMail, auth off) for the mail checks: TIMESTACK_E2E_MAIL_HOST,
 // with IMAP on 3143 and SMTP on 3025. Without it the mail checks are skipped.
 const mailHost = process.env.TIMESTACK_E2E_MAIL_HOST;
-// The test sync server (deploy/sync-server) on the same host as the test mail server.
-const syncUrl = mailHost ? `http://${mailHost}:8480` : '';
-const syncEmail = `e2e-${Date.now()}@example.com`;
-const syncPassword = 'e2e sync password';
 function smtpSend(from, to, subject, text) {
   return new Promise((resolve, reject) => {
     const s = tcp(3025, mailHost);
@@ -100,6 +96,7 @@ const results = [];
 // The database is encrypted, so checks read it through the app's own commands.
 const call = (p, cmd, args = {}) => p.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a), [cmd, args]);
 const titlesLike = async (p, query, keep) => (await call(p, 'search_items', { query })).filter((i) => !i.deleted && keep(i.title)).map((i) => i.title);
+let settingsFile = '';
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 
 let browser;
@@ -300,37 +297,13 @@ try {
     check('AI summarizes an email with the stored key', (sum ?? '').includes('E2E summary from the mock model.'), (sum ?? '').slice(0, 80));
   }
 
-  // Devices (32): an account, a subscribe link, a booking through the booking page.
-  if (syncUrl) {
-    execFileSync(exe, ['add', 'task E2E synced task tomorrow'], { env });
-    await page.locator('.rail .nav', { hasText: 'Settings' }).click();
-    await page.locator('.snav').getByRole('button', { name: 'Devices and sharing' }).click();
-    await page.getByLabel('Sync server').fill(syncUrl);
-    await page.getByLabel('Account email').fill(syncEmail);
-    await page.getByLabel('Account password').fill(syncPassword);
-    await page.getByRole('button', { name: 'Create account' }).click();
-    check('account created and synced', await page.locator('.srow', { hasText: `Signed in as ${syncEmail}` }).waitFor({ timeout: 20000 }).then(() => true, () => false));
-    await page.getByLabel('Subscribe link for Life').check();
-    const feedUrl = (await page.locator('.feedurl').first().textContent({ timeout: 15000 }).catch(() => '')) ?? '';
-    const feedText = feedUrl ? await fetch(feedUrl).then((r) => r.text()).catch(() => '') : '';
-    check('subscribe link serves the space', feedText.startsWith('BEGIN:VCALENDAR') && feedText.includes('E2E lunch'), feedUrl);
-    const slug = `e2e-${Date.now()}`;
-    await page.getByLabel('Booking page', { exact: true }).check();
-    await page.getByLabel('Booking link name').fill(slug);
-    await page.getByLabel('Booking link name').press('Tab');
-    await page.waitForTimeout(1200);
-    await page.getByRole('button', { name: 'Sync now' }).click();
-    await page.locator('.toast', { hasText: /arrived|Up to date/ }).last().waitFor({ timeout: 20000 }).catch(() => {});
-    const pageHtml = await fetch(`${syncUrl}/book/${slug}`).then((r) => r.text()).catch(() => '');
-    const slot = pageHtml.match(/value="(\d{4}-\d\d-\d\d\|\d+)"/)?.[1];
-    let booked = 0;
-    if (slot) {
-      booked = (await fetch(`${syncUrl}/book/${slug}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ slot, minutes: '30', name: 'E2E Booker', email: 'booker@example.com', note: 'Hello' }) })).status;
-    }
-    await page.getByRole('button', { name: 'Sync now' }).click();
-    await page.waitForTimeout(2500);
-    const meet = (await titlesLike(page, 'Booker', (t) => t === 'Meeting with E2E Booker')).length;
-    check('booking page offers free times and a booking lands on the calendar', !!slot && booked === 200 && meet === 1, `${slot} ${booked} ${meet}`);
+  // Settings file (29): export here; the second install imports it below.
+  {
+    const st = (await call(page, 'bootstrap')).settings;
+    await call(page, 'save_settings', { settings: { ...st, evLen: 45 } });
+    settingsFile = await call(page, 'export_settings');
+    const doc = JSON.parse(readFileSync(settingsFile, 'utf8'));
+    check("settings export to a file without this PC's own", doc.timestack === 'settings' && doc.settings.evLen === 45 && !('autostart' in doc.settings) && doc.spaces.length > 0, settingsFile);
   }
 
   // Taskbar (28): the jump list is written, and a task's command line reaches the running window.
@@ -485,17 +458,10 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
     await p2.waitForTimeout(500);
     const back = (await titlesLike(p2, 'E2E', (t) => t === 'E2E lunch' || t === 'E2E standup')).length;
     check('backup restores onto a fresh install', back === 2, `${back} of 2 own events`);
-    if (syncUrl) {
-      await p2.locator('.snav').getByRole('button', { name: 'Devices and sharing' }).click();
-      await p2.getByLabel('Sync server').fill(syncUrl);
-      await p2.getByLabel('Account email').fill(syncEmail);
-      await p2.getByLabel('Account password').fill(syncPassword);
-      await p2.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await p2.locator('.srow', { hasText: 'Signed in as' }).waitFor({ timeout: 20000 }).catch(() => {});
-      await p2.waitForTimeout(1500);
-      const synced = (await titlesLike(p2, 'E2E', (t) => t === 'E2E synced' || t === 'Meeting with E2E Booker')).length;
-      const devs = await p2.locator('.srow', { hasText: 'Last seen' }).count();
-      check('a second PC signs in and gets the first PC\'s task and booking', synced === 2 && devs === 2, `${synced} items, ${devs} devices; ${(await p2.locator(".toast").allTextContents()).join(" | ")}`);
+    if (settingsFile) {
+      const r = await call(p2, 'import_settings', { text: readFileSync(settingsFile, 'utf8') });
+      const st2 = (await call(p2, 'bootstrap')).settings;
+      check('settings import on another PC keeps its own', r.spaces > 0 && st2.evLen === 45 && st2.welcomed === true, JSON.stringify(r));
     }
   } catch (e) {
     check('fresh install restore', false, String(e?.message ?? e));
@@ -525,6 +491,7 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
 }
 rmSync(backupDir, { recursive: true, force: true });
 rmSync(tbRoot, { recursive: true, force: true });
+if (settingsFile) rmSync(settingsFile, { force: true });
 mock.close();
 // Leave no trace of the test exe in the registry.
 for (const k of ['HKCU\\Software\\Classes\\AppUserModelId\\net.apixels.timestack', 'HKCU\\Software\\Classes\\timestack']) {
