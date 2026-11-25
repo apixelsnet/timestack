@@ -141,6 +141,25 @@
     } catch (e) { fail(e); }
   }
   const open = (url: string) => { backend.openLink(url).catch(fail); };
+  const RULE_THEN: [string, string][] = [['archive', 'Archive it'], ['read', 'Mark it read'], ['star', 'Star it'], ['mute', 'Mute it'], ['trash', 'Delete it'], ['stack:newsletters', 'Put it in Newsletters'], ['stack:receipts', 'Put it in Receipts'], ['stack:updates', 'Put it in Updates'], ['stack:people', 'Put it in People']];
+  let ruleField = $state<'from' | 'subject'>('from');
+  let ruleWords = $state('');
+  let ruleThen = $state('archive');
+  function addRule() {
+    if (!ruleWords.trim()) { toast('Type the words to look for.'); return; }
+    app.settings.mailRules = [...S.mailRules, { field: ruleField, contains: ruleWords.trim(), then: ruleThen }];
+    ruleWords = '';
+    changed();
+  }
+  const trip = $derived(app.items.find((i) => (i.icon === 'travel' || i.tags.includes('travel')) && i.start === null && i.date >= app.today));
+  async function setOoo(patch: Partial<typeof app.settings.ooo>) {
+    app.settings.ooo = { ...S.ooo, ...patch };
+    changed();
+    if (!app.accounts.some((a) => a.mail && (a.kind === 'google' || a.kind === 'microsoft'))) return;
+    const o = app.settings.ooo;
+    const problems = await backend.mailAutoReply(o.on, o.from, o.to, o.msg, []).catch((e) => [String(e)]);
+    if (problems.length) toast(problems.join(' '));
+  }
   let syncing = $state(false);
   async function syncAll() {
     syncing = true;
@@ -307,6 +326,24 @@
       <div class="srow"><div class="tx"><b>Undo send</b><span>How long a sent email waits so you can take it back.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [5, 10, 20, 30] as v (v)}<option value={v}>{v} seconds</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Mark as read</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.markRead} onchange={changed} aria-label="Mark as read">{#each ['When opened', 'After 3 seconds', 'Never'] as v (v)}<option value={v}>{v}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Screen new senders</b><span>The first email from someone new waits in the Screener until you allow or block them.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.screener} onchange={changed} aria-label="Screen new senders" /></div></div>
+    </div>
+    <div class="sgroup"><h3>Automatic replies</h3>
+      {#if trip && !S.ooo.on}<div class="provnote"><Icon name="travel" size={14} /><span>Away for {trip.title} ({trip.date} to {trip.endDate ?? trip.date})?</span><span class="grow"></span><button class="btn sm" onclick={() => { app.settings.ooo = { ...S.ooo, from: trip.date, to: trip.endDate ?? trip.date }; changed(); }}>Use those dates</button></div>{/if}
+      <div class="srow"><div class="tx"><b>Automatic replies</b><span>{S.ooo.on ? `On ${S.ooo.from || 'from now'} to ${S.ooo.to || 'until you turn it off'}. Gmail and Outlook answer on their servers; TimeStack answers IMAP mail while it runs, once per sender.` : 'Answer email while you are away.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" checked={S.ooo.on} onchange={(e) => setOoo({ on: (e.target as HTMLInputElement).checked })} aria-label="Automatic replies" /></div></div>
+      <div class="srow"><div class="tx"><b>Dates</b></div><div class="ctl"><input type="date" class="sinput" aria-label="Away from" value={S.ooo.from} onchange={(e) => setOoo({ from: (e.target as HTMLInputElement).value })} /><span style="color:var(--muted);font-size:12.5px">to</span><input type="date" class="sinput" aria-label="Away until" value={S.ooo.to} onchange={(e) => setOoo({ to: (e.target as HTMLInputElement).value })} /></div></div>
+      <div class="srow"><div class="tx"><b>Message</b></div><div class="ctl"><textarea class="ssig" rows="2" aria-label="Automatic reply message" value={S.ooo.msg} onchange={(e) => setOoo({ msg: (e.target as HTMLTextAreaElement).value })}></textarea></div></div>
+    </div>
+    <div class="sgroup"><h3>Rules</h3>
+      {#each S.mailRules as r, i (i)}<div class="srow"><div class="tx"><b>When {r.field === 'from' ? 'the sender' : 'the subject'} contains “{r.contains}”</b><span>{RULE_THEN.find((t) => t[0] === r.then)?.[1]}</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.mailRules = S.mailRules.filter((_, j) => j !== i); changed(); }}>Remove</button></div></div>{/each}
+      <div class="srow"><div class="tx"><b>New rule</b><span>For new email in your inboxes.</span></div><div class="ctl">
+        <select class="ssel" aria-label="Rule field" bind:value={ruleField}><option value="from">Sender</option><option value="subject">Subject</option></select>
+        <input class="sinput" aria-label="Rule words" placeholder="contains…" bind:value={ruleWords} />
+        <select class="ssel" aria-label="Rule action" bind:value={ruleThen}>{#each RULE_THEN as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
+        <button class="btn" onclick={addRule}>Add rule</button></div></div>
+    </div>
+    <div class="sgroup"><h3>Signatures</h3>
+      {#each app.accounts.filter((a) => a.mail) as a (a.id)}<div class="srow"><div class="tx"><b>{a.name}</b><span>{a.user}</span></div><div class="ctl"><textarea class="ssig" rows="2" aria-label="Signature for {a.name}" placeholder="No signature" value={S.sigs[a.id] ?? ''} onchange={(e) => { app.settings.sigs = { ...S.sigs, [a.id]: (e.target as HTMLTextAreaElement).value }; changed(); }}></textarea></div></div>
+      {:else}<p class="sintro">Add a mailbox under Accounts to set its signature.</p>{/each}
     </div>
   {:else if app.section === 'ai'}
     <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>

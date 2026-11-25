@@ -23,3 +23,12 @@ Code: `crates/timestack-mail/` (`parse.rs` with mail-parser, `clean.rs` with amm
 
 Verified: Rust tests (parsing people, threads, dates, HTML, attachments and their bytes; cleaning; stacks and needs-a-reply; store lists, stacks, screener, files, search, counts, pins kept over a sync, outbox). e2e with the sample backend (inbox, stacks, reading marks read, thread, search, images, keyboard). the release exe on this PC (`npm run e2e:app` with `TIMESTACK_E2E_MAIL_HOST` pointing at a GreenMail test server on the build server, IMAP and SMTP without TLS, sign-in off): the inbox read after adding the mailbox; a message from a new sender arrived through IDLE.
 Not verified: a real provider over TLS (Fastmail, iCloud, Yahoo); 100,000 messages; Gmail and Outlook mail (they come next).
+
+## Result (2026-11-25) — Gmail and Outlook mail
+Code: `crates/timestack-mail/src/gmail.rs`, `graph.rs`, `b64.rs`; `sync_gmail`, `sync_graph`, `intake`, `web_action` in `crates/timestack/src/mail.rs`; mail scopes in `crates/timestack-calendar/src/oauth.rs`.
+- Signing in to Google or Microsoft now also asks for mail (Gmail: modify, send, basic settings; Microsoft: Mail.ReadWrite, Mail.Send, MailboxSettings.ReadWrite); accounts added before must sign in again for mail.
+- Gmail: the offline period's messages the first time (`newer_than:<days>d`), then changes through history IDs (new, removed, relabeled); a history too old starts again. Labels give the folder (Inbox, Sent, Drafts, Archive, Spam, Trash), unread and starred.
+- Outlook: each well-known folder (inbox, sentitems, drafts, archive, deleteditems, junkemail) through its own delta link; new messages are read as MIME; an expired link starts again.
+- Both go through the same screener, rules and notifications as IMAP mail.
+Verified: Rust tests with mock Gmail and Graph servers (profile, list, raw, history, too-old history, modify and send bodies; delta over two pages with a removal, MIME, patch, move, send). The release exe against mock Google and Microsoft servers: Gmail and Outlook messages in the inbox, a star and read sent to Gmail, an archive sent to Outlook.
+Not verified: real Gmail and Outlook mailboxes (they need registered client IDs).

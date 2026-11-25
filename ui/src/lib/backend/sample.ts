@@ -302,6 +302,18 @@ export function sampleBackend(): Backend {
         tags: [], done: false, estimate: null, fromEmail: true, updated: Date.now(), repeat: null, skip: [], series: null, remote: null };
       db.items.push(it); save(); return it;
     },
+    mailInvite: async (mid, answer) => {
+      const m = db.mail.find((x) => x.id === mid), s = m?.suggestion;
+      if (!m || !s || s.kind !== 'invite') throw new Error('That email is not an invitation.');
+      m.unread = false;
+      if (answer === 'no') { save(); return null; }
+      const acc = db.accounts.find((a) => a.id === m.account);
+      const it: Item = { id: id(), kind: 'event', title: s.title, calendar: 'local', space: acc?.space ?? null, date: s.date, endDate: null, start: s.start, end: s.end, icon: 'meet', location: s.location,
+        notes: '', tags: [], done: false, estimate: null, fromEmail: true, updated: Date.now(), repeat: null, skip: [], series: null, remote: { uid: s.uid, href: '', etag: '', recurring: false } };
+      db.items.push(it); save(); return it;
+    },
+    mailUnsubscribe: async (mid) => { const m = db.mail.find((x) => x.id === mid); if (!m?.unsubscribe) throw new Error('This email has no unsubscribe address.'); m.folder = 'archive'; save(); return 'Unsubscribed.'; },
+    mailAutoReply: async () => [],
     onMail: (h) => { mailHandlers.push(h); },
     onCommand: () => {},
     onDataChanged: () => {},

@@ -3,11 +3,15 @@
 //!
 //! Feature doc: docs/features/14-mail-accounts-and-reading.md
 
+pub mod b64;
 pub mod clean;
 pub mod compose;
 pub mod extract;
+pub mod gmail;
+pub mod graph;
 pub mod imap;
 pub mod parse;
+pub mod rules;
 pub mod smtp;
 pub mod stacks;
 
@@ -29,6 +33,43 @@ pub enum MailError {
     /// A message could not be read or written.
     #[error("{0}")]
     Format(String),
+    /// A web API refused or failed.
+    #[error("{0}")]
+    Api(String),
+    /// The access token was refused; sign in again.
+    #[error("sign in again: access to the mailbox was refused")]
+    Token,
+}
+
+impl From<reqwest::Error> for MailError {
+    fn from(e: reqwest::Error) -> Self {
+        Self::Api(e.to_string())
+    }
+}
+
+impl From<serde_json::Error> for MailError {
+    fn from(e: serde_json::Error) -> Self {
+        Self::Api(format!("unexpected answer: {e}"))
+    }
+}
+
+/// The user agent sent with every web request.
+pub const USER_AGENT: &str = concat!("TimeStack/", env!("CARGO_PKG_VERSION"));
+
+pub(crate) async fn json<T: serde::de::DeserializeOwned>(resp: reqwest::Response) -> Result<T> {
+    match resp.status().as_u16() {
+        401 | 403 => Err(MailError::Token),
+        s if !(200..300).contains(&s) => Err(MailError::Api(format!("the server answered {s}"))),
+        _ => Ok(serde_json::from_str(&resp.text().await?)?),
+    }
+}
+
+pub(crate) async fn ok(resp: reqwest::Response) -> Result<()> {
+    match resp.status().as_u16() {
+        401 | 403 => Err(MailError::Token),
+        s if !(200..300).contains(&s) => Err(MailError::Api(format!("the server answered {s}"))),
+        _ => Ok(()),
+    }
 }
 
 /// Result of a mail call.

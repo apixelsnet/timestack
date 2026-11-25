@@ -4839,6 +4839,8 @@ dependencies = [
  "lettre",
  "mail-builder",
  "mail-parser",
+ "reqwest",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
  "timestack-calendar",

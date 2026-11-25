@@ -128,3 +128,38 @@ test('a mailbox can be added', async ({ app }) => {
   await app.getByRole('button', { name: 'Add mailbox' }).click();
   await expect(app.locator('.acct-row', { hasText: 'me@fastmail.example' })).toContainText('Mailbox (IMAP)');
 });
+
+test('an invitation is accepted, then shows as on the calendar', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'Invitation: Roadmap review' }).click();
+  await app.locator('.banner').getByRole('button', { name: 'Accept' }).click();
+  await expect(app.locator('.toast')).toContainText('Accepted “Roadmap review”. It is on your calendar.');
+  await expect(app.locator('.banner')).toContainText('On your calendar');
+  await app.locator('.banner').getByRole('button', { name: 'Show' }).click();
+  await expect(app.locator('.detail h4')).toHaveText('Roadmap review');
+});
+
+test('unsubscribe archives the newsletter', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'This week in Rust' }).click();
+  await app.locator('.mread-bar').getByRole('button', { name: 'Unsubscribe' }).click();
+  await expect(app.locator('.toast')).toContainText('Unsubscribed.');
+  await expect(app.locator('.msg', { hasText: 'This week in Rust' })).toHaveCount(0);
+});
+
+test('rules and automatic replies are kept in Settings › Mail', async ({ app }) => {
+  await settings(app, 'Mail');
+  await app.getByLabel('Rule words').fill('github.com');
+  await app.getByLabel('Rule action').selectOption('stack:updates');
+  await app.getByRole('button', { name: 'Add rule' }).click();
+  await expect(app.locator('.srow', { hasText: 'When the sender contains “github.com”' })).toContainText('Put it in Updates');
+  await expect(app.locator('.provnote', { hasText: 'Away for Tokyo' })).toBeVisible();
+  await app.getByRole('button', { name: 'Use those dates' }).click();
+  await app.getByLabel('Automatic replies').check();
+  await expect(app.locator('.srow', { hasText: 'Automatic replies' }).first()).toContainText('Gmail and Outlook answer on their servers');
+  await app.clock.runFor(1000);
+  await app.reload();
+  await settings(app, 'Mail');
+  await expect(app.getByLabel('Automatic replies')).toBeChecked();
+  await expect(app.locator('.srow', { hasText: 'github.com' })).toBeVisible();
+});

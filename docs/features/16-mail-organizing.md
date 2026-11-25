@@ -15,3 +15,10 @@ Every action is undoable and reaches the server.
 Archive, Delete, Spam and back to Inbox (IMAP MOVE, or COPY and expunge), Star and Unread (IMAP flags) go to the server; Pin, Mute and Snooze are TimeStack's own and survive syncs. Snooze (later today, tomorrow morning, this weekend, next week) hides the email and puts a 15-minute "Email: <subject>" task on the calendar at its return time. Stacks: People, Plans, Updates, Newsletters, Receipts. Email to task makes "Reply: <subject>" for today. Keys in Mail: E archive, # delete, S star, U unread, R reply, A reply all, F forward, H snooze, J and K next and previous, C new mail. Undo on archive, delete, star, pin and mute.
 Verified: e2e (archive and Undo, star, pin, mute, snooze onto the calendar, email to task, keys); the release exe set a star on the test server.
 Not verified: rules and unsubscribe (next).
+
+## Result (2026-11-25) — rules and unsubscribe
+- Rules (Settings › Mail › Rules, kept in settings `mailRules`): when the sender or the subject contains words, archive, mark read, star, mute, delete, or put the email in a stack. They run on new inbox mail (not screened mail), in `crates/timestack-mail/src/rules.rs`.
+- Unsubscribe (in the reader's bar when the email has List-Unsubscribe): a web address gets the one-click POST (RFC 8058), and when that fails the sender's page opens in the browser; a mailto address gets an email; the email is then archived.
+- Gmail and Outlook: archive, delete, spam and back to inbox, star and read go through their APIs.
+Verified: Rust test (rules); e2e (adding a rule; unsubscribing archives the email).
+Not verified: one-click unsubscribe against a real sender.

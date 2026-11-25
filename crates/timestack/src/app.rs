@@ -164,6 +164,9 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mail_to_task,
             commands::mail_folders,
             commands::open_url,
+            commands::mail_invite,
+            commands::mail_unsubscribe,
+            commands::mail_auto_reply,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;

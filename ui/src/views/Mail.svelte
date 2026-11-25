@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, saveItem, newItem, refresh } from '../lib/state.svelte';
+  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, saveItem, newItem, refresh, openItem } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
   import type { Message } from '../lib/types';
@@ -71,6 +71,16 @@
     const it = await newItem({ kind: 'task', icon: 'task', title: `Email: ${m.subject}`, date: keyOf(when), start: when.getHours() * 60 + when.getMinutes(), end: when.getHours() * 60 + when.getMinutes() + 15, fromEmail: true, notes: `Snoozed email from ${m.from.name || m.from.address}`, space: acct(m.account)?.space ?? null });
     await saveItem(it);
     await mailDo([m.id], `snooze:${when.getTime()}`, `Snoozed until ${when.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. It is on your calendar.`);
+  }
+  async function invite(m: Message, answer: 'yes' | 'maybe' | 'no') {
+    try {
+      await backend.mailInvite(m.id, answer);
+      await refresh(); await loadMail();
+      toast(answer === 'no' ? `Declined “${m.suggestion?.title}”.` : `${answer === 'yes' ? 'Accepted' : 'Said maybe to'} “${m.suggestion?.title}”. It is on your calendar.`);
+    } catch (e) { fail(e); }
+  }
+  async function unsubscribe(m: Message) {
+    try { toast(await backend.mailUnsubscribe(m.id)); await loadMail(); } catch (e) { fail(e); }
   }
   async function toTask(m: Message) {
     try { await backend.mailToTask(m.id); await refresh(); await loadMail(); toast(`Added “Reply: ${m.subject}” to today’s tasks.`); } catch (e) { fail(e); }
@@ -191,6 +201,7 @@
         <button class="btn ghost sm" aria-pressed={m.muted} title={m.muted ? 'Unmute' : 'Mute this conversation'} aria-label={m.muted ? 'Unmute' : 'Mute'} onclick={() => mailDo([m.id], m.muted ? 'unmute' : 'mute', m.muted ? undefined : 'Muted. No notifications from this conversation.')}><Icon name="mute" size={15} /></button>
         <button class="btn ghost sm" title={m.tasked ? 'Task added' : 'Make a task from this email'} disabled={m.tasked} onclick={() => toTask(m)}><Icon name={m.tasked ? 'check' : 'task'} size={15} />Task</button>
         <span class="grow"></span>
+        {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>Unsubscribe</button>{/if}
         <button class="btn sm" title="Reply (R)" onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} />Reply</button>
         <button class="btn ghost sm" title="Reply all (A)" aria-label="Reply all" onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
         <button class="btn ghost sm" title="Forward (F)" aria-label="Forward" onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
@@ -202,10 +213,13 @@
           <div class="banner" style="--c:var(--shared)"><span class="ic"><Icon name="people" size={18} /></span><div class="tx"><b>First email from {m.from.address}</b><span>Allow them and their email goes to your inbox from now on. Block them and it goes to Trash without a notification.</span></div><button class="btn primary sm" onclick={() => screen(m, 'allow')}>Allow</button><button class="btn sm" onclick={() => screen(m, 'block')}>Block</button></div>
         {/if}
         {#if m.suggestion}
-          {@const s = m.suggestion}
+          {@const s = m.suggestion}{@const match = s.uid ? app.items.find((i) => i.remote?.uid === s.uid) : undefined}{@const moved = !!match && (match.date !== s.date || match.start !== s.start)}
           <div class="banner" style="--c:var(--{s.kind === 'due' ? 'studio' : 'free'})"><span class="ic"><Icon name={s.kind === 'due' ? 'task' : /flight/i.test(s.title) ? 'travel' : 'cal'} size={18} /></span>
-            <div class="tx"><b>{s.kind === 'invite' ? 'Invitation' : s.kind === 'due' ? 'Due' : 'Booking'} · {new Date(s.date + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}</span></div>
-            <button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? 'Add task' : 'Add to calendar'}</button></div>
+            <div class="tx"><b>{moved ? 'This invitation changed' : s.kind === 'invite' ? 'Invitation' : s.kind === 'due' ? 'Due' : 'Booking'} · {new Date(s.date + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}{match && !moved ? ' · On your calendar' : ''}</span></div>
+            {#if match && moved}<button class="btn primary sm" onclick={() => saveItem({ ...match, date: s.date, start: s.start, end: s.end }, `Moved “${s.title}” to the new time.`)}>Update the event</button>
+            {:else if match}<button class="btn sm" onclick={() => openItem(match.id)}>Show</button>
+            {:else if s.kind === 'invite'}<button class="btn primary sm" onclick={() => invite(m, 'yes')}>Accept</button><button class="btn sm" onclick={() => invite(m, 'maybe')}>Maybe</button><button class="btn ghost sm" onclick={() => invite(m, 'no')}>Decline</button>
+            {:else}<button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? 'Add task' : 'Add to calendar'}</button>{/if}</div>
         {/if}
         {#if app.mail.body}
           {#each app.mail.body.thread as t (t.id)}<button class="thread-old" onclick={() => openMail(t.id)}><b>{t.from.name || t.from.address}</b><span>{t.snippet}</span><small style="color:var(--faint)">{rel(t.date)}</small></button>{/each}
