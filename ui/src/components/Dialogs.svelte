@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { app, saveHabit, saveCountdown, fail, toast } from '../lib/state.svelte';
+  import { app, saveHabit, saveCountdown, fail, toast, deleteItem, reloadData } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import type { Countdown, Habit } from '../lib/types';
 
   const d = app.dialog;
   let habit = $state<Habit | null>(d?.kind === 'habit' ? { ...d.habit, done: [...d.habit.done] } : null);
   let cd = $state<Countdown | null>(d?.kind === 'countdown' ? { ...d.countdown } : null);
+  const del = d?.kind === 'delete' ? d.item : null;
   let err = $state('');
+  let busy = $state(false);
   const exists = (id: string) => (habit ? app.habits.some((h) => h.id === id) : app.countdowns.some((c) => c.id === id));
   const close = () => { app.dialog = null; };
 
@@ -24,17 +26,68 @@
       close();
     } catch (e) { fail(e); }
   }
-  const PROVIDERS = [
-    ['Google', 'Gmail and Google Calendar', '04-google'],
-    ['Microsoft 365 or Outlook.com', 'Outlook mail and calendar', '05-microsoft'],
-    ['iCloud, Fastmail or another CalDAV server', 'Calendars with an app password', '06-caldav-and-ics'],
-    ['A calendar link (.ics)', 'Read-only, refreshed every hour', '06-caldav-and-ics'],
-    ['Any other mailbox (IMAP)', 'Mail with an app password', '14-mail-accounts-and-reading'],
+
+  // ---- accounts (docs/features/06-caldav-and-ics.md)
+  type Pick = null | 'caldav' | 'ics' | 'file' | 'google' | 'microsoft';
+  let pick = $state<Pick>(null);
+  const SERVICES: [string, string, string][] = [
+    ['icloud', 'iCloud', 'https://caldav.icloud.com/'],
+    ['fastmail', 'Fastmail', 'https://caldav.fastmail.com/'],
+    ['nextcloud', 'Nextcloud', 'https://'],
+    ['other', 'Another CalDAV server', 'https://'],
+  ];
+  let service = $state('icloud');
+  let url = $state('https://caldav.icloud.com/');
+  let user = $state('');
+  let password = $state('');
+  let link = $state('');
+  let linkName = $state('');
+  let space = $state<string>(app.space !== 'all' ? app.space : '');
+  const hint = $derived(service === 'icloud' ? 'Use an app-specific password from appleid.apple.com, not your Apple Account password.'
+    : service === 'fastmail' ? 'Make an app password in Fastmail under Settings › Privacy & Security.'
+    : service === 'nextcloud' ? 'Your server address ends in /remote.php/dav/. An app password works best.' : 'The address of the CalDAV server.');
+  function setService(s: string) { service = s; url = SERVICES.find((x) => x[0] === s)?.[2] ?? 'https://'; }
+
+  async function addCal() {
+    err = ''; busy = true;
+    try {
+      if (pick === 'caldav') {
+        if (!user.trim() || !password) { err = 'Type the user name and the password.'; return; }
+        const a = await backend.addCalDav(url.trim(), user.trim(), password, space || null);
+        toast(`Added ${a.name}. Its calendars are syncing.`);
+      } else if (pick === 'ics') {
+        if (!link.trim()) { err = 'Paste the calendar link.'; return; }
+        const a = await backend.addIcs(link.trim(), linkName.trim(), space || null);
+        toast(`Subscribed to ${a.name}.`);
+      }
+      await reloadData();
+      close();
+    } catch (e) {
+      err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'That did not work.';
+    } finally { busy = false; }
+  }
+  async function importFile(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    busy = true; err = '';
+    try {
+      const n = await backend.importIcs(await f.text(), space || null);
+      await reloadData();
+      toast(`Added ${n} ${n === 1 ? 'event' : 'events'} from ${f.name} to On this PC.`);
+      close();
+    } catch (x) { err = typeof x === 'string' ? x : x instanceof Error ? x.message : 'That file could not be read.'; } finally { busy = false; }
+  }
+  const CHOICES: [Pick, string, string][] = [
+    ['google', 'Google', 'Gmail and Google Calendar'],
+    ['microsoft', 'Microsoft 365 or Outlook.com', 'Outlook mail and calendar'],
+    ['caldav', 'iCloud, Fastmail or another CalDAV server', 'Calendars with an app password'],
+    ['ics', 'A calendar link (.ics)', 'Read-only, refreshed every hour'],
+    ['file', 'A calendar file (.ics)', 'Adds its events to On this PC'],
   ];
 </script>
 
 <div class="scrim" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) close(); }}>
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:min(520px,100%)">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:min(560px,100%)">
     {#if habit}
       <div class="modal-h"><div><h3 id="dlgT">{exists(habit.id) ? 'Edit habit' : 'New habit'}</h3><p>TimeStack finds free time for it and keeps the streak.</p></div></div>
       <div class="modal-b"><div class="form">
@@ -50,17 +103,44 @@
         <label for="c-date">Date</label><input id="c-date" type="date" class="sinput" bind:value={cd.date} />
         <label for="c-sp">Space</label><select id="c-sp" class="ssel" bind:value={cd.space}>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
       </div></div>
+    {:else if del}
+      <div class="modal-h"><div><h3 id="dlgT">Delete a repeating event</h3><p>“{del.title}” repeats.</p></div></div>
+      <div class="modal-b"><p style="margin:0">Delete only this time, or every time?</p></div>
     {:else}
-      <div class="modal-h"><div><h3 id="dlgT">Add an account</h3><p>Sign-in opens in your browser; tokens are kept in Windows Credential Manager.</p></div></div>
+      <div class="modal-h"><div><h3 id="dlgT">{pick === 'caldav' ? 'Add a CalDAV account' : pick === 'ics' ? 'Subscribe to a calendar link' : pick === 'file' ? 'Import a calendar file' : 'Add an account'}</h3>
+        <p>{pick === 'caldav' ? 'The password is kept in Windows Credential Manager.' : pick === 'ics' ? 'Holidays, sports, school terms: anything with a .ics or webcal link.' : pick === 'file' ? 'An .ics file exported from another calendar.' : 'Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager.'}</p></div></div>
       <div class="modal-b">
-        {#each PROVIDERS as [name, sub] (name)}<div class="srow"><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl"><span style="font-size:12.5px;color:var(--muted)">Not in this build yet</span></div></div>{/each}
-        <p class="callout" style="margin:0">Account sign-in is being built next. Until then TimeStack keeps your events on this PC, in the “On this PC” calendar.</p>
+        {#if pick === null}
+          {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => (pick = k)}><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl">›</div></button>{/each}
+        {:else if pick === 'google' || pick === 'microsoft'}
+          <p class="callout" style="margin:0">{pick === 'google' ? 'Google' : 'Microsoft'} sign-in is not available in this build yet.</p>
+        {:else}
+          <div class="form">
+            {#if pick === 'caldav'}
+              <label for="a-svc">Service</label><select id="a-svc" class="ssel" value={service} onchange={(e) => setService((e.target as HTMLSelectElement).value)}>{#each SERVICES as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
+              <label for="a-url">Server</label><input id="a-url" class="sinput" bind:value={url} />
+              <label for="a-user">User name</label><input id="a-user" class="sinput" bind:value={user} autocomplete="username" placeholder="name@example.com" />
+              <label for="a-pw">Password</label><input id="a-pw" class="sinput" type="password" bind:value={password} autocomplete="current-password" />
+              <span></span><small style="color:var(--muted)">{hint}</small>
+            {:else if pick === 'ics'}
+              <label for="a-link">Link</label><input id="a-link" class="sinput" bind:value={link} placeholder="https://… or webcal://…" />
+              <label for="a-name">Name</label><input id="a-name" class="sinput" bind:value={linkName} placeholder="Holidays" />
+            {:else}
+              <label for="a-file">File</label><input id="a-file" type="file" accept=".ics,text/calendar" onchange={importFile} disabled={busy} />
+            {/if}
+            <label for="a-sp">Space</label><select id="a-sp" class="ssel" bind:value={space}><option value="">{pick === 'file' ? 'No space' : 'Shared (every space)'}</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
+          </div>
+        {/if}
       </div>
     {/if}
     <div class="modal-f">
       {#if (habit && exists(habit.id)) || (cd && exists(cd.id))}<button class="btn ghost" style="color:var(--danger)" onclick={remove}>Delete</button>{/if}
+      {#if !habit && !cd && !del && pick !== null}<button class="btn ghost" onclick={() => { pick = null; err = ''; }}>Back</button>{/if}
       <span class="grow err-text" role="alert">{err}</span>
-      {#if habit || cd}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" onclick={save}>Save</button>{:else}<button class="btn" onclick={close}>Close</button>{/if}
+      {#if habit || cd}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" onclick={save}>Save</button>
+      {:else if del}<button class="btn" onclick={close}>Cancel</button><button class="btn" onclick={() => { close(); void deleteItem(del, false); }}>This time</button><button class="btn primary" onclick={() => { close(); void deleteItem(del, true); }}>Every time</button>
+      {:else if pick === 'caldav' || pick === 'ics'}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={addCal}>{busy ? 'Connecting…' : pick === 'ics' ? 'Subscribe' : 'Add account'}</button>
+      {:else}<button class="btn" onclick={close}>Close</button>{/if}
     </div>
   </div>
 </div>

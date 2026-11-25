@@ -12,4 +12,6 @@ Changes that matter to people using TimeStack. Versions follow `MAJOR.MINOR.PATC
 - **Focus timer**, **habits** with streaks and planning into free time, and **countdowns**.
 - **Tray agent**: start with Windows quietly or with the window, keep running when the window closes, keep the window ready.
 - `timestack add` and `timestack agenda` on the command line.
+- **Accounts**: CalDAV (iCloud, Fastmail, Nextcloud and others) with two-way sync, calendar links (.ics and webcal://, every hour), and importing .ics files. Passwords are kept in Windows Credential Manager.
+- **Repeating events** in the editor, and deleting one time or every time.
 - Settings: General, Appearance, Accessibility, Language and region, Keyboard (rebindable shortcuts), Notifications, Spaces, Accounts, Calendar, Mail, AI, Storage, Backup and restore, Import, About.

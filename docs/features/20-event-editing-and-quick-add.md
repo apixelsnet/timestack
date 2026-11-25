@@ -18,3 +18,11 @@ Code: `crates/timestack-core/src/quickadd.rs` (parser and tests), `crates/timest
 
 Verified: core tests; in Chromium "Coffee with Ana fri 3pm 45m #life" previewed and added on Friday 15:00–15:45 in Life; editor opened from the details pane.
 Not verified: recurrence (not built); resizing by dragging (not built); quick add from any app.
+
+## Result (2026-11-25) — repeating events
+Code: `crates/timestack-core/src/recur.rs` (RRULE: DAILY, WEEKLY, MONTHLY, YEARLY with INTERVAL, COUNT, UNTIL, BYDAY with ordinals, BYMONTHDAY, BYMONTH), `Item.repeat`, `skip`, `series`; store migration 2 (`recurring` column) and expansion in `items_between`; `ui/src/lib/recur.ts` (same rules for the sample backend, the editor's choices and plain words).
+- Editor: Repeat (Does not repeat, Every day, Every weekday, Every week on the day, Every 2 weeks, Every month on the date or on the nth weekday, Every year), and a Calendar choice for new events when a CalDAV calendar exists.
+- A time of a repeating item opens and edits the whole series; Delete asks "This time" or "Every time".
+
+Verified: core tests (weekly days with COUNT, every other week with UNTIL and a skipped day, second Tuesday, last Friday, every third day, leap-day yearly, written back); store tests (expansion, skip, editing a time edits the series and keeps its days); e2e (a weekly sample event, removing one time; a new weekday event shows four times this week); release exe (a daily event from the editor).
+Not verified: resizing by dragging (not built).

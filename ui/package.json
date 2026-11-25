@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:app": "node e2e-app/run.mjs ../dist/timestack.exe"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5"

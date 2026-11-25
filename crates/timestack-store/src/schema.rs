@@ -7,7 +7,8 @@ use rusqlite::Connection;
 use crate::{Result, StoreError};
 
 /// Migrations in order; index + 1 is the schema version they lead to.
-const MIGRATIONS: &[&str] = &[r"
+const MIGRATIONS: &[&str] = &[
+    r"
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 CREATE TABLE records(
@@ -61,7 +62,12 @@ CREATE TABLE change_log(
   device TEXT NOT NULL,
   data TEXT
 );
-"];
+",
+    r"
+ALTER TABLE items ADD COLUMN recurring INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX items_recurring ON items(recurring, date) WHERE deleted=0 AND recurring=1;
+",
+];
 
 /// Brings the schema up to date. Returns whether the database was new.
 pub(crate) fn migrate(conn: &mut Connection) -> Result<bool> {

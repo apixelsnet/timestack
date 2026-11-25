@@ -1,7 +1,8 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { Bootstrap, Calendar, Countdown, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import type { Account, Bootstrap, Calendar, Countdown, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
 
@@ -10,7 +11,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; seq: number }
+interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; accounts: Account[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -20,7 +21,7 @@ function seed(): Db {
   const add = (date: string, start: number | null, end: number | null, title: string, space: string, x: Partial<Item> = {}) => {
     const kind: ItemKind = x.kind ?? 'event';
     items.push({ id: `s${++n}`, kind, title, calendar: 'local', space, date, endDate: null, start, end, icon: (x.icon ?? (kind === 'task' ? 'task' : 'meet')) as IconName,
-      location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: 0, ...x });
+      location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: 0, repeat: null, skip: [], series: null, remote: null, ...x });
   };
   for (let d = -7; d < 21; d++) {
     const k = addKey(ws, d), wd = new Date(k + 'T00:00').getDay();
@@ -42,6 +43,7 @@ function seed(): Db {
   add(today, null, null, 'Export stems', 'studio', { kind: 'task', estimate: 60 });
   add(addKey(today, 1), H(8), H(9), 'Dentist', 'life', { icon: 'health', location: 'Dr. Lee' });
   add(addKey(today, 9), null, null, 'Tokyo', 'life', { icon: 'travel', endDate: addKey(today, 15), tags: ['travel'] });
+  add(addKey(ws, -7), H(19), H(20), 'Piano lesson', 'studio', { icon: 'star', repeat: 'FREQ=WEEKLY;BYDAY=TH' });
   return {
     settings: {},
     spaces: [
@@ -49,7 +51,8 @@ function seed(): Db {
       { id: 'work', name: 'Work', color: '#0F6CBD', schedule: weekdays, hold: true, goalHours: 35 },
       { id: 'studio', name: 'Studio', color: '#CA5010', schedule: Array(7).fill(all(0, 1440)), hold: false, goalHours: 8 },
     ],
-    calendars: [{ id: 'local', name: 'On this PC', source: 'local', account: '', color: null, space: null, visible: true, readOnly: false }],
+    calendars: [{ id: 'local', name: 'On this PC', source: 'local', account: '', color: null, space: null, visible: true, readOnly: false, remote: '' }],
+    accounts: [],
     items,
     habits: [
       { id: 'h1', title: 'Gym', space: 'life', perWeek: 3, minutes: 60, done: [ws] },
@@ -65,8 +68,34 @@ function seed(): Db {
 }
 
 function load(): Db {
-  try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s) as Db; } catch { /* fall back to new sample data */ }
+  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
   return seed();
+}
+
+/** Times of repeating items between two days, like the Rust store. */
+function expand(items: Item[], from: string, to: string): Item[] {
+  const out: Item[] = [];
+  for (const it of items) {
+    if (!it.repeat) { if (it.date <= to && (it.endDate ?? it.date) >= from) out.push(it); continue; }
+    for (const day of ruleDays(it.repeat, it.date, from, to, it.skip)) out.push({ ...it, id: `${it.id}@${day}`, series: it.id, date: day });
+  }
+  return out;
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** A tiny calendar file reader for the sample backend (the app uses Rust). */
+function readIcs(text: string): { uid: string; title: string; date: string; start: number | null; end: number | null }[] {
+  const out = [];
+  for (const block of text.split('BEGIN:VEVENT').slice(1)) {
+    const get = (k: string) => block.match(new RegExp(`^${k}[^:\\n]*:(.*)$`, 'm'))?.[1]?.trim() ?? '';
+    const ds = get('DTSTART');
+    if (!ds) continue;
+    const date = `${ds.slice(0, 4)}-${ds.slice(4, 6)}-${ds.slice(6, 8)}`;
+    const t = (v: string) => (v.length >= 13 ? Number(v.slice(9, 11)) * 60 + Number(v.slice(11, 13)) : null);
+    out.push({ uid: get('UID') || `${date}-${out.length}`, title: get('SUMMARY').replace(/\\,/g, ',') || '(No title)', date, start: t(ds), end: t(get('DTEND')) });
+  }
+  return out;
 }
 
 export function sampleBackend(): Backend {
@@ -78,13 +107,24 @@ export function sampleBackend(): Backend {
   return {
     kind: 'sample',
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
-      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, dbBytes: JSON.stringify(db).length }),
+      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, accounts: db.accounts, dbBytes: JSON.stringify(db).length }),
     ready: async () => {},
-    itemsBetween: async (from, to) => db.items.filter((i) => i.date <= to && (i.endDate ?? i.date) >= from)
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
+    itemsBetween: async (from, to) => expand(db.items, from, to).sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
-    saveItem: async (item) => { const it = { ...item, updated: Date.now() }; const i = db.items.findIndex((x) => x.id === it.id); if (i >= 0) db.items[i] = it; else db.items.push(it); save(); return it; },
-    deleteItem: async (iid) => { db.items = db.items.filter((x) => x.id !== iid); save(); },
+    saveItem: async (item) => {
+      let it: Item = { ...item, updated: Date.now() };
+      const master = it.series ? db.items.find((x) => x.id === it.series) : undefined;
+      if (master) it = { ...it, id: master.id, series: null, date: master.date, endDate: master.endDate, skip: master.skip, repeat: it.repeat ?? master.repeat };
+      if (it.remote?.recurring) throw new Error('This event repeats on its server; change it there.');
+      const i = db.items.findIndex((x) => x.id === it.id); if (i >= 0) db.items[i] = it; else db.items.push(it); save(); return it;
+    },
+    deleteItem: async (iid) => {
+      if (!db.items.some((x) => x.id === iid) && iid.includes('@')) {
+        const [sid, day] = iid.split('@'); const m = db.items.find((x) => x.id === sid);
+        if (m) { m.skip = [...m.skip, day]; save(); return; }
+      }
+      db.items = db.items.filter((x) => x.id !== iid); save();
+    },
     searchItems: async (q) => { const t = q.toLowerCase().split(/\s+/).filter(Boolean); return db.items.filter((i) => t.every((w) => `${i.title} ${i.location} ${i.notes}`.toLowerCase().includes(w))).slice(0, 50); },
     parseQuick: async (text) => parseQuick(text, todayKey(), settingsLen()),
     quickAdd: async (text, space) => {
@@ -92,7 +132,7 @@ export function sampleBackend(): Backend {
       const named = q.space ? db.spaces.find((s) => s.id === q.space || s.name.toLowerCase() === q.space) : undefined;
       const it: Item = { id: id(), kind: q.task ? 'task' : 'event', title: q.title || 'New event', calendar: 'local', space: named?.id ?? space, date: q.date, endDate: null,
         start: q.start, end: q.start === null ? null : Math.min(q.start + q.minutes, 1440), icon: q.task ? 'task' : 'meet', location: '', notes: '', tags: [], done: false,
-        estimate: q.task && q.minutes ? q.minutes : null, fromEmail: false, updated: Date.now() };
+        estimate: q.task && q.minutes ? q.minutes : null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null, remote: null };
       db.items.push(it); save(); return it;
     },
     newId: async () => id(),
@@ -108,7 +148,58 @@ export function sampleBackend(): Backend {
     deleteCountdown: async (cid) => { db.countdowns = db.countdowns.filter((c) => c.id !== cid); await ok(); },
     openLink: async (url) => { window.open(url, '_blank', 'noopener'); },
     openDataFolder: async () => {},
+    accounts: async () => db.accounts,
+    addCalDav: async (url, user, password, space) => {
+      await wait(300);
+      if (!/^https?:\/\//.test(url)) throw new Error('Type the server address, starting with https://.');
+      if (password === 'wrong') throw new Error('the server did not accept the user name or password');
+      const aid = id(), name = url.includes('icloud') ? 'iCloud' : url.includes('fastmail') ? 'Fastmail' : new URL(url).host;
+      const acc: Account = { id: aid, kind: 'caldav', name, url, user, space, synced: Date.now(), error: null };
+      db.accounts.push(acc);
+      const today = todayKey();
+      for (const [key, cname, color] of [['home', 'Home', '#C4314B'], ['family', 'Family', '#498205']]) {
+        const cid = `${aid}:${key}`;
+        db.calendars.push({ id: cid, name: cname, source: 'caldav', account: user, color, space, visible: true, readOnly: false, remote: `${url}${key}/` });
+        const title = key === 'home' ? 'Plumber visit' : 'Family dinner';
+        const day = addKey(today, key === 'home' ? 1 : 2);
+        db.items.push({ id: `${cid}~1`, kind: 'event', title, calendar: cid, space: null, date: day, endDate: null, start: H(key === 'home' ? 15 : 19), end: H(key === 'home' ? 16 : 21),
+          icon: key === 'home' ? 'home' : 'food', location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null,
+          remote: { uid: `${key}-1`, href: `${url}${key}/1.ics`, etag: '"1"', recurring: false } });
+      }
+      save(); return acc;
+    },
+    addIcs: async (url, name, space) => {
+      await wait(200);
+      if (!/^(https?|webcal):\/\//.test(url)) throw new Error('calendar links start with https:// or webcal://');
+      const aid = id(), acc: Account = { id: aid, kind: 'ics', name: name || 'Holidays', url, user: '', space, synced: Date.now(), error: null };
+      db.accounts.push(acc);
+      const cid = `${aid}:main`;
+      db.calendars.push({ id: cid, name: acc.name, source: 'ics', account: acc.name, color: null, space, visible: true, readOnly: true, remote: '' });
+      for (const [n, title] of [[3, 'Thanksgiving'], [31, 'Christmas Day']] as [number, string][]) {
+        db.items.push({ id: `${cid}~${n}`, kind: 'event', title, calendar: cid, space: null, date: addKey(todayKey(), n), endDate: null, start: null, end: null, icon: 'star', location: '', notes: '',
+          tags: [], done: false, estimate: null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null, remote: { uid: title, href: '', etag: '', recurring: false } });
+      }
+      save(); return acc;
+    },
+    importIcs: async (text, space) => {
+      const evs = readIcs(text);
+      if (!evs.length) throw new Error('No events found in that file.');
+      for (const e of evs) {
+        const iid = `local~${e.uid}`, it: Item = { id: iid, kind: 'event', title: e.title, calendar: 'local', space, date: e.date, endDate: null, start: e.start, end: e.end ?? (e.start === null ? null : e.start + 60),
+          icon: 'meet', location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null, remote: { uid: e.uid, href: '', etag: '', recurring: false } };
+        const i = db.items.findIndex((x) => x.id === iid); if (i >= 0) db.items[i] = it; else db.items.push(it);
+      }
+      save(); return evs.length;
+    },
+    removeAccount: async (aid) => {
+      db.accounts = db.accounts.filter((a) => a.id !== aid);
+      db.calendars = db.calendars.filter((c) => !c.id.startsWith(aid + ':'));
+      db.items = db.items.filter((i) => !i.calendar.startsWith(aid + ':'));
+      save();
+    },
+    syncNow: async () => { for (const a of db.accounts) a.synced = Date.now(); save(); return []; },
     onCommand: () => {},
+    onDataChanged: () => {},
     startCommand: () => new URLSearchParams(location.search).get('cmd'),
   };
 }

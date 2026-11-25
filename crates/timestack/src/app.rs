@@ -30,6 +30,18 @@ pub struct AppState {
     pub store: Mutex<Store>,
     /// The data folder.
     pub data_dir: PathBuf,
+    /// Passwords and tokens.
+    pub secrets: Box<dyn timestack_os::Secrets>,
+}
+
+#[cfg(windows)]
+fn secrets() -> Box<dyn timestack_os::Secrets> {
+    Box::new(timestack_win::CredentialManager)
+}
+
+#[cfg(not(windows))]
+fn secrets() -> Box<dyn timestack_os::Secrets> {
+    Box::new(timestack_os::MemorySecrets::default())
 }
 
 impl AppState {
@@ -85,7 +97,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             show_window(app, quick.then_some("quick"));
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .manage(AppState { store: Mutex::new(store), data_dir: dir })
+        .manage(AppState { store: Mutex::new(store), data_dir: dir, secrets: secrets() })
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
             commands::ready,
@@ -109,9 +121,16 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::delete_countdown,
             commands::open_link,
             commands::open_data_folder,
+            commands::accounts,
+            commands::add_caldav,
+            commands::add_ics,
+            commands::import_ics,
+            commands::remove_account,
+            commands::sync_now,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;
+            crate::sync::start(app.handle().clone());
             sync_autostart(app.handle(), settings.autostart);
             if open_window {
                 show_window(app.handle(), None);

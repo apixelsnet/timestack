@@ -133,6 +133,9 @@ pub struct Calendar {
     /// Events cannot be changed in TimeStack.
     #[serde(default)]
     pub read_only: bool,
+    /// Its address on the server (CalDAV collection URL); empty for local.
+    #[serde(default)]
+    pub remote: String,
 }
 
 const fn yes() -> bool {
@@ -151,6 +154,7 @@ pub fn local_calendar() -> Calendar {
         space: None,
         visible: true,
         read_only: false,
+        remote: String::new(),
     }
 }
 
@@ -205,9 +209,66 @@ pub struct Item {
     /// Last change, Unix milliseconds.
     #[serde(default)]
     pub updated: i64,
+    /// How it repeats, as an iCalendar RRULE value such as `FREQ=WEEKLY;BYDAY=MO`.
+    #[serde(default)]
+    pub repeat: Option<String>,
+    /// Days of a repeating item that were removed.
+    #[serde(default)]
+    pub skip: Vec<Date>,
+    /// For one time of a repeating item: the item that repeats.
+    #[serde(default)]
+    pub series: Option<Id>,
+    /// Where the item lives on a calendar server, for items that sync.
+    #[serde(default)]
+    pub remote: Option<Remote>,
+}
+
+/// An item's place on a calendar server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Remote {
+    /// The event's iCalendar UID.
+    pub uid: String,
+    /// Its address on the server (CalDAV href or provider ID).
+    #[serde(default)]
+    pub href: String,
+    /// Its version on the server (ETag), for safe writes.
+    #[serde(default)]
+    pub etag: String,
+    /// One time of an event that repeats on the server; changed there, not here.
+    #[serde(default)]
+    pub recurring: bool,
 }
 
 impl Item {
+    /// A new event with only the required parts set.
+    #[must_use]
+    pub fn new(id: Id, title: impl Into<String>, calendar: CalendarId, date: Date) -> Self {
+        Self {
+            id,
+            kind: ItemKind::Event,
+            title: title.into(),
+            calendar,
+            space: None,
+            date,
+            end_date: None,
+            start: None,
+            end: None,
+            icon: Icon::Meet,
+            location: String::new(),
+            notes: String::new(),
+            tags: Vec::new(),
+            done: false,
+            estimate: None,
+            from_email: false,
+            updated: 0,
+            repeat: None,
+            skip: Vec::new(),
+            series: None,
+            remote: None,
+        }
+    }
+
     /// Minutes the item takes on its day; 0 for all-day items.
     #[must_use]
     pub fn minutes(&self) -> u16 {
@@ -306,25 +367,9 @@ mod tests {
 
     #[test]
     fn items_span_days() {
-        let mut it = Item {
-            id: Id::from_string("i"),
-            kind: ItemKind::Event,
-            title: "Tokyo".into(),
-            calendar: CalendarId::local(),
-            space: None,
-            date: date(2026, 12, 3),
-            end_date: Some(date(2026, 12, 9)),
-            start: None,
-            end: None,
-            icon: Icon::Travel,
-            location: String::new(),
-            notes: String::new(),
-            tags: vec![],
-            done: false,
-            estimate: None,
-            from_email: false,
-            updated: 0,
-        };
+        let mut it = Item::new(Id::from_string("i"), "Tokyo", CalendarId::local(), date(2026, 12, 3));
+        it.end_date = Some(date(2026, 12, 9));
+        it.icon = Icon::Travel;
         assert!(it.is_on(date(2026, 12, 5)), "inside the trip");
         assert!(!it.is_on(date(2026, 12, 10)), "after the trip");
         it.start = Some(600);
