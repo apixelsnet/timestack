@@ -164,8 +164,54 @@ pub struct Loopback {
     pub redirect: String,
 }
 
-const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>TimeStack</title><body style=\"font-family:Segoe UI,system-ui;padding:48px\"><h1 style=\"font-weight:600\">You're signed in</h1><p>You can close this tab and go back to TimeStack.</p></body>";
-const FAIL_PAGE: &str = "<!doctype html><meta charset=utf-8><title>TimeStack</title><body style=\"font-family:Segoe UI,system-ui;padding:48px\"><h1 style=\"font-weight:600\">Sign-in did not finish</h1><p>Go back to TimeStack and try again.</p></body>";
+/// The page the browser shows after the redirect, in the window's look
+/// (docs/features/11-design.md): the lock screen's layout, a 56 px tile,
+/// a 28 px title, Fluent neutrals, light or dark as Windows is set.
+macro_rules! page {
+    ($tile:literal, $icon:literal, $title:literal, $body:literal) => {
+        concat!(
+            "<!doctype html><html lang=en><meta charset=utf-8>",
+            "<meta name=viewport content=\"width=device-width,initial-scale=1\"><title>TimeStack</title><style>",
+            ":root{--bg:#F3F3F3;--fg:#1B1B1B;--muted:#5C5C5C;--accent:#005FB8;--on-accent:#FFFFFF;",
+            "--danger:#C42B1C;--on-danger:#FFFFFF;color-scheme:light dark}",
+            "@media (prefers-color-scheme:dark){:root{--bg:#202020;--fg:#FFFFFF;--muted:#C5C5C5;",
+            "--accent:#60CDFF;--on-accent:#000000;--danger:#FF99A4;--on-danger:#000000}}",
+            "html,body{height:100%;margin:0}",
+            "body{display:grid;place-items:center;background:var(--bg);color:var(--fg);",
+            "font:14px/1.45 \"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;-webkit-font-smoothing:antialiased}",
+            "main{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:32px;max-width:440px}",
+            ".tile{width:56px;height:56px;border-radius:8px;display:grid;place-items:center;",
+            "background:var(--accent);color:var(--on-accent)}",
+            ".tile.bad{background:var(--danger);color:var(--on-danger)}",
+            "h1{margin:8px 0 0;font:600 28px/1.25 \"Segoe UI Variable Display\",\"Segoe UI\",system-ui,sans-serif;",
+            "letter-spacing:-.4px}",
+            "p{margin:0;color:var(--muted)}",
+            "</style><main><div class=\"tile",
+            $tile,
+            "\"><svg width=28 height=28 viewBox=\"0 0 16 16\" fill=none stroke=currentColor stroke-width=1.5 ",
+            "stroke-linecap=round stroke-linejoin=round aria-hidden=true>",
+            $icon,
+            "</svg></div><h1>",
+            $title,
+            "</h1><p>",
+            $body,
+            "</p></main>"
+        )
+    };
+}
+
+const DONE_PAGE: &str = page!(
+    "",
+    "<path d=\"m3.5 8.5 3 3 6-7\"/>",
+    "You are signed in",
+    "Your calendars and mail appear in TimeStack in a moment. You can close this tab."
+);
+const FAIL_PAGE: &str = page!(
+    " bad",
+    "<path d=\"M8 4v5\"/><path d=\"M8 11.75v.25\"/>",
+    "Sign-in did not finish",
+    "Go back to TimeStack and try again. You can close this tab."
+);
 
 impl Loopback {
     /// Listens on a free port.
@@ -297,6 +343,7 @@ mod tests {
         let _ = http.get(format!("{redirect}favicon.ico")).send().await;
         let page = http.get(format!("{redirect}?state=s1&code=c-42")).send().await.unwrap().text().await.unwrap();
         assert!(page.contains("signed in"), "done page");
+        assert!(page.contains("prefers-color-scheme:dark"), "done page follows the Windows theme");
         assert_eq!(task.await.unwrap().unwrap(), "c-42", "code returned");
 
         let lb = Loopback::bind().await.unwrap();

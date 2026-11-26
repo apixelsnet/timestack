@@ -113,7 +113,7 @@
     try {
       const a = await backend.signIn(pick, space || null);
       await reloadData();
-      toast(`Signed in to ${a.name} as ${a.user}. Your calendars are syncing.`);
+      toast(`Signed in to ${a.name}${a.user ? ` as ${a.user}` : ''}. Its calendars and mail are syncing.`);
       close();
     } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'Sign-in did not finish.'; } finally { busy = false; }
   }

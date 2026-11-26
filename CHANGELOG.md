@@ -4,6 +4,12 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Fixed
+- **Google and Microsoft sign-in** no longer stays on "Waiting for the browser…" after the browser says you are signed in. The account is added at once and its calendars and mail sync after; the first sync of a large mailbox can take a few minutes, and Settings › Accounts shows "Not synced yet" until it ends. An account is never synced twice at the same time.
+
+### Changed
+- The page your browser shows after signing in now has TimeStack's look, light or dark as Windows is set.
+
 ## 0.2.0 (2026-11-25)
 
 ### Added

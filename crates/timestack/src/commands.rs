@@ -321,7 +321,10 @@ pub async fn sync_now(app: tauri::AppHandle) -> Res<Vec<String>> {
     Ok(sync::sync_all(&app).await)
 }
 
-/// Signs in to Google or Microsoft in the browser and syncs the new account.
+/// Signs in to Google or Microsoft in the browser and adds the account.
+/// Returns once the account is saved: the first sync (calendars and up to
+/// 2000 recent messages) can take minutes, so it runs on its own and the
+/// window hears `data-changed` when it ends; a problem shows under the account.
 #[tauri::command]
 pub async fn sign_in(app: tauri::AppHandle, provider: String, space: Option<SpaceId>) -> Res<Account> {
     let kind = match provider.as_str() {
@@ -330,7 +333,10 @@ pub async fn sign_in(app: tauri::AppHandle, provider: String, space: Option<Spac
         _ => return Err("Unknown provider.".to_owned()),
     };
     let account = crate::providers::sign_in(&app, kind, space).await?;
-    sync::sync_account(&app, account.clone()).await?;
+    let first = account.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = sync::sync_account(&app, first).await;
+    });
     Ok(account)
 }
 
