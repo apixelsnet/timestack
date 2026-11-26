@@ -32,7 +32,7 @@ test('spaces: rename, color, add, reorder, delete and undo', async ({ app }) => 
   await expect(app.getByRole('button', { name: 'Reorder Health' })).toBeFocused();
   await app.getByRole('button', { name: 'Delete Health' }).click();
   await expect(app.locator('.spc', { hasText: 'Health' })).toHaveCount(0);
-  await app.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await app.locator('.toast:not([inert])').getByRole('button', { name: 'Undo' }).click();
   await expect(app.locator('.sname').nth(2)).toHaveValue('Health');
   await app.getByRole('button', { name: 'Delete Health' }).click();
   await expect(app.locator('.spc', { hasText: 'Health' })).toHaveCount(0);
@@ -66,7 +66,7 @@ test('text size and 12-hour time apply', async ({ app }) => {
 test('a test reminder can be sent', async ({ app }) => {
   await settings(app, 'Notifications');
   await app.getByRole('button', { name: 'Send a test reminder' }).click();
-  await expect(app.locator('.toast')).toContainText('Sent a test reminder');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Sent a test reminder');
 });
 
 test('event reminders and the morning digest turn off from their own dropdown', async ({ app }) => {

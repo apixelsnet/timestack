@@ -39,7 +39,7 @@ test('new event from the editor, edit and delete with undo', async ({ app }) => 
   await expect(app.locator('.detail h4')).toHaveText('Board meeting (moved)');
   await app.locator('.detail').getByRole('button', { name: 'Delete' }).click();
   await expect(ev).toHaveCount(0);
-  await app.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await app.locator('.toast:not([inert])').getByRole('button', { name: 'Undo' }).click();
   await expect(app.locator('button.ev', { hasText: 'Board meeting (moved)' })).toBeVisible();
 });
 
@@ -54,7 +54,7 @@ test('dragging moves an event by a day and an hour', async ({ app }) => {
   await app.mouse.down();
   await app.mouse.move(box.x + 20 + (col?.width ?? 150), box.y + 8 + 46, { steps: 6 });
   await app.mouse.up();
-  await expect(app.locator('.toast')).toContainText('Moved “Lunch with Sam” to Wed, Nov 25, 13:30');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Moved “Lunch with Sam” to Wed, Nov 25, 13:30');
 });
 
 test('type chips, lenses and search filter the calendar', async ({ app }) => {
@@ -88,5 +88,5 @@ test('dragging the bottom edge changes the end', async ({ app }) => {
   await app.mouse.down();
   await app.mouse.move(box.x + 20, box.y + box.height - 2 + 46, { steps: 5 });
   await app.mouse.up();
-  await expect(app.locator('.toast')).toContainText('“Lunch with Sam” now ends at 14:30');
+  await expect(app.locator('.toast:not([inert])')).toContainText('“Lunch with Sam” now ends at 14:30');
 });

@@ -12,5 +12,5 @@ test('Check for updates shows Update available with what is new, and installs', 
   await expect(app.locator('.srow', { hasText: 'Check for updates' })).toContainText('TimeStack 0.2.0 is available.');
   await app.getByRole('button', { name: 'Check for updates' }).click();
   await app.getByRole('button', { name: 'Download and install' }).click();
-  await expect(app.locator('.toast')).toContainText('TimeStack 0.2.0 is installed.');
+  await expect(app.locator('.toast:not([inert])')).toContainText('TimeStack 0.2.0 is installed.');
 });

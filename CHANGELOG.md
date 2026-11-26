@@ -18,6 +18,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Navigation**: the selected section and Settings page get a Windows 11 accent pill that grows in and an accent icon; icons move a little on hover (the gear turns, the bell rings, the Insights bars rise) and not at all with Reduce motion. The Settings gear is redrawn evenly, and the keyboard and sliders icons are centered.
 
 ### Fixed
+- **Dialogs** opened right after another one closes, such as **Addresses** just after adding a mailbox, now show what was asked for instead of bringing back the dialog that was closing.
 - **Ollama**: Check connection no longer says the model is missing when **Model** is left empty or typed without its tag (`llama3.2` for `llama3.2:latest`), as Ollama lists every model with its tag.
 - **iCloud Mail with your own domain**: Add a mailbox has a **Sign-in name** for when the server signs in with another name than the email address. iCloud signs in only with your `@icloud.com` address, so an address on your own domain was refused; now it signs in with the `@icloud.com` address and sends from yours. Settings › Accounts shows the sign-in name under the mailbox.
 - **Adding a mailbox** no longer waits for its first sync: the dialog closes once the mailbox signs in, and the mail arrives after.

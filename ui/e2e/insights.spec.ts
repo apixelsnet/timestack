@@ -52,7 +52,7 @@ test('Insights shows the week the items make, and moves overdue tasks', async ({
   if (await overdue.count()) {
     const title = (await overdue.locator('.tt').textContent()) ?? '';
     await overdue.getByRole('button', { name: 'Move to today' }).click();
-    await expect(app.locator('.toast')).toContainText(`Moved “${title}” to today.`);
+    await expect(app.locator('.toast:not([inert])')).toContainText(`Moved “${title}” to today.`);
     await expect(app.locator('.od li', { hasText: title })).toHaveCount(0);
   }
 });

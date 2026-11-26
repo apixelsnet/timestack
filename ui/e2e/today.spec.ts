@@ -21,7 +21,7 @@ test('a free gap plans a task into it', async ({ app }) => {
   await expect(plan).toContainText('Plan');
   const title = (await plan.textContent())?.match(/“(.+)”/)?.[1] ?? '';
   await plan.click();
-  await expect(app.locator('.toast')).toContainText(`Planned “${title}”`);
+  await expect(app.locator('.toast:not([inert])')).toContainText(`Planned “${title}”`);
   await expect(app.locator('.tl-card', { hasText: title })).toBeVisible();
 });
 
@@ -56,7 +56,7 @@ test('the focus timer runs, pauses and counts minutes', async ({ app }) => {
   await app.clock.runFor(10_000);
   await expect(app.locator('.fbig b')).toHaveText('24:00');
   await app.getByRole('button', { name: 'Stop' }).click();
-  await expect(app.locator('.toast')).toContainText('Focus stopped after 1 minute');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Focus stopped after 1 minute');
   await expect(app.locator('.win', { hasText: 'focus time' })).toContainText('1 m');
 });
 

@@ -65,7 +65,7 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   // Backups: too short a password is refused, then backups turn on.
   await page.getByLabel('Backup password', { exact: true }).fill('short');
   await page.getByRole('button', { name: 'Turn on backups' }).click();
-  await expect(page.locator('.toast')).toContainText('at least 8 characters');
+  await expect(page.locator('.toast:not([inert])')).toContainText('at least 8 characters');
   await page.getByLabel('Backup password', { exact: true }).fill('a long backup password');
   await page.getByRole('button', { name: 'Turn on backups' }).click();
   await expect(page.getByText(/Backups are on/)).toBeVisible();
@@ -107,7 +107,7 @@ test('someone with another PC imports their settings, then signs in to accounts'
   const file = { timestack: 'settings', version: 1, exported: '2026-11-24', settings: { theme: 'dark', appLock: true, autostart: false }, spaces: [{ id: 'health', name: 'Health', color: '#498205', schedule: [null, null, null, null, null, null, null], hold: false, goalHours: 3 }] };
   await page.getByLabel('Settings file').setInputFiles({ name: 'TimeStack settings 2026-11-24.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
   await expect(page.getByRole('heading', { name: 'Calendars and mail' })).toBeVisible();
-  await expect(page.locator('.toast')).toContainText('Now sign in to your accounts');
+  await expect(page.locator('.toast:not([inert])')).toContainText('Now sign in to your accounts');
   await expect(page.locator('.titlebar .spaces')).toContainText('Health');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
@@ -117,7 +117,7 @@ test('someone with another PC is sent to restore a backup', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Bring your things from another PC' })).toBeVisible();
   await page.getByRole('button', { name: 'Restore a backup' }).click();
   await expect(page.getByRole('heading', { name: 'Backup and restore' })).toBeVisible();
-  await expect(page.locator('.toast')).toContainText('Choose the folder with your backups');
+  await expect(page.locator('.toast:not([inert])')).toContainText('Choose the folder with your backups');
 });
 
 test('shortcuts wait until setup is done', async ({ page }) => {

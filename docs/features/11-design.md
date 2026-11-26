@@ -80,3 +80,9 @@ Code: `ui/src/components/Help.svelte`, the texts in `ui/src/lib/help.ts`, the `h
 
 Verified: in Chromium on the sample (1440 × 900): the tips in Add a mailbox (nine) and Settings › AI with Ollama (four), the Password tip above the dialog unclipped, Esc closing the tip while the dialog stays, the Calendar's Show only tip in the dark theme solid after its fade; `npm run check`, `npm run build`; e2e 66 pass. The two that fail (the focus timer's toast, the Addresses dialog in mail.spec) fail the same way on main without this change. Tests that find a field by its label now match it exactly, as the tip's name contains the field's name.
 Not verified: in the exe (WebView2) on this PC; with a screen reader.
+
+## Result (2026-11-26) — a dialog opened while another closes
+Code: the `Dialogs` mount in `ui/src/App.svelte`. Opening a dialog during the last one's closing animation (120 ms) brought the closing dialog back, as Svelte resumes a leaving block and `Dialogs` reads `app.dialog` once; for example Addresses right after Add mailbox showed Add a mailbox again. The dialog is now keyed on `app.dialog`, so each one starts fresh while the old one fades out.
+- E2E tests find a toast as `.toast:not([inert])`: a toast that is leaving stays in the page, marked `inert`, for its fade-out, and two toasts at once broke strict locators.
+Verified: e2e 68 pass, and 136 of 136 with each test run twice; `npm run check`.
+Not verified: in the exe on this PC.
