@@ -6,6 +6,7 @@
 //! Feature doc: docs/features/01-foundation.md
 
 pub mod account;
+pub mod channel;
 pub mod color;
 pub mod day;
 pub mod id;

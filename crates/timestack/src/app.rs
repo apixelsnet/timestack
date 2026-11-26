@@ -73,8 +73,15 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Before the log or the database opens a file in the folder.
+    let carried = paths::carry_over(&dir);
     let _log = init_logging(&dir);
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "start");
+    match carried {
+        Ok(Some(from)) => tracing::info!("data taken over from {}", from.display()),
+        Ok(None) => {}
+        Err(e) => tracing::warn!("data of the other channel not taken over: {e:#}"),
+    }
     match start(args, dir) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

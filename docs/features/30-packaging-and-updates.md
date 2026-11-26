@@ -61,3 +61,14 @@ Code: `Version` and `Stage` in `crates/timestack-core/src/update.rs`, `wanted` i
 Verified: core unit tests (order, reading and writing, refused forms); the script on this repository (`auto`, `beta`: 0.2.0-beta.1) and on a scratch repository (beta.1, beta.2, a repeated beta refused, rc.1, beta and alpha after an rc refused, rc.2, 0.2.0 from an rc with no new commits, pushed pre-release and release tags, nothing to release after 0.2.0); the workflow file parses.
 Not verified: a release run building a pre-release (the next one).
 
+## Result (2026-11-26) — release and preview data
+Code: `crates/timestack-core/src/channel.rs` (`Channel`, `DataMark`, `Folder`, `take_other`), `system_dir`, `carry_over` in `crates/timestack/src/paths.rs`, its call in `run` in `crates/timestack/src/app.rs`, the backup names in `crates/timestack/src/backup.rs`, the data section of `build/installer.nsi`, Get preview builds in Settings › About.
+- A release keeps its data in `%LOCALAPPDATA%\TimeStack`, a pre-release in `%LOCALAPPDATA%\TimeStack Preview` (`timestack-preview` on Linux, `TimeStack Preview` on macOS). The build's own version decides; a portable copy and `TIMESTACK_DATA_DIR` are not split.
+- Each folder has `last-start.txt`: the version that last started on it and when. On start, before the log or the database opens, a build takes a copy of the other folder (without its logs) when its own has no database or was used less recently, unless a newer build last used the other. So updating from a release to a pre-release, or from a pre-release to the next release, keeps the data; installing an older release by hand opens the data it had before; the most recently used folder is the one carried on. The folder replaced is kept once as `<folder>.previous`; a failed copy puts it back.
+- Both channels use the same keys in Credential Manager (the database key and account tokens), so a copied database opens and accounts stay signed in; removing an account in one removes its token for both. The WebView2 profile (the last view and space, focus minutes) is shared.
+- Backups are named `TimeStack backup …` or `TimeStack Preview backup …`; each channel lists, restores and removes only its own, so Keep in one never deletes the other's.
+- Uninstalling with "Also delete my TimeStack data" removes both folders and their `.previous` copies.
+
+Verified: core unit tests (channels and names, notes read back, which folder is taken: first preview, next release, older release, most recent wins, data from before notes); exe tests on scratch folders (release to preview to release with the logs left behind and one `.previous`; an older release keeps its own; nothing to take); the remote build.
+Not verified: a real update from a release to a pre-release on this PC (no pre-release is published yet).
+

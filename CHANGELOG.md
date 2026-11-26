@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Fixed
+- **Pre-releases no longer change the release's data**: a pre-release keeps its own copy of your data in `%LOCALAPPDATA%\TimeStack Preview`, made from the release's data when it first starts. Updating to the next release continues from the pre-release's data; going back to an older release by installing it opens the data it had before. Backups from a pre-release are named `TimeStack Preview backup …`, and each kind removes only its own, so a pre-release's Keep no longer deletes release backups.
 - **Google and Microsoft sign-in** no longer stays on "Waiting for the browser…" after the browser says you are signed in. The account is added at once and its calendars and mail sync after; the first sync of a large mailbox can take a few minutes, and Settings › Accounts shows "Not synced yet" until it ends. An account is never synced twice at the same time.
 
 ### Changed
