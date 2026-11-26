@@ -41,3 +41,13 @@ Code: `crates/timestack-core/src/net.rs` (the rules), `imap::Server::parse` and 
 
 Verified: unit tests (loopback, private and public addresses, bare hosts, providers; plain IMAP and SMTP refused to another machine; credentials in the address refused without being repeated); e2e on the sample (the Gmail preset and its hints, the private-link note); the release exe end to end, 43 of 43 (plain IMAP to another server refused before connecting; the LAN test server with the test switch).
 Not verified: Gmail with a real app password; iCloud Mail with a real app-specific password.
+
+## Result (2026-11-26) — sign-in name
+Code: `login` and `sign_in_name` on `Account` in `crates/timestack-core/src/account.rs`; `NewMailbox` and `add_imap` in `crates/timestack/src/mail.rs` (IMAP, IDLE and SMTP sign in with `sign_in_name`; the address stays the sender); `add_imap` in `crates/timestack/src/commands.rs`; Sign-in name in `ui/src/components/Dialogs.svelte`; the account row in `ui/src/views/Settings.svelte`.
+- Add a mailbox has **Sign-in name** (placeholder "Same as the email address"). Empty, or the same as the address, means the address. iCloud Mail with an iCloud+ custom domain needs it: iCloud refused `me@own-domain` as the sign-in name ("the mail server did not accept the user name or password"); it signs in with the `@icloud.com` address while mail is sent from the domain address. The iCloud Mail hint says so. Settings › Accounts shows "(signs in as …)".
+- Accounts are JSON records, so older ones read an empty `login`; no migration.
+- The command returns once the mailbox signs in; the first sync runs on its own (as Google and Microsoft sign-in do), instead of keeping the dialog on "Connecting…" while up to 2000 messages are read.
+- The dialog's subtitle for a mailbox now says the password is kept in Windows Credential Manager (it said sign-in opens in the browser).
+
+Verified: core unit test (an older record has no login; the login is used to sign in, the address stays); e2e on the sample (the iCloud hint and subtitle, a mailbox with a sign-in name shows it; all 67 pass); the remote build.
+Not verified: iCloud with a real custom domain address from this PC (the owner's account).

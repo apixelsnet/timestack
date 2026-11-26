@@ -70,6 +70,8 @@ export interface Account {
   error: string | null;
   mail: boolean;
   smtp: string;
+  /** IMAP: the sign-in name when it is not the email address. */
+  login?: string;
 }
 
 export interface Calendar {

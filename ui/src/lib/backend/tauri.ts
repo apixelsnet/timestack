@@ -40,7 +40,7 @@ export function tauriBackend(): Backend {
     syncNow: () => invoke('sync_now'),
     testReminder: () => invoke('test_reminder'),
     signIn: (provider, space) => invoke('sign_in', { provider, space }),
-    addImap: (name, address, password, imap, smtp, space) => invoke('add_imap', { name, address, password, imap, smtp, space }),
+    addImap: (name, address, login, password, imap, smtp, space) => invoke('add_imap', { mailbox: { name, address, login, password, imap, smtp, space } }),
     mailList: (q) => invoke('mail_list', { ...q }),
     mailCounts: (accounts) => invoke('mail_counts', { accounts }),
     mailBody: (id) => invoke('mail_body', { id }),

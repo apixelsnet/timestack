@@ -74,7 +74,7 @@
   const MAIL: [string, string, string, string, string][] = [
     ['fastmail', 'Fastmail', 'imaps://imap.fastmail.com:993', 'smtps://smtp.fastmail.com:465', 'Make an app password in Fastmail under Settings › Privacy & Security.'],
     ['gmail', 'Gmail (app password)', 'imaps://imap.gmail.com:993', 'smtps://smtp.gmail.com:465', 'Gmail needs 2-Step Verification on, then an app password from myaccount.google.com/apppasswords. Your Google password does not work here.'],
-    ['icloud', 'iCloud Mail', 'imaps://imap.mail.me.com:993', 'smtp://smtp.mail.me.com:587', 'Use an app-specific password from account.apple.com (Sign-In and Security), not your Apple Account password.'],
+    ['icloud', 'iCloud Mail', 'imaps://imap.mail.me.com:993', 'smtp://smtp.mail.me.com:587', 'Use an app-specific password from account.apple.com (Sign-In and Security), not your Apple Account password. For an address on your own domain, type your @icloud.com address as the sign-in name.'],
     ['yahoo', 'Yahoo Mail', 'imaps://imap.mail.yahoo.com:993', 'smtps://smtp.mail.yahoo.com:465', 'Make an app password in Yahoo under Account security.'],
     ['other', 'Another server', 'imaps://', 'smtps://', 'Use an app password where the service offers one.'],
   ];
@@ -82,6 +82,7 @@
   let mailSvc = $state('fastmail');
   let mName = $state('');
   let mAddr = $state('');
+  let mLogin = $state('');
   let mPw = $state('');
   let mImap = $state(MAIL[0][2]);
   let mSmtp = $state(MAIL[0][3]);
@@ -99,7 +100,7 @@
     err = ''; busy = true;
     try {
       if (!mAddr.includes('@') || !mPw) { err = 'Type the email address and the password.'; return; }
-      const a = await backend.addImap(mName.trim(), mAddr.trim(), mPw, mImap.trim(), mSmtp.trim(), space || null);
+      const a = await backend.addImap(mName.trim(), mAddr.trim(), mLogin.trim(), mPw, mImap.trim(), mSmtp.trim(), space || null);
       await reloadData();
       const { loadMail } = await import('../lib/state.svelte');
       await loadMail();
@@ -160,7 +161,7 @@
       <div class="modal-b"><p style="margin:0">Delete only this time, or every time?</p></div>
     {:else}
       <div class="modal-h"><div><h3 id="dlgT">{pick === 'imap' ? 'Add a mailbox' : pick === 'caldav' ? 'Add a CalDAV account' : pick === 'ics' ? 'Subscribe to a calendar link' : pick === 'file' ? 'Import a calendar file' : 'Add an account'}</h3>
-        <p>{pick === 'caldav' ? 'The password is kept in Windows Credential Manager.' : pick === 'ics' ? 'Holidays, sports, school terms: anything with a .ics or webcal link.' : pick === 'file' ? 'An .ics file exported from another calendar.' : 'Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager.'}</p></div></div>
+        <p>{pick === 'caldav' || pick === 'imap' ? 'The password is kept in Windows Credential Manager.' : pick === null ? 'Google and Microsoft open their sign-in page in your browser. Passwords and tokens are kept in Windows Credential Manager.' : pick === 'ics' ? 'Holidays, sports, school terms: anything with a .ics or webcal link.' : pick === 'file' ? 'An .ics file exported from another calendar.' : 'Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager.'}</p></div></div>
       <div class="modal-b">
         {#if pick === null}
           {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => go(k)}><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl">›</div></button>{/each}
@@ -168,7 +169,8 @@
           <div class="form">
             <label for="m-svc">Service</label><select id="m-svc" class="ssel" value={mailSvc} onchange={(e) => setMail((e.target as HTMLSelectElement).value)}>{#each MAIL as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
             <label for="m-name">Name</label><input id="m-name" class="sinput" bind:value={mName} placeholder="Personal" />
-            <label for="m-addr">Email address</label><input id="m-addr" class="sinput" bind:value={mAddr} autocomplete="username" placeholder="name@example.com" />
+            <label for="m-addr">Email address</label><input id="m-addr" class="sinput" bind:value={mAddr} autocomplete="email" placeholder="name@example.com" />
+            <label for="m-login">Sign-in name</label><input id="m-login" class="sinput" bind:value={mLogin} autocomplete="username" placeholder="Same as the email address" />
             <label for="m-pw">Password</label><input id="m-pw" class="sinput" type="password" bind:value={mPw} autocomplete="current-password" />
             <label for="m-imap">Incoming</label><input id="m-imap" class="sinput" bind:value={mImap} />
             <label for="m-smtp">Outgoing</label><input id="m-smtp" class="sinput" bind:value={mSmtp} />
