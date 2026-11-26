@@ -126,7 +126,7 @@ impl Client {
             207 | 200 => {}
             s => return Err(CalendarError::Status(s)),
         }
-        let text = resp.text().await?;
+        let text = crate::read_text(resp, crate::MAX_CALENDAR_BYTES).await?;
         xml::parse(&text).ok_or_else(|| CalendarError::Parse("not a WebDAV answer".into()))
     }
 

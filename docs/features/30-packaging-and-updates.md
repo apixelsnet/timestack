@@ -78,3 +78,10 @@ Code: `[profile.release]` in `Cargo.toml`.
 
 Verified: the remote build; sizes measured from its output.
 Not verified: speed measured side by side.
+
+## Result (2026-11-26) — downloads stop at their limit
+Code: `fetch` in `crates/timestack/src/update.rs`.
+- `release.toml`, its signature and the program were checked against their size limits only after the whole file was downloaded. Now a declared length over the limit is refused at once, and the download stops as soon as it passes the limit.
+
+Verified: the remote build; code review.
+Not verified: a test against an oversized release address (the exe's tests do not run on the Linux build).

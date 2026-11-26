@@ -111,6 +111,9 @@ impl Provider {
     }
 }
 
+/// The most read from one answer of an AI provider.
+const MAX_ANSWER_BYTES: usize = 8 << 20;
+
 /// A client for one provider.
 pub struct Ai {
     p: Provider,
@@ -163,9 +166,22 @@ impl Ai {
     }
 
     async fn send(&self, req: reqwest::RequestBuilder) -> Result<Value> {
-        let resp = self.auth(req).send().await?;
+        let mut resp = self.auth(req).send().await?;
         let status = resp.status().as_u16();
-        let body = resp.text().await?;
+        // The server address can be any the person typed: an answer is read
+        // only up to a limit, so it cannot fill the memory.
+        let too_large = || AiError::Answer(format!("the answer is larger than {} MB", MAX_ANSWER_BYTES >> 20));
+        if resp.content_length().is_some_and(|n| n > MAX_ANSWER_BYTES as u64) {
+            return Err(too_large());
+        }
+        let mut buf = Vec::new();
+        while let Some(chunk) = resp.chunk().await? {
+            if buf.len().saturating_add(chunk.len()) > MAX_ANSWER_BYTES {
+                return Err(too_large());
+            }
+            buf.extend_from_slice(&chunk);
+        }
+        let body = String::from_utf8_lossy(&buf);
         if !(200..300).contains(&status) {
             return Err(status_error(status, &body));
         }
@@ -509,5 +525,34 @@ mod tests {
             "http://localhost:1234/v1/",
             "slash added"
         );
+    }
+
+    #[tokio::test]
+    async fn an_answer_over_the_limit_is_refused() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut s = stream.unwrap();
+                let mut buf = vec![0u8; 65536];
+                let _ = s.read(&mut buf).unwrap();
+                // No length: the client has to stop while reading.
+                let _ = s.write_all(
+                    b"HTTP/1.1 200 OK
+Content-Type: application/json
+Connection: close
+
+",
+                );
+                let chunk = vec![b' '; 1 << 20];
+                for _ in 0..9 {
+                    if s.write_all(&chunk).is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        let e = with_base("openai", &base, Some("k")).check().await.unwrap_err();
+        assert!(e.to_string().contains("larger than 8 MB"), "refused: {e}");
     }
 }

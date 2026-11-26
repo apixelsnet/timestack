@@ -71,7 +71,7 @@ async fn fetch(src: &Source, name: &str, max: u64) -> Result<Vec<u8>, String> {
         Source::Folder(dir) => std::fs::read(dir.join(name)).map_err(|e| format!("{name}: {e}"))?,
         Source::Url(url) => {
             let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).build().map_err(|e| e.to_string())?;
-            let resp = http
+            let mut resp = http
                 .get(url.file(name))
                 .header(reqwest::header::USER_AGENT, concat!("TimeStack/", env!("CARGO_PKG_VERSION")))
                 .send()
@@ -80,7 +80,19 @@ async fn fetch(src: &Source, name: &str, max: u64) -> Result<Vec<u8>, String> {
             if !resp.status().is_success() {
                 return Err(format!("The release address answered {} for {name}.", resp.status().as_u16()));
             }
-            resp.bytes().await.map_err(|e| e.to_string())?.to_vec()
+            // Stopped at the limit while reading, not after: a release
+            // address that sends more cannot fill the memory.
+            if resp.content_length().is_some_and(|n| n > max) {
+                return Err(format!("{name} is too large."));
+            }
+            let mut data = Vec::new();
+            while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+                if u64::try_from(data.len().saturating_add(chunk.len())).unwrap_or(u64::MAX) > max {
+                    return Err(format!("{name} is too large."));
+                }
+                data.extend_from_slice(&chunk);
+            }
+            data
         }
     };
     if u64::try_from(data.len()).unwrap_or(u64::MAX) > max {

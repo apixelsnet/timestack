@@ -27,3 +27,11 @@ Not verified: a real Microsoft 365 or Outlook.com account; Outlook mail (14).
 ## Result (2026-11-25) — empty client IDs
 Code: `built_in` in `crates/timestack/src/providers.rs`. A build server passes an unset repository variable as an empty value; an empty client ID now counts as not set, so the dialog says sign-in is not set up instead of opening a sign-in that fails. Setting up the client ID: `docs/MAINTAINER-GUIDE.md`, part 5.
 Verified: a Rust test (unset, empty and blank values are not set; a client ID is).
+
+## Result (2026-11-26) — links stay on Graph
+Code: `same_origin` in `crates/timestack-calendar/src/lib.rs`, used by `graph::Client::delta` and To Do paging in `tasks.rs`; `own_link` in `crates/timestack-mail/src/graph.rs`.
+- `@odata.nextLink` and `@odata.deltaLink` come from the server's answers and the delta link is stored for the next sync. Each is now followed, with the access token, only when its scheme, host and port are the API's own; anything else fails with "the server pointed to another address; nothing was sent there". Before, any address was followed with the token.
+- Graph and token answers are read up to 16 MB and 1 MB.
+
+Verified: unit tests (another host, plain http, another port, a stored link elsewhere, not a link; all refused before sending); the remote build.
+Not verified: a real Microsoft account with this build.
