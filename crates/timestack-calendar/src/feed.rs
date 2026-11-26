@@ -38,7 +38,7 @@ pub async fn fetch(http: &reqwest::Client, url: &url::Url, etag: Option<&str>) -
         s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
         _ => {
             let tag = resp.headers().get(ETAG).and_then(|v| v.to_str().ok()).map(str::to_owned);
-            let body = resp.text().await?;
+            let body = crate::read_text(resp, crate::MAX_CALENDAR_BYTES).await?;
             if !body.contains("BEGIN:VCALENDAR") {
                 return Err(CalendarError::Parse("that address is not a calendar file".into()));
             }

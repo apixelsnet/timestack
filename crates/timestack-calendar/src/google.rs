@@ -166,7 +166,7 @@ impl Client {
         match resp.status().as_u16() {
             401 | 403 => Err(CalendarError::Auth),
             s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
-            _ => Ok(serde_json::from_str(&resp.text().await?)?),
+            _ => Ok(serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?),
         }
     }
 
@@ -242,7 +242,7 @@ impl Client {
             401 | 403 => Err(CalendarError::Auth),
             412 => Err(CalendarError::Conflict),
             s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
-            _ => Ok(serde_json::from_str(&resp.text().await?)?),
+            _ => Ok(serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?),
         }
     }
 
@@ -263,7 +263,7 @@ impl Client {
             401 | 403 => Err(CalendarError::Auth),
             s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
             _ => {
-                let v: serde_json::Value = serde_json::from_str(&resp.text().await?)?;
+                let v: serde_json::Value = serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?;
                 Ok(v.get("id").and_then(|i| i.as_str()).unwrap_or_default().to_owned())
             }
         }

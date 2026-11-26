@@ -52,7 +52,7 @@ impl Http {
         match resp.status().as_u16() {
             401 | 403 => Err(CalendarError::Auth),
             s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
-            _ => Ok(serde_json::from_str(&resp.text().await?)?),
+            _ => Ok(serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?),
         }
     }
 }
@@ -159,7 +159,10 @@ async fn microsoft(http: &Http, base: &url::Url) -> Result<Vec<Imported>> {
                     list: name.clone(),
                 });
             }
-            next = v.get("@odata.nextLink").and_then(Value::as_str).and_then(|l| url::Url::parse(l).ok());
+            next = match v.get("@odata.nextLink").and_then(Value::as_str) {
+                Some(l) => Some(crate::same_origin(base, l)?),
+                None => None,
+            };
         }
     }
     Ok(out)

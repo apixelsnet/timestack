@@ -91,6 +91,17 @@ impl Client {
         Self { http, base: base.to_owned(), token: token.to_owned() }
     }
 
+    /// A paging or delta link from the server, accepted only on the base
+    /// address's own origin (scheme, host and port), so the access token
+    /// that goes with it is never sent to another address.
+    fn own_link(&self, link: &str) -> Result<String> {
+        let (url, base) = (reqwest::Url::parse(link), reqwest::Url::parse(&self.base));
+        match (url, base) {
+            (Ok(u), Ok(b)) if u.origin() == b.origin() => Ok(u.into()),
+            _ => Err(MailError::Api("the server pointed to another address; nothing was sent there".into())),
+        }
+    }
+
     fn req(&self, method: reqwest::Method, url: &str) -> reqwest::RequestBuilder {
         let url = if url.starts_with("http") { url.to_owned() } else { format!("{}{url}", self.base) };
         self.http.request(method, url).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT)
@@ -103,7 +114,7 @@ impl Client {
     /// When the token is refused.
     pub async fn delta(&self, folder: &str, since: &str, link: Option<&str>) -> Result<Delta> {
         let mut url = match link {
-            Some(l) => l.to_owned(),
+            Some(l) => self.own_link(l)?,
             None => format!(
                 "{}me/mailFolders/{folder}/messages/delta?$select=id,isRead,flag&$filter=receivedDateTime+ge+{since}",
                 self.base
@@ -124,7 +135,7 @@ impl Client {
                 }
             }
             match (p.next, p.delta) {
-                (Some(n), _) => url = n,
+                (Some(n), _) => url = self.own_link(&n)?,
                 (None, Some(d)) => {
                     out.link = d;
                     return Ok(out);
@@ -143,7 +154,7 @@ impl Client {
         match resp.status().as_u16() {
             401 | 403 => Err(MailError::Token),
             s if !(200..300).contains(&s) => Err(MailError::Api(format!("the server answered {s}"))),
-            _ => Ok(resp.bytes().await?.to_vec()),
+            _ => crate::read_bytes(resp, crate::MAX_MIME_BYTES).await,
         }
     }
 
@@ -254,5 +265,14 @@ mod tests {
         let log = seen.lock().unwrap().join("\n");
         assert!(log.contains(r#"{"destinationId":"archive"}"#), "move body");
         assert!(log.contains("cmF3"), "send body is base64");
+    }
+
+    #[tokio::test]
+    async fn links_to_another_address_are_refused() {
+        let c = Client::new("t", "https://graph.microsoft.com/v1.0/").unwrap();
+        for link in ["https://elsewhere.example/delta", "http://graph.microsoft.com/v1.0/delta", "not a link"] {
+            let e = c.delta("inbox", "2026-08-26T00:00:00Z", Some(link)).await.unwrap_err();
+            assert!(e.to_string().contains("another address"), "{link} refused before sending: {e}");
+        }
     }
 }

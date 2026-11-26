@@ -197,7 +197,7 @@ impl Client {
             401 | 403 => Err(CalendarError::Auth),
             410 => Err(CalendarError::Status(410)),
             s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
-            _ => Ok(serde_json::from_str(&resp.text().await?)?),
+            _ => Ok(serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?),
         }
     }
 
@@ -231,7 +231,7 @@ impl Client {
     /// When the token is refused or the server cannot be reached.
     pub async fn delta(&self, calendar: &str, start: &str, end: &str, link: Option<&str>) -> Result<Delta> {
         let mut url = match link {
-            Some(l) => url::Url::parse(l)?,
+            Some(l) => crate::same_origin(&self.base, l)?,
             None => {
                 let mut u = self.base.join(&format!("me/calendars/{calendar}/calendarView/delta"))?;
                 u.query_pairs_mut().append_pair("startDateTime", start).append_pair("endDateTime", end);
@@ -249,7 +249,7 @@ impl Client {
                 }
             }
             match (p.next, p.delta) {
-                (Some(n), _) => url = url::Url::parse(&n)?,
+                (Some(n), _) => url = crate::same_origin(&self.base, &n)?,
                 (None, Some(d)) => {
                     out.link = d;
                     return Ok(out);
@@ -273,7 +273,7 @@ impl Client {
             401 | 403 => Err(CalendarError::Auth),
             409 | 412 => Err(CalendarError::Conflict),
             s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
-            _ => Ok(serde_json::from_str(&resp.text().await?)?),
+            _ => Ok(serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?),
         }
     }
 
@@ -294,7 +294,7 @@ impl Client {
             401 | 403 => Err(CalendarError::Auth),
             s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
             _ => {
-                let v: serde_json::Value = serde_json::from_str(&resp.text().await?)?;
+                let v: serde_json::Value = serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?;
                 Ok(v.get("id").and_then(|i| i.as_str()).unwrap_or_default().to_owned())
             }
         }
@@ -406,5 +406,18 @@ mod tests {
         assert!(b.remote.unwrap().recurring, "occurrence of a series");
         let body = body(&a, &TimeZone::UTC);
         assert_eq!(body["start"]["dateTime"], "2026-11-24T15:00:00", "body time");
+    }
+
+    #[tokio::test]
+    async fn links_to_another_address_are_refused() {
+        let base =
+            serve(vec![("calendarView/delta", r#"{"value":[],"@odata.nextLink":"https://elsewhere.example/steal"}"#.to_owned())]);
+        let c = Client::new("t", &base).unwrap();
+        let e = c.delta("C1", "a", "b", None).await.unwrap_err();
+        assert!(matches!(e, CalendarError::Unsafe(_)), "a next link elsewhere is refused: {e}");
+        let e = c.delta("C1", "a", "b", Some("https://elsewhere.example/delta")).await.unwrap_err();
+        assert!(matches!(e, CalendarError::Unsafe(_)), "a stored link elsewhere is refused: {e}");
+        let e = c.delta("C1", "a", "b", Some("http://127.0.0.1:1/delta")).await.unwrap_err();
+        assert!(matches!(e, CalendarError::Unsafe(_)), "another port is another address: {e}");
     }
 }

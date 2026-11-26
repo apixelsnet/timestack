@@ -19,6 +19,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Navigation**: the selected section and Settings page get a Windows 11 accent pill that grows in and an accent icon; icons move a little on hover (the gear turns, the bell rings, the Insights bars rise) and not at all with Reduce motion. The Settings gear is redrawn evenly, and the keyboard and sliders icons are centered.
 
 ### Fixed
+- **Security**: a calendar link, CalDAV server or AI server that sends an endless answer can no longer fill TimeStack's memory: answers are read up to a limit (32 MB for calendars) and cut off beyond it. An update file is cut off at its limit while downloading instead of after.
+- **Security**: Outlook calendar, Outlook mail and To Do follow the server's "next page" links only on Microsoft Graph's own address, so a link that points elsewhere can never receive the access token.
 - **Google and Microsoft accounts** no longer stop syncing until TimeStack restarts when renewing access never gets an answer: renewing now gives up after 30 seconds and tries again at the next sync.
 - **Dialogs** opened right after another one closes, such as **Addresses** just after adding a mailbox, now show what was asked for instead of bringing back the dialog that was closing.
 - **Ollama**: Check connection no longer says the model is missing when **Model** is left empty or typed without its tag (`llama3.2` for `llama3.2:latest`), as Ollama lists every model with its tag.

@@ -39,3 +39,10 @@ Code: `replace_calendar_items` in `crates/timestack-store/src/lib.rs`; `ensure_c
 
 Verified: store tests (see 01-foundation.md, 2026-11-26); the remote build.
 Not verified: an iCloud or Fastmail account syncing with the new build on this PC.
+
+## Result (2026-11-26) — answers read up to a limit
+Code: `read_text`, `MAX_CALENDAR_BYTES` in `crates/timestack-calendar/src/lib.rs`; `feed::fetch`, `caldav::Client::dav`.
+- A calendar link's address and a CalDAV server are typed by the person, so either can be hostile. Their answers are read up to 32 MB: a declared `Content-Length` over it is refused at once, and an answer without one is cut off while reading. The error says the answer is larger than 32 MB. Text is read as UTF-8, the iCalendar default (before, a `charset` in the header was honored).
+
+Verified: unit tests (within the limit; declared length over it; no length, stopped while reading); the remote build.
+Not verified: a real 32 MB calendar.

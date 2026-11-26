@@ -59,11 +59,34 @@ impl From<serde_json::Error> for MailError {
 /// The user agent sent with every web request.
 pub const USER_AGENT: &str = concat!("TimeStack/", env!("CARGO_PKG_VERSION"));
 
+/// The most read from one Gmail or Graph JSON answer: a whole message in
+/// base64 (Gmail takes up to 25 MB, and base64 adds a third) fits.
+pub(crate) const MAX_JSON_BYTES: usize = 64 << 20;
+/// The most read for one message's MIME (Outlook takes up to 150 MB).
+pub(crate) const MAX_MIME_BYTES: usize = 160 << 20;
+
+/// Reads an answer's bytes, at most `max`: a declared length over it is
+/// refused at once, and anything longer is cut off while reading.
+pub(crate) async fn read_bytes(mut resp: reqwest::Response, max: usize) -> Result<Vec<u8>> {
+    let too_large = || MailError::Api(format!("the answer is larger than {} MB", max >> 20));
+    if resp.content_length().is_some_and(|n| n > u64::try_from(max).unwrap_or(u64::MAX)) {
+        return Err(too_large());
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if buf.len().saturating_add(chunk.len()) > max {
+            return Err(too_large());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(buf)
+}
+
 pub(crate) async fn json<T: serde::de::DeserializeOwned>(resp: reqwest::Response) -> Result<T> {
     match resp.status().as_u16() {
         401 | 403 => Err(MailError::Token),
         s if !(200..300).contains(&s) => Err(MailError::Api(format!("the server answered {s}"))),
-        _ => Ok(serde_json::from_str(&resp.text().await?)?),
+        _ => Ok(serde_json::from_slice(&read_bytes(resp, MAX_JSON_BYTES).await?)?),
     }
 }
 

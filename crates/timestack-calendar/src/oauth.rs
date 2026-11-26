@@ -273,7 +273,7 @@ async fn token_request(http: &reqwest::Client, p: &Provider, form: &[(&str, &str
     }
     let resp = http.post(&p.token_url).header(reqwest::header::USER_AGENT, USER_AGENT).form(&form).send().await?;
     let status = resp.status().as_u16();
-    let text = resp.text().await?;
+    let text = crate::read_text(resp, crate::MAX_TOKEN_BYTES).await?;
     if status == 400 || status == 401 {
         return Err(if text.contains("invalid_grant") {
             CalendarError::Auth
