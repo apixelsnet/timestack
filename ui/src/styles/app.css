@@ -122,7 +122,7 @@ button{cursor:pointer}
 .card{border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); padding:16px}
 .card h3{margin:0 0 12px; font-size:13px; font-weight:600; color:var(--muted); display:flex; align-items:center; gap:8px; letter-spacing:.01em}
 .next{display:flex; gap:14px; align-items:center; flex-wrap:wrap; border-radius:var(--r-md); padding:16px; color:var(--fg);
-  background:linear-gradient(135deg, color-mix(in srgb, var(--c) 16%, var(--surface)), color-mix(in srgb, var(--c) 6%, var(--surface))); border:1px solid color-mix(in srgb, var(--c) 28%, transparent)}
+  background:var(--surface); border:1px solid var(--line)}
 .next .ico{width:44px; height:44px; border-radius:4px; display:grid; place-items:center; background:var(--c); color:var(--on-color); flex:none}
 .next .k{font-size:12px; font-weight:600; color:color-mix(in srgb, var(--c) 75%, var(--fg))}
 .next .t{font-family:var(--font-display); font-size:20px; font-weight:600; letter-spacing:-.3px; line-height:1.2}
@@ -137,7 +137,7 @@ button{cursor:pointer}
 .tl-row.nowrow{min-height:26px}
 .tl-row.nowrow .tl-time{color:var(--danger); padding-top:4px}
 .tl-row.nowrow .tl-rail i{top:6px; background:var(--danger); border-color:var(--danger)}
-.nowline{align-self:center; height:2px; background:linear-gradient(90deg,var(--danger),transparent)}
+.nowline{align-self:center; height:2px; background:var(--danger)}
 .tl-card{margin:4px 0; border-radius:8px; padding:9px 12px; display:flex; gap:10px; align-items:center; text-align:left; width:100%; border:1px solid color-mix(in srgb, var(--c) 24%, transparent); background:color-mix(in srgb, var(--c) 9%, var(--surface)); color:var(--fg)}
 .tl-card:hover{background:color-mix(in srgb, var(--c) 15%, var(--surface))}
 .tl-card .ic{width:30px; height:30px; border-radius:4px; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 20%, var(--surface)); color:color-mix(in srgb, var(--c) 85%, var(--fg)); flex:none}
@@ -159,7 +159,6 @@ button{cursor:pointer}
 .task .tt{flex:1; font-weight:600; font-size:13.5px}
 .task.done .tt{color:var(--faint); text-decoration:line-through}
 .task small{font-size:11.5px; color:var(--faint)}
-@media (prefers-reduced-motion: no-preference){ .task.pop .box{animation:pop .35s ease} @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}} }
 .fe{display:flex; flex-direction:column; gap:4px; padding:10px 0; border-top:1px solid var(--line)}
 .fe:first-of-type{border-top:0; padding-top:0}
 .fe .row1{display:flex; gap:8px; align-items:baseline; font-size:12.5px}
@@ -221,7 +220,7 @@ button{cursor:pointer}
 .dcol{position:relative; border-left:1px solid var(--line); background-image:linear-gradient(var(--line) 1px, transparent 1px); background-size:100% var(--row,46px)}
 .dcol.today{background-color:color-mix(in srgb, var(--accent) 4%, transparent)}
 .dcol.off{background-color:color-mix(in srgb, var(--fg) 2.5%, transparent)}
-.now{position:absolute; left:-1px; right:0; height:2px; background:var(--danger); z-index:3; pointer-events:none}
+.now{position:absolute; top:0; left:-1px; right:0; height:2px; background:var(--danger); z-index:3; pointer-events:none}
 .now::before{content:""; position:absolute; left:-5px; top:-4px; width:10px; height:10px; border-radius:50%; background:var(--danger)}
 
 .ev{position:absolute; border-radius:4px; padding:4px 7px; overflow:hidden; cursor:pointer; text-align:left; font-size:12px; line-height:1.3;
@@ -611,7 +610,7 @@ svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
 .fbig{display:flex; flex-direction:column; gap:10px; margin:4px 0 14px}
 .fbig b{font-size:40px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1}
 .fbar{height:6px; border-radius:999px; background:var(--sunken); overflow:hidden}
-.fbar i{display:block; height:100%; background:var(--accent); transition:width .9s linear}
+.fbar i{display:block; height:100%; width:100%; background:var(--accent); transform-origin:left center}
 .facts{display:flex; gap:8px; flex-wrap:wrap}
 .habit{display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:10px; align-items:center; padding:8px 4px; border-top:1px solid var(--line)}
 .card h3 + .habit{border-top:0}
@@ -676,7 +675,7 @@ html,body{margin:0; overflow:hidden}
 .form .line{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
 .form textarea{min-height:64px; resize:vertical}
 .sinput.wide,.form .sinput{width:100%}
-.ev.dragging{opacity:.6; outline:2px dashed var(--accent)}
+.ev.dragging{box-shadow:var(--shadow); cursor:grabbing; filter:none}
 .modal-f{display:flex; gap:8px; justify-content:flex-end; align-items:center; padding:12px 20px 16px}
 .modal-f .grow{flex:1}
 .err-text{color:var(--danger); font-size:12.5px}
@@ -694,3 +693,115 @@ html,body{margin:0; overflow:hidden}
 /* Devices and sharing (docs/features/32-accounts-and-devices.md) */
 .feedurl{font:12px/1.4 Consolas, monospace; word-break:break-all}
 label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
+
+/* ---------- motion (docs/features/11-design.md) ----------
+   Windows 11 curves and durations. Only transform and opacity move over time, so the compositor
+   draws every frame at the display's own refresh rate (60, 144 or 240 Hz) with no layout or paint
+   in between. Things that come and go use the Svelte transitions in ui/src/lib/motion.ts, which
+   follow the same curves. Reduce motion turns all of it off (the .app.reduce rule above). */
+:root{--ease-in:cubic-bezier(0,0,0,1); --ease-move:cubic-bezier(.8,0,.2,1); --t-fast:83ms; --t-normal:167ms; --t-slow:250ms}
+.menu{transform-origin:top left}
+.menu.up{transform-origin:bottom left}
+.mlist,.mpage{position:relative}
+.tl{position:relative}
+.pclip{overflow-x:clip; width:fit-content; min-width:100%}
+.ring .arc{transition:stroke-dashoffset .6s var(--ease-move)}
+.mark{display:grid; place-items:center}
+.now::after{content:""; position:absolute; left:-5px; top:-4px; width:10px; height:10px; border-radius:50%; background:var(--danger); opacity:0}
+@media (prefers-reduced-motion: no-preference){
+  /* a section arrives: Today, Calendar, Mail, Insights, Settings */
+  .view{animation:view-in var(--t-slow) var(--ease-in) backwards}
+  /* the calendar's next or previous period slides in from its side; a new view fades in */
+  .period{animation:fade-in var(--t-normal) var(--ease-in) backwards}
+  .period.from-next{animation:from-next var(--t-slow) var(--ease-in) backwards}
+  .period.from-prev{animation:from-prev var(--t-slow) var(--ease-in) backwards}
+  /* the time line glides each minute; its dot sends out a slow ring */
+  .now{transition:transform 1s var(--ease-move)}
+  .now::after{animation:now-ring 2.4s var(--ease-in) infinite}
+  /* events lift 1 px under the pointer (the translate property, so it never mixes with a drag's transform);
+     a dragged event glides from slot to slot; on release it is already in place, so nothing animates back */
+  .ev:not(.busy):not(.pill-ev){transition:translate var(--t-fast) var(--ease-in)}
+  .ev:not(.busy):not(.pill-ev):not(.dragging):hover{translate:0 -1px}
+  .ev.dragging{transition:transform 60ms var(--ease-in), height 60ms var(--ease-in)}
+  /* a stack fans its items out, one after another, and settles back when closed */
+  .ev.fan{animation:fan var(--t-slow) var(--ease-in) backwards; animation-delay:calc(var(--i, 0) * 40ms)}
+  .ev.settle{animation:settle var(--t-slow) var(--ease-in) backwards}
+  /* drawers on narrow windows */
+  .calside.open,.mnav.open{animation:drawer-in var(--t-slow) var(--ease-in) backwards}
+  /* mail: a new list fades in; a new email rises in; its body fades in once loaded */
+  .mpage{animation:fade-in var(--t-normal) var(--ease-in) backwards}
+  .mread-scroll.enter{animation:view-in var(--t-slow) var(--ease-in) backwards}
+  .paper{animation:fade-in var(--t-normal) var(--ease-in) backwards}
+  /* the focus bar moves every second without a jump */
+  .fbar i{transition:transform 1s linear}
+  /* bars grow when a card arrives */
+  .pa .bars i,.bars i{transform-origin:left center; animation:grow-x .5s var(--ease-in) backwards}
+  .cols .c i{transform-origin:center bottom; animation:grow-y .5s var(--ease-in) backwards}
+  .cols .c:nth-child(2) i{animation-delay:30ms} .cols .c:nth-child(3) i{animation-delay:60ms} .cols .c:nth-child(4) i{animation-delay:90ms}
+  .cols .c:nth-child(5) i{animation-delay:120ms} .cols .c:nth-child(6) i{animation-delay:150ms} .cols .c:nth-child(7) i{animation-delay:180ms}
+  /* the selected space's bar grows from its middle */
+  .spc[aria-pressed="true"]::after{animation:grow-x var(--t-slow) var(--ease-in)}
+  /* toggle switch: the thumb slides, and grows under the pointer */
+  .switch::after{transition:transform var(--t-normal) var(--ease-in), background-color var(--t-fast) linear}
+  .switch:hover:not(:disabled)::after{transform:scale(1.17)}
+  .switch:checked:hover:not(:disabled)::after{transform:translateX(20px) scale(1.17)}
+  /* calendar check boxes */
+  .cal .box svg{transition:opacity var(--t-fast) linear, transform var(--t-normal) var(--ease-in)}
+  .cal input:not(:checked)+.box svg{transform:scale(.5)}
+  /* hover and press colors change quickly instead of snapping */
+  :is(.btn,.seg button,.chip,.spc,.fold,.lens,.msg,.ci,.tl-card,.task,.menu button,.ag-it,.mc,.dh,.cal,.cal .box,.syncst,.cmdbtn,.ctools button,.thread-old,.att,.freeblk,.collapse-btn,.toast button,.task .box,.hbox,.search,.qreply,.cf,.sinput,.sname,.ssig){transition-property:background-color,border-color,color,box-shadow; transition-duration:var(--t-fast); transition-timing-function:linear}
+}
+@keyframes view-in{from{opacity:0; transform:translateY(12px)}}
+@keyframes fade-in{from{opacity:0}}
+@keyframes from-next{from{opacity:0; transform:translateX(40px)}}
+@keyframes from-prev{from{opacity:0; transform:translateX(-40px)}}
+@keyframes now-ring{0%{opacity:.5; transform:scale(1)} 70%,100%{opacity:0; transform:scale(2.6)}}
+@keyframes fan{from{opacity:0; transform:translateY(calc(var(--i, 0) * -8px)) scale(.96)}}
+@keyframes settle{from{opacity:.4; transform:scale(1.04)}}
+@keyframes drawer-in{from{opacity:0; transform:translateX(-24px)}}
+@keyframes grow-x{from{transform:scaleX(0)}}
+@keyframes grow-y{from{transform:scaleY(0)}}
+
+/* ---------- loading: placeholders in the shape of what comes, pulsing gently (no gradients) ---------- */
+.boot.skel{display:grid; grid-template-columns:72px minmax(0,1fr); grid-template-rows:44px minmax(0,1fr); place-items:stretch; background:var(--surface)}
+.sk-bar{grid-column:1 / -1; border-bottom:1px solid var(--line); background:var(--raised)}
+.sk-rail{border-right:1px solid var(--line); background:var(--raised); display:flex; flex-direction:column; align-items:center; gap:12px; padding:14px 0}
+.sk-rail i{width:40px; height:40px; border-radius:var(--r-md); background:var(--sunken)}
+.sk-main{padding:24px 32px; display:grid; grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr); gap:16px; align-content:start}
+.sk-hero{grid-column:1 / -1; height:136px; border-radius:var(--r-md); background:var(--sunken)}
+.sk-main span{display:flex; flex-direction:column; gap:16px}
+.sk-main span i{height:120px; border-radius:var(--r-md); background:var(--sunken)}
+.sk-lines{display:flex; flex-direction:column; gap:12px; padding:8px 0}
+.sk-lines i{height:12px; border-radius:var(--r-sm); background:var(--sunken)}
+.sk-lines i:nth-child(1){width:92%} .sk-lines i:nth-child(2){width:78%} .sk-lines i:nth-child(3){width:86%} .sk-lines i:nth-child(4){width:44%}
+@media (max-width:1080px){ .sk-main{grid-template-columns:minmax(0,1fr)} }
+@media (prefers-reduced-motion: no-preference){
+  .boot.skel{animation:fade-in var(--t-normal) linear .15s backwards}
+  .sk-rail i,.sk-hero,.sk-main span i,.sk-lines i{animation:sk-pulse 1.2s ease-in-out infinite alternate}
+}
+@keyframes sk-pulse{to{opacity:.45}}
+
+/* ---------- hover, press, focus: the same states everywhere ---------- */
+.btn:active:not(:disabled){background:var(--line)}
+.btn.primary:active:not(:disabled){background:var(--accent); border-color:var(--accent); opacity:.86}
+.btn.ghost:active:not(:disabled){background:var(--line)}
+.btn:disabled{opacity:.5; cursor:not-allowed}
+.seg button:not([aria-pressed="true"]):hover{color:var(--fg)}
+.seg button:not([aria-pressed="true"]):active{background:var(--line)}
+.chip:hover{border-color:var(--line-strong); color:var(--fg)}
+.chip:active{background:var(--line)}
+:is(.fold,.lens,.ci,.task,.menu button,.snav button,.ag-it,.mc,.dh,.cal,.syncst,.ctools button,.tl-card,.msg):active{background:var(--line)}
+.nav:active{background:var(--line)}
+.thread-old:hover,.att:hover,.collapse-btn:hover{background:var(--sunken)}
+.thread-old:active,.att:active,.collapse-btn:active{background:var(--line)}
+.cmdbtn:active{background:var(--sunken)}
+.toast button:hover{background:color-mix(in srgb, var(--on-ink) 12%, transparent)}
+.ev:active:not(.busy){filter:brightness(.94)}
+/* Full-width rows inside scrolling lists draw their focus ring inside, so the list's edge does not cut it off. */
+:is(.msg,.ci,.fold,.snav button,.ag-it,.mc,.dh,.menu button,.lens,.task,.tl-card,.ev):focus-visible{outline-offset:-2px}
+/* Text boxes show focus as a Windows accent underline. */
+:is(.sinput,.sname,.ssig):focus-visible{outline:0; border-bottom-color:var(--accent); box-shadow:inset 0 -1px 0 var(--accent)}
+:is(.search,.qreply):focus-within{border-color:var(--line-strong); border-bottom-color:var(--accent); box-shadow:inset 0 -1px 0 var(--accent)}
+.cf:focus-within{box-shadow:inset 0 -2px 0 var(--accent)}
+/* Scrolling areas keep room for the scroll bar, so content does not shift when it appears. */
+.today,.calbody,.mlist,.mread-scroll,.sbody,.palette.cmd .cmdlist{scrollbar-gutter:stable}

@@ -19,6 +19,7 @@
   import { applyLook } from './lib/look';
   import { fmtClock } from './lib/time';
   import { comboOf } from './lib/keys';
+  import { toastIn, toastOut } from './lib/motion';
   import type { Nav } from './lib/types';
 
   const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox'], ['insights', 'Insights', 'chart']];
@@ -79,7 +80,11 @@
 {:else if app.error}
   <div class="boot err" role="alert">TimeStack could not start: {app.error}</div>
 {:else if !app.loaded}
-  <div class="boot">Loading…</div>
+  <div class="boot skel" role="status" aria-label="Loading TimeStack">
+    <div class="sk-bar"></div>
+    <div class="sk-rail">{#each [0, 1, 2, 3] as i (i)}<i></i>{/each}</div>
+    <div class="sk-main"><b class="sk-hero"></b><span><i></i><i></i><i></i></span><span><i></i><i></i></span></div>
+  </div>
 {:else}
   <div class="app" id="appRoot">
     <div class="titlebar">
@@ -121,10 +126,12 @@
     {#if app.aiPreview}<AiPreview />{/if}
     {#if app.compose}<Compose />{/if}
     {#if app.toast}
-      <div class="toast" role="status">
-        <span>{app.toast.msg}</span>
-        {#if app.toast.action}<button onclick={() => { const f = app.toast?.fn; app.toast = null; f?.(); }}>{app.toast.action}</button>{/if}
-      </div>
+      {#key app.toast.n}
+        <div class="toast" role="status" in:toastIn|global out:toastOut|global>
+          <span>{app.toast.msg}</span>
+          {#if app.toast.action}<button onclick={() => { const f = app.toast?.fn; app.toast = null; f?.(); }}>{app.toast.action}</button>{/if}
+        </div>
+      {/key}
     {/if}
     {#if app.focus.on && app.focus.left <= 0}{endFocus(true)}{/if}
   </div>

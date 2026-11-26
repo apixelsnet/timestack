@@ -8,6 +8,7 @@
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
   import type { Item } from '../lib/types';
   import { backend } from '../lib/backend';
+  import { flip, rise, fade, check } from '../lib/motion';
 
   const h12 = $derived(app.settings.h12);
   const t = (m: number) => fmtT(m, h12);
@@ -47,6 +48,9 @@
     evs.push({ at: app.now - 0.01, row: [{ kind: 'now' }] });
     return evs.sort((a, b) => a.at - b.at).flatMap((e) => e.row);
   });
+
+  const rowKey = (r: Row) => (r.kind === 'now' ? 'now' : r.kind === 'free' ? `free|${r.to}` : r.kind === 'stack' ? `stack|${r.from}` : r.it.id);
+  const rowClass = (r: Row) => (r.kind === 'now' ? 'nowrow' : r.kind === 'free' ? '' : r.kind === 'stack' ? (r.to <= app.now ? 'past' : '') : (r.it.end ?? 0) <= app.now ? 'past' : '');
 
   // focus card
   const openTasks = $derived(tasks.filter((x) => !x.done));
@@ -115,7 +119,7 @@
     <div class="card focuscard">
       {#if app.focus.on}
         <h3><Icon name="focus" size={15} />Focus{app.focus.label ? ' · ' + app.focus.label : ''}</h3>
-        <div class="fbig"><b>{fmtClock(app.focus.left)}</b><div class="fbar"><i style="width:{100 * (1 - app.focus.left / app.focus.total)}%"></i></div></div>
+        <div class="fbig"><b>{fmtClock(app.focus.left)}</b><div class="fbar"><i style="transform:scaleX({1 - app.focus.left / app.focus.total})"></i></div></div>
         <div class="facts">
           <button class="btn" onclick={() => (app.focus.paused = !app.focus.paused)}>{app.focus.paused ? 'Resume' : 'Pause'}</button>
           <button class="btn" onclick={() => { app.focus.left += 300; app.focus.total += 300; }}>+5 minutes</button>
@@ -136,24 +140,27 @@
       <h3><Icon name="sun" size={15} />Your day<span class="grow"></span><button class="btn ghost sm" onclick={() => (app.nav = 'calendar')}>Open calendar</button></h3>
       <div class="tl">
         {#if timed.length || gaps.length}
-          {#each rows as r, i (i)}
+          <!-- Rows keep their identity: when the time line passes an item, or a stack opens or closes, rows slide to their new place. -->
+          {#each rows as r (rowKey(r))}
+            <div class="tl-row {rowClass(r)}" animate:flip in:rise={{ y: -6 }} out:fade={{ out: true }}>
             {#if r.kind === 'now'}
-              <div class="tl-row nowrow"><div class="tl-time">{t(app.now)}</div><div class="tl-rail"><i></i></div><div class="nowline"></div></div>
+              <div class="tl-time">{t(app.now)}</div><div class="tl-rail"><i></i></div><div class="nowline"></div>
             {:else if r.kind === 'free'}
               {@const len = r.to - r.from}
-              <div class="tl-row"><div class="tl-time">{t(r.from)}</div><div class="tl-rail sp-free"><i></i></div>
+              <div class="tl-time">{t(r.from)}</div><div class="tl-rail sp-free"><i></i></div>
                 <div class="free"><b>{r.from <= app.now + 1 ? `Free until ${t(r.to)}` : r.to >= 1320 && r.from >= 1020 ? 'Free evening' : `Free ${fmtDur(len)}`}</b><span>{len >= 90 ? 'A good stretch for deep work.' : len >= 60 ? 'Room for one thing that matters.' : 'A short breather.'}</span>
                   {#if r.sug}{@const sug = r.sug}<span class="grow"></span><button class="btn sm tint sp-free" onclick={() => planTask(sug, r.from)}>Plan “{sug.title}”</button>{/if}
-                </div></div>
+                </div>
             {:else if r.kind === 'stack'}
               {@const sp = spaceOf(r.items[0])}
-              <div class="tl-row {r.to <= app.now ? 'past' : ''}"><div class="tl-time">{t(r.from)}</div><div class="tl-rail sp-{sp}"><i></i></div>
-                <button class="tl-card stack sp-{sp}" onclick={() => (open = [...open, r.from])}><span class="hd"><span class="ic"><Icon name="meet" size={16} /></span><span class="meta"><span class="tt">Stack · {r.items.length} items</span><br /><span class="ww">{t(r.from)}–{t(r.to)} · back to back</span></span><span class="pill" style="--c:var(--sp-{sp})">Open</span></span><span class="lst">{#each r.items as it (it.id)}<span>{t(it.start ?? 0)} {it.title}</span>{/each}</span></button></div>
+              <div class="tl-time">{t(r.from)}</div><div class="tl-rail sp-{sp}"><i></i></div>
+                <button class="tl-card stack sp-{sp}" onclick={() => (open = [...open, r.from])}><span class="hd"><span class="ic"><Icon name="meet" size={16} /></span><span class="meta"><span class="tt">Stack · {r.items.length} items</span><br /><span class="ww">{t(r.from)}–{t(r.to)} · back to back</span></span><span class="pill" style="--c:var(--sp-{sp})">Open</span></span><span class="lst">{#each r.items as it (it.id)}<span>{t(it.start ?? 0)} {it.title}</span>{/each}</span></button>
             {:else}
               {@const it = r.it}{@const sp = spaceOf(it)}{@const past = (it.end ?? 0) <= app.now}
-              <div class="tl-row {past ? 'past' : ''}"><div class="tl-time">{t(it.start ?? 0)}</div><div class="tl-rail sp-{sp}"><i></i></div>
-                <button class="tl-card sp-{sp}" onclick={() => openItem(it.id)}><span class="ic"><Icon name={past ? 'check' : it.icon} size={16} /></span><span class="meta"><span class="tt">{it.title}</span><br /><span class="ww">{t(it.start ?? 0)}–{t(it.end ?? 0)} · {spaceName(sp)}{it.location ? ' · ' + it.location : ''}</span></span>{#if r.close !== undefined}{@const c = r.close}<span class="pill" role="button" tabindex="0" style="--c:var(--sp-{sp})" onclick={(e) => { e.stopPropagation(); open = open.filter((x) => x !== c); }} onkeydown={() => {}}>Close stack</span>{/if}</button></div>
+              <div class="tl-time">{t(it.start ?? 0)}</div><div class="tl-rail sp-{sp}"><i></i></div>
+                <button class="tl-card sp-{sp}" onclick={() => openItem(it.id)}><span class="ic"><Icon name={past ? 'check' : it.icon} size={16} /></span><span class="meta"><span class="tt">{it.title}</span><br /><span class="ww">{t(it.start ?? 0)}–{t(it.end ?? 0)} · {spaceName(sp)}{it.location ? ' · ' + it.location : ''}</span></span>{#if r.close !== undefined}{@const c = r.close}<span class="pill" role="button" tabindex="0" style="--c:var(--sp-{sp})" onclick={(e) => { e.stopPropagation(); open = open.filter((x) => x !== c); }} onkeydown={() => {}}>Close stack</span>{/if}</button>
             {/if}
+            </div>
           {/each}
         {:else}
           <p class="empty" style="padding:12px">Nothing scheduled in this space today.</p>
@@ -175,7 +182,7 @@
     <div class="card">
       <h3><Icon name="task" size={15} />Tasks for today<span class="grow"></span><small style="font-weight:600;color:var(--faint)">{tasks.filter((x) => x.done).length} of {tasks.length}</small></h3>
       {#each tasks as x (x.id)}
-        <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} onclick={() => toggleDone(x)}><span class="box">{#if x.done}<Icon name="check" size={12} />{/if}</span><span class="tt">{x.title}</span><small>{x.start !== null ? t(x.start) : x.fromEmail ? 'from email' : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
+        <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} onclick={() => toggleDone(x)}><span class="box">{#if x.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</span><span class="tt">{x.title}</span><small>{x.start !== null ? t(x.start) : x.fromEmail ? 'from email' : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
       {:else}<p class="empty" style="padding:12px">Nothing due in this space today. Press {app.settings.keys.quick} and type “task …”.</p>{/each}
     </div>
 
@@ -183,9 +190,9 @@
       {#each habits as h (h.id)}
         {@const n = habitWeek(h)}{@const daily = h.perWeek >= 7}{@const today = h.done.includes(app.today)}
         {#if daily}
-          <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Done today: {h.title}" onclick={() => logHabit(h)}>{#if today}<Icon name="check" size={12} />{/if}</button><div class="hn"><b>{h.title}</b><span>Every day · {habitStreak(h)}-day streak</span></div><button class="btn ghost sm" onclick={() => (app.dialog = { kind: 'habit', habit: { ...h, done: [...h.done] } })}>Edit</button></div>
+          <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Done today: {h.title}" onclick={() => logHabit(h)}>{#if today}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button><div class="hn"><b>{h.title}</b><span>Every day · {habitStreak(h)}-day streak</span></div><button class="btn ghost sm" onclick={() => (app.dialog = { kind: 'habit', habit: { ...h, done: [...h.done] } })}>Edit</button></div>
         {:else}
-          <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Log {h.title} today" onclick={() => logHabit(h)}>{#if today}<Icon name="check" size={12} />{/if}</button>
+          <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Log {h.title} today" onclick={() => logHabit(h)}>{#if today}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button>
             <div class="hn"><b>{h.title}</b><span><span class="hdots">{#each Array.from({ length: h.perWeek }, (_, i) => i) as i (i)}<i class={i < n ? 'on' : ''}></i>{/each}</span>{n} of {h.perWeek} this week · {habitStreak(h)}-week streak</span></div>
             {#if n >= h.perWeek}<small class="cmuted">Done this week</small>{:else}<button class="btn sm" onclick={() => planHabit(h)}>Plan</button>{/if}</div>
         {/if}
