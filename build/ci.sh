@@ -51,7 +51,10 @@ step "smoke (linux app under a virtual display)"
 smoke=$(mktemp -d)
 TIMESTACK_DATA_DIR="$smoke" "$linux_exe" --version
 TIMESTACK_DATA_DIR="$smoke" "$linux_exe" add "Smoke test fri 10:00 1h"
-TIMESTACK_DATA_DIR="$smoke" "$linux_exe" agenda --days 7 | grep -q "Smoke test"
+agenda=$(TIMESTACK_DATA_DIR="$smoke" "$linux_exe" agenda --days 7)
+grep -q "Smoke test" <<<"$agenda"
+# A reader that stops early closes the pipe; the command must still succeed.
+TIMESTACK_DATA_DIR="$smoke" "$linux_exe" agenda --days 31 | head -n 1 > /dev/null
 set +e
 TIMESTACK_DATA_DIR="$smoke" xvfb-run -a timeout 20 "$linux_exe" --tray > "$smoke/run.log" 2>&1
 code=$?
