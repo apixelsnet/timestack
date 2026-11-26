@@ -41,3 +41,22 @@ Code: `crates/timestack-core/src/net.rs` (the rules), `imap::Server::parse` and 
 
 Verified: unit tests (loopback, private and public addresses, bare hosts, providers; plain IMAP and SMTP refused to another machine; credentials in the address refused without being repeated); e2e on the sample (the Gmail preset and its hints, the private-link note); the release exe end to end, 43 of 43 (plain IMAP to another server refused before connecting; the LAN test server with the test switch).
 Not verified: Gmail with a real app password; iCloud Mail with a real app-specific password.
+
+## Result (2026-11-26) — sign-in name
+Code: `login` and `sign_in_name` on `Account` in `crates/timestack-core/src/account.rs`; `NewMailbox` and `add_imap` in `crates/timestack/src/mail.rs` (IMAP, IDLE and SMTP sign in with `sign_in_name`; the address stays the sender); `add_imap` in `crates/timestack/src/commands.rs`; Sign-in name in `ui/src/components/Dialogs.svelte`; the account row in `ui/src/views/Settings.svelte`.
+- Add a mailbox has **Sign-in name** (placeholder "Same as the email address"). Empty, or the same as the address, means the address. iCloud Mail with an iCloud+ custom domain needs it: iCloud refused `me@own-domain` as the sign-in name ("the mail server did not accept the user name or password"); it signs in with the `@icloud.com` address while mail is sent from the domain address. The iCloud Mail hint says so. Settings › Accounts shows "(signs in as …)".
+- Accounts are JSON records, so older ones read an empty `login`; no migration.
+- The command returns once the mailbox signs in; the first sync runs on its own (as Google and Microsoft sign-in do), instead of keeping the dialog on "Connecting…" while up to 2000 messages are read.
+- The dialog's subtitle for a mailbox now says the password is kept in Windows Credential Manager (it said sign-in opens in the browser).
+
+Verified: core unit test (an older record has no login; the login is used to sign in, the address stays); e2e on the sample (the iCloud hint and subtitle, a mailbox with a sign-in name shows it; all 67 pass); the remote build.
+Not verified: iCloud with a real custom domain address from this PC (the owner's account).
+
+## Result (2026-11-26) — other addresses
+Code: `aliases`, `addresses`, `sends_from` and `parse_addresses` in `crates/timestack-core/src/account.rs`; `other_addresses`, `set_aliases`, `my_address` and the screener and needs-reply checks in `crates/timestack/src/mail.rs`; `set_aliases` in `crates/timestack/src/commands.rs`; Other addresses and the Addresses dialog in `ui/src/components/Dialogs.svelte`; the Addresses button and the count on the account row in `ui/src/views/Settings.svelte`.
+- A mailbox added with a password keeps a list of other addresses it sends from (an iCloud+ custom domain: all its addresses arrive in one mailbox, so adding each as a mailbox would read every message several times). They are typed or pasted in bulk, one per line or separated by commas, semicolons or spaces, `<…>` allowed; stored lowercase, each once, without the mailbox's own address. Every entry that is not an address is named and nothing is saved.
+- Mail from any of the addresses counts as your own: it is not screened and does not need a reply.
+- Settings › Accounts shows "N other addresses" and an Addresses button on each mailbox row.
+
+Verified: core unit tests (bulk reading with every separator, lowercase and once each, bad entries named; an older record has none; sends from any of them); e2e on the sample (added with two, a pasted list of four with a bad entry refused then saved, the own address left out, From offers them, the sent email is from the chosen one; all 68 pass); the remote build.
+Not verified: sending from a custom-domain address through iCloud from this PC (the owner's account).

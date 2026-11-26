@@ -9,7 +9,7 @@ import { applyLook } from './look';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -429,18 +429,26 @@ export function newMail(init: Partial<DraftIn & { title: string }> = {}) {
   if (!inSpace) { toast('Add a mailbox under Settings › Accounts first.'); return; }
   const account = init.account ?? inSpace.id;
   const sig = (app.settings as unknown as { sigs?: Record<string, string> }).sigs?.[account];
-  app.compose = { account, to: '', cc: '', subject: '', html: sig ? `<p><br></p><p>--<br>${sig.replace(/\n/g, '<br>')}</p>` : '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', ...init };
+  app.compose = { account, from: '', to: '', cc: '', subject: '', html: sig ? `<p><br></p><p>--<br>${sig.replace(/\n/g, '<br>')}</p>` : '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', ...init };
 }
 
 const quote = (m: Message, body: MailBody | null) =>
   `<p><br></p><p>On ${new Date(m.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}, ${m.from.name || m.from.address} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:8px;border-left:2px solid #ccc">${body?.html || body?.text || m.snippet}</blockquote>`;
 
+/** Every address an account sends from: its own, then the others. */
+export const addressesOf = (a: Account) => [a.user, ...(a.aliases ?? [])];
+
 export function replyTo(m: Message, mode: 'reply' | 'replyall' | 'forward') {
-  const me = app.accounts.find((a) => a.id === m.account)?.user ?? '';
+  const acc = app.accounts.find((a) => a.id === m.account);
+  const mine = (acc ? addressesOf(acc) : []).map((a) => a.toLowerCase());
+  const isMine = (a: string) => mine.includes(a.toLowerCase());
+  // Answer from the address the mail was sent to (an address on your own domain, say).
+  const from = (isMine(m.from.address) ? m.from.address : [...m.to, ...m.cc].map((c) => c.address).find(isMine))?.toLowerCase() ?? '';
   const subject = mode === 'forward' ? (m.subject.startsWith('Fwd:') ? m.subject : `Fwd: ${m.subject}`) : (m.subject.startsWith('Re:') ? m.subject : `Re: ${m.subject}`);
-  const others = [...m.to, ...m.cc].map((c) => c.address).filter((a) => a !== me && a !== m.from.address);
+  const others = [...m.to, ...m.cc].map((c) => c.address).filter((a) => !isMine(a) && a !== m.from.address);
   newMail({
     account: m.account,
+    from,
     to: mode === 'forward' ? '' : m.folder === 'sent' ? m.to.map((c) => c.address).join(', ') : m.from.address,
     cc: mode === 'replyall' ? others.join(', ') : '',
     subject,

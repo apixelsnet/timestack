@@ -240,6 +240,8 @@ fn new_account(kind: AccountKind, name: String, url: String, user: String, space
         error: None,
         mail: false,
         smtp: String::new(),
+        login: String::new(),
+        aliases: Vec::new(),
     })
 }
 
@@ -348,19 +350,22 @@ pub fn test_reminder(app: tauri::AppHandle) {
 
 // ------------------------------------------------------------ mail (docs/features/14-19)
 
-/// Adds an IMAP mailbox.
+/// Sets the other addresses a mailbox sends from, from a typed or pasted
+/// list (one per line, or separated by commas).
 #[tauri::command]
-pub async fn add_imap(
-    app: tauri::AppHandle,
-    name: String,
-    address: String,
-    password: String,
-    imap: String,
-    smtp: String,
-    space: Option<SpaceId>,
-) -> Res<Account> {
-    let account = crate::mail::add_imap(&app, name, address, zeroize::Zeroizing::new(password), imap, smtp, space).await?;
-    sync::sync_account(&app, account.clone()).await?;
+pub fn set_aliases(app: tauri::AppHandle, id: Id, text: String) -> Res<Account> {
+    crate::mail::set_aliases(&app, &id, &text)
+}
+
+/// Adds an IMAP mailbox once it signs in. Returns then: the first sync (up
+/// to 2000 recent messages) runs on its own, as for Google and Microsoft.
+#[tauri::command]
+pub async fn add_imap(app: tauri::AppHandle, mailbox: crate::mail::NewMailbox) -> Res<Account> {
+    let account = crate::mail::add_imap(&app, mailbox).await?;
+    let first = account.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = sync::sync_account(&app, first).await;
+    });
     Ok(account)
 }
 

@@ -242,12 +242,17 @@ export function sampleBackend(): Backend {
         remote: { uid: 'p1', href: '', etag: '"1"', recurring: false } });
       save(); return acc;
     },
-    addImap: async (name, address, password, imap, smtp, space) => {
+    addImap: async (name, address, login, password, imap, smtp, space, aliases) => {
       await wait(250);
       if (!/^imaps?(\+plain)?:\/\//.test(imap)) throw new Error('the incoming server starts with imaps://');
       if (password === 'wrong') throw new Error('the mail server did not accept the user name or password');
-      const acc: Account = { id: id(), kind: 'imap', name: name || address, url: imap, user: address, space, synced: Date.now(), error: null, mail: true, smtp };
+      const acc: Account = { id: id(), kind: 'imap', name: name || address, url: imap, user: address, login, aliases: otherAddresses(aliases, address), space, synced: Date.now(), error: null, mail: true, smtp };
       db.accounts.push(acc); save(); return acc;
+    },
+    setAliases: async (aid, text) => {
+      const acc = db.accounts.find((a) => a.id === aid);
+      if (!acc) throw new Error('The account is gone.');
+      acc.aliases = otherAddresses(text, acc.user); save(); return acc;
     },
     mailList: async (q) => {
       const now = Date.now(), words = q.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -297,7 +302,9 @@ export function sampleBackend(): Backend {
       if (!/@/.test(d.to + d.cc)) throw new Error('add at least one recipient');
       const oid = id(), undo = Number(db.settings.undoSecs ?? 10) * 1000;
       const at = Math.max(Date.now() + undo, d.sendAt ?? 0);
-      const msg: SampleMail = { id: `sent-${oid}`, account: acc.id, folder: 'sent', remote: '', thread: d.inReplyTo || oid, messageId: oid, from: { name: 'Ana', address: acc.user }, to: d.to.split(/[,;]/).map((a) => ({ name: '', address: a.trim() })).filter((c) => c.address),
+      const sender = d.from?.trim().toLowerCase() || acc.user;
+      if (sender !== acc.user && !(acc.aliases ?? []).includes(sender)) throw new Error(`${acc.name} does not send from ${sender}; add it to the mailbox's addresses in Settings › Accounts.`);
+      const msg: SampleMail = { id: `sent-${oid}`, account: acc.id, folder: 'sent', remote: '', thread: d.inReplyTo || oid, messageId: oid, from: { name: 'Ana', address: sender }, to: d.to.split(/[,;]/).map((a) => ({ name: '', address: a.trim() })).filter((c) => c.address),
         cc: [], subject: d.subject || '(No subject)', snippet: d.html.replace(/<[^>]+>/g, ' ').trim().slice(0, 120), date: at, unread: false, starred: false, pinned: false, muted: false, stack: 'people', screened: false, snoozed: null, tasked: false,
         attachments: d.files.map((f, i) => ({ index: i, name: f.name, mime: f.mime, size: f.data.length })), unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text: '' };
       db.outbox.push({ id: oid, at, draft: JSON.stringify(d), msg });
@@ -464,5 +471,18 @@ const LOCK = 'timestack-sample-locked';
 /** Settings that belong to one PC (as in crates/timestack-core/src/settings_file.rs). */
 const DEVICE_KEYS = ['autostart', 'startMode', 'onClose', 'keepReady', 'backupDir', 'backupAuto', 'backupEvery', 'backupKeep', 'mirrors', 'updates', 'beta', 'jumplist', 'mcpOn', 'sigs', 'welcomed', 'appLock', 'lockAfter'];
 const lockedHandlers: (() => void)[] = [];
+
+/** As `parse_addresses` in timestack-core: any separator, lowercase, each once, without the mailbox's own. */
+function otherAddresses(text: string, own: string): string[] {
+  const out: string[] = [], bad: string[] = [];
+  for (const part of text.split(/[\s,;]+/).filter(Boolean)) {
+    const a = part.replace(/^<|>$/g, '').toLowerCase();
+    const [local, domain, extra] = a.split('@');
+    if (!local || !domain || extra !== undefined || !domain.includes('.') || domain.startsWith('.') || domain.endsWith('.') || a.includes('..')) bad.push(part);
+    else if (!out.includes(a) && a !== own.toLowerCase()) out.push(a);
+  }
+  if (bad.length) throw new Error(`Check the other addresses: these are not email addresses: ${bad.join(', ')}.`);
+  return out;
+}
 
 export function resetSample() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } }

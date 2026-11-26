@@ -129,6 +129,58 @@ test('a mailbox can be added', async ({ app }) => {
   await expect(app.locator('.acct-row', { hasText: 'me@fastmail.example' })).toContainText('Mailbox (IMAP)');
 });
 
+test('an address on your own domain signs in with another name', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByRole('button', { name: 'Add account' }).click();
+  await app.getByRole('button', { name: /Any other mailbox/ }).click();
+  await app.locator('#m-svc').selectOption('icloud');
+  await expect(app.locator('.modal')).toContainText('type your @icloud.com address as the sign-in name');
+  await expect(app.locator('.modal-h p')).toHaveText('The password is kept in Windows Credential Manager.');
+  await app.locator('#m-addr').fill('me@own-domain.example');
+  await app.locator('#m-login').fill('me@icloud.com');
+  await app.locator('#m-pw').fill('app-password');
+  await app.getByRole('button', { name: 'Add mailbox' }).click();
+  await expect(app.locator('.acct-row', { hasText: 'me@own-domain.example' })).toContainText('(signs in as me@icloud.com)');
+});
+
+test('a mailbox takes other addresses in bulk and sends from them', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByRole('button', { name: 'Add account' }).click();
+  await app.getByRole('button', { name: /Any other mailbox/ }).click();
+  await app.locator('#m-svc').selectOption('icloud');
+  await app.locator('#m-addr').fill('pixels@own-domain.example');
+  await app.locator('#m-login').fill('me@icloud.com');
+  await app.locator('#m-pw').fill('app-password');
+  await app.locator('#m-aliases').fill('hello@own-domain.example, Sales@own-domain.example');
+  await app.getByRole('button', { name: 'Add mailbox' }).click();
+  const row = app.locator('.acct-row', { hasText: 'pixels@own-domain.example' });
+  await expect(row).toContainText('2 other addresses');
+
+  // Paste a longer list later; a mistake is named and nothing is saved.
+  await row.getByRole('button', { name: 'Addresses' }).click();
+  await expect(app.locator('#ad-list')).toHaveValue('hello@own-domain.example\nsales@own-domain.example');
+  await app.locator('#ad-list').fill('hello@own-domain.example\nsales@own-domain.example\nbilling@own-domain.example; support@own-domain.example\nnot-an-address');
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(app.locator('.modal [role=alert]')).toContainText('not-an-address');
+  await app.locator('#ad-list').fill('hello@own-domain.example\nsales@own-domain.example\nbilling@own-domain.example; support@own-domain.example\npixels@own-domain.example');
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(row).toContainText('4 other addresses');
+
+  // New mail can send from any of them.
+  await nav(app, 'Mail');
+  await app.getByRole('button', { name: 'New mail' }).click();
+  await expect(app.locator('#cFrom option', { hasText: 'billing@own-domain.example' })).toHaveCount(1);
+  await app.locator('#cFrom').selectOption({ label: 'pixels@own-domain.example · support@own-domain.example' });
+  await app.locator('#cTo').fill('friend@example.com');
+  await app.locator('#cSubj').fill('From the support address');
+  await app.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(app.locator('.toast').last()).toContainText('Sending');
+  await app.clock.runFor(11_000);
+  await app.locator('.fold', { hasText: 'Sent' }).click();
+  await app.locator('.msg', { hasText: 'From the support address' }).click();
+  await expect(app.locator('.mread')).toContainText('support@own-domain.example');
+});
+
 test('an invitation is accepted, then shows as on the calendar', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Invitation: Roadmap review' }).click();

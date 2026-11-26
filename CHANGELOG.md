@@ -4,8 +4,16 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Added
+- **Other addresses for a mailbox**: a mailbox added with a password can send from more addresses than its own, such as every address of an iCloud+ custom domain, whose mail all arrives in the one mailbox. Paste them in bulk (one per line, or separated by commas) under **Other addresses** in Add a mailbox, or later with **Addresses** in Settings › Accounts. **From** in a new email lists every address, and replies, automatic replies and invitation answers go out from the address the email was sent to.
+
 ### Changed
 - **Navigation**: the selected section and Settings page get a Windows 11 accent pill that grows in and an accent icon; icons move a little on hover (the gear turns, the bell rings, the Insights bars rise) and not at all with Reduce motion. The Settings gear is redrawn evenly, and the keyboard and sliders icons are centered.
+
+### Fixed
+- **iCloud Mail with your own domain**: Add a mailbox has a **Sign-in name** for when the server signs in with another name than the email address. iCloud signs in only with your `@icloud.com` address, so an address on your own domain was refused; now it signs in with the `@icloud.com` address and sends from yours. Settings › Accounts shows the sign-in name under the mailbox.
+- **Adding a mailbox** no longer waits for its first sync: the dialog closes once the mailbox signs in, and the mail arrives after.
+- The Add account dialog no longer says that sign-in opens in your browser for a mailbox or CalDAV account; only Google and Microsoft do that.
 
 ## 0.2.1 (2026-11-26)
 

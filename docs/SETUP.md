@@ -173,7 +173,9 @@ Calendars sync every 2 minutes, and calendar links every hour. **Sync now** sync
    - **Fastmail:** Settings › Privacy & Security. **Yahoo:** Account security.
 2. In **Settings › Accounts**, choose **Add account**, then **Any other mailbox (IMAP)**.
 3. Pick your provider as the **Service**. For well-known providers, **Incoming** and **Outgoing** are filled in for you. For your own server, ask your provider for these two addresses.
-4. Fill in **Name** (the name people see on your mail), **Email address** and **Password**.
+4. Fill in **Name** (the name people see on your mail), **Email address** and **Password**. Leave **Sign-in name** empty unless your provider signs you in with another name than the address.
+   - **iCloud Mail with your own domain** (iCloud+ Custom Email Domain): type the address on your domain, such as `me@example.com`, as the **Email address**, and your `@icloud.com` address as the **Sign-in name**. iCloud signs in only with the `@icloud.com` address; mail is sent from the address on your domain, and mail to it arrives in the same mailbox.
+   - **More addresses in the same mailbox** (more addresses on your domain, say): list them under **Other addresses**, one per line or separated by commas. You can paste a whole list. To change them later, choose **Addresses** next to the mailbox in **Settings › Accounts**. **From** in a new email then offers each of them, and a reply goes out from the address the email was sent to. Add only addresses your provider lets you send from; for iCloud, the ones set up under Custom Email Domain.
 5. Pick a **Space** and choose **Add mailbox**.
 
 Open **Mail** on the left of the window to read it. Images from senders are blocked until you allow them.
@@ -315,6 +317,8 @@ Finish the sign-in in the browser and allow access. If you closed the browser ta
 #### iCloud, Gmail or Fastmail says the password is wrong
 
 Use an **app password** made for TimeStack, not your normal password ([section 5](#5-connect-your-calendars) and [section 6](#6-connect-your-mail)). Copy it without spaces at the start or end.
+
+For iCloud Mail with an address on your own domain, the server answers "did not accept the user name or password" until your `@icloud.com` address is in **Sign-in name**.
 
 #### "unencrypted connections are only for a mail bridge on this PC"
 

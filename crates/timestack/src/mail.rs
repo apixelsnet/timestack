@@ -51,31 +51,89 @@ fn offline_days(app: &AppHandle) -> i64 {
     }
 }
 
+/// A mailbox to add, as the Add a mailbox dialog sends it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewMailbox {
+    /// Name shown in TimeStack; the address when empty.
+    pub name: String,
+    /// The email address: mail is sent from it.
+    pub address: String,
+    /// The sign-in name when it is not the address; empty otherwise.
+    #[serde(default)]
+    pub login: String,
+    /// The password; kept only in the secret store.
+    pub password: String,
+    /// Incoming server, such as `imaps://imap.example.com:993`.
+    pub imap: String,
+    /// Outgoing server, such as `smtps://smtp.example.com:465`.
+    pub smtp: String,
+    /// The space its mail belongs to.
+    pub space: Option<SpaceId>,
+    /// Other addresses it sends from, as typed or pasted (one per line, or
+    /// separated by commas).
+    #[serde(default)]
+    pub aliases: String,
+}
+
+/// The other addresses of a mailbox from a typed or pasted list, without
+/// its own address.
+///
+/// # Errors
+/// Names every entry that is not an email address.
+pub fn other_addresses(text: &str, own: &str) -> Result<Vec<String>, String> {
+    let all = timestack_core::account::parse_addresses(text).map_err(|e| format!("Check the other addresses: {e}."))?;
+    Ok(all.into_iter().filter(|a| !a.eq_ignore_ascii_case(own)).collect())
+}
+
+/// Sets the other addresses a mailbox sends from.
+pub fn set_aliases(app: &AppHandle, id: &Id, text: &str) -> Result<Account, String> {
+    let mut account =
+        with_store(app, |s| s.accounts())?.into_iter().find(|a| &a.id == id).ok_or_else(|| "The account is gone.".to_owned())?;
+    if account.kind != AccountKind::Imap {
+        return Err("Other addresses are for mailboxes added with a password.".to_owned());
+    }
+    account.aliases = other_addresses(text, &account.user)?;
+    with_store(app, |s| s.put_account(&account))?;
+    Ok(account)
+}
+
+/// The address of this mailbox a message was sent to, to answer from: the
+/// first of its addresses in To or Cc, else its own.
+fn my_address(account: &Account, m: &Message) -> String {
+    m.to.iter()
+        .chain(&m.cc)
+        .map(|c| c.address.as_str())
+        .find(|a| account.sends_from(a))
+        .map_or_else(|| account.user.clone(), str::to_lowercase)
+}
+
 /// Adds an IMAP mailbox after checking that it signs in.
-pub async fn add_imap(
-    app: &AppHandle,
-    name: String,
-    address: String,
-    pw: zeroize::Zeroizing<String>,
-    imap_url: String,
-    smtp_url: String,
-    space: Option<SpaceId>,
-) -> Result<Account, String> {
-    let server = imap::Server::parse(imap_url.trim()).map_err(|e| e.to_string())?;
-    smtp::Server::parse(smtp_url.trim()).map_err(|e| e.to_string())?;
-    let mut conn = imap::connect(&server, address.trim(), &pw).await.map_err(|e| e.to_string())?;
+pub async fn add_imap(app: &AppHandle, mut m: NewMailbox) -> Result<Account, String> {
+    let pw = zeroize::Zeroizing::new(std::mem::take(&mut m.password));
+    let address = m.address.trim().to_lowercase();
+    let login = m.login.trim();
+    // The address is the sign-in name unless another one is given.
+    let login = if login.eq_ignore_ascii_case(&address) { String::new() } else { login.to_owned() };
+    let aliases = other_addresses(&m.aliases, &address)?;
+    let server = imap::Server::parse(m.imap.trim()).map_err(|e| e.to_string())?;
+    smtp::Server::parse(m.smtp.trim()).map_err(|e| e.to_string())?;
+    let sign_in = if login.is_empty() { address.as_str() } else { login.as_str() };
+    let mut conn = imap::connect(&server, sign_in, &pw).await.map_err(|e| e.to_string())?;
     conn.logout().await;
     let account = Account {
         id: Id::generate().map_err(|e| e.to_string())?,
         kind: AccountKind::Imap,
-        name: if name.trim().is_empty() { address.trim().to_owned() } else { name.trim().to_owned() },
-        url: imap_url.trim().to_owned(),
-        user: address.trim().to_lowercase(),
-        space,
+        name: if m.name.trim().is_empty() { address.clone() } else { m.name.trim().to_owned() },
+        url: m.imap.trim().to_owned(),
+        user: address,
+        space: m.space,
         synced: 0,
         error: None,
         mail: true,
-        smtp: smtp_url.trim().to_owned(),
+        smtp: m.smtp.trim().to_owned(),
+        login,
+        aliases,
     };
     app.state::<AppState>().secrets.set(&account.secret_key(), &pw).map_err(|e| e.to_string())?;
     with_store(app, |s| s.put_account(&account))?;
@@ -137,7 +195,8 @@ fn message_from(
         unsubscribe: p.unsubscribe.clone(),
         images: clean::has_remote_images(&html),
         suggestion: extract::suggest(p, &tz, today),
-        needs_reply: role == "inbox" && stacks::needs_reply(p, stack, std::slice::from_ref(&account.user)),
+        needs_reply: role == "inbox"
+            && stacks::needs_reply(p, stack, &account.addresses().map(str::to_owned).collect::<Vec<_>>()),
         in_reply_to: p.in_reply_to.clone(),
     };
     (m, html)
@@ -146,7 +205,7 @@ fn message_from(
 /// One sync of an IMAP account.
 pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
-    let mut conn = imap::connect(&server, &account.user, &password(app, account)?).await.map_err(|e| e.to_string())?;
+    let mut conn = imap::connect(&server, account.sign_in_name(), &password(app, account)?).await.map_err(|e| e.to_string())?;
     let all = conn.folders().await.map_err(|e| e.to_string())?;
     let list: Vec<(String, String)> = all.iter().map(|f| (f.path.clone(), f.role.clone())).collect();
     with_store(app, |s| s.set_meta(&folder_key(account), Some(&serde_json::to_string(&list).unwrap_or_default())))?;
@@ -209,7 +268,7 @@ fn intake(
             if verdict.as_deref() == Some("block") {
                 return Ok(Intake::Blocked);
             }
-            m.screened = screener_on && verdict.is_none() && m.from.address != account.user;
+            m.screened = screener_on && verdict.is_none() && !account.sends_from(&m.from.address);
             auto_reply(app, account, &m, p);
         }
         _ => {}
@@ -250,7 +309,7 @@ async fn run_pending(app: &AppHandle) {
 fn auto_reply(app: &AppHandle, account: &Account, m: &Message, p: &Parsed) {
     if account.kind != AccountKind::Imap
         || p.list
-        || m.from.address == account.user
+        || account.sends_from(&m.from.address)
         || m.stack != timestack_core::mail::Stack::People
     {
         return;
@@ -272,6 +331,7 @@ fn auto_reply(app: &AppHandle, account: &Account, m: &Message, p: &Parsed) {
     }
     let draft = DraftIn {
         account: account.id.clone(),
+        from: my_address(account, m),
         to: m.from.address.clone(),
         cc: String::new(),
         subject: format!("Automatic reply: {}", m.subject),
@@ -543,7 +603,7 @@ fn ensure_watcher(app: &AppHandle, account: &Account) {
         while let Some(account) = with_store(&app, |s| s.accounts()).ok().and_then(|a| a.into_iter().find(|a| a.id == id)) {
             let Ok(pw) = password(&app, &account) else { break };
             let Ok(server) = imap::Server::parse(&account.url) else { break };
-            match imap::wait_for_mail(&server, &account.user, &pw, Duration::from_secs(25 * 60)).await {
+            match imap::wait_for_mail(&server, account.sign_in_name(), &pw, Duration::from_secs(25 * 60)).await {
                 Ok(true) => {
                     let _ = crate::sync::sync_account(&app, account).await;
                 }
@@ -602,13 +662,15 @@ async fn send_one(app: &AppHandle, o: &Outgoing) -> Result<(), String> {
         AccountKind::Imap => {
             let pw = password(app, &account)?;
             let server = smtp::Server::parse(&account.smtp).map_err(|e| e.to_string())?;
-            smtp::send(&server, &account.user, &pw, &o.sender, &o.recipients, &o.raw).await.map_err(|e| e.to_string())?;
+            smtp::send(&server, account.sign_in_name(), &pw, &o.sender, &o.recipients, &o.raw)
+                .await
+                .map_err(|e| e.to_string())?;
             let host = server.host.to_lowercase();
             if !(host.contains("gmail") || host.contains("office365") || host.contains("outlook"))
                 && let Some(sent) = path_of(app, &account, "sent")
             {
                 let imap_server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
-                if let Ok(mut conn) = imap::connect(&imap_server, &account.user, &pw).await {
+                if let Ok(mut conn) = imap::connect(&imap_server, account.sign_in_name(), &pw).await {
                     let _ = conn.append(&sent, &o.raw, true).await;
                     conn.logout().await;
                 }
@@ -641,6 +703,9 @@ async fn send_one(app: &AppHandle, o: &Outgoing) -> Result<(), String> {
 pub struct DraftIn {
     /// The account to send from.
     pub account: Id,
+    /// The address to send from: one of the account's; empty for its own.
+    #[serde(default)]
+    pub from: String,
     /// Recipients, as typed.
     pub to: String,
     /// Copied, as typed.
@@ -682,8 +747,18 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
         .into_iter()
         .find(|a| a.id == d.account)
         .ok_or_else(|| "Pick the account to send from.".to_owned())?;
+    let sender = match d.from.trim() {
+        "" => account.user.clone(),
+        f if account.sends_from(f) => f.to_lowercase(),
+        f => {
+            return Err(format!(
+                "{} does not send from {f}; add it to the mailbox's addresses in Settings › Accounts.",
+                account.name
+            ));
+        }
+    };
     let draft = Draft {
-        from: Contact { name: String::new(), address: account.user.clone() },
+        from: Contact { name: String::new(), address: sender.clone() },
         to: compose::contacts(&d.to),
         cc: compose::contacts(&d.cc),
         subject: d.subject.clone(),
@@ -693,7 +768,7 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
         calendar: d.calendar.clone(),
     };
     let id = Id::generate().map_err(|e| e.to_string())?.to_string();
-    let domain = account.user.split('@').nth(1).unwrap_or("timestack.local");
+    let domain = sender.split('@').nth(1).unwrap_or("timestack.local");
     let raw = compose::build(&draft, &format!("{}@{domain}", id.to_lowercase())).map_err(|e| e.to_string())?;
     let undo = settings(app).get("undoSecs").and_then(serde_json::Value::as_i64).unwrap_or(10);
     let send_at = d.send_at.unwrap_or(0).max(now_ms() + undo * 1000);
@@ -703,7 +778,7 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
         id: id.clone(),
         account: account.id.to_string(),
         send_at,
-        sender: account.user.clone(),
+        sender,
         recipients: compose::recipients(&draft),
         draft: serde_json::to_string(&stored).map_err(|e| e.to_string())?,
         raw,
@@ -742,7 +817,7 @@ pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String
         }
         let mut conn = if server_side && account.kind == AccountKind::Imap {
             let server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
-            Some(imap::connect(&server, &account.user, &password(app, account)?).await.map_err(|e| e.to_string())?)
+            Some(imap::connect(&server, account.sign_in_name(), &password(app, account)?).await.map_err(|e| e.to_string())?)
         } else {
             None
         };
@@ -888,8 +963,10 @@ pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<ti
         "maybe" => "Tentative",
         _ => "Declined",
     };
+    let me = my_address(&account, &m);
     let draft = DraftIn {
         account: account.id.clone(),
+        from: me.clone(),
         to: s.organizer.clone(),
         cc: String::new(),
         subject: format!("{word}: {}", s.title),
@@ -897,7 +974,7 @@ pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<ti
         in_reply_to: m.message_id.clone(),
         send_at: None,
         files: Vec::new(),
-        calendar: Some(extract::invite_reply(&s, &account.user, answer)),
+        calendar: Some(extract::invite_reply(&s, &me, answer)),
     };
     queue(app, &draft)?;
     if answer == "no" {
@@ -928,6 +1005,7 @@ pub async fn unsubscribe(app: &AppHandle, id: &Id) -> Result<String, String> {
             app,
             &DraftIn {
                 account: m.account.clone(),
+                from: String::new(),
                 to: addr.to_owned(),
                 cc: String::new(),
                 subject,

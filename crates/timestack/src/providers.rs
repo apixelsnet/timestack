@@ -137,6 +137,8 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
         error: None,
         mail: true,
         smtp: String::new(),
+        login: String::new(),
+        aliases: Vec::new(),
     };
     {
         let state = app.state::<AppState>();
