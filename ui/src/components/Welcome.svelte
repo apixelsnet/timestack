@@ -5,6 +5,7 @@
   import Icon from './Icon.svelte';
   import SpaceEditor from './SpaceEditor.svelte';
   import { app, settingsChanged, flushSettings, reloadData, toast, fail, saveUi } from '../lib/state.svelte';
+  import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import { fmtT } from '../lib/time';
   import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
@@ -75,8 +76,8 @@
   }
 </script>
 
-<div class="scrim welcome-scrim" role="presentation">
-  <div class="modal welcome" role="dialog" aria-modal="true" aria-labelledby="wT">
+<div class="scrim welcome-scrim" role="presentation" in:scrim out:scrim={{ out: true }}>
+  <div class="modal welcome" role="dialog" in:dialog aria-modal="true" aria-labelledby="wT">
     {#if n >= 0}
       <div class="wsteps" aria-label="Step {n + 1} of {STEPS.length}">
         {#each STEPS as s, i (s)}<span class="wdot" class:on={i <= n}></span>{/each}

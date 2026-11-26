@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf } from '../lib/state.svelte';
+  import { rise, pop, fade, MS } from '../lib/motion';
 
   // Feature doc: docs/features/15-mail-writing.md
   const c = app.compose!;
@@ -46,7 +47,7 @@
 
 <svelte:window onkeydown={keys} />
 
-<form class="compose" autocomplete="off" onsubmit={(e) => { e.preventDefault(); void send(null); }}>
+<form class="compose" autocomplete="off" in:rise={{ y: 24, duration: MS.slow }} out:rise={{ y: 16, out: true }} onsubmit={(e) => { e.preventDefault(); void send(null); }}>
   <div class="compose-h"><b>{c.title}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> send</span><button type="button" class="btn ghost icon" aria-label="Close" onclick={() => { c.html = body?.innerHTML ?? ''; app.compose = null; }}>✕</button></div>
   <div class="cf"><label for="cFrom">From</label><select id="cFrom" value={fromValue} onchange={(e) => pickFrom(e.currentTarget.value)}>{#each mailAccounts() as a (a.id)}{#each addressesOf(a) as addr (addr)}<option value={`${a.id} ${addr}`}>{a.name} · {addr}</option>{/each}{/each}</select></div>
   <div class="cf"><label for="cTo">To</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder="Name or address" /></div>
@@ -58,7 +59,7 @@
   <div class="cfoot">
     <button type="submit" class="btn primary">Send</button>
     <span style="position:relative"><button type="button" class="btn" aria-expanded={laterOpen} onclick={() => (laterOpen = !laterOpen)}>Send later</button>
-      {#if laterOpen}<div class="menu" role="menu" style="position:absolute;bottom:36px;left:0">{#each LATER as [label, when] (label)}<button type="button" role="menuitem" onclick={() => { laterOpen = false; void send(when().getTime()); }}>{label}</button>{/each}</div>{/if}</span>
+      {#if laterOpen}<div class="menu up" role="menu" style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>{#each LATER as [label, when] (label)}<button type="button" role="menuitem" onclick={() => { laterOpen = false; void send(when().getTime()); }}>{label}</button>{/each}</div>{/if}</span>
     <label class="btn ghost" style="cursor:pointer">Attach<input type="file" multiple hidden onchange={attach} /></label>
     <span class="grow err-text" role="alert">{err}</span>
     <button type="button" class="btn ghost" onclick={() => (app.compose = null)}>Discard</button>

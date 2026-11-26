@@ -1,4 +1,4 @@
-import { test, expect, nav } from './fixtures';
+import { test, expect, nav, settled } from './fixtures';
 
 test('week view shows events, stacks, free time and load', async ({ app }) => {
   await nav(app, 'Calendar');
@@ -45,6 +45,7 @@ test('new event from the editor, edit and delete with undo', async ({ app }) => 
 
 test('dragging moves an event by a day and an hour', async ({ app }) => {
   await nav(app, 'Calendar');
+  await settled(app);
   const ev = app.locator('button.ev', { hasText: 'Lunch with Sam' });
   const box = await ev.boundingBox();
   if (!box) throw new Error('no box');
@@ -79,6 +80,7 @@ test('other spaces show as busy inside a space', async ({ app }) => {
 
 test('dragging the bottom edge changes the end', async ({ app }) => {
   await nav(app, 'Calendar');
+  await settled(app);
   const ev = app.locator('button.ev', { hasText: 'Lunch with Sam' });
   const box = await ev.boundingBox();
   if (!box) throw new Error('no box');

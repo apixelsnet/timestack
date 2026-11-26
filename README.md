@@ -43,7 +43,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | --- | --- |
 | **Spaces** | Life, Work, Studio and your own, each with a name and a color; drag to reorder. Every calendar and mailbox belongs to a space. *(Settings › Spaces)* |
 | **Today** | A progress ring, what is up next, your day with free time, tasks, habits, countdowns, the week's balance and your wins. |
-| **Calendar** | Day, week, month and agenda views. Free time is drawn, overlapping events are stacked, drag to move, a second time zone, repeating events. |
+| **Calendar** | Day, week, month and agenda views. Free time is drawn, overlapping events are stacked, drag to move or resize (the new time shows as you drag), a second time zone, repeating events. |
 | **Quick add in plain words** | `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day`. Press **N** in the window, or **Ctrl+Alt+Space** from any app. |
 | **Mail** | Gmail, Outlook and any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server): stacks, Screener, attachments, search, snooze onto the calendar, email to task, answering invitations, rules, unsubscribe, automatic replies, Undo send and Send later. |
 | **Accounts** | Google, Microsoft 365 and Outlook.com, iCloud, Fastmail, Nextcloud and other CalDAV servers, calendar links (.ics, webcal) and .ics files. *(Settings › Accounts)* |
@@ -55,7 +55,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | **Encrypted backups** | To a folder or a shared folder on your home server, every day or week, and restore on a new PC. *(Settings › Backup and restore)* |
 | **AI, if you want it** | Off until you add a key. Email summaries, reply drafts, dates found in mail, questions about your plans and a daily brief, with Claude, OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server. Nothing is sent without your click. *(Settings › AI)* |
 | **Settings to another PC** | Export your settings and spaces to a file and import it on another PC; then sign in to your accounts there. *(Settings › Backup and restore)* |
-| **Made for Windows** | Tray icon, start with Windows, taskbar jump list, light and dark themes, accent color, text size, rebindable shortcuts and the command palette (**Ctrl+K**). |
+| **Made for Windows** | Windows 11 look and motion (off with Reduce motion), tray icon, start with Windows, taskbar jump list, light and dark themes, accent color, text size, rebindable shortcuts and the command palette (**Ctrl+K**). |
 | **Private** | Everything is stored on your PC, in an encrypted database; passwords are kept in Windows Credential Manager. An optional app lock asks for Windows Hello. See [PRIVACY.md](PRIVACY.md). *(Settings › Privacy and security)* |
 
 ## Getting started

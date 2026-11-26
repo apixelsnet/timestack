@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app, saveHabit, saveCountdown, fail, toast, deleteItem, reloadData } from '../lib/state.svelte';
+  import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import type { Countdown, Habit } from '../lib/types';
 
@@ -154,8 +155,8 @@
   ];
 </script>
 
-<div class="scrim" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) close(); }}>
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:min(560px,100%)">
+<div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget) close(); }}>
+  <div class="modal" role="dialog" in:dialog aria-modal="true" aria-labelledby="dlgT" style="width:min(560px,100%)">
     {#if habit}
       <div class="modal-h"><div><h3 id="dlgT">{exists(habit.id) ? 'Edit habit' : 'New habit'}</h3><p>TimeStack finds free time for it and keeps the streak.</p></div></div>
       <div class="modal-b"><div class="form">

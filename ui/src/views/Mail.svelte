@@ -4,11 +4,14 @@
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
   import type { AiFound, Message } from '../lib/types';
+  import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 18-screener, 19-attachments
   const STACKS: [string, string, string][] = [['people', 'People', 'people'], ['plans', 'Plans', 'plans'], ['updates', 'Updates', 'updates'], ['newsletters', 'Newsletters', 'newsletters'], ['receipts', 'Receipts', 'receipts']];
   const FOLDERS: [string, string, string][] = [['starred', 'Starred', 'starO'], ['snoozed', 'Snoozed', 'snooze'], ['drafts', 'Drafts', 'draft'], ['sent', 'Sent', 'sent'], ['archive', 'Archive', 'archive'], ['spam', 'Spam', 'shield'], ['trash', 'Trash', 'trash']];
   const CHIPS: [string, string][] = [['unread', 'Unread'], ['starred', 'Starred'], ['att', 'Attachments'], ['plan', 'Has a date']];
+  // The list starts over, without row motion, when what it shows changes; rows move only when mail comes or goes.
+  const listKey = $derived(`${app.space}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`);
   const sel = $derived(app.mail.list.find((m) => m.id === app.mail.sel) ?? null);
   const acct = (id: string) => app.accounts.find((a) => a.id === id);
   const title = $derived.by(() => {
@@ -181,6 +184,7 @@
       <div style="display:flex;gap:6px;flex-wrap:wrap">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{l}</button>{/each}</div>
     </div>
     <div class="mlist" role="listbox" aria-label="Messages">
+      {#key listKey}<div class="mpage">
       {#if app.mail.folder === 'files'}
         {#each app.mail.list.flatMap((m) => m.attachments.map((a) => ({ m, a }))) as { m, a } (m.id + a.index)}
           {@const sp = acct(m.account)?.space}
@@ -189,7 +193,7 @@
       {:else}
         {#each app.mail.list as m (m.id)}
           {@const sp = acct(m.account)?.space}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
-          <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" role="option" aria-selected={app.mail.sel === m.id} onclick={() => openMail(m.id)}>
+          <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" role="option" aria-selected={app.mail.sel === m.id} onclick={() => openMail(m.id)} animate:flip in:rise={{ y: -8 }} out:rise={{ x: -24, y: 0, out: true }}>
             <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || 'You') : (m.from.name || m.from.address))}</span>
             <span style="min-width:0"><span class="l1"><span class="from">{out ? 'To: ' + m.to.map((c) => c.name || c.address).join(', ') : (m.from.name || m.from.address)}</span><span class="tm">{rel(m.date)}</span></span>
               <span class="subj">{m.subject}</span><span class="snip">{m.snippet}</span>
@@ -204,6 +208,7 @@
               </span></span></button>
         {:else}<p class="empty">{app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/each}
       {/if}
+      </div>{/key}
     </div>
   </div>
 
@@ -216,7 +221,7 @@
         <button class="btn ghost sm" title="Archive (E)" onclick={() => mailDo([m.id], 'archive', 'Archived.')}><Icon name="archive" size={15} />Archive</button>
         <button class="btn ghost sm" title="Delete (#)" onclick={() => mailDo([m.id], 'trash', 'Moved to Trash.')}><Icon name="trash" size={15} />Delete</button>
         <span style="position:relative"><button class="btn ghost sm" title="Snooze (H)" aria-expanded={snoozeOpen} onclick={() => (snoozeOpen = !snoozeOpen)}><Icon name="snooze" size={15} />Snooze</button>
-          {#if snoozeOpen}<div class="menu" role="menu" style="position:absolute;top:34px;left:0">{#each SNOOZE as [label, when] (label)}{@const d = when()}<button role="menuitem" onclick={() => snooze(m, d)}>{label}<span>{d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></button>{/each}</div>{/if}</span>
+          {#if snoozeOpen}<div class="menu" role="menu" style="position:absolute;top:34px;left:0" in:pop out:fade={{ out: true }}>{#each SNOOZE as [label, when] (label)}{@const d = when()}<button role="menuitem" onclick={() => snooze(m, d)}>{label}<span>{d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></button>{/each}</div>{/if}</span>
         <button class="btn ghost sm" title="Star (S)" aria-pressed={m.starred} onclick={() => mailDo([m.id], m.starred ? 'unstar' : 'star')}><Icon name="starO" size={15} />{m.starred ? 'Starred' : 'Star'}</button>
         <button class="btn ghost sm" title="Mark unread (U)" aria-label="Mark unread" onclick={() => mailDo([m.id], 'unread', 'Marked unread.')}><Icon name="unread" size={15} /></button>
         <button class="btn ghost sm" aria-pressed={m.pinned} title={m.pinned ? 'Unpin' : 'Pin to the top of the list'} aria-label={m.pinned ? 'Unpin' : 'Pin'} onclick={() => mailDo([m.id], m.pinned ? 'unpin' : 'pin')}><Icon name="pin" size={15} /></button>
@@ -229,7 +234,7 @@
         <button class="btn ghost sm" title="Reply all (A)" aria-label="Reply all" onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
         <button class="btn ghost sm" title="Forward (F)" aria-label="Forward" onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
       </div>
-      <div class="mread-scroll">
+      {#key m.id}<div class="mread-scroll enter">
         <h2>{m.subject}</h2>
         <div class="mhead {a?.space ? 'sp-' + a.space : ''}"><span class="av">{initials(out ? 'You' : (m.from.name || m.from.address))}</span><div class="who"><b>{m.from.name || m.from.address}</b> <span style="color:var(--faint);font-size:12px">&lt;{m.from.address}&gt;</span><div>To {m.to.map((c) => c.name || c.address).join(', ')}{m.cc.length ? ' · Cc ' + m.cc.map((c) => c.name || c.address).join(', ') : ''} · {a?.name}</div></div><span class="tm">{new Date(m.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div>
         {#if m.screened}
@@ -257,10 +262,10 @@
             <div class="imgbar"><Icon name="shield" size={15} /><span>Images from {m.from.name || m.from.address} are blocked, so the sender can’t tell you opened this.</span><span class="grow"></span><button class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, m.id])}>Show images</button></div>
           {/if}
           <div class="paper"><iframe bind:this={frame} title="Email from {m.from.name || m.from.address}" sandbox="allow-same-origin" referrerpolicy="no-referrer" srcdoc={doc} onload={frameLoaded}></iframe></div>
-        {:else}<p class="empty">Opening…</p>{/if}
+        {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i><i></i><i></i></div>{/if}
         {#if m.attachments.length}<div class="atts">{#each m.attachments as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(m.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
         {#if !out}<div class="qreply"><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} placeholder="Reply to {(m.from.name || m.from.address).split(' ')[0]}…"></textarea><button class="btn primary sm" onclick={() => quickSend(m)}>Send</button></div>{/if}
-      </div>
+      </div>{/key}
     {/if}
   </div>
 {/if}

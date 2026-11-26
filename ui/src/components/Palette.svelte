@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { app, quickAdd, openQuick, openItem, startFocus, settingsChanged, spaceName, spaceOf, saveUi } from '../lib/state.svelte';
+  import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import { SET_INDEX, SECTION_NAME } from '../lib/settings-index';
   import { fmtDayKey, fmtT } from '../lib/time';
@@ -70,9 +71,9 @@
     : app.settings.qaSpace === 'active' ? (app.space === 'all' ? null : app.space) : app.settings.qaSpace);
 </script>
 
-<div class="scrim" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) close(); }}>
+<div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget) close(); }}>
   {#if app.palette === 'cmd'}
-    <div class="palette cmd" role="dialog" aria-modal="true" aria-label="Search or run a command">
+    <div class="palette cmd" role="dialog" in:dialog|global aria-modal="true" aria-label="Search or run a command">
       <div class="in"><span class="plus"><Icon name="search" size={16} /></span>
         <input bind:this={input} bind:value={q} oninput={() => (sel = 0)} onkeydown={key} role="combobox" aria-expanded="true" aria-controls="cmdlist" aria-activedescendant={cmds.length ? 'ci' + sel : undefined} placeholder="Search events, tasks, settings, or type a command" autocomplete="off" /></div>
       <div class="cmdlist" id="cmdlist" role="listbox">
@@ -86,7 +87,7 @@
       <div class="hints"><span><span class="kbd">↑</span> <span class="kbd">↓</span> to move · <span class="kbd">Enter</span> to run · <span class="kbd">Esc</span> to close</span></div>
     </div>
   {:else}
-    <div class="palette" role="dialog" aria-modal="true" aria-label="Quick add">
+    <div class="palette" role="dialog" in:dialog|global aria-modal="true" aria-label="Quick add">
       <div class="in"><span class="plus"><Icon name="spark" size={16} /></span><label class="sr" for="pin">Quick add</label>
         <input id="pin" bind:this={input} bind:value={q} onkeydown={key} placeholder="Lunch with Ana fri 12:30 #life" autocomplete="off" /></div>
       <div class="pv">

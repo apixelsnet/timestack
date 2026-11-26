@@ -9,7 +9,7 @@ Phase 1.
 - Type scale: page title 28/600, pane title 20/600, section and card headers 14/600, body 14/400, captions 12.
 - Corners: 4 px controls, 8 px cards. Spacing: side panes 16 px 10 px; content 24 px 32 px 32 px; setting rows at least 64 px tall, 12 px 16 px padding; settings content at most 900 px wide.
 - Solid colors only: no gradients, no tinted surfaces. Accent `#005FB8` light, `#60CDFF` dark, or the user's choice. Space colors are the user's; text on them is chosen by contrast.
-- Motion 150–250 ms ease-out; none with Reduce motion.
+- Motion: Fluent durations (83, 167, 250 ms) and curves (decelerate `cubic-bezier(0,0,0,1)` for arrivals, accelerate for exits, standard `cubic-bezier(.8,0,.2,1)` for moves). Only `transform` and `opacity` animate over time; none with Reduce motion. Helpers in `ui/src/lib/motion.ts`.
 - Tokens live at the top of `ui/src/styles/app.css`.
 
 ## Done when
@@ -55,3 +55,18 @@ Code: `gear`, `keyboard`, `sliders` and `chart` in `ui/src/lib/icons.ts`, `data-
 
 Verified: in Chromium on the sample, light and dark (the pill, accent icons, an enlarged sheet of every rail and Settings icon on a center grid, the gear and Insights hover caught mid-motion); e2e (66 pass).
 Not verified: in the exe on this PC.
+
+## Result (2026-11-26) — motion everywhere, loading and interaction states
+Code: `ui/src/lib/motion.ts` (Svelte transitions and `flip` on Fluent curves), "motion", "loading" and "hover, press, focus" at the end of `ui/src/styles/app.css`; used in `App.svelte`, the dialogs (`Palette`, `Dialogs`, `EventEditor`, `UpdateDialog`, `AiPreview`, `Welcome`, `Compose`) and the views `Today`, `Calendar` and `Mail`.
+- Smooth at any refresh rate: every animation moves only `transform` or `opacity`, so the compositor draws each frame at the display's own rate (60, 144, 240 Hz) with no layout or paint between. Svelte transitions run as Web Animations. Progress bars scale instead of changing width; the calendar's time line moves by `transform`.
+- Comes and goes: dialogs and the command palette rise 12 px from 98 % over a fading backdrop (250 ms) and fade out (120 ms; clicks pass through while they leave). The toast rises 16 px; one replaced by a newer toast leaves at once, so only one shows. Menus grow from their corner. Compose rises from the bottom; the event details panel slides in from the right.
+- Sections rise 12 px as they arrive. The calendar's next or previous period slides 40 px in from its side (clipped, so no scroll bar flashes); a new view fades in. The time line glides each minute and its dot sends out a slow ring.
+- Lists: mail rows slide away when archived or deleted and the rest close the gap; new mail drops in; a new folder, search or space fades in without row motion. On Today, rows keep their identity, so when the time line passes an item or a stack opens, rows slide to their place. Check marks pop in.
+- Calendar: events lift 1 px on hover (the `translate` property, apart from a drag's `transform`). A dragged event glides from slot to slot, shows the times it will get, and on release takes its new place in the same frame, so it never jumps back while saving. A stack fans its items out one after another (40 ms apart) and settles back when closed.
+- Bars in Today's This week and in Insights grow in; the Today ring eases to its new value; the selected space's bar grows from its middle; switch thumbs grow under the pointer.
+- Loading: the start shows placeholders in the shape of the window (title bar, rail, cards), after 150 ms; an email being opened shows placeholder lines. They pulse in opacity; no gradients.
+- States: buttons and rows change color in 83 ms; every button, chip, segment and list row has a pressed color (`--line`); disabled buttons are at 50 %. Rows inside scrolling lists draw the focus ring inside their edge; text boxes and the search fields show focus as an accent underline. Scrolling panes keep room for the scroll bar (`scrollbar-gutter: stable`).
+- Solid colors: Today's time line and the Up next card are solid.
+
+Verified: in Chromium on the sample (1440 × 900): every `@keyframes` rule and every Svelte transition animates only `opacity` and `transform` (read from the style sheets and from `Element.animate`); frame times during palette, view, week, detail, month and email changes had no frame over 25 ms (median 2.8 ms, uncapped); with `prefers-reduced-motion` no animation runs and dialogs close at once; the calendar still scrolls sideways at 700 px wide; Today, Calendar and Mail screenshots checked for layout; e2e (68 pass; the drag tests wait for the section's entrance to finish before measuring).
+Not verified: in the exe (WebView2) on this PC, or on a high refresh rate display.

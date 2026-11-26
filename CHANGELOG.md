@@ -8,6 +8,10 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Other addresses for a mailbox**: a mailbox added with a password can send from more addresses than its own, such as every address of an iCloud+ custom domain, whose mail all arrives in the one mailbox. Paste them in bulk (one per line, or separated by commas) under **Other addresses** in Add a mailbox, or later with **Addresses** in Settings › Accounts. **From** in a new email lists every address, and replies, automatic replies and invitation answers go out from the address the email was sent to.
 
 ### Changed
+- **Motion throughout**, in the Windows 11 style and smooth on high refresh rate displays (only position and opacity animate): dialogs, the command palette, menus, Compose, event details and notifications ease in and out; sections rise in as you switch; the calendar's next or previous week, day or month slides in from its side; mail rows slide away when archived or deleted and the rest close the gap; Today's timeline rows slide to their new place; a calendar stack fans out its items; the time line glides each minute. All of it is off with Reduce motion.
+- **Moving an event** shows the times it will get while you drag, and the event stays where you drop it while it saves.
+- **Loading**: TimeStack starts with placeholders in the shape of the window, and an email shows placeholder lines while it opens.
+- **Buttons and rows** respond the same way everywhere: hover and pressed colors, dimmed when unavailable. Keyboard focus is drawn inside list rows so it is never cut off, and text boxes show focus with an accent underline.
 - **Navigation**: the selected section and Settings page get a Windows 11 accent pill that grows in and an accent icon; icons move a little on hover (the gear turns, the bell rings, the Insights bars rise) and not at all with Reduce motion. The Settings gear is redrawn evenly, and the keyboard and sliders icons are centered.
 
 ### Fixed

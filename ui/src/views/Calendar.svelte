@@ -10,6 +10,7 @@
   import type { Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
+  import { rise, MS } from '../lib/motion';
 
   const H0 = 7, H1 = 24;
   const ROW = $derived(app.settings.density === 'compact' ? 36 : 46);
@@ -33,14 +34,29 @@
     return ['Agenda', `from ${fmtDay(cursor)}`];
   });
 
-  function setView(v: CalView) { app.cal.view = v; saveUi(); void ensureRange(); }
+  // Moving through time slides the new period in from the side it comes from; changing the view fades it in.
+  let dir = $state(0);
+  const period = $derived(app.cal.view === 'week' || app.cal.view === 'day' ? `${app.cal.view}|${days[0]}` : app.cal.view === 'month' ? `month|${cursor.getFullYear()}-${cursor.getMonth()}` : `agenda|${app.cal.cursor}`);
+  function setView(v: CalView) { dir = 0; app.cal.view = v; saveUi(); void ensureRange(); }
   function go(delta: number) {
+    dir = delta;
     const v = app.cal.view, c = cursor;
     app.cal.cursor = v === 'day' ? addKey(app.cal.cursor, delta) : v === 'week' ? addKey(app.cal.cursor, 7 * delta) : v === 'agenda' ? addKey(app.cal.cursor, 14 * delta) : keyOf(new Date(c.getFullYear(), c.getMonth() + delta, 1));
     void ensureRange();
   }
-  function goToday() { app.cal.cursor = app.today; void ensureRange(); }
-  function openDay(k: string) { app.cal.cursor = k; app.cal.view = 'day'; saveUi(); void ensureRange(); }
+  function goToday() { dir = app.today > app.cal.cursor ? 1 : app.today < app.cal.cursor ? -1 : 0; app.cal.cursor = app.today; void ensureRange(); }
+  function openDay(k: string) { dir = 0; app.cal.cursor = k; app.cal.view = 'day'; saveUi(); void ensureRange(); }
+
+  // A stack that opens fans its items out; one that closes settles back. Only right after the click.
+  let fanned = $state<string | null>(null);
+  let settled = $state<string | null>(null);
+  let fanTimer: ReturnType<typeof setTimeout> | undefined;
+  function fan(ck: string, open: boolean) {
+    clearTimeout(fanTimer);
+    if (open) { fanned = ck; settled = null; app.cal.expanded = [...app.cal.expanded, ck]; }
+    else { settled = ck; fanned = null; app.cal.expanded = app.cal.expanded.filter((x) => x !== ck); }
+    fanTimer = setTimeout(() => { fanned = null; settled = null; }, 600);
+  }
 
   const shown = (k: string) => itemsOn(k).map((it) => ({ it, mode: visibility(it) })).filter((x): x is { it: Item; mode: 'full' | 'busy' } => x.mode !== null);
   function load(k: string) {
@@ -91,21 +107,37 @@
     drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
     if (Math.abs(drag.dx) > 4 || Math.abs(drag.dy) > 4) drag.moved = true;
   }
+  // The card takes its new place in the same frame the drag ends, so it never jumps back while saving.
   async function up(it: Item) {
     const d = drag; drag = null;
     if (!d) return;
     if (!d.moved) { app.cal.sel = it.id; return; }
     const dMin = Math.round(((d.dy / ROW) * 60) / 15) * 15, dDay = app.cal.view === 'day' ? 0 : Math.round(d.dx / d.w);
+    const before = { date: it.date, start: it.start, end: it.end };
+    let next: Pick<Item, 'date' | 'start' | 'end'>, message: string;
     if (d.resize) {
       if (!dMin) return;
       const end = Math.min(1440, Math.max((it.start ?? 0) + 15, (it.end ?? 0) + dMin));
-      await saveItem({ ...it, end }, `“${it.title}” now ends at ${t(end)}.`);
-      return;
+      next = { ...before, end };
+      message = `“${it.title}” now ends at ${t(end)}.`;
+    } else {
+      if (!dMin && !dDay) return;
+      const len = (it.end ?? 0) - (it.start ?? 0);
+      const start = Math.max(0, Math.min(1440 - len, (it.start ?? 0) + dMin));
+      next = { date: addKey(it.date, dDay), start, end: start + len };
+      message = `Moved “${it.title}” to ${fmtDayKey(next.date)}, ${t(start)}.`;
     }
-    if (!dMin && !dDay) return;
-    const len = (it.end ?? 0) - (it.start ?? 0);
-    const start = Math.max(0, Math.min(1440 - len, (it.start ?? 0) + dMin));
-    await saveItem({ ...it, date: addKey(it.date, dDay), start, end: start + len }, `Moved “${it.title}” to ${fmtDayKey(addKey(it.date, dDay))}, ${t(start)}.`);
+    Object.assign(it, next);
+    if (!(await saveItem({ ...it, ...next }, message))) Object.assign(it, before);
+  }
+  /** While an event is dragged, the times it will get, shown on the card as it moves. */
+  function dragTimes(it: Item): [number, number] {
+    const s = it.start ?? 0, e = it.end ?? 0;
+    if (!drag || drag.id !== it.id || !drag.moved) return [s, e];
+    const dMin = Math.round(((drag.dy / ROW) * 60) / 15) * 15;
+    if (drag.resize) return [s, Math.min(1440, Math.max(s + 15, e + dMin))];
+    const ns = Math.max(0, Math.min(1440 - (e - s), s + dMin));
+    return [ns, ns + (e - s)];
   }
   const dragStyle = (id: string, height: number) => (drag && drag.id === id && drag.moved && drag.resize ? `height:${Math.max(16, height + Math.round(((drag.dy / ROW) * 60) / 15) * 15 * (ROW / 60))}px;z-index:5` : drag && drag.id === id && drag.moved ? `transform:translate(${app.cal.view === 'day' ? 0 : Math.round(drag.dx / drag.w) * drag.w}px, ${Math.round(((drag.dy / ROW) * 60) / 15) * 15 * (ROW / 60)}px);z-index:5` : '');
 
@@ -162,6 +194,7 @@
     <span class="grow"></span><span style="font-size:12px;color:var(--faint)">Dashed green is free time. Click it to plan something; double-click any time to add an event.</span>
   </div>
   <div class="calbody">
+    <div class="pclip">{#key period}<div class="period {dir > 0 ? 'from-next' : dir < 0 ? 'from-prev' : 'from-none'}">
     {#if app.cal.view === 'week' || app.cal.view === 'day'}
       <div class="wk" style="--n:{days.length};--row:{ROW}px">
         <div class="wk-h"></div>
@@ -186,24 +219,24 @@
               {@const cs = Math.min(...cl.map((p) => p.x.it.start ?? 0))}{@const ce = Math.max(...cl.map((p) => p.x.it.end ?? 0))}{@const ck = k + '|' + cs}
               {#if cl.length > 1 && cl.every((p) => p.x.mode === 'full') && !app.cal.expanded.includes(ck)}
                 {@const sp = spaceOf(cl[0].x.it)}
-                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" style="top:{((cs - H0 * 60) / 60) * ROW + 1}px;height:{((ce - cs) / 60) * ROW - 4}px;left:2px;width:calc(100% - 5px)" aria-label="Stack of {cl.length} items. Open it" onclick={() => (app.cal.expanded = [...app.cal.expanded, ck])}><span class="n">Stack · {cl.length}</span><span class="lst">{#each cl as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}</span></button>
+                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" class:settle={settled === ck} style="top:{((cs - H0 * 60) / 60) * ROW + 1}px;height:{((ce - cs) / 60) * ROW - 4}px;left:2px;width:calc(100% - 5px)" aria-label="Stack of {cl.length} items. Open it" onclick={() => fan(ck, true)}><span class="n">Stack · {cl.length}</span><span class="lst">{#each cl as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}</span></button>
               {:else}
-                {#each cl as p (p.x.it.id)}
-                  {@const it = p.x.it}{@const top = ((Math.max(it.start ?? 0, H0 * 60) - H0 * 60) / 60) * ROW + 1}{@const ht = Math.max((((it.end ?? 0) - Math.max(it.start ?? 0, H0 * 60)) / 60) * ROW - 4, 20)}{@const w = 100 / p.lanes}
+                {#each cl as p, pi (p.x.it.id)}
+                  {@const it = p.x.it}{@const [ds, de] = dragTimes(it)}{@const top = ((Math.max(it.start ?? 0, H0 * 60) - H0 * 60) / 60) * ROW + 1}{@const ht = Math.max((((it.end ?? 0) - Math.max(it.start ?? 0, H0 * 60)) / 60) * ROW - 4, 20)}{@const w = 100 / p.lanes}
                   {#if p.x.mode === 'busy'}
-                    <div class="ev busy" style="top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>Busy · {spaceName(spaceOf(it))}</span></span></div>
+                    <div class="ev busy" class:fan={fanned === ck} style="--i:{pi};top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>Busy · {spaceName(spaceOf(it))}</span></span></div>
                   {:else}
-                    <button class="ev sp-{spaceOf(it)} {it.kind === 'focus' ? 'focus' : ''} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''} {app.cal.sel === it.id ? 'sel' : ''} {drag?.id === it.id && drag.moved ? 'dragging' : ''}"
-                      style="top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id, ht)}"
+                    <button class="ev sp-{spaceOf(it)} {it.kind === 'focus' ? 'focus' : ''} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''} {app.cal.sel === it.id ? 'sel' : ''} {drag?.id === it.id && drag.moved ? 'dragging' : ''}" class:fan={fanned === ck}
+                      style="--i:{pi};top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id, ht)}"
                       aria-label="{it.title}, {t(it.start ?? 0)} to {t(it.end ?? 0)}"
                       onpointerdown={(e) => down(e, it)} onpointermove={move} onpointerup={() => up(it)} onkeydown={(e) => { if (e.key === 'Enter') app.cal.sel = it.id; }}>
-                      <span class="t"><Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} /><span>{it.title}</span></span><span class="w">{t(it.start ?? 0)}–{t(it.end ?? 0)}</span><span class="grip" aria-hidden="true"></span></button>
+                      <span class="t"><Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} /><span>{it.title}</span></span><span class="w">{t(ds)}–{t(de)}</span><span class="grip" aria-hidden="true"></span></button>
                   {/if}
                 {/each}
-                {#if cl.length > 1 && app.cal.expanded.includes(ck)}<button class="collapse-btn" style="top:{Math.max(0, ((cs - H0 * 60) / 60) * ROW - 9)}px;right:6px" onclick={() => (app.cal.expanded = app.cal.expanded.filter((x) => x !== ck))}>Stack them</button>{/if}
+                {#if cl.length > 1 && app.cal.expanded.includes(ck)}<button class="collapse-btn" style="top:{Math.max(0, ((cs - H0 * 60) / 60) * ROW - 9)}px;right:6px" onclick={() => fan(ck, false)}>Stack them</button>{/if}
               {/if}
             {/each}
-            {#if k === app.today}<div class="now" style="top:{((app.now - H0 * 60) / 60) * ROW}px" aria-hidden="true"></div>{/if}
+            {#if k === app.today}<div class="now" style="transform:translateY({((app.now - H0 * 60) / 60) * ROW}px)" aria-hidden="true"></div>{/if}
           </div>
         {/each}
       </div>
@@ -233,12 +266,13 @@
         {/each}
       </div>
     {/if}
+    </div>{/key}</div>
   </div>
 </div>
 
 {#if sel}
   {@const it = sel}{@const sp = spaceOf(it)}{@const c = calById(it.calendar)}
-  <aside class="detail">
+  <aside class="detail" in:rise={{ x: 24, y: 0, duration: MS.slow }} out:rise={{ x: 16, y: 0, out: true }}>
     <div class="det-h"><button class="btn ghost sm" onclick={() => (app.cal.sel = null)}>✕ Close</button><span class="grow"></span><span class="kbd">Esc</span></div>
     {#if !inSpace(sp)}
       <div class="det"><h4>Busy · {spaceName(sp)}</h4><p class="callout">Details stay hidden while you are in {spaceName(app.space)}. Choose All in the title bar to see it.</p></div>

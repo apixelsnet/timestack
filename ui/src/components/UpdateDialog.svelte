@@ -2,6 +2,7 @@
   // Update available: the version, what's new, and Download and install.
   // Feature doc: docs/features/30-packaging-and-updates.md
   import { app, toast } from '../lib/state.svelte';
+  import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
 
   const offer = $derived(app.update);
@@ -21,8 +22,8 @@
 </script>
 
 {#if offer}
-<div class="scrim" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) later(); }} onkeydown={(e) => { if (e.key === 'Escape') later(); }}>
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="upT" style="width:min(480px,100%)">
+<div class="scrim" role="presentation" in:scrim|global out:scrim|global={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget) later(); }} onkeydown={(e) => { if (e.key === 'Escape') later(); }}>
+  <div class="modal" role="dialog" in:dialog|global aria-modal="true" aria-labelledby="upT" style="width:min(480px,100%)">
     <div class="modal-h"><div><h3 id="upT">Update available</h3><p>TimeStack {offer.version} is ready. You have {app.version}. Your settings, mail and calendars stay as they are.</p></div></div>
     <div class="modal-b">
       {#if offer.notes.length}
