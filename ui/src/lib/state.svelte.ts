@@ -136,6 +136,8 @@ export async function load() {
     if (cmd) runCommand(cmd);
     backend.onCommand(runCommand);
     backend.onDataChanged(() => { void reloadData(); void loadMail(); });
+    // A sync that found nothing new: only the accounts' "Synced" times moved.
+    backend.onAccountsChanged(() => { backend.accounts().then((a) => { app.accounts = a; }).catch(() => { /* the next sync tries again */ }); });
   backend.onUpdate((offer) => { app.update = offer; });
     backend.onMail((ev, detail) => { if (ev === 'sent') { toast('Sent.'); void loadMail(); } else toast(`Not sent yet: ${detail} It tries again in a minute.`); });
     void loadMail();
@@ -199,17 +201,26 @@ export async function reloadData() {
 }
 
 /** Loads the items around the calendar's cursor and today. */
+/** The first day the month grid shows for the month of `cursor`. */
+function monthGridStart(cursor: string): string {
+  const c = parseKey(cursor);
+  return keyOf(startOfWeek(new Date(c.getFullYear(), c.getMonth(), 1), app.settings.weekStart));
+}
+
 export async function refresh() {
-  const c = parseKey(app.cal.cursor);
-  const monthStart = keyOf(startOfWeek(new Date(c.getFullYear(), c.getMonth(), 1), app.settings.weekStart));
+  const monthStart = monthGridStart(app.cal.cursor);
   const from = [monthStart, weekStartKey(app.today), addKey(app.cal.cursor, -1)].sort()[0];
   const to = [addKey(monthStart, 42), addKey(app.today, 21), addKey(app.cal.cursor, 15)].sort().reverse()[0];
   range = { from, to };
   app.items = await backend.itemsBetween(from, to);
 }
+/** Reads items again only when the view moves outside the days already read. */
 export async function ensureRange() {
   const c = app.cal.cursor;
-  if (c < range.from || addKey(c, 14) > range.to || app.cal.view === 'month') await refresh();
+  const month = app.cal.view === 'month';
+  const from = month ? monthGridStart(c) : c;
+  const to = month ? addKey(from, 42) : addKey(c, 14);
+  if (from < range.from || to > range.to) await refresh();
 }
 
 // ------------------------------------------------------------ settings and spaces

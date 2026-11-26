@@ -43,7 +43,7 @@ pub fn provider_from(settings: &Value, key: impl Fn(&str) -> Option<String>) -> 
 fn client(app: &AppHandle) -> Result<Ai, String> {
     let state = app.state::<AppState>();
     let p = provider_from(&settings(app), |id| state.secrets.get(&key_name(id)).ok().flatten())?;
-    Ai::new(p).map_err(|e| e.to_string())
+    Ok(Ai::with_http(p, crate::net::ai(app)))
 }
 
 /// Whether AI may see a space (Settings › AI › Spaces).

@@ -31,3 +31,11 @@ Code: `caldav::Client::new(base, …)` and `allowed` in `crates/timestack-calend
 
 Verified: unit tests (plain HTTP and credentials in the address refused; a server elsewhere, or a downgrade to HTTP at a sibling, refused before connecting; the local test server cannot send the password elsewhere); the release exe end to end (CalDAV checks unchanged).
 Not verified: iCloud with a real account.
+
+## Result (2026-11-26) — a sync writes only what changed
+Code: `replace_calendar_items` in `crates/timestack-store/src/lib.rs`; `ensure_calendar`, `sync_account` and `sync_ics` in `crates/timestack/src/sync.rs`.
+- Before, every CalDAV sync (every 2 minutes) and every calendar link refresh marked all of a calendar's events deleted and wrote each one back, 60 days back to 400 ahead, rewriting the search copy twice per event and rewriting the calendar record with a change-log row. Now only new, changed and removed events are written, and the window reloads only when something changed (01-foundation.md).
+- The calendar link is fetched with the shared HTTP client (30 s timeout, as before).
+
+Verified: store tests (see 01-foundation.md, 2026-11-26); the remote build.
+Not verified: an iCloud or Fastmail account syncing with the new build on this PC.

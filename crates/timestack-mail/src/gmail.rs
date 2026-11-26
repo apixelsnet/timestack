@@ -125,7 +125,15 @@ impl Client {
     /// When the HTTP client cannot start.
     pub fn new(token: &str, base: &str) -> Result<Self> {
         let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(60)).build()?;
-        Ok(Self { http, base: base.to_owned(), token: token.to_owned() })
+        Ok(Self::with_http(http, token, base))
+    }
+
+    /// A client for one access token over a shared HTTP client, which
+    /// keeps its connections between syncs. The token goes on each request,
+    /// never on `http`, so one `http` can serve every account.
+    #[must_use]
+    pub fn with_http(http: reqwest::Client, token: &str, base: &str) -> Self {
+        Self { http, base: base.to_owned(), token: token.to_owned() }
     }
 
     fn get(&self, path: &str) -> reqwest::RequestBuilder {

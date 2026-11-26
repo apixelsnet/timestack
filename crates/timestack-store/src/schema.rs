@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use crate::{Result, StoreError};
 
 /// Migrations in order; index + 1 is the schema version they lead to.
-const MIGRATIONS: &[&str] = &[
+pub(crate) const MIGRATIONS: &[&str] = &[
     r"
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
@@ -118,6 +118,24 @@ CREATE TABLE senders(
   verdict TEXT NOT NULL CHECK(verdict IN ('allow','block')),
   at INTEGER NOT NULL
 );
+",
+    // Search text is copied again only when it changes, not on every write
+    // (a soft delete or a sync that rewrites a row left it the same). Mail
+    // lists read pinned-first pages straight from an index, unread counts
+    // read only unread rows, and a day range of items starts from the end
+    // of the range rather than from the oldest item. A sync reads one
+    // calendar's items through an index instead of the whole table.
+    r"
+DROP TRIGGER items_au;
+CREATE TRIGGER items_au AFTER UPDATE OF title, notes, location ON items BEGIN
+  INSERT INTO items_fts(items_fts,rowid,title,notes,location) VALUES('delete',old.rowid,old.title,old.notes,old.location);
+  INSERT INTO items_fts(rowid,title,notes,location) VALUES(new.rowid,new.title,new.notes,new.location);
+END;
+CREATE INDEX items_by_end ON items(COALESCE(end_date, date)) WHERE deleted=0 AND recurring=0;
+CREATE INDEX items_by_calendar ON items(calendar) WHERE deleted=0;
+DROP INDEX messages_by_folder;
+CREATE INDEX messages_list ON messages(folder, pinned, date);
+CREATE INDEX messages_unread ON messages(account, folder, stack, screened, muted, snoozed) WHERE unread=1;
 ",
 ];
 

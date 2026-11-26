@@ -137,8 +137,14 @@ impl Ai {
     /// # Errors
     /// When the HTTP client cannot be made.
     pub fn new(p: Provider) -> Result<Self> {
-        let http = reqwest::Client::builder().timeout(Duration::from_secs(180)).build()?;
-        Ok(Self { p, http })
+        Ok(Self::with_http(p, reqwest::Client::builder().timeout(Duration::from_secs(180)).build()?))
+    }
+
+    /// A client over a shared HTTP client, which keeps its connections
+    /// between requests. The key goes on each request, never on `http`.
+    #[must_use]
+    pub const fn with_http(p: Provider, http: reqwest::Client) -> Self {
+        Self { p, http }
     }
 
     fn url(&self, path: &str) -> Result<url::Url> {

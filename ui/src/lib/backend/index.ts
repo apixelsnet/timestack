@@ -91,6 +91,8 @@ export interface Backend {
   lockVerify(): Promise<boolean>;
   onLocked(handler: () => void): void;
   onDataChanged(handler: () => void): void;
+  /** A sync ended with nothing new; only the accounts' status changed. */
+  onAccountsChanged(handler: () => void): void;
   startCommand(): string | null;
 }
 

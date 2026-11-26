@@ -192,6 +192,10 @@ impl Store {
 
     fn init(mut conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
+        // With WAL, NORMAL keeps the file consistent through a crash or
+        // power loss and syncs to disk at checkpoints instead of on every
+        // commit; at worst the last moments of writes are rolled back.
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         let fresh = schema::migrate(&mut conn)?;
@@ -513,24 +517,57 @@ impl Store {
 
     /// Replaces every item of a calendar that a provider owns with `items`:
     /// new and changed ones are written, those no longer there are marked
-    /// deleted. No change-log row: the provider is the source.
-    /// Returns how many items the calendar has now.
+    /// deleted, and those that are the same are left alone. No change-log
+    /// row: the provider is the source. Returns how many items were
+    /// written or marked deleted, so 0 when nothing changed.
     ///
     /// # Errors
     /// When SQLite fails.
     pub fn replace_calendar_items(&mut self, calendar: &CalendarId, items: &[Item]) -> Result<usize> {
         let at = now_ms();
         let tx = self.conn.transaction()?;
-        tx.execute("UPDATE items SET deleted=1, updated=?2 WHERE calendar=?1 AND deleted=0", params![calendar.as_str(), at])?;
-        for it in items {
+        // What the calendar holds now: ID → (updated, stored JSON).
+        let mut held: std::collections::HashMap<String, (i64, String)> = std::collections::HashMap::new();
+        {
+            let mut stmt = tx.prepare_cached("SELECT id, updated, data FROM items WHERE calendar=?1 AND deleted=0")?;
+            let rows = stmt.query_map([calendar.as_str()], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?))))?;
+            for row in rows {
+                let (id, v) = row?;
+                held.insert(id, v);
+            }
+        }
+        // When the list has an ID twice, the last one is kept, as an upsert
+        // of each in turn would leave it.
+        let last: std::collections::HashMap<&str, usize> = items.iter().enumerate().map(|(i, it)| (it.id.as_str(), i)).collect();
+        let mut changed = 0;
+        for (i, it) in items.iter().enumerate() {
+            if last.get(it.id.as_str()) != Some(&i) {
+                continue;
+            }
             let mut it = it.clone();
             it.calendar = calendar.clone();
+            if let Some((updated, stored)) = held.remove(it.id.as_str()) {
+                // Compared with the stored row's own time, so only a real
+                // change counts.
+                it.updated = updated;
+                if serde_json::to_string(&it)? == stored {
+                    continue;
+                }
+            }
             it.updated = at;
             let data = serde_json::to_string(&it)?;
             write_item(&tx, &it, &data, &self.device)?;
+            changed += 1;
+        }
+        // Whatever is left was not in the provider's list.
+        {
+            let mut stmt = tx.prepare_cached("UPDATE items SET deleted=1, updated=?2 WHERE id=?1 AND calendar=?3")?;
+            for id in held.keys() {
+                changed += stmt.execute(params![id, at, calendar.as_str()])?;
+            }
         }
         tx.commit()?;
-        Ok(items.len())
+        Ok(changed)
     }
 
     /// One item.
@@ -569,9 +606,11 @@ impl Store {
     /// # Errors
     /// When SQLite fails or a record cannot be read.
     pub fn items_between(&self, from: Date, to: Date) -> Result<Vec<Item>> {
+        // `+date` keeps SQLite on `items_by_end`: the items ending in or
+        // after the range, rather than every item since the first one. The
+        // order comes from the sort below.
         let mut stmt = self.conn.prepare_cached(
-            "SELECT data FROM items WHERE deleted=0 AND recurring=0 AND date<=?2 AND COALESCE(end_date,date)>=?1
-             ORDER BY date, start IS NOT NULL, start, title",
+            "SELECT data FROM items WHERE deleted=0 AND recurring=0 AND +date<=?2 AND COALESCE(end_date,date)>=?1",
         )?;
         let rows = stmt.query_map(params![from.to_string(), to.to_string()], |r| r.get::<_, String>(0))?;
         let mut out: Vec<Item> = read_all(rows)?;

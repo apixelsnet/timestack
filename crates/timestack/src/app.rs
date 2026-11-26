@@ -36,6 +36,8 @@ pub struct AppState {
     pub tokens: Mutex<std::collections::HashMap<String, (String, i64)>>,
     /// The app lock (docs/features/36-app-lock.md).
     pub lock: crate::lock::Lock,
+    /// The shared HTTP clients.
+    pub http: crate::net::Http,
 }
 
 #[cfg(windows)]
@@ -110,6 +112,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
     let secrets = secrets();
     let store = crate::db::open(&paths::database(&dir), secrets.as_ref(), true, !paths::portable())?;
     let settings = AgentSettings::from_json(&store.settings()?);
+    let http = crate::net::Http::new()?;
     let by_windows = args.iter().any(|a| a == "--autostart");
     let start_uri = args.iter().position(|a| a == "--uri").and_then(|i| args.get(i + 1)).cloned();
     let open_window =
@@ -144,6 +147,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             secrets,
             tokens: Mutex::new(std::collections::HashMap::new()),
             lock: crate::lock::Lock::new(settings.app_lock),
+            http,
         })
         .invoke_handler(guarded(tauri::generate_handler![
             crate::lock::lock_status,

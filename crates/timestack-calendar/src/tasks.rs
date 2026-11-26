@@ -76,8 +76,15 @@ fn array<'a>(v: &'a Value, key: &str) -> &'a [Value] {
 /// [`CalendarError::Auth`] when the token is refused; other errors when the
 /// service cannot be reached or answers badly.
 pub async fn fetch(source: Source, token: &str, base: &str) -> Result<Vec<Imported>> {
-    let http =
-        Http { http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build()?, token: token.to_owned() };
+    fetch_with(reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build()?, source, token, base).await
+}
+
+/// [`fetch`] over a shared HTTP client; the token goes on each request.
+///
+/// # Errors
+/// As for [`fetch`].
+pub async fn fetch_with(http: reqwest::Client, source: Source, token: &str, base: &str) -> Result<Vec<Imported>> {
+    let http = Http { http, token: token.to_owned() };
     let base = url::Url::parse(base)?;
     match source {
         Source::Google => google(&http, &base).await,

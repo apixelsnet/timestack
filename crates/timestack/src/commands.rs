@@ -587,11 +587,15 @@ pub async fn import_tasks(
         (None, Some(t)) if !t.trim().is_empty() => (Source::Todoist, t.trim().to_owned()),
         _ => return Err("Paste your Todoist API token.".to_owned()),
     };
-    let found = tasks::fetch(source, &token, &crate::providers::tasks_base(source)).await.map_err(|e| match e {
-        timestack_calendar::CalendarError::Auth if source == Source::Todoist => "Todoist did not accept that token.".to_owned(),
-        timestack_calendar::CalendarError::Auth => "The account needs to be signed in again to read its tasks.".to_owned(),
-        e => e.to_string(),
-    })?;
+    let found = tasks::fetch_with(crate::net::api(&app), source, &token, &crate::providers::tasks_base(source)).await.map_err(
+        |e| match e {
+            timestack_calendar::CalendarError::Auth if source == Source::Todoist => {
+                "Todoist did not accept that token.".to_owned()
+            }
+            timestack_calendar::CalendarError::Auth => "The account needs to be signed in again to read its tasks.".to_owned(),
+            e => e.to_string(),
+        },
+    )?;
     let today = jiff::ZonedDateTime::now().date();
     let (mut added, mut skipped) = (0, 0);
     for t in found {

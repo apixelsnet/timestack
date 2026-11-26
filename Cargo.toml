@@ -69,7 +69,7 @@ dbg_macro = "deny"
 todo = "deny"
 
 [profile.release]
-opt-level = "z"
+opt-level = "s"
 lto = "fat"
 codegen-units = 1
 panic = "abort"

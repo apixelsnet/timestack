@@ -462,6 +462,7 @@ export function sampleBackend(): Backend {
     lockVerify: async () => true,
     onLocked: (handler) => { lockedHandlers.push(handler); },
     onDataChanged: () => {},
+    onAccountsChanged: () => {},
     startCommand: () => new URLSearchParams(location.search).get('cmd'),
   };
 }
