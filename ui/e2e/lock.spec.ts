@@ -7,7 +7,7 @@ test('the app lock is off by default, turns on, locks and unlocks', async ({ app
   await expect(sw).not.toBeChecked();
   await expect(app.locator('.main, body')).toContainText('Encrypted');
   await sw.check();
-  await expect(app.locator('.toast')).toContainText('App lock is on.');
+  await expect(app.locator('.toast:not([inert])')).toContainText('App lock is on.');
   await expect(app.getByLabel('Lock after')).toHaveValue('15');
   await app.getByRole('button', { name: 'Lock now' }).click();
   await expect(app.getByRole('heading', { name: 'TimeStack is locked' })).toBeVisible();

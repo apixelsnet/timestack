@@ -22,7 +22,7 @@ test('archive with undo, star, pin and mute', async ({ app }) => {
   await app.locator('.msg', { hasText: 'Q4 numbers' }).click();
   await app.locator('.mread-bar').getByRole('button', { name: 'Archive' }).click();
   await expect(app.locator('.msg', { hasText: 'Q4 numbers' })).toHaveCount(0);
-  await app.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await app.locator('.toast:not([inert])').getByRole('button', { name: 'Undo' }).click();
   await expect(app.locator('.msg', { hasText: 'Q4 numbers' })).toHaveCount(1);
   await app.locator('.msg', { hasText: 'Q4 numbers' }).click();
   await app.locator('.mread-bar').getByRole('button', { name: /Star/ }).click();
@@ -38,7 +38,7 @@ test('snooze puts the email on the calendar and hides it', async ({ app }) => {
   await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
   await app.locator('.mread-bar').getByRole('button', { name: 'Snooze' }).click();
   await app.getByRole('menuitem', { name: /Tomorrow morning/ }).click();
-  await expect(app.locator('.toast')).toContainText('Snoozed until');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Snoozed until');
   await expect(app.locator('.msg', { hasText: 'Lunch on Friday?' })).toHaveCount(0);
   await app.locator('.fold', { hasText: 'Snoozed' }).click();
   await expect(app.locator('.msg', { hasText: 'Lunch on Friday?' })).toHaveCount(1);
@@ -52,7 +52,7 @@ test('the screener allows and blocks new senders', async ({ app }) => {
   await app.locator('.msg', { hasText: 'Alex Rivera' }).click();
   await expect(app.locator('.banner')).toContainText('First email from alex.rivera@newmail.example');
   await app.getByRole('button', { name: 'Allow' }).click();
-  await expect(app.locator('.toast')).toContainText('can reach your inbox');
+  await expect(app.locator('.toast:not([inert])')).toContainText('can reach your inbox');
   await app.locator('.fold', { hasText: 'All inboxes' }).click();
   await expect(app.locator('.msg', { hasText: 'Alex Rivera' })).toHaveCount(1);
 });
@@ -65,10 +65,10 @@ test('attachments, suggestions and email to task', async ({ app }) => {
   await app.locator('.msg', { hasText: 'Your flight to Tokyo' }).click();
   await expect(app.locator('.banner')).toContainText('Flight SH123 to Tokyo Haneda');
   await app.getByRole('button', { name: 'Add to calendar' }).click();
-  await expect(app.locator('.toast')).toContainText('Added “Flight SH123 to Tokyo Haneda” to your calendar');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Added “Flight SH123 to Tokyo Haneda” to your calendar');
   await app.locator('.msg', { hasText: 'Q4 numbers' }).click();
   await app.locator('.mread-bar').getByRole('button', { name: 'Task' }).click();
-  await expect(app.locator('.toast')).toContainText('Added “Reply: Q4 numbers” to today’s tasks');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Added “Reply: Q4 numbers” to today’s tasks');
   await nav(app, 'Today');
   await expect(app.locator('.task', { hasText: 'Reply: Q4 numbers' })).toBeVisible();
 });
@@ -81,8 +81,8 @@ test('compose sends after Undo time, and Undo brings it back', async ({ app }) =
   await app.locator('#cBody').click();
   await app.keyboard.type('Here they are.');
   await app.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(app.locator('.toast')).toContainText('Sending');
-  await app.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Sending');
+  await app.locator('.toast:not([inert])').getByRole('button', { name: 'Undo' }).click();
   await expect(app.locator('#cSubj')).toHaveValue('Pictures');
   await app.getByRole('button', { name: 'Send', exact: true }).click();
   await app.clock.runFor(11_000);
@@ -174,7 +174,7 @@ test('a mailbox takes other addresses in bulk and sends from them', async ({ app
   await app.locator('#cTo').fill('friend@example.com');
   await app.locator('#cSubj').fill('From the support address');
   await app.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(app.locator('.toast').last()).toContainText('Sending');
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Sending');
   await app.clock.runFor(11_000);
   await app.locator('.fold', { hasText: 'Sent' }).click();
   await app.locator('.msg', { hasText: 'From the support address' }).click();
@@ -185,7 +185,7 @@ test('an invitation is accepted, then shows as on the calendar', async ({ app })
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Invitation: Roadmap review' }).click();
   await app.locator('.banner').getByRole('button', { name: 'Accept' }).click();
-  await expect(app.locator('.toast')).toContainText('Accepted “Roadmap review”. It is on your calendar.');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Accepted “Roadmap review”. It is on your calendar.');
   await expect(app.locator('.banner')).toContainText('On your calendar');
   await app.locator('.banner').getByRole('button', { name: 'Show' }).click();
   await expect(app.locator('.detail h4')).toHaveText('Roadmap review');
@@ -195,7 +195,7 @@ test('unsubscribe archives the newsletter', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'This week in Rust' }).click();
   await app.locator('.mread-bar').getByRole('button', { name: 'Unsubscribe' }).click();
-  await expect(app.locator('.toast')).toContainText('Unsubscribed.');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Unsubscribed.');
   await expect(app.locator('.msg', { hasText: 'This week in Rust' })).toHaveCount(0);
 });
 

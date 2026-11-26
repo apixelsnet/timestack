@@ -121,7 +121,8 @@
     {#if !app.settings.welcomed}<Welcome />{/if}
     {#if app.palette}<Palette />{/if}
     {#if app.editor}<EventEditor />{/if}
-    {#if app.dialog}<Dialogs />{/if}
+    <!-- Keyed, so a dialog opened while the last one is still closing starts fresh instead of bringing the old one back. -->
+    {#if app.dialog}{#key app.dialog}<Dialogs />{/key}{/if}
     {#if app.update}<UpdateDialog />{/if}
     {#if app.aiPreview}<AiPreview />{/if}
     {#if app.compose}<Compose />{/if}

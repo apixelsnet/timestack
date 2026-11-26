@@ -7,8 +7,8 @@ test('quick add reads plain words and adds the event', async ({ app }) => {
   await expect(app.locator('.pv')).toContainText('Fri, Nov 27 · 15:00–15:45');
   await expect(app.locator('.pv .pill')).toHaveText('Life');
   await app.keyboard.press('Enter');
-  await expect(app.locator('.toast')).toContainText('Added “Coffee with Ana” on Fri, Nov 27');
-  await app.locator('.toast').getByRole('button', { name: 'Show' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Added “Coffee with Ana” on Fri, Nov 27');
+  await app.locator('.toast:not([inert])').getByRole('button', { name: 'Show' }).click();
   await expect(app.locator('.detail h4')).toHaveText('Coffee with Ana');
 });
 

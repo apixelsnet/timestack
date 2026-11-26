@@ -12,7 +12,7 @@ test('a CalDAV account adds its calendars and events', async ({ app }) => {
   await app.locator('#a-pw').fill('app-password');
   await app.locator('#a-sp').selectOption('life');
   await app.getByRole('button', { name: 'Add account' }).last().click();
-  await expect(app.locator('.toast')).toContainText('Added iCloud');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Added iCloud');
   await expect(app.locator('.acct-row', { hasText: 'iCloud' })).toContainText('ana@example.com');
   await expect(app.locator('.stbl td', { hasText: 'Family' })).toBeVisible();
   await nav(app, 'Calendar');
@@ -46,7 +46,7 @@ test('a calendar file is imported once', async ({ app }) => {
     await app.getByRole('button', { name: 'Add account' }).click();
     await app.getByRole('button', { name: /A calendar file/ }).click();
     await app.locator('#a-file').setInputFiles({ name: 'export.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) });
-    await expect(app.locator('.toast')).toContainText('Added 1 event from export.ics');
+    await expect(app.locator('.toast:not([inert])')).toContainText('Added 1 event from export.ics');
   }
   await nav(app, 'Calendar');
   await expect(app.locator('button.ev', { hasText: 'Imported review' })).toHaveCount(1);
@@ -82,7 +82,7 @@ test('Google and Microsoft sign-in add their calendars', async ({ app }) => {
     await app.getByRole('button', { name: 'Add account' }).click();
     await app.getByRole('button', { name: new RegExp(`^${name.split(' ')[0]}`) }).click();
     await app.getByRole('button', { name: /^Sign in with/ }).click();
-    await expect(app.locator('.toast')).toContainText('Signed in to');
+    await expect(app.locator('.toast:not([inert])')).toContainText('Signed in to');
     await nav(app, 'Calendar');
     await expect(app.locator('button.ev', { hasText: title })).toBeVisible();
   }

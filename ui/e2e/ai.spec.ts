@@ -16,7 +16,7 @@ test('AI stays off until turned on and a key is set; Check connection answers', 
   await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Add an API key in Settings › AI first.');
   await app.getByLabel('API key', { exact: true }).fill('sk-ant-sample');
   await app.getByLabel('API key', { exact: true }).press('Tab');
-  await expect(app.locator('.toast')).toContainText('The key is saved in Windows Credential Manager.');
+  await expect(app.locator('.toast:not([inert])')).toContainText('The key is saved in Windows Credential Manager.');
   await app.getByRole('button', { name: 'Check connection' }).click();
   await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Connected: Claude Opus 5.5 answers.');
 });
@@ -42,7 +42,7 @@ test('summarize shows what is sent first, then the summary; draft reply and date
   await app.getByRole('button', { name: 'Find dates' }).click();
   await app.getByRole('dialog').getByRole('button', { name: 'Send' }).click();
   await app.locator('.aifound').getByRole('button', { name: 'Add to calendar' }).click();
-  await expect(app.locator('.toast').last()).toContainText('Added “Lunch on Friday?” to your calendar.');
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Added “Lunch on Friday?” to your calendar.');
 });
 
 test('ask about your plans and the brief, and the MCP server switch', async ({ app }) => {
