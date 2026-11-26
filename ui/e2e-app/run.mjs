@@ -222,7 +222,7 @@ try {
   check('busy hold goes to Outlook without details', hold.includes('"Busy"') && !hold.includes('E2E lunch'), hold.slice(0, 120));
   const imports = [];
   for (const from of [/^Google Tasks/, /^Microsoft To Do/, /^Todoist/]) {
-    await page.getByLabel('Import from').selectOption(await page.getByLabel('Import from').locator('option', { hasText: from }).first().getAttribute('value'));
+    await page.getByLabel('Import from', { exact: true }).selectOption(await page.getByLabel('Import from', { exact: true }).locator('option', { hasText: from }).first().getAttribute('value'));
     if (String(from).includes('Todoist')) await page.getByLabel('Todoist API token').fill('todo-e2e');
     await page.getByRole('button', { name: 'Import tasks', exact: true }).click();
     imports.push((await page.locator('.toast', { hasText: 'Imported' }).last().textContent({ timeout: 15000 }).catch(() => '')) ?? '');
@@ -231,7 +231,7 @@ try {
   const titles = (await titlesLike(page, 'task', (t) => /^E2E .* task$/.test(t))).sort();
   check('tasks imported from Google Tasks, To Do and Todoist', titles.join(',') === 'E2E Google task,E2E To Do task,E2E Todoist task', `${titles.join(', ')} | ${imports.join(' | ')}`);
   await page.locator('.rail .nav', { hasText: 'Calendar' }).click();
-  await page.getByRole('button', { name: 'Export .ics' }).click();
+  await page.getByRole('button', { name: 'Export .ics', exact: true }).click();
   const saved = (await page.locator('.toast', { hasText: 'Saved TimeStack' }).textContent({ timeout: 10000 }).catch(() => '')) ?? '';
   const file = saved.match(/Saved (.+\.ics)/)?.[1];
   const downloads = join(process.env.USERPROFILE ?? '', 'Downloads');
@@ -244,8 +244,8 @@ try {
   if (canBackup) {
     await page.locator('.rail .nav', { hasText: 'Settings' }).click();
     await page.locator('.snav button', { hasText: 'Backup' }).click();
-    await page.getByLabel('Backup folder').fill(backupDir);
-    await page.getByLabel('Backup folder').press('Tab');
+    await page.getByLabel('Backup folder', { exact: true }).fill(backupDir);
+    await page.getByLabel('Backup folder', { exact: true }).press('Tab');
     await page.waitForTimeout(1000);
     await page.getByLabel('New backup password').fill('e2e backup pass');
     await page.getByRole('button', { name: 'Set password' }).click();
@@ -278,14 +278,14 @@ try {
     await page.locator('.snav').getByRole('button', { name: 'AI', exact: true }).click();
     await page.getByLabel('AI features').check();
     await page.getByLabel('AI provider').selectOption('custom');
-    await page.getByLabel('Server address').fill(mockBase);
-    await page.getByLabel('Server address').press('Tab');
-    await page.getByLabel('Model').fill('e2e-model');
-    await page.getByLabel('Model').press('Tab');
-    await page.getByLabel('API key').fill('e2e-key');
-    await page.getByLabel('API key').press('Tab');
+    await page.getByLabel('Server address', { exact: true }).fill(mockBase);
+    await page.getByLabel('Server address', { exact: true }).press('Tab');
+    await page.getByLabel('Model', { exact: true }).fill('e2e-model');
+    await page.getByLabel('Model', { exact: true }).press('Tab');
+    await page.getByLabel('API key', { exact: true }).fill('e2e-key');
+    await page.getByLabel('API key', { exact: true }).press('Tab');
     await page.getByLabel('Show what will be sent').uncheck();
-    await page.getByLabel('Local MCP server').check();
+    await page.getByLabel('Local MCP server', { exact: true }).check();
     await page.waitForTimeout(1200);
     await page.getByRole('button', { name: 'Check connection' }).click();
     const said = await page.locator('.srow', { hasText: 'Connected' }).textContent({ timeout: 10000 }).catch(() => '');
@@ -448,8 +448,8 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
     await p2.locator('.welcome').waitFor({ state: 'detached' });
     await p2.locator('.rail .nav', { hasText: 'Settings' }).click();
     await p2.locator('.snav button', { hasText: 'Backup' }).click();
-    await p2.getByLabel('Backup folder').fill(backupDir);
-    await p2.getByLabel('Backup folder').press('Tab');
+    await p2.getByLabel('Backup folder', { exact: true }).fill(backupDir);
+    await p2.getByLabel('Backup folder', { exact: true }).press('Tab');
     await p2.locator('.bkrow').first().waitFor({ timeout: 10000 });
     await p2.locator('.bkrow').first().getByRole('button', { name: 'Restore…' }).click();
     await p2.locator('.bkrow').first().locator('input').fill('e2e backup pass');

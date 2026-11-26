@@ -174,7 +174,7 @@ button{cursor:pointer}
 
 /* ---------- Calendar ---------- */
 .calside{width:228px; flex:none; border-right:1px solid var(--line); overflow:auto; padding:14px 10px; display:flex; flex-direction:column; gap:18px; background:var(--raised)}
-.calside h4{font-size:11px; color:var(--faint); font-weight:600; margin:0 8px 6px}
+.calside h4{font-size:11px; color:var(--faint); font-weight:600; margin:0 8px 6px; display:flex; align-items:center; gap:2px; min-height:20px}
 .toggle-row{display:flex; gap:8px; align-items:flex-start; padding:4px 8px; font-size:12.5px; color:var(--muted)}
 .toggle-row input{margin-top:2px; accent-color:var(--ink)}
 .acct-h{display:flex; justify-content:space-between; padding:2px 8px; font-size:12px; color:var(--muted); font-weight:600}
@@ -675,6 +675,14 @@ html,body{margin:0; overflow:hidden}
 .form .line{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
 .form textarea{min-height:64px; resize:vertical}
 .sinput.wide,.form .sinput{width:100%}
+/* help tips: a (?) beside a field, and the plain-words explanation it shows (docs/features/11-design.md) */
+.help{border:0; background:transparent; color:var(--faint); width:20px; height:20px; padding:0; margin:0 0 0 2px; border-radius:var(--r-sm); display:inline-grid; place-items:center; vertical-align:middle; cursor:help; flex:none}
+.help:hover,.help[aria-expanded="true"]{color:var(--fg); background:var(--sunken)}
+.help:active{background:var(--line)}
+.form .flabel{display:flex; align-items:center; gap:2px; min-width:0}
+.tip{position:fixed; z-index:70; max-width:min(320px, calc(100vw - 16px)); padding:8px 10px; background:var(--surface); color:var(--fg); border:1px solid var(--line-strong); border-radius:var(--r-sm); box-shadow:var(--shadow); font-size:12px; font-weight:400; line-height:1.5; white-space:pre-line; text-align:left}
+@media (prefers-reduced-motion: no-preference){ .app:not(.reduce) .tip{animation:tip-in .083s cubic-bezier(0,0,0,1)} }
+@keyframes tip-in{from{opacity:0}}
 .ev.dragging{box-shadow:var(--shadow); cursor:grabbing; filter:none}
 .modal-f{display:flex; gap:8px; justify-content:flex-end; align-items:center; padding:12px 20px 16px}
 .modal-f .grow{flex:1}

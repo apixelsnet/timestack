@@ -28,6 +28,6 @@ test('live sync and busy holds are started and stopped in Settings › Accounts'
 
 test('a space is exported as an .ics file', async ({ app }) => {
   await nav(app, 'Calendar');
-  await app.getByRole('button', { name: 'Export .ics' }).click();
+  await app.getByRole('button', { name: 'Export .ics', exact: true }).click();
   await expect(app.locator('.toast')).toContainText(/Saved TimeStack - .+\.ics to your Downloads folder\./);
 });

@@ -4,6 +4,8 @@
   // Feature doc: docs/features/35-first-start-setup.md
   import Icon from './Icon.svelte';
   import SpaceEditor from './SpaceEditor.svelte';
+  import Help from './Help.svelte';
+  import { HELP } from '../lib/help';
   import { app, settingsChanged, flushSettings, reloadData, toast, fail, saveUi } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
@@ -159,9 +161,9 @@
           <div class="wacct"><Icon name="check" size={14} /><b>{bkDone}</b></div>
         {:else}
           <div class="form">
-            <label for="w-bkdir">Backup folder</label><input id="w-bkdir" class="sinput" bind:value={bkDir} />
+            <span class="flabel"><label for="w-bkdir">Backup folder</label><Help about="Backup folder" text={HELP.backupFolder} /></span><input id="w-bkdir" class="sinput" bind:value={bkDir} />
             <span></span><small class="whint">Best on a USB drive, a OneDrive or Dropbox folder, or a shared folder on your home server.</small>
-            <label for="w-bkpw">Backup password</label><input id="w-bkpw" class="sinput" type="password" autocomplete="new-password" bind:value={bkPw} />
+            <span class="flabel"><label for="w-bkpw">Backup password</label><Help about="Backup password" text={HELP.backupPassword} /></span><input id="w-bkpw" class="sinput" type="password" autocomplete="new-password" bind:value={bkPw} />
             <span></span><small class="whint">At least 8 characters. Write it down somewhere safe: without it, nobody can open a backup, including you.</small>
           </div>
         {/if}

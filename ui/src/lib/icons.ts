@@ -49,6 +49,7 @@ export const PATHS: Record<string, string> = {
   palette: '<path d="M8 1.8a6.2 6.2 0 0 0 0 12.4c1 0 1.4-.6 1.4-1.3 0-.9-.8-1.2-.8-2 0-.7.6-1.2 1.4-1.2h1.6a2.6 2.6 0 0 0 2.6-2.6C14.2 4.2 11.4 1.8 8 1.8z"/><circle cx="5" cy="7.2" r=".8"/><circle cx="7.6" cy="4.8" r=".8"/><circle cx="10.6" cy="5.6" r=".8"/>',
   layers: '<path d="M8 2 14 5 8 8 2 5z"/><path d="m2 8 6 3 6-3M2 11l6 3 6-3"/>',
   info: '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v3.8M8 5h.01"/>',
+  help: '<circle cx="8" cy="8" r="6.2"/><path d="M6.3 6.2a1.8 1.8 0 0 1 3.5.5c0 1.2-1.8 1.5-1.8 2.6M8 11.4h.01"/>',
   person: '<circle cx="8" cy="5.4" r="2.8"/><path d="M2.6 14c.6-2.8 2.8-4.4 5.4-4.4s4.8 1.6 5.4 4.4"/>',
   search: '<circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3.4 3.4"/>',
   sliders: '<path d="M2.5 4.5H9M12 4.5h1.5M2.5 11.5H4M7 11.5h6.5"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/>',
