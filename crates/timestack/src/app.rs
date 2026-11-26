@@ -181,6 +181,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::sign_in,
             commands::test_reminder,
             commands::add_imap,
+            commands::set_aliases,
             commands::mail_list,
             commands::mail_counts,
             commands::mail_body,

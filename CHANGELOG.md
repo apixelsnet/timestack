@@ -4,6 +4,9 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Added
+- **Other addresses for a mailbox**: a mailbox added with a password can send from more addresses than its own, such as every address of an iCloud+ custom domain, whose mail all arrives in the one mailbox. Paste them in bulk (one per line, or separated by commas) under **Other addresses** in Add a mailbox, or later with **Addresses** in Settings › Accounts. **From** in a new email lists every address, and replies, automatic replies and invitation answers go out from the address the email was sent to.
+
 ### Fixed
 - **iCloud Mail with your own domain**: Add a mailbox has a **Sign-in name** for when the server signs in with another name than the email address. iCloud signs in only with your `@icloud.com` address, so an address on your own domain was refused; now it signs in with the `@icloud.com` address and sends from yours. Settings › Accounts shows the sign-in name under the mailbox.
 - **Adding a mailbox** no longer waits for its first sync: the dialog closes once the mailbox signs in, and the mail arrives after.

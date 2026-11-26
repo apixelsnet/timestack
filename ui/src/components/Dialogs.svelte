@@ -7,6 +7,20 @@
   let habit = $state<Habit | null>(d?.kind === 'habit' ? { ...d.habit, done: [...d.habit.done] } : null);
   let cd = $state<Countdown | null>(d?.kind === 'countdown' ? { ...d.countdown } : null);
   const del = d?.kind === 'delete' ? d.item : null;
+  // Other addresses of a mailbox (docs/features/14-mail-accounts-and-reading.md)
+  const addrAcc = d?.kind === 'addresses' ? d.account : null;
+  let addrText = $state(addrAcc ? (addrAcc.aliases ?? []).join('\n') : '');
+  async function saveAddresses() {
+    if (!addrAcc) return;
+    err = ''; busy = true;
+    try {
+      const a = await backend.setAliases(addrAcc.id, addrText);
+      await reloadData();
+      const n = a.aliases?.length ?? 0;
+      toast(n ? `${a.name} sends from ${n + 1} addresses.` : `${a.name} sends only from ${a.user}.`);
+      close();
+    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'That did not work.'; } finally { busy = false; }
+  }
   let err = $state('');
   let busy = $state(false);
   const exists = (id: string) => (habit ? app.habits.some((h) => h.id === id) : app.countdowns.some((c) => c.id === id));
@@ -83,6 +97,7 @@
   let mName = $state('');
   let mAddr = $state('');
   let mLogin = $state('');
+  let mAliases = $state('');
   let mPw = $state('');
   let mImap = $state(MAIL[0][2]);
   let mSmtp = $state(MAIL[0][3]);
@@ -100,7 +115,7 @@
     err = ''; busy = true;
     try {
       if (!mAddr.includes('@') || !mPw) { err = 'Type the email address and the password.'; return; }
-      const a = await backend.addImap(mName.trim(), mAddr.trim(), mLogin.trim(), mPw, mImap.trim(), mSmtp.trim(), space || null);
+      const a = await backend.addImap(mName.trim(), mAddr.trim(), mLogin.trim(), mPw, mImap.trim(), mSmtp.trim(), space || null, mAliases);
       await reloadData();
       const { loadMail } = await import('../lib/state.svelte');
       await loadMail();
@@ -159,6 +174,13 @@
     {:else if del}
       <div class="modal-h"><div><h3 id="dlgT">Delete a repeating event</h3><p>“{del.title}” repeats.</p></div></div>
       <div class="modal-b"><p style="margin:0">Delete only this time, or every time?</p></div>
+    {:else if addrAcc}
+      <div class="modal-h"><div><h3 id="dlgT">Addresses of {addrAcc.name}</h3><p>Mail to all of them arrives in this mailbox; New mail and replies can send from any of them.</p></div></div>
+      <div class="modal-b"><div class="form">
+        <label for="ad-own">Own address</label><input id="ad-own" class="sinput" value={addrAcc.user} readonly />
+        <label for="ad-list">Other addresses</label><textarea id="ad-list" class="sinput" rows="8" bind:value={addrText} placeholder="hello@example.com&#10;sales@example.com"></textarea>
+        <span></span><small style="color:var(--muted)">Paste as many as you like: one per line, or separated by commas. For an iCloud+ custom domain, add the addresses set up under iCloud › Custom Email Domain; others may refuse to send from an address they do not know.</small>
+      </div></div>
     {:else}
       <div class="modal-h"><div><h3 id="dlgT">{pick === 'imap' ? 'Add a mailbox' : pick === 'caldav' ? 'Add a CalDAV account' : pick === 'ics' ? 'Subscribe to a calendar link' : pick === 'file' ? 'Import a calendar file' : 'Add an account'}</h3>
         <p>{pick === 'caldav' || pick === 'imap' ? 'The password is kept in Windows Credential Manager.' : pick === null ? 'Google and Microsoft open their sign-in page in your browser. Passwords and tokens are kept in Windows Credential Manager.' : pick === 'ics' ? 'Holidays, sports, school terms: anything with a .ics or webcal link.' : pick === 'file' ? 'An .ics file exported from another calendar.' : 'Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager.'}</p></div></div>
@@ -172,6 +194,7 @@
             <label for="m-addr">Email address</label><input id="m-addr" class="sinput" bind:value={mAddr} autocomplete="email" placeholder="name@example.com" />
             <label for="m-login">Sign-in name</label><input id="m-login" class="sinput" bind:value={mLogin} autocomplete="username" placeholder="Same as the email address" />
             <label for="m-pw">Password</label><input id="m-pw" class="sinput" type="password" bind:value={mPw} autocomplete="current-password" />
+            <label for="m-aliases">Other addresses</label><textarea id="m-aliases" class="sinput" rows="2" bind:value={mAliases} placeholder="Optional: more addresses this mailbox sends from, one per line or separated by commas"></textarea>
             <label for="m-imap">Incoming</label><input id="m-imap" class="sinput" bind:value={mImap} />
             <label for="m-smtp">Outgoing</label><input id="m-smtp" class="sinput" bind:value={mSmtp} />
             <label for="m-sp">Space</label><select id="m-sp" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
@@ -212,9 +235,10 @@
     {/if}
     <div class="modal-f">
       {#if (habit && exists(habit.id)) || (cd && exists(cd.id))}<button class="btn ghost" style="color:var(--danger)" onclick={remove}>Delete</button>{/if}
-      {#if !habit && !cd && !del && trail.length}<button class="btn ghost" onclick={back}>Back</button>{/if}
+      {#if !habit && !cd && !del && !addrAcc && trail.length}<button class="btn ghost" onclick={back}>Back</button>{/if}
       <span class="grow err-text" role="alert">{err}</span>
       {#if habit || cd}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" onclick={save}>Save</button>
+      {:else if addrAcc}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={saveAddresses}>Save</button>
       {:else if del}<button class="btn" onclick={close}>Cancel</button><button class="btn" onclick={() => { close(); void deleteItem(del, false); }}>This time</button><button class="btn primary" onclick={() => { close(); void deleteItem(del, true); }}>Every time</button>
       {:else if pick === 'caldav' || pick === 'ics'}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={addCal}>{busy ? 'Connecting…' : pick === 'ics' ? 'Subscribe' : 'Add account'}</button>
       {:else if pick === 'imap'}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={addMail}>{busy ? 'Connecting…' : 'Add mailbox'}</button>

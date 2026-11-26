@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { app, mailAccounts, sendMail, freeTimesText, fail } from '../lib/state.svelte';
+  import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf } from '../lib/state.svelte';
 
   // Feature doc: docs/features/15-mail-writing.md
   const c = app.compose!;
@@ -9,6 +9,15 @@
   let laterOpen = $state(false);
   let err = $state('');
   onMount(() => { if (body) body.innerHTML = c.html; (c.to ? body : to)?.focus(); });
+
+  // From lists every address of every mailbox: "<account id> <address>"; its own address sends as `from: ''`.
+  const ownOf = (id: string) => app.accounts.find((a) => a.id === id)?.user ?? '';
+  const fromValue = $derived(`${c.account} ${c.from || ownOf(c.account)}`);
+  function pickFrom(v: string) {
+    const [account, address] = v.split(' ');
+    c.account = account;
+    c.from = address === ownOf(account) ? '' : address;
+  }
 
   const cmd = (name: string, value?: string) => { document.execCommand(name, false, value); body?.focus(); };
   function link() { const url = prompt('Link address'); if (url && /^(https?:|mailto:)/.test(url)) cmd('createLink', url); }
@@ -39,7 +48,7 @@
 
 <form class="compose" autocomplete="off" onsubmit={(e) => { e.preventDefault(); void send(null); }}>
   <div class="compose-h"><b>{c.title}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> send</span><button type="button" class="btn ghost icon" aria-label="Close" onclick={() => { c.html = body?.innerHTML ?? ''; app.compose = null; }}>✕</button></div>
-  <div class="cf"><label for="cFrom">From</label><select id="cFrom" bind:value={c.account}>{#each mailAccounts() as a (a.id)}<option value={a.id}>{a.name} · {a.user}</option>{/each}</select></div>
+  <div class="cf"><label for="cFrom">From</label><select id="cFrom" value={fromValue} onchange={(e) => pickFrom(e.currentTarget.value)}>{#each mailAccounts() as a (a.id)}{#each addressesOf(a) as addr (addr)}<option value={`${a.id} ${addr}`}>{a.name} · {addr}</option>{/each}{/each}</select></div>
   <div class="cf"><label for="cTo">To</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder="Name or address" /></div>
   <div class="cf"><label for="cCc">Cc</label><input id="cCc" bind:value={c.cc} /></div>
   <div class="cf"><label for="cSubj">Subject</label><input id="cSubj" bind:value={c.subject} /></div>

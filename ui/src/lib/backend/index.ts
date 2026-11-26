@@ -39,7 +39,9 @@ export interface Backend {
   testReminder(): Promise<void>;
   signIn(provider: 'google' | 'microsoft', space: string | null): Promise<Account>;
   /** `login` is the sign-in name when it is not the address; empty otherwise. */
-  addImap(name: string, address: string, login: string, password: string, imap: string, smtp: string, space: string | null): Promise<Account>;
+  addImap(name: string, address: string, login: string, password: string, imap: string, smtp: string, space: string | null, aliases: string): Promise<Account>;
+  /** Other addresses a mailbox sends from, as typed or pasted: one per line, or separated by commas. */
+  setAliases(id: string, text: string): Promise<Account>;
   mailList(q: MailQuery): Promise<Message[]>;
   mailCounts(accounts: string[]): Promise<Record<string, number>>;
   mailBody(id: string): Promise<MailBody>;

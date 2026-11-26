@@ -22,3 +22,11 @@ Not verified: STARTTLS and TLS servers.
 
 ## Result (2026-11-25) — sending from Gmail and Outlook
 Gmail accounts send through the Gmail API (`messages/send`, raw MIME in base64url) and Outlook accounts through Graph (`sendMail` with MIME); both keep the sent copy themselves. Verified with mock servers in Rust tests; not with real mailboxes.
+
+## Result (2026-11-26) — sending from another address
+Code: `from` on `DraftIn` and `queue` in `crates/timestack/src/mail.rs`; From in `ui/src/components/Compose.svelte`; `replyTo` and `addressesOf` in `ui/src/lib/state.svelte.ts`.
+- From lists every address of every mailbox ("Name · address"). A draft carries `from`, one of the account's addresses (empty: its own); any other address is refused with "… does not send from …; add it to the mailbox's addresses in Settings › Accounts". It is the From header, the SMTP sender and the domain of the Message-ID.
+- A reply goes out from the address the email was sent to (To or Cc), or the one it was sent from in Sent; Reply all leaves out every address of the mailbox. Automatic replies and invitation answers do the same, and the invitation answer names that address as the attendee.
+
+Verified: e2e on the sample (From offers the other addresses; the sent email is from the chosen one); the remote build.
+Not verified: a reply from another address through a real server.
