@@ -70,9 +70,57 @@ pub struct Account {
     /// signs in with the `@icloud.com` address). Empty: the email address.
     #[serde(default)]
     pub login: String,
+    /// For IMAP accounts: other addresses this mailbox sends from, such as
+    /// the addresses of an iCloud+ custom domain, whose mail all arrives in
+    /// the one mailbox. Lowercase, without `user`.
+    #[serde(default)]
+    pub aliases: Vec<String>,
+}
+
+/// Addresses that are not email addresses, from [`parse_addresses`].
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("these are not email addresses: {}", .0.join(", "))]
+pub struct BadAddresses(pub Vec<String>);
+
+/// Reads a list of email addresses as typed or pasted: one per line, or
+/// separated by commas, semicolons or spaces, each optionally in `<…>`.
+/// Lowercase, in the order given, each once.
+///
+/// # Errors
+/// Lists every entry that is not an email address.
+pub fn parse_addresses(text: &str) -> Result<Vec<String>, BadAddresses> {
+    let (mut good, mut bad) = (Vec::<String>::new(), Vec::new());
+    for part in text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|p| !p.is_empty()) {
+        let a = part.trim_start_matches('<').trim_end_matches('>').to_lowercase();
+        let ok = a.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty()
+                && !domain.contains('@')
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+                && !a.contains("..")
+        });
+        if !ok {
+            bad.push(part.to_owned());
+        } else if !good.contains(&a) {
+            good.push(a);
+        }
+    }
+    if bad.is_empty() { Ok(good) } else { Err(BadAddresses(bad)) }
 }
 
 impl Account {
+    /// Every address this account sends from: its own, then the others.
+    pub fn addresses(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.user.as_str()).chain(self.aliases.iter().map(String::as_str))
+    }
+
+    /// Whether `address` is one of this account's (any case).
+    #[must_use]
+    pub fn sends_from(&self, address: &str) -> bool {
+        self.addresses().any(|a| a.eq_ignore_ascii_case(address.trim()))
+    }
+
     /// The name the mail servers sign in with: `login` when set, else the
     /// email address.
     #[must_use]
@@ -107,5 +155,31 @@ mod tests {
         a.login = " me@icloud.com ".into();
         assert_eq!(a.sign_in_name(), "me@icloud.com");
         assert_eq!(a.user, "me@example.net", "mail is still sent from the address");
+        assert!(a.aliases.is_empty(), "older records have no other addresses");
+    }
+
+    #[test]
+    fn addresses_are_read_in_bulk() {
+        let text = "hello@example.net, Sales@Example.net\n<billing@example.net>; hello@example.net\n\n  support@example.net ";
+        assert_eq!(
+            parse_addresses(text).unwrap(),
+            ["hello@example.net", "sales@example.net", "billing@example.net", "support@example.net"],
+            "any separator, lowercase, once each"
+        );
+        assert_eq!(parse_addresses("  \n ").unwrap(), Vec::<String>::new());
+        assert_eq!(
+            parse_addresses("ok@example.net, nope, a@b, x@@example.net, y@example..net").unwrap_err(),
+            BadAddresses(vec!["nope".into(), "a@b".into(), "x@@example.net".into(), "y@example..net".into()]),
+            "every bad one is named"
+        );
+    }
+
+    #[test]
+    fn a_mailbox_sends_from_its_other_addresses() {
+        let json = r#"{"id":"01M8","kind":"imap","name":"Pixel","user":"me@example.net","aliases":["hello@example.net"]}"#;
+        let a: Account = serde_json::from_str(json).unwrap();
+        assert_eq!(a.addresses().collect::<Vec<_>>(), ["me@example.net", "hello@example.net"]);
+        assert!(a.sends_from("Hello@Example.net "));
+        assert!(!a.sends_from("other@example.net"));
     }
 }

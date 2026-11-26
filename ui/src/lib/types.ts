@@ -56,7 +56,8 @@ export interface Message {
 }
 export interface MailQuery { folder: string; accounts: string[]; unread: boolean; starred: boolean; files: boolean; query: string; offset: number }
 export interface MailBody { html: string; text: string; thread: Message[] }
-export interface DraftIn { account: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null }
+/** `from`: one of the account's addresses; empty or missing for its own. */
+export interface DraftIn { account: string; from?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null }
 
 export type AccountKind = 'caldav' | 'ics' | 'google' | 'microsoft' | 'imap';
 export interface Account {
@@ -72,6 +73,8 @@ export interface Account {
   smtp: string;
   /** IMAP: the sign-in name when it is not the email address. */
   login?: string;
+  /** IMAP: other addresses this mailbox sends from. */
+  aliases?: string[];
 }
 
 export interface Calendar {

@@ -140,6 +140,7 @@ fn provider_calendars_are_replaced_quietly_and_accounts_cascade() {
         mail: false,
         smtp: String::new(),
         login: String::new(),
+        aliases: Vec::new(),
     };
     s.put_account(&acct).unwrap();
     let cal_id = CalendarId::new("A1:main");

@@ -241,6 +241,7 @@ fn new_account(kind: AccountKind, name: String, url: String, user: String, space
         mail: false,
         smtp: String::new(),
         login: String::new(),
+        aliases: Vec::new(),
     })
 }
 
@@ -348,6 +349,13 @@ pub fn test_reminder(app: tauri::AppHandle) {
 }
 
 // ------------------------------------------------------------ mail (docs/features/14-19)
+
+/// Sets the other addresses a mailbox sends from, from a typed or pasted
+/// list (one per line, or separated by commas).
+#[tauri::command]
+pub fn set_aliases(app: tauri::AppHandle, id: Id, text: String) -> Res<Account> {
+    crate::mail::set_aliases(&app, &id, &text)
+}
 
 /// Adds an IMAP mailbox once it signs in. Returns then: the first sync (up
 /// to 2000 recent messages) runs on its own, as for Google and Microsoft.
