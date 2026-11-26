@@ -182,7 +182,7 @@ impl Ai {
                     .and_then(Value::as_array)
                     .map(|d| d.iter().filter_map(|m| m.get("id").and_then(Value::as_str)).collect())
                     .unwrap_or_default();
-                if !self.p.model.is_empty() && !ids.is_empty() && !ids.contains(&self.p.model.as_str()) {
+                if !self.p.model.is_empty() && !ids.is_empty() && !ids.iter().any(|id| same_model(id, &self.p.model)) {
                     return Err(AiError::Answer(format!(
                         "the server has no model “{}” (it has {})",
                         self.p.model,
@@ -268,6 +268,15 @@ impl Ai {
             }
         }
     }
+}
+
+/// Whether a model the server lists is the one asked for. Ollama lists every model with its
+/// tag (`llama3.2:latest`) but answers to the name alone, which it reads as `:latest`.
+fn same_model(listed: &str, wanted: &str) -> bool {
+    fn bare(name: &str) -> &str {
+        name.strip_suffix(":latest").unwrap_or(name)
+    }
+    bare(listed) == bare(wanted)
 }
 
 fn non_empty(text: String) -> Result<String> {
@@ -433,7 +442,8 @@ mod tests {
         assert!(seen.lock().unwrap().last().unwrap().contains("x-goog-api-key: AIza-test"), "Gemini key header");
 
         let (base, seen) = serve(vec![
-            ("GET /v1/models", 200, r#"{"data":[{"id":"llama3.2"},{"id":"qwen3"}]}"#),
+            // As Ollama lists them: every name with its tag.
+            ("GET /v1/models", 200, r#"{"data":[{"id":"llama3.2:latest"},{"id":"qwen3:4b"}]}"#),
             (
                 "POST /v1/chat/completions",
                 200,
@@ -441,11 +451,24 @@ mod tests {
             ),
         ]);
         let o = with_base("ollama", base.trim_end_matches('/'), None);
-        assert_eq!(o.check().await.unwrap(), "llama3.2", "Ollama check, /v1 added");
+        assert_eq!(o.check().await.unwrap(), "llama3.2", "Ollama check, /v1 added; the default without its :latest tag");
         assert_eq!(o.complete(SUMMARY, "thread", 400).await.unwrap(), "Lunch on Friday?", "OpenAI-compatible summary");
         assert!(!seen.lock().unwrap().last().unwrap().to_ascii_lowercase().contains("authorization"), "no key, no header");
         let missing = Ai::new(Provider::for_id("ollama", &base, "mistral", None)).unwrap();
         assert!(missing.check().await.is_err(), "a model the server does not have");
+        for (model, found) in [("llama3.2:latest", true), ("qwen3:4b", true), ("qwen3", false), ("qwen3:8b", false)] {
+            let o = Ai::new(Provider::for_id("ollama", &base, model, None)).unwrap();
+            assert_eq!(o.check().await.is_ok(), found, "{model}: only a missing tag means :latest");
+        }
+    }
+
+    #[test]
+    fn model_names_match_with_or_without_latest() {
+        assert!(same_model("llama3.2:latest", "llama3.2"));
+        assert!(same_model("llama3.2", "llama3.2:latest"));
+        assert!(same_model("gpt-5-mini", "gpt-5-mini"));
+        assert!(!same_model("qwen3:4b", "qwen3"));
+        assert!(!same_model("anthropic/claude-opus-5-5", "claude-opus-5-5"));
     }
 
     #[tokio::test]
