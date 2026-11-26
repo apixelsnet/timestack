@@ -45,3 +45,13 @@ Not verified: the agenda at very wide sizes in the exe.
 
 ## Result (2026-11-26) — sign-in page in the browser
 Code: `page!` in `crates/timestack-calendar/src/oauth.rs`. The page Google or Microsoft redirects to is served by TimeStack itself, so it carries a copy of the tokens it needs (bg, fg, muted, accent, danger; light and dark) inline: the lock screen's layout, a 56 px tile with 8 px corners (accent with a check when signed in, danger with an exclamation mark when not), the 28/600 display title and a muted line. Solid colors only. Keep it in step with the tokens in `app.css`.
+
+## Result (2026-11-26) — navigation icons and motion
+Code: `gear`, `keyboard`, `sliders` and `chart` in `ui/src/lib/icons.ts`, `data-icon` in `ui/src/components/Icon.svelte`, "navigation: selection pill and icon motion" in `ui/src/styles/app.css`.
+- The gear is redrawn with eight even teeth (one every 45 degrees, tips at radius 6.6, roots at 4.9, hole 2.2); it was hand-drawn with uneven teeth and looked lopsided at 20 px. The keyboard's keys are centered on the grid, and the sliders' knobs mirror each other (10.5 and 5.5). The chart's three bars are separate paths.
+- The selected item in the rail and in Settings has a Windows 11 selection pill: 3 × 18 px (rail) or 3 × 16 px (Settings), 2 px corners, accent, on the left edge, growing from its middle in 250 ms; its icon is in the accent color. It replaces the full-height 3 px inset edge.
+- Hover: rail icons rise 1 px, Settings icons grow to 110%; the gear and the sun turn 45 degrees (one tooth or ray, so they look the same when they stop), the AI spark turns 90 degrees, the bell rings, the Insights bars rise one after another, and the Add plus turns 90 degrees. Pressing sinks the icon to 88%; a newly selected icon pops in (300 ms). Easing `cubic-bezier(.2,0,0,1)`, 150–450 ms.
+- No motion with Reduce motion (Settings › Accessibility) or the Windows animation setting (`prefers-reduced-motion`); the pill and the accent icon still show.
+
+Verified: in Chromium on the sample, light and dark (the pill, accent icons, an enlarged sheet of every rail and Settings icon on a center grid, the gear and Insights hover caught mid-motion); e2e (66 pass).
+Not verified: in the exe on this PC.
