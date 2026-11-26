@@ -4,7 +4,8 @@
 //!
 //! Feature doc: docs/features/06-caldav-and-ics.md
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use jiff::civil::Date;
@@ -67,8 +68,31 @@ pub async fn sync_all(app: &AppHandle) -> Vec<String> {
     problems
 }
 
+/// Accounts being synced now.
+static SYNCING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Marks an account as syncing until dropped.
+struct InFlight(String);
+
+impl InFlight {
+    /// `None` when the account is already syncing.
+    fn take(id: &str) -> Option<Self> {
+        let mut set = SYNCING.lock().unwrap_or_else(PoisonError::into_inner);
+        set.insert(id.to_owned()).then(|| Self(id.to_owned()))
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        SYNCING.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.0);
+    }
+}
+
 /// Syncs one account, records the result on it and tells the window.
+/// An account already syncing (a new account's first sync takes minutes,
+/// and the loop finds it due meanwhile) is skipped, not read twice.
 pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize, String> {
+    let Some(_busy) = InFlight::take(account.id.as_str()) else { return Ok(0) };
     let result = match account.kind {
         AccountKind::Ics => sync_ics(app, &account).await,
         AccountKind::CalDav => sync_caldav(app, &account).await,

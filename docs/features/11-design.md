@@ -42,3 +42,6 @@ Settings › Spaces and the setup use a sortable row: a 20×32 px drag handle (t
 Settings, Insights and the calendar agenda no longer stop at a fixed width (900, 1100 and 820 px); they fill the window as it is resized, with side padding of `clamp(16px, 3vw, 48px)`. Rows keep the label on the left and the control on the right edge, as in Windows 11 Settings. Insights scrolls on its own.
 Verified: in Chromium at 1685 and 900 px wide (Settings, Insights); e2e on the sample.
 Not verified: the agenda at very wide sizes in the exe.
+
+## Result (2026-11-26) — sign-in page in the browser
+Code: `page!` in `crates/timestack-calendar/src/oauth.rs`. The page Google or Microsoft redirects to is served by TimeStack itself, so it carries a copy of the tokens it needs (bg, fg, muted, accent, danger; light and dark) inline: the lock screen's layout, a 56 px tile with 8 px corners (accent with a check when signed in, danger with an exclamation mark when not), the 28/600 display title and a muted line. Solid colors only. Keep it in step with the tokens in `app.css`.
