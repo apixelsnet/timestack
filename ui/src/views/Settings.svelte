@@ -1,6 +1,8 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import SpaceEditor from '../components/SpaceEditor.svelte';
+  import Help from '../components/Help.svelte';
+  import { HELP } from '../lib/help';
   import { app, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
@@ -362,7 +364,7 @@
     </div>
     <div class="sgroup"><h3>Import tasks</h3>
       <p class="sintro" style="margin:0 0 8px">Brings open tasks from Google Tasks, Microsoft To Do or Todoist into TimeStack once; importing again adds only new ones. Nothing is changed there.</p>
-      <div class="srow"><div class="tx"><b>From</b><span>{importFrom === 'todoist' ? 'Todoist › Settings › Integrations › Developer has your API token. It is used once and not kept.' : 'Uses the account’s sign-in. Accounts added before this version sign in again first.'}</span></div><div class="ctl">
+      <div class="srow"><div class="tx"><b>From<Help about="Import from" text={HELP.importFrom} /></b><span>{importFrom === 'todoist' ? 'Todoist › Settings › Integrations › Developer has your API token. It is used once and not kept.' : 'Uses the account’s sign-in. Accounts added before this version sign in again first.'}</span></div><div class="ctl">
         <select class="ssel" aria-label="Import from" bind:value={importFrom}>{#each app.accounts.filter((a) => a.kind === 'google' || a.kind === 'microsoft') as a (a.id)}<option value={a.id}>{a.kind === 'google' ? 'Google Tasks' : 'Microsoft To Do'} ({a.user})</option>{/each}<option value="todoist">Todoist</option></select>
         {#if importFrom === 'todoist'}<input class="sinput" type="password" aria-label="Todoist API token" placeholder="API token" bind:value={importToken} />{/if}
         <select class="ssel" aria-label="Import into space" bind:value={importSpace}>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
@@ -374,7 +376,7 @@
         <div class="srow"><div class="tx"><b>{m.kind === 'live' ? 'Live sync' : 'Busy holds'} · {spaceName(m.space)}</b><span>{m.kind === 'live' ? 'Into' : 'As busy time in'} {m.name} ({app.accounts.find((a) => a.id === m.account)?.name ?? 'account removed'})</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.mirrors = S.mirrors.filter((x) => x.id !== m.id); changed(); }}>Stop</button></div></div>
       {/each}
       {#if copyAccounts.length}
-        <div class="srow"><div class="tx"><b>Start a copy</b><span>{copyKind === 'live' ? 'Your phone sees this space’s events.' : 'Others see you as busy, with no details.'}</span></div><div class="ctl">
+        <div class="srow"><div class="tx"><b>Start a copy<Help about="Start a copy" text={HELP.startCopy} /></b><span>{copyKind === 'live' ? 'Your phone sees this space’s events.' : 'Others see you as busy, with no details.'}</span></div><div class="ctl">
           <select class="ssel" aria-label="Copy kind" bind:value={copyKind}><option value="live">Live sync</option><option value="busy">Busy holds</option></select>
           <select class="ssel" aria-label="Copy space" bind:value={copySpace}>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
           <select class="ssel" aria-label="Copy target" bind:value={copyTarget}>{#each copyTargets as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
@@ -409,7 +411,7 @@
     </div>
     <div class="sgroup"><h3>Rules</h3>
       {#each S.mailRules as r, i (i)}<div class="srow"><div class="tx"><b>When {r.field === 'from' ? 'the sender' : 'the subject'} contains “{r.contains}”</b><span>{RULE_THEN.find((t) => t[0] === r.then)?.[1]}</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.mailRules = S.mailRules.filter((_, j) => j !== i); changed(); }}>Remove</button></div></div>{/each}
-      <div class="srow"><div class="tx"><b>New rule</b><span>For new email in your inboxes.</span></div><div class="ctl">
+      <div class="srow"><div class="tx"><b>New rule<Help about="New rule" text={HELP.newRule} /></b><span>For new email in your inboxes.</span></div><div class="ctl">
         <select class="ssel" aria-label="Rule field" bind:value={ruleField}><option value="from">Sender</option><option value="subject">Subject</option></select>
         <input class="sinput" aria-label="Rule words" placeholder="contains…" bind:value={ruleWords} />
         <select class="ssel" aria-label="Rule action" bind:value={ruleThen}>{#each RULE_THEN as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
@@ -423,19 +425,19 @@
     <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
     <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>
     <div class="sgroup"><h3>Provider</h3>
-      <div class="srow"><div class="tx"><b>Provider</b><span>Who runs the model.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
-      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}</b><span>Kept in Windows Credential Manager, never in TimeStack’s files.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} onchange={saveKey} />{#if hasKey}<span class="muted">A key is set.</span>{/if}</div></div>{/if}
+      <div class="srow"><div class="tx"><b>Provider<Help about="Provider" text={HELP.aiProvider} /></b><span>Who runs the model.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
+      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}<Help about="API key" text={HELP.aiKey} /></b><span>Kept in Windows Credential Manager, never in TimeStack’s files.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} onchange={saveKey} />{#if hasKey}<span class="muted">A key is set.</span>{/if}</div></div>{/if}
       <div class="srow"><div class="tx"><b>Check connection</b><span role="status">{aiSaid || 'Sends no email or event: it asks the provider about the model.'}</span></div><div class="ctl"><button class="btn" disabled={aiChecking} onclick={aiCheckNow}>{aiChecking ? 'Checking…' : 'Check connection'}</button></div></div>
-      {#if prov.url}<div class="srow"><div class="tx"><b>Server address</b><span>{prov.local ? 'Where the model server on this PC listens.' : 'The base address of the OpenAI-compatible API.'}</span></div><div class="ctl"><input class="sinput wide" aria-label="Server address" value={S.aiUrl[prov.id] ?? prov.url} onchange={(e) => { app.settings.aiUrl = { ...S.aiUrl, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>{/if}
-      <div class="srow"><div class="tx"><b>Model</b><span>{prov.id === 'anthropic' ? 'Claude Opus 5.5 is the default.' : 'The model to use.'}</span></div><div class="ctl"><input class="sinput" aria-label="Model" value={S.aiModel[prov.id] ?? ''} placeholder="Model name" onchange={(e) => { app.settings.aiModel = { ...S.aiModel, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>
-      <div class="provnote"><Icon name={prov.local ? 'lock' : 'shield'} size={14} /><span>{prov.local ? `Runs on this PC through ${prov.short}. Nothing leaves your computer.` : `Requests go to ${prov.short} under your own account and its data terms. Only the item you point at is sent.`}</span></div>
+      {#if prov.url}<div class="srow"><div class="tx"><b>Server address<Help about="Server address" text={prov.local ? HELP.aiUrlLocal : HELP.aiUrlCustom} /></b><span>{prov.local ? 'Where the model server on this PC listens.' : 'The base address of the OpenAI-compatible API.'}</span></div><div class="ctl"><input class="sinput wide" aria-label="Server address" value={S.aiUrl[prov.id] ?? prov.url} onchange={(e) => { app.settings.aiUrl = { ...S.aiUrl, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>{/if}
+      <div class="srow"><div class="tx"><b>Model<Help about="Model" text={prov.id === 'ollama' ? HELP.aiModelOllama : prov.id === 'lmstudio' ? HELP.aiModelLmStudio : HELP.aiModelOnline} /></b><span>{prov.id === 'anthropic' ? 'Claude Opus 5.5 is the default.' : prov.id === 'ollama' ? 'As ollama list shows it, such as qwen3:4b.' : 'The model to use.'}</span></div><div class="ctl"><input class="sinput" aria-label="Model" value={S.aiModel[prov.id] ?? ''} placeholder="Model name" onchange={(e) => { app.settings.aiModel = { ...S.aiModel, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>
+      <div class="provnote"><Icon name={prov.local ? 'lock' : 'shield'} size={14} /><span>{prov.local ? `Runs on this PC through ${prov.short}. Nothing leaves your computer.` : `Requests go to ${prov.short} under your own account and its data terms. Only the item you point at is sent.`}</span>{#if prov.local}<span class="grow"></span><button class="btn sm" onclick={() => open(REPO + '/blob/main/docs/LOCAL-AI.md')}><Icon name="ext" size={14} />How to set it up</button>{/if}</div>
     </div>
     <div class="sgroup"><h3>Where it can help</h3>
       <div class="srow"><div class="tx"><b>Spaces</b><span>AI only sees mail and events from the spaces ticked here.</span></div><div class="ctl"><div class="aispaces">{#each app.spaces as sp (sp.id)}<label><input type="checkbox" checked={S.aiSpaces[sp.id] !== false} onchange={(e) => { app.settings.aiSpaces = { ...S.aiSpaces, [sp.id]: (e.target as HTMLInputElement).checked }; changed(); }} /><span class="dot sp-{sp.id}"></span>{sp.name}</label>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Show what will be sent</b><span>The first time each kind of request runs, see exactly what leaves your PC.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiPreview} onchange={changed} aria-label="Show what will be sent" /></div></div>
     </div>
     <div class="sgroup"><h3>Local MCP server</h3>
-      <div class="srow"><div class="tx"><b>Local MCP server</b><span>Lets AI apps on this PC, such as Claude Desktop, read your agenda and tasks through <code>timestack mcp</code>. Read-only, and only the spaces ticked above.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.mcpOn} onchange={changed} aria-label="Local MCP server" /></div></div>
+      <div class="srow"><div class="tx"><b>Local MCP server<Help about="Local MCP server" text={HELP.mcp} /></b><span>Lets AI apps on this PC, such as Claude Desktop, read your agenda and tasks through <code>timestack mcp</code>. Read-only, and only the spaces ticked above.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.mcpOn} onchange={changed} aria-label="Local MCP server" /></div></div>
       {#if app.settings.mcpOn}<div class="srow"><div class="tx"><b>Add it to your AI app</b><span>In Claude Desktop: Settings › Developer › Edit config, then add:</span><pre class="mcpcfg">{mcpConfig}</pre></div><div class="ctl"><button class="btn" onclick={() => navigator.clipboard.writeText(mcpConfig).then(() => toast('Copied.'))}>Copy</button></div></div>{/if}
     </div>
   {:else if app.section === 'storage'}
@@ -454,12 +456,12 @@
       <div class="srow"><div class="tx"><b>Import settings</b><span>From a file exported on another PC. This PC’s own choices, such as start with Windows, the backup folder and the app lock, stay as they are.</span></div><div class="ctl"><label class="btn"><Icon name="import" size={14} />Import settings<input type="file" accept=".json,application/json" aria-label="Settings file" hidden onchange={importSettings} /></label></div></div>
     </div>
     <div class="sgroup"><h3>Password</h3>
-      <div class="srow"><div class="tx"><b>Backup password</b><span>{bk?.hasPassword ? 'Set. Backups are encrypted with it; keep it somewhere safe, as a backup cannot be opened without it.' : 'Backups are encrypted with a password of your choice. It is kept in Windows Credential Manager.'}</span></div><div class="ctl">
+      <div class="srow"><div class="tx"><b>Backup password<Help about="Backup password" text={HELP.backupPassword} /></b><span>{bk?.hasPassword ? 'Set. Backups are encrypted with it; keep it somewhere safe, as a backup cannot be opened without it.' : 'Backups are encrypted with a password of your choice. It is kept in Windows Credential Manager.'}</span></div><div class="ctl">
         <input type="password" class="sinput" aria-label="New backup password" placeholder={bk?.hasPassword ? 'New password' : 'Password'} autocomplete="new-password" bind:value={pw1} />
         <button class="btn" onclick={savePassword}>{bk?.hasPassword ? 'Change' : 'Set password'}</button></div></div>
     </div>
     <div class="sgroup"><h3>Where</h3>
-      <div class="srow"><div class="tx"><b>Backup folder</b><span>A folder on this PC, a USB drive, or a shared folder on your home server (\\server\share).</span></div><div class="ctl"><input class="sinput wide" aria-label="Backup folder" value={S.backupDir || bk?.dir || ''} onchange={(e) => { app.settings.backupDir = (e.target as HTMLInputElement).value.trim(); changed(); setTimeout(loadBackups, 600); }} /></div></div>
+      <div class="srow"><div class="tx"><b>Backup folder<Help about="Backup folder" text={HELP.backupFolder} /></b><span>A folder on this PC, a USB drive, or a shared folder on your home server (\\server\share).</span></div><div class="ctl"><input class="sinput wide" aria-label="Backup folder" value={S.backupDir || bk?.dir || ''} onchange={(e) => { app.settings.backupDir = (e.target as HTMLInputElement).value.trim(); changed(); setTimeout(loadBackups, 600); }} /></div></div>
       <div class="srow"><div class="tx"><b>Back up now</b><span>{bk?.last ? `Last backup ${new Date(bk.last).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'No backup yet.'}</span></div><div class="ctl"><button class="btn primary" disabled={!bk?.hasPassword || backingUp} onclick={backupNow}>{backingUp ? 'Backing up…' : 'Back up now'}</button></div></div>
     </div>
     <div class="sgroup">

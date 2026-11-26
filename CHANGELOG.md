@@ -5,9 +5,12 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Help tips**: a **?** beside fields that are hard to fill in without knowing the jargon explains, in plain words, what to type: every field of Add a mailbox, Add a CalDAV account and a calendar link, the space of an account, Import tasks, Copies in other calendars, mail rules, the AI provider, API key, server address and model, the local MCP server, and the backup folder and password (also in the first-start setup). Hover or focus shows it; a click keeps it open.
+- **Run AI on your own PC**: a new guide, [docs/LOCAL-AI.md](docs/LOCAL-AI.md), shows how to run AI features free and private with Ollama or LM Studio, and which open-source model fits your PC's memory. Settings › AI links to it with **How to set it up** when Ollama or LM Studio is chosen, and the Model row shows an Ollama model name as an example.
 - **Other addresses for a mailbox**: a mailbox added with a password can send from more addresses than its own, such as every address of an iCloud+ custom domain, whose mail all arrives in the one mailbox. Paste them in bulk (one per line, or separated by commas) under **Other addresses** in Add a mailbox, or later with **Addresses** in Settings › Accounts. **From** in a new email lists every address, and replies, automatic replies and invitation answers go out from the address the email was sent to.
 
 ### Changed
+- **Calendar**: the side pane's **Lenses** are now called **Show only**, with a help tip that says what each filter shows; **Share** has a tip for **Export .ics**.
 - **Motion throughout**, in the Windows 11 style and smooth on high refresh rate displays (only position and opacity animate): dialogs, the command palette, menus, Compose, event details and notifications ease in and out; sections rise in as you switch; the calendar's next or previous week, day or month slides in from its side; mail rows slide away when archived or deleted and the rest close the gap; Today's timeline rows slide to their new place; a calendar stack fans out its items; the time line glides each minute. All of it is off with Reduce motion.
 - **Moving an event** shows the times it will get while you drag, and the event stays where you drop it while it saves.
 - **Loading**: TimeStack starts with placeholders in the shape of the window, and an email shows placeholder lines while it opens.

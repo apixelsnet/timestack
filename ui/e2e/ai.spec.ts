@@ -14,8 +14,8 @@ test('AI stays off until turned on and a key is set; Check connection answers', 
   await turnOn(app);
   await app.getByRole('button', { name: 'Check connection' }).click();
   await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Add an API key in Settings › AI first.');
-  await app.getByLabel('API key').fill('sk-ant-sample');
-  await app.getByLabel('API key').press('Tab');
+  await app.getByLabel('API key', { exact: true }).fill('sk-ant-sample');
+  await app.getByLabel('API key', { exact: true }).press('Tab');
   await expect(app.locator('.toast')).toContainText('The key is saved in Windows Credential Manager.');
   await app.getByRole('button', { name: 'Check connection' }).click();
   await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Connected: Claude Opus 5.5 answers.');
@@ -23,8 +23,8 @@ test('AI stays off until turned on and a key is set; Check connection answers', 
 
 test('summarize shows what is sent first, then the summary; draft reply and dates are suggestions', async ({ app }) => {
   await turnOn(app);
-  await app.getByLabel('API key').fill('sk-ant-sample');
-  await app.getByLabel('API key').press('Tab');
+  await app.getByLabel('API key', { exact: true }).fill('sk-ant-sample');
+  await app.getByLabel('API key', { exact: true }).press('Tab');
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
   await app.getByRole('button', { name: 'Summarize' }).click();
@@ -47,9 +47,9 @@ test('summarize shows what is sent first, then the summary; draft reply and date
 
 test('ask about your plans and the brief, and the MCP server switch', async ({ app }) => {
   await turnOn(app);
-  await app.getByLabel('Provider', { exact: false }).first().selectOption('ollama');
+  await app.getByLabel('AI provider').selectOption('ollama');
   await app.getByLabel('Show what will be sent').uncheck();
-  await app.getByLabel('Local MCP server').check();
+  await app.getByLabel('Local MCP server', { exact: true }).check();
   await app.clock.runFor(1000);
   await expect(app.locator('.mcpcfg')).toContainText('"args": [');
   await expect(app.locator('.mcpcfg')).toContainText('timestack.exe');

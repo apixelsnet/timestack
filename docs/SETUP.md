@@ -274,6 +274,8 @@ AI is **off** until you add a key. With it on, TimeStack can summarize email thr
 
 The key is kept in Windows Credential Manager.
 
+**Free, on this PC:** [Run AI on your own PC](LOCAL-AI.md) shows how to install Ollama, which open-source model suits your PC's memory, and what to type in **Model**. **Settings › AI** links to it with **How to set it up** when Ollama or LM Studio is chosen.
+
 ---
 
 ## 11. Updates

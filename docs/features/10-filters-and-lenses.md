@@ -16,3 +16,7 @@ Code: `visibility` and `LENSES` in `ui/src/lib/state.svelte.ts`; calendar bar an
 - Type chips, calendar toggles (saved), lenses (From email, Deep work, Travel, Evenings), search box over loaded items; other spaces as gray busy time.
 
 Verified: store test for prefix search, place search and removal from the index after edits and deletes.
+
+## Result (2026-11-26) — "Show only"
+Code: the side pane in `ui/src/views/Calendar.svelte`. The lenses' heading reads **Show only** instead of Lenses, with a help tip saying what each one shows (From email, Deep work, Travel, Evenings at 6 PM or later) and that a second click shows everything; the narrow-window button is named "Calendars and filters". The lenses themselves are unchanged.
+Verified: in Chromium on the sample, dark theme; e2e (the lens test passes unchanged).

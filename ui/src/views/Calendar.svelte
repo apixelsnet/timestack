@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import Help from '../components/Help.svelte';
+  import { HELP } from '../lib/help';
   import {
     app, spaceOf, spaceName, calById, visibility, itemsOn, isPast, LENSES, ensureRange, saveUi, newItem, saveItem, deleteItem,
     toggleDone, inSpace, saveCountdown, toast, fail,
@@ -167,17 +169,17 @@
       <label class="cal {c.space ? 'sp-' + c.space : ''}" style={c.space ? '' : '--c:var(--accent)'}><input type="checkbox" checked={c.visible} onchange={() => toggleCal(c.id)} /><span class="box"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" style="stroke:var(--surface)" stroke-width="2.4" /></svg></span>{c.name}<em>{c.space ? spaceName(c.space) : 'Each event’s own space'}</em></label>
     {/each}
   </div>
-  <div><h4>Share</h4>
+  <div><h4>Share<Help about="Export .ics" text={HELP.exportIcs} /></h4>
     <button class="lens" onclick={() => backend.exportIcs(app.space === 'all' ? null : app.space).then((p) => toast(`Saved ${p.split(/[\\/]/).pop()} to your Downloads folder.`)).catch(fail)}><Icon name="download" size={14} />Export .ics</button>
   </div>
-  <div><h4>Lenses</h4>
+  <div><h4>Show only<Help about="Show only" text={HELP.showOnly} /></h4>
     {#each LENSES as l (l.id)}<button class="lens" aria-pressed={app.cal.lens === l.id} onclick={() => (app.cal.lens = app.cal.lens === l.id ? null : l.id)}><Icon name="filter" size={14} />{l.name}</button>{/each}
   </div>
 </aside>
 
 <div class="calmain">
   <div class="bar">
-    <button class="btn icon side-toggle" aria-label="Calendars and lenses" onclick={() => (app.cal.side = !app.cal.side)}><Icon name="sliders" size={14} /></button>
+    <button class="btn icon side-toggle" aria-label="Calendars and filters" onclick={() => (app.cal.side = !app.cal.side)}><Icon name="sliders" size={14} /></button>
     <h2>{label[0]} <span>{label[1]}</span></h2>
     <button class="btn icon" aria-label="Previous" onclick={() => go(-1)}>‹</button>
     <button class="btn" onclick={goToday}>Today</button>

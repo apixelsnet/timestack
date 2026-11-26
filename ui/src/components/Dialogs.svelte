@@ -2,6 +2,8 @@
   import { app, saveHabit, saveCountdown, fail, toast, deleteItem, reloadData } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
+  import { HELP } from '../lib/help';
+  import Help from './Help.svelte';
   import type { Countdown, Habit } from '../lib/types';
 
   const d = app.dialog;
@@ -179,7 +181,7 @@
       <div class="modal-h"><div><h3 id="dlgT">Addresses of {addrAcc.name}</h3><p>Mail to all of them arrives in this mailbox; New mail and replies can send from any of them.</p></div></div>
       <div class="modal-b"><div class="form">
         <label for="ad-own">Own address</label><input id="ad-own" class="sinput" value={addrAcc.user} readonly />
-        <label for="ad-list">Other addresses</label><textarea id="ad-list" class="sinput" rows="8" bind:value={addrText} placeholder="hello@example.com&#10;sales@example.com"></textarea>
+        <span class="flabel"><label for="ad-list">Other addresses</label><Help about="Other addresses" text={HELP.otherAddresses} /></span><textarea id="ad-list" class="sinput" rows="8" bind:value={addrText} placeholder="hello@example.com&#10;sales@example.com"></textarea>
         <span></span><small style="color:var(--muted)">Paste as many as you like: one per line, or separated by commas. For an iCloud+ custom domain, add the addresses set up under iCloud › Custom Email Domain; others may refuse to send from an address they do not know.</small>
       </div></div>
     {:else}
@@ -190,21 +192,21 @@
           {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => go(k)}><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl">›</div></button>{/each}
         {:else if pick === 'imap'}
           <div class="form">
-            <label for="m-svc">Service</label><select id="m-svc" class="ssel" value={mailSvc} onchange={(e) => setMail((e.target as HTMLSelectElement).value)}>{#each MAIL as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
-            <label for="m-name">Name</label><input id="m-name" class="sinput" bind:value={mName} placeholder="Personal" />
-            <label for="m-addr">Email address</label><input id="m-addr" class="sinput" bind:value={mAddr} autocomplete="email" placeholder="name@example.com" />
-            <label for="m-login">Sign-in name</label><input id="m-login" class="sinput" bind:value={mLogin} autocomplete="username" placeholder="Same as the email address" />
-            <label for="m-pw">Password</label><input id="m-pw" class="sinput" type="password" bind:value={mPw} autocomplete="current-password" />
-            <label for="m-aliases">Other addresses</label><textarea id="m-aliases" class="sinput" rows="2" bind:value={mAliases} placeholder="Optional: more addresses this mailbox sends from, one per line or separated by commas"></textarea>
-            <label for="m-imap">Incoming</label><input id="m-imap" class="sinput" bind:value={mImap} />
-            <label for="m-smtp">Outgoing</label><input id="m-smtp" class="sinput" bind:value={mSmtp} />
-            <label for="m-sp">Space</label><select id="m-sp" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
+            <span class="flabel"><label for="m-svc">Service</label><Help about="Service" text={HELP.mailService} /></span><select id="m-svc" class="ssel" value={mailSvc} onchange={(e) => setMail((e.target as HTMLSelectElement).value)}>{#each MAIL as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
+            <span class="flabel"><label for="m-name">Name</label><Help about="Name" text={HELP.mailName} /></span><input id="m-name" class="sinput" bind:value={mName} placeholder="Personal" />
+            <span class="flabel"><label for="m-addr">Email address</label><Help about="Email address" text={HELP.mailAddress} /></span><input id="m-addr" class="sinput" bind:value={mAddr} autocomplete="email" placeholder="name@example.com" />
+            <span class="flabel"><label for="m-login">Sign-in name</label><Help about="Sign-in name" text={HELP.mailLogin} /></span><input id="m-login" class="sinput" bind:value={mLogin} autocomplete="username" placeholder="Same as the email address" />
+            <span class="flabel"><label for="m-pw">Password</label><Help about="Password" text={HELP.password} /></span><input id="m-pw" class="sinput" type="password" bind:value={mPw} autocomplete="current-password" />
+            <span class="flabel"><label for="m-aliases">Other addresses</label><Help about="Other addresses" text={HELP.otherAddresses} /></span><textarea id="m-aliases" class="sinput" rows="2" bind:value={mAliases} placeholder="Optional: more addresses this mailbox sends from, one per line or separated by commas"></textarea>
+            <span class="flabel"><label for="m-imap">Incoming</label><Help about="Incoming" text={HELP.mailIncoming} /></span><input id="m-imap" class="sinput" bind:value={mImap} />
+            <span class="flabel"><label for="m-smtp">Outgoing</label><Help about="Outgoing" text={HELP.mailOutgoing} /></span><input id="m-smtp" class="sinput" bind:value={mSmtp} />
+            <span class="flabel"><label for="m-sp">Space</label><Help about="Space" text={HELP.space} /></span><select id="m-sp" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
             <span></span><small style="color:var(--muted)">{mailHint} It is kept in Windows Credential Manager and sent only over an encrypted connection.</small>
           </div>
         {:else if pick === 'google' || pick === 'microsoft'}
           {#if app.providers[pick]}
             <p style="margin:0">Your browser opens {pick === 'google' ? 'Google' : 'Microsoft'}’s sign-in page. After you allow TimeStack, come back here; your calendars appear in a moment.</p>
-            <div class="form"><label for="a-sp2">Space</label><select id="a-sp2" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></div>
+            <div class="form"><span class="flabel"><label for="a-sp2">Space</label><Help about="Space" text={HELP.space} /></span><select id="a-sp2" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></div>
           {:else}
             {#if pick === 'google'}
               <p class="callout" style="margin:0">Google sign-in is not set up in this build of TimeStack. Gmail still works as a mailbox with an app password, and a Google calendar through its secret address in iCal format (Google Calendar › Settings › your calendar › Integrate calendar) as a calendar link.</p>
@@ -217,19 +219,19 @@
         {:else}
           <div class="form">
             {#if pick === 'caldav'}
-              <label for="a-svc">Service</label><select id="a-svc" class="ssel" value={service} onchange={(e) => setService((e.target as HTMLSelectElement).value)}>{#each SERVICES as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
-              <label for="a-url">Server</label><input id="a-url" class="sinput" bind:value={url} />
-              <label for="a-user">User name</label><input id="a-user" class="sinput" bind:value={user} autocomplete="username" placeholder="name@example.com" />
-              <label for="a-pw">Password</label><input id="a-pw" class="sinput" type="password" bind:value={password} autocomplete="current-password" />
+              <span class="flabel"><label for="a-svc">Service</label><Help about="Service" text={HELP.calService} /></span><select id="a-svc" class="ssel" value={service} onchange={(e) => setService((e.target as HTMLSelectElement).value)}>{#each SERVICES as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
+              <span class="flabel"><label for="a-url">Server</label><Help about="Server" text={HELP.calServer} /></span><input id="a-url" class="sinput" bind:value={url} />
+              <span class="flabel"><label for="a-user">User name</label><Help about="User name" text={HELP.calUser} /></span><input id="a-user" class="sinput" bind:value={user} autocomplete="username" placeholder="name@example.com" />
+              <span class="flabel"><label for="a-pw">Password</label><Help about="Password" text={HELP.password} /></span><input id="a-pw" class="sinput" type="password" bind:value={password} autocomplete="current-password" />
               <span></span><small style="color:var(--muted)">{hint}</small>
             {:else if pick === 'ics'}
-              <label for="a-link">Link</label><input id="a-link" class="sinput" bind:value={link} placeholder="https://… or webcal://…" />
-              <label for="a-name">Name</label><input id="a-name" class="sinput" bind:value={linkName} placeholder="Holidays" />
+              <span class="flabel"><label for="a-link">Link</label><Help about="Link" text={HELP.icsLink} /></span><input id="a-link" class="sinput" bind:value={link} placeholder="https://… or webcal://…" />
+              <span class="flabel"><label for="a-name">Name</label><Help about="Name" text={HELP.icsName} /></span><input id="a-name" class="sinput" bind:value={linkName} placeholder="Holidays" />
               <span></span><small style="color:var(--muted)">A private link (a secret address, a published Outlook calendar) works like a password: anyone who has it can see the calendar. TimeStack keeps it on this PC and leaves it out of error messages and logs.</small>
             {:else}
               <label for="a-file">File</label><input id="a-file" type="file" accept=".ics,text/calendar" onchange={importFile} disabled={busy} />
             {/if}
-            <label for="a-sp">Space</label><select id="a-sp" class="ssel" bind:value={space}><option value="">{pick === 'file' ? 'No space' : 'Shared (every space)'}</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
+            <span class="flabel"><label for="a-sp">Space</label><Help about="Space" text={HELP.space} /></span><select id="a-sp" class="ssel" bind:value={space}><option value="">{pick === 'file' ? 'No space' : 'Shared (every space)'}</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
           </div>
         {/if}
       </div>

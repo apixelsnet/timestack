@@ -63,10 +63,10 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   await page.getByRole('button', { name: 'Next' }).click();
 
   // Backups: too short a password is refused, then backups turn on.
-  await page.getByLabel('Backup password').fill('short');
+  await page.getByLabel('Backup password', { exact: true }).fill('short');
   await page.getByRole('button', { name: 'Turn on backups' }).click();
   await expect(page.locator('.toast')).toContainText('at least 8 characters');
-  await page.getByLabel('Backup password').fill('a long backup password');
+  await page.getByLabel('Backup password', { exact: true }).fill('a long backup password');
   await page.getByRole('button', { name: 'Turn on backups' }).click();
   await expect(page.getByText(/Backups are on/)).toBeVisible();
   await page.getByRole('button', { name: 'Next' }).click();
