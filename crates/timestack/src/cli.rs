@@ -5,6 +5,7 @@
 //!
 //! Feature doc: docs/features/02-agent-and-cli.md
 
+use std::fmt::Write as _;
 use std::process::ExitCode;
 
 use anyhow::{Result, anyhow, bail};
@@ -39,14 +40,20 @@ fn run_command(args: &[String]) -> Result<()> {
         Some("add") => add(args.get(1..).unwrap_or_default()),
         Some("agenda") => agenda(args.get(1..).unwrap_or_default()),
         Some("update") => crate::update::cli(args.get(1..).unwrap_or_default(), &std::sync::Mutex::new(open()?)),
-        Some("--version" | "-V") => {
-            println!("TimeStack {}", env!("CARGO_PKG_VERSION"));
-            Ok(())
-        }
-        _ => {
-            println!("{USAGE}");
-            Ok(())
-        }
+        Some("--version" | "-V") => out(&format!("TimeStack {}\n", env!("CARGO_PKG_VERSION"))),
+        _ => out(&format!("{USAGE}\n")),
+    }
+}
+
+/// Writes to standard output. A reader that stops early (`| head`,
+/// `| grep -q`) closes the pipe; the output then ends quietly instead of
+/// failing.
+fn out(text: &str) -> Result<()> {
+    use std::io::Write;
+    let mut stdout = std::io::stdout().lock();
+    match stdout.write_all(text.as_bytes()).and_then(|()| stdout.flush()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.into()),
+        _ => Ok(()),
     }
 }
 
@@ -72,8 +79,7 @@ fn add(words: &[String]) -> Result<()> {
         .and_then(|id| spaces.iter().find(|s| &s.id == id))
         .map(|s| format!(" in {}", s.name))
         .unwrap_or_default();
-    println!("Added \"{}\": {}{space}.", item.title, quick::describe(&item));
-    Ok(())
+    out(&format!("Added \"{}\": {}{space}.\n", item.title, quick::describe(&item)))
 }
 
 fn agenda(args: &[String]) -> Result<()> {
@@ -88,12 +94,13 @@ fn agenda(args: &[String]) -> Result<()> {
     let today = jiff::ZonedDateTime::now().date();
     let last = today.saturating_add(jiff::Span::new().days(days - 1));
     let items = store.items_between(today, last)?;
+    let mut text = String::new();
     let mut day = today;
     while day <= last {
-        println!("{}", day.strftime("%A, %B %-d"));
+        writeln!(text, "{}", day.strftime("%A, %B %-d"))?;
         let on: Vec<_> = items.iter().filter(|i| i.is_on(day)).collect();
         if on.is_empty() {
-            println!("  Nothing scheduled.");
+            text.push_str("  Nothing scheduled.\n");
         }
         for it in on {
             let when = match (it.start, it.end) {
@@ -103,9 +110,9 @@ fn agenda(args: &[String]) -> Result<()> {
                 _ => "all day".to_owned(),
             };
             let done = if it.done { " (done)" } else { "" };
-            println!("  {when:<12} {}{done}", it.title);
+            writeln!(text, "  {when:<12} {}{done}", it.title)?;
         }
         day = day.saturating_add(jiff::Span::new().days(1));
     }
-    Ok(())
+    out(&text)
 }

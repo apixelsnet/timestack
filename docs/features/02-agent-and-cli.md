@@ -28,3 +28,7 @@ Not verified: the tray menu items and left click (need a person at the tray); id
 
 ## Result (2026-11-25) — tray agenda and links
 The tray menu now starts with the next three items of the day (refreshed every 20 seconds with the reminder check) and the tooltip names the next one. `timestack.exe --uri timestack://…` hands a link to the running app (used by notification buttons). Verified by the real-exe e2e run; the tray menu itself was not seen.
+
+## Result (2026-11-26) — output into a pipe that closes early
+Code: `out` in `crates/timestack/src/cli.rs`; the smoke step in `build/ci.sh`. `timestack agenda`, `add`, `--version` and the usage write through one helper; when the reader stops early (`timestack agenda --days 31 | head -n 1`, `| grep -q`), the closed pipe ends the output quietly instead of a "failed printing to stdout" panic. It failed the 0.2.1 release run's Linux smoke test, which piped the agenda into `grep -q`; the step now reads the agenda first, then checks a pipe that closes early.
+Verified: the remote build (Linux smoke test with both checks).
