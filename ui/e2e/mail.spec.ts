@@ -129,6 +129,20 @@ test('a mailbox can be added', async ({ app }) => {
   await expect(app.locator('.acct-row', { hasText: 'me@fastmail.example' })).toContainText('Mailbox (IMAP)');
 });
 
+test('an address on your own domain signs in with another name', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByRole('button', { name: 'Add account' }).click();
+  await app.getByRole('button', { name: /Any other mailbox/ }).click();
+  await app.locator('#m-svc').selectOption('icloud');
+  await expect(app.locator('.modal')).toContainText('type your @icloud.com address as the sign-in name');
+  await expect(app.locator('.modal-h p')).toHaveText('The password is kept in Windows Credential Manager.');
+  await app.locator('#m-addr').fill('me@own-domain.example');
+  await app.locator('#m-login').fill('me@icloud.com');
+  await app.locator('#m-pw').fill('app-password');
+  await app.getByRole('button', { name: 'Add mailbox' }).click();
+  await expect(app.locator('.acct-row', { hasText: 'me@own-domain.example' })).toContainText('(signs in as me@icloud.com)');
+});
+
 test('an invitation is accepted, then shows as on the calendar', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Invitation: Roadmap review' }).click();

@@ -38,7 +38,8 @@ export interface Backend {
   syncNow(): Promise<string[]>;
   testReminder(): Promise<void>;
   signIn(provider: 'google' | 'microsoft', space: string | null): Promise<Account>;
-  addImap(name: string, address: string, password: string, imap: string, smtp: string, space: string | null): Promise<Account>;
+  /** `login` is the sign-in name when it is not the address; empty otherwise. */
+  addImap(name: string, address: string, login: string, password: string, imap: string, smtp: string, space: string | null): Promise<Account>;
   mailList(q: MailQuery): Promise<Message[]>;
   mailCounts(accounts: string[]): Promise<Record<string, number>>;
   mailBody(id: string): Promise<MailBody>;

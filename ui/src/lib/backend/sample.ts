@@ -242,11 +242,11 @@ export function sampleBackend(): Backend {
         remote: { uid: 'p1', href: '', etag: '"1"', recurring: false } });
       save(); return acc;
     },
-    addImap: async (name, address, password, imap, smtp, space) => {
+    addImap: async (name, address, login, password, imap, smtp, space) => {
       await wait(250);
       if (!/^imaps?(\+plain)?:\/\//.test(imap)) throw new Error('the incoming server starts with imaps://');
       if (password === 'wrong') throw new Error('the mail server did not accept the user name or password');
-      const acc: Account = { id: id(), kind: 'imap', name: name || address, url: imap, user: address, space, synced: Date.now(), error: null, mail: true, smtp };
+      const acc: Account = { id: id(), kind: 'imap', name: name || address, url: imap, user: address, login, space, synced: Date.now(), error: null, mail: true, smtp };
       db.accounts.push(acc); save(); return acc;
     },
     mailList: async (q) => {
