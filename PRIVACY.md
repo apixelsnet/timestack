@@ -15,4 +15,6 @@ TimeStack connects only to the servers of accounts you add:
 - **AI** (only when AI features is on and you press an AI button): the AI provider you chose (`api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.mistral.ai`, `openrouter.ai`, or the server you set; Ollama and LM Studio stay on this PC) receives the email thread, or your next two weeks of events and open tasks, from the spaces you allow, under your own account and its data terms. Show what will be sent shows the text first.
 - **Unsubscribe**: when you press it, the sender's unsubscribe address (a web request or an email).
 
+Connections to these servers may stay open for up to two and a half minutes after a request, so the next sync reuses them; nothing more is sent over them.
+
 The database key, passwords, the backup password, AI keys, and Google and Microsoft refresh tokens are kept in Windows Credential Manager; access tokens only in memory. Nothing else is sent anywhere, and there is no telemetry. The local MCP server (`timestack mcp`, off by default) answers only the AI app that starts it on this PC, read-only.

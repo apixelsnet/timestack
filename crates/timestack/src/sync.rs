@@ -100,13 +100,19 @@ pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize
         AccountKind::Microsoft => crate::providers::sync_microsoft(app, &account).await,
         AccountKind::Imap => crate::mail::sync_imap(app, &account).await,
     };
+    let first = account.synced == 0;
+    let error = result.as_ref().err().cloned();
+    let status_changed = account.error != error;
     account.synced = now_ms();
-    account.error = result.as_ref().err().cloned();
+    account.error = error;
     if let Err(e) = &result {
         tracing::warn!(account = %account.name, "sync failed: {e}");
     }
     with_store(app, |s| s.set_account_status(&account))?;
-    let _ = app.emit("data-changed", ());
+    // A sync that found nothing new only moves the account's "Synced" time,
+    // so the window rereads its accounts instead of all its data.
+    let changed = matches!(result, Ok(n) if n > 0);
+    let _ = app.emit(if changed || first || status_changed { "data-changed" } else { "accounts-changed" }, ());
     result
 }
 
@@ -115,19 +121,22 @@ pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize
 pub fn ensure_calendar(app: &AppHandle, cal: Calendar) -> Result<Calendar, String> {
     with_store(app, |s| {
         let existing = s.calendars()?.into_iter().find(|c| c.id == cal.id);
-        let merged = match existing {
+        let merged = match &existing {
             // Keep what the user chose: space, visibility.
-            Some(old) => Calendar { space: old.space, visible: old.visible, color: old.color.or(cal.color), ..cal },
+            Some(old) => Calendar { space: old.space.clone(), visible: old.visible, color: old.color.or(cal.color), ..cal },
             None => cal,
         };
-        s.put_calendar(&merged)?;
+        // Unchanged, it is not written again: every write adds a change-log row.
+        if existing.as_ref() != Some(&merged) {
+            s.put_calendar(&merged)?;
+        }
         Ok(merged)
     })
 }
 
 async fn sync_ics(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let url = feed::normalize(&account.url).map_err(|e| e.to_string())?;
-    let http = reqwest::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
+    let http = crate::net::api(app);
     let Some((text, _)) = feed::fetch(&http, &url, None).await.map_err(|e| e.to_string())? else { return Ok(0) };
     let cal = ensure_calendar(app, calendar_for(account, "main", account.name.clone(), None, true))?;
     let (from, to) = window();

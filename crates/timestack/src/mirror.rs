@@ -50,12 +50,16 @@ pub async fn create_calendar(app: &AppHandle, account: &Account, name: &str) -> 
     let token = crate::providers::access_token(app, account).await?;
     let base = crate::providers::calendar_base(account.kind);
     match account.kind {
-        AccountKind::Google => {
-            google::Client::new(&token, &base).map_err(|e| e.to_string())?.create_calendar(name).await.map_err(|e| e.to_string())
-        }
-        AccountKind::Microsoft => {
-            graph::Client::new(&token, &base).map_err(|e| e.to_string())?.create_calendar(name).await.map_err(|e| e.to_string())
-        }
+        AccountKind::Google => google::Client::with_http(crate::net::api(app), &token, &base)
+            .map_err(|e| e.to_string())?
+            .create_calendar(name)
+            .await
+            .map_err(|e| e.to_string()),
+        AccountKind::Microsoft => graph::Client::with_http(crate::net::api(app), &token, &base)
+            .map_err(|e| e.to_string())?
+            .create_calendar(name)
+            .await
+            .map_err(|e| e.to_string()),
         _ => Err("Pick one of the account's calendars instead.".to_owned()),
     }
 }
@@ -139,9 +143,15 @@ impl Writer {
                 let token = crate::providers::access_token(app, account).await?;
                 let base = crate::providers::calendar_base(account.kind);
                 Ok(if account.kind == AccountKind::Google {
-                    Self::Google(google::Client::new(&token, &base).map_err(|e| e.to_string())?, calendar.to_owned())
+                    Self::Google(
+                        google::Client::with_http(crate::net::api(app), &token, &base).map_err(|e| e.to_string())?,
+                        calendar.to_owned(),
+                    )
                 } else {
-                    Self::Graph(graph::Client::new(&token, &base).map_err(|e| e.to_string())?, calendar.to_owned())
+                    Self::Graph(
+                        graph::Client::with_http(crate::net::api(app), &token, &base).map_err(|e| e.to_string())?,
+                        calendar.to_owned(),
+                    )
                 })
             }
             AccountKind::CalDav => {

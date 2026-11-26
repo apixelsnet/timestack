@@ -91,6 +91,7 @@ export function tauriBackend(): Backend {
     lockVerify: () => invoke('lock_verify'),
     onLocked: (handler) => { void listen('locked', () => handler()); },
     onDataChanged: (handler) => { void listen('data-changed', () => handler()); },
+    onAccountsChanged: (handler) => { void listen('accounts-changed', () => handler()); },
     startCommand: () => window.__TIMESTACK_CMD__ ?? null,
   };
 }

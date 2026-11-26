@@ -356,7 +356,7 @@ fn mail_since(app: &AppHandle) -> (i64, String) {
 /// time, then the changes since the last history ID.
 pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = crate::providers::access_token(app, account).await?;
-    let c = gmail::Client::new(&token, &crate::providers::mail_base(account.kind)).map_err(|e| e.to_string())?;
+    let c = gmail::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
     let key = format!("gmail:{}", account.id);
     let screener_on = settings(app).get("screener").and_then(serde_json::Value::as_bool).unwrap_or(true);
     let stored = with_store(app, |s| s.meta(&key))?;
@@ -420,7 +420,7 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
 /// One sync of an Outlook mailbox: each well-known folder through its delta link.
 pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = crate::providers::access_token(app, account).await?;
-    let c = graph::Client::new(&token, &crate::providers::mail_base(account.kind)).map_err(|e| e.to_string())?;
+    let c = graph::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
     let screener_on = settings(app).get("screener").and_then(serde_json::Value::as_bool).unwrap_or(true);
     let (_, since) = mail_since(app);
     let local = |oid: &str| Id::from_string(item_id(&CalendarId::new(account.id.as_str()), oid));
@@ -487,15 +487,17 @@ async fn sync_folder(
     let stored: Option<(u32, u32)> = with_store(app, |s| s.meta(&key))?
         .and_then(|v| v.split_once('|').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))));
     let first = stored.is_none();
+    let mut rebuilt = 0;
     let mut last = match stored {
         Some((v, l)) if v == validity => l,
         Some(_) => {
             // The folder was rebuilt on the server: read it again.
-            with_store(app, |s| {
-                for (id, _) in s.message_places(&account.id, role)? {
-                    s.delete_message(&id)?;
+            rebuilt = with_store(app, |s| {
+                let places = s.message_places(&account.id, role)?;
+                for (id, _) in &places {
+                    s.delete_message(id)?;
                 }
-                Ok(())
+                Ok(places.len())
             })?;
             0
         }
@@ -537,13 +539,20 @@ async fn sync_folder(
             Some((id.clone(), u.parse().ok()?, p == path))
         })
         .collect();
+    // Flag changes and removals count as changes too, so the window
+    // refreshes when mail is read or moved on another device.
+    let mut changed = uids.len() + rebuilt;
     if let Some(min) = mine.iter().filter(|(_, _, here)| *here).map(|(_, u, _)| *u).min() {
         let now: HashMap<u32, imap::Fetched> =
             conn.flags_from(min).await.map_err(|e| e.to_string())?.into_iter().map(|f| (f.uid, f)).collect();
-        with_store(app, |s| {
+        changed += with_store(app, |s| {
+            let mut n = 0;
             for (id, uid, here) in &mine {
                 match (here, now.get(uid)) {
-                    (false, _) | (true, None) => s.delete_message(id)?,
+                    (false, _) | (true, None) => {
+                        s.delete_message(id)?;
+                        n += 1;
+                    }
                     (true, Some(f)) => {
                         if let Some(mut m) = s.message(id)?
                             && (m.unread == f.seen || m.starred != f.flagged)
@@ -551,14 +560,15 @@ async fn sync_folder(
                             m.unread = !f.seen;
                             m.starred = f.flagged;
                             s.update_message(&m)?;
+                            n += 1;
                         }
                     }
                 }
             }
-            Ok(())
+            Ok(n)
         })?;
     }
-    Ok((uids.len(), fresh))
+    Ok((changed, fresh))
 }
 
 fn notify_new(app: &AppHandle, account: &Account, fresh: &[Message]) {
@@ -679,16 +689,14 @@ async fn send_one(app: &AppHandle, o: &Outgoing) -> Result<(), String> {
         }
         AccountKind::Google => {
             let token = crate::providers::access_token(app, &account).await?;
-            gmail::Client::new(&token, &crate::providers::mail_base(account.kind))
-                .map_err(|e| e.to_string())?
+            gmail::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind))
                 .send(&o.raw)
                 .await
                 .map_err(|e| e.to_string())
         }
         AccountKind::Microsoft => {
             let token = crate::providers::access_token(app, &account).await?;
-            graph::Client::new(&token, &crate::providers::mail_base(account.kind))
-                .map_err(|e| e.to_string())?
+            graph::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind))
                 .send_mime(&o.raw)
                 .await
                 .map_err(|e| e.to_string())
@@ -905,7 +913,7 @@ async fn web_action(app: &AppHandle, account: &Account, msgs: &[Message], act: &
     for m in msgs {
         let id = m.remote.as_str();
         let result = if account.kind == AccountKind::Google {
-            let c = gmail::Client::new(&token, &base).map_err(|e| e.to_string())?;
+            let c = gmail::Client::with_http(crate::net::mail(app), &token, &base);
             match act {
                 "read" => c.modify(id, &[], &["UNREAD"]).await,
                 "unread" => c.modify(id, &["UNREAD"], &[]).await,
@@ -917,7 +925,7 @@ async fn web_action(app: &AppHandle, account: &Account, msgs: &[Message], act: &
                 _ => c.modify(id, &["INBOX"], &["TRASH", "SPAM"]).await,
             }
         } else {
-            let c = graph::Client::new(&token, &base).map_err(|e| e.to_string())?;
+            let c = graph::Client::with_http(crate::net::mail(app), &token, &base);
             match act {
                 "read" => c.patch(id, &serde_json::json!({ "isRead": true })).await,
                 "unread" => c.patch(id, &serde_json::json!({ "isRead": false })).await,
@@ -1067,14 +1075,12 @@ pub async fn set_auto_reply(app: &AppHandle, on: bool, from: &str, to: &str, tex
             let base = crate::providers::mail_base(account.kind);
             let html = format!("<p>{}</p>", text.replace('&', "&amp;").replace('<', "&lt;").replace('\n', "<br>"));
             if account.kind == AccountKind::Google {
-                gmail::Client::new(&token, &base)
-                    .map_err(|e| e.to_string())?
+                gmail::Client::with_http(crate::net::mail(app), &token, &base)
                     .vacation(on, "Away", &html, start, end)
                     .await
                     .map_err(|e| e.to_string())
             } else {
-                graph::Client::new(&token, &base)
-                    .map_err(|e| e.to_string())?
+                graph::Client::with_http(crate::net::mail(app), &token, &base)
                     .auto_reply(on, &html, &iso(start), &iso(end))
                     .await
                     .map_err(|e| e.to_string())

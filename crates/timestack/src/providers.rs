@@ -102,7 +102,7 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
     let pkce = oauth::Pkce::new().map_err(|e| e.to_string())?;
     let state = oauth::random_token().map_err(|e| e.to_string())?;
     let link = oauth::auth_link(&p, &redirect, &pkce, &state, None).map_err(|e| e.to_string())?;
-    let http = reqwest::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
+    let http = crate::net::api(app);
     let wait = tokio::spawn({
         let state = state.clone();
         async move { lb.code(&state, Duration::from_secs(300)).await }
@@ -119,11 +119,13 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
         tokens.refresh_token.clone().ok_or_else(|| format!("{} did not give TimeStack lasting access; try again.", p.name))?;
     let email = match tokens.email() {
         Some(e) => e,
-        None if kind == AccountKind::Microsoft => graph::Client::new(&tokens.access_token, &api_base(kind))
-            .map_err(|e| e.to_string())?
-            .me()
-            .await
-            .map_err(|e| e.to_string())?,
+        None if kind == AccountKind::Microsoft => {
+            graph::Client::with_http(crate::net::api(app), &tokens.access_token, &api_base(kind))
+                .map_err(|e| e.to_string())?
+                .me()
+                .await
+                .map_err(|e| e.to_string())?
+        }
         None => String::new(),
     };
     let account = Account {
@@ -171,7 +173,9 @@ pub async fn access_token(app: &AppHandle, account: &Account) -> Result<String, 
             .map_err(|e| e.to_string())?
             .ok_or_else(|| "Sign in again: the account's access is missing.".to_owned())?
     };
-    let http = reqwest::Client::new();
+    // The shared client has a timeout: a token service that never answers
+    // must not hold the account's sync forever.
+    let http = crate::net::api(app);
     let tokens = oauth::refresh(&http, &p, &refresh).await.map_err(|e| match e {
         timestack_calendar::CalendarError::Auth => "Sign in again: access was withdrawn or expired.".to_owned(),
         other => other.to_string(),
@@ -218,7 +222,8 @@ pub async fn sync_google(app: &AppHandle, account: &Account) -> Result<usize, St
 
 async fn sync_google_calendars(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = access_token(app, account).await?;
-    let client = google::Client::new(&token, &api_base(AccountKind::Google)).map_err(|e| e.to_string())?;
+    let client =
+        google::Client::with_http(crate::net::api(app), &token, &api_base(AccountKind::Google)).map_err(|e| e.to_string())?;
     let tz = TimeZone::system();
     let (from, to) = crate::sync::window();
     let (tmin, tmax) = (rfc3339(from, &tz), rfc3339(to, &tz));
@@ -272,7 +277,8 @@ pub async fn sync_microsoft(app: &AppHandle, account: &Account) -> Result<usize,
 
 async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = access_token(app, account).await?;
-    let client = graph::Client::new(&token, &api_base(AccountKind::Microsoft)).map_err(|e| e.to_string())?;
+    let client =
+        graph::Client::with_http(crate::net::api(app), &token, &api_base(AccountKind::Microsoft)).map_err(|e| e.to_string())?;
     let tz = TimeZone::system();
     let (from, to) = crate::sync::window();
     let (start, end) = (rfc3339(from, &tz), rfc3339(to, &tz));
@@ -326,13 +332,15 @@ pub async fn push(app: &AppHandle, cal: &Calendar, account: &Account, item: &Ite
     let tz = TimeZone::system();
     let existing = item.remote.as_ref().map(|r| r.uid.clone()).filter(|u| !u.is_empty());
     let saved = if account.kind == AccountKind::Google {
-        let client = google::Client::new(&token, &api_base(account.kind)).map_err(|e| e.to_string())?;
+        let client =
+            google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(|e| e.to_string())?;
         let etag = item.remote.as_ref().map(|r| r.etag.clone()).unwrap_or_default();
         let ev =
             client.put(&cal.remote, existing.as_deref(), &etag, &google::body(item, &tz)).await.map_err(|e| e.to_string())?;
         google::to_item(&ev, &cal.id, &tz)
     } else {
-        let client = graph::Client::new(&token, &api_base(account.kind)).map_err(|e| e.to_string())?;
+        let client =
+            graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(|e| e.to_string())?;
         let ev = client.put(&cal.remote, existing.as_deref(), &graph::body(item, &tz)).await.map_err(|e| e.to_string())?;
         graph::to_item(&ev, &cal.id, &tz)
     };
@@ -353,13 +361,13 @@ pub async fn push_delete(app: &AppHandle, cal: &Calendar, account: &Account, ite
     let Some(uid) = item.remote.as_ref().map(|r| r.uid.clone()).filter(|u| !u.is_empty()) else { return Ok(()) };
     let token = access_token(app, account).await?;
     if account.kind == AccountKind::Google {
-        google::Client::new(&token, &api_base(account.kind))
+        google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind))
             .map_err(|e| e.to_string())?
             .delete(&cal.remote, &uid)
             .await
             .map_err(|e| e.to_string())
     } else {
-        graph::Client::new(&token, &api_base(account.kind))
+        graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind))
             .map_err(|e| e.to_string())?
             .delete(&uid)
             .await

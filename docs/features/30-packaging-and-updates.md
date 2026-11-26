@@ -72,3 +72,9 @@ Code: `crates/timestack-core/src/channel.rs` (`Channel`, `DataMark`, `Folder`, `
 Verified: core unit tests (channels and names, notes read back, which folder is taken: first preview, next release, older release, most recent wins, data from before notes); exe tests on scratch folders (release to preview to release with the logs left behind and one `.previous`; an older release keeps its own; nothing to take); the remote build.
 Not verified: a real update from a release to a pre-release on this PC (no pre-release is published yet).
 
+## Result (2026-11-26) — release profile
+Code: `[profile.release]` in `Cargo.toml`.
+- `opt-level = "s"` instead of `"z"`. Sizes of the Windows build: `timestack.exe` 9.93 MB (8.84 MB before), installer 3.60 MB (3.29 MB), portable zip 4.47 MB (4.01 MB), AppImage 6.33 MB (5.94 MB). `opt-level = 3` gave 13.13 MB and a 4.40 MB installer, so it was not taken. Details in 01-foundation.md (2026-11-26).
+
+Verified: the remote build; sizes measured from its output.
+Not verified: speed measured side by side.

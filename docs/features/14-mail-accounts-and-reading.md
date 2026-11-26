@@ -60,3 +60,12 @@ Code: `aliases`, `addresses`, `sends_from` and `parse_addresses` in `crates/time
 
 Verified: core unit tests (bulk reading with every separator, lowercase and once each, bad entries named; an older record has none; sends from any of them); e2e on the sample (added with two, a pasted list of four with a bad entry refused then saved, the own address left out, From offers them, the sent email is from the chosen one; all 68 pass); the remote build.
 Not verified: sending from a custom-domain address through iCloud from this PC (the owner's account).
+
+## Result (2026-11-26) — faster lists and counts
+Code: migration 4 in `crates/timestack-store/src/schema.rs`; `sync_folder` in `crates/timestack/src/mail.rs`; `crates/timestack/src/net.rs`; `with_http` in `crates/timestack-mail/src/gmail.rs` and `graph.rs`.
+- A page of a folder is read from the `messages_list` index (folder, pinned, date) without sorting the whole folder; unread counts read only unread rows (`messages_unread`).
+- An IMAP sync counts flags changed and messages removed on the server as changes, so the window refreshes when mail is read or moved on another device even though a sync with no changes no longer reloads it.
+- Gmail and Outlook mail use one shared HTTP client (60 s timeout, as before); the token goes on each request.
+
+Verified: query plans in the store tests; the remote build.
+Not verified: a real mailbox syncing with the new build on this PC.

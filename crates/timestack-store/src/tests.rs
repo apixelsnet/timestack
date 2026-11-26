@@ -20,7 +20,7 @@ fn new_database_has_default_spaces_and_local_calendar() {
     let names: Vec<String> = s.spaces().unwrap().into_iter().map(|s| s.name).collect();
     assert_eq!(names, ["Life", "Work", "Studio"], "three default spaces in order");
     assert_eq!(s.calendars().unwrap().len(), 1, "one local calendar");
-    assert_eq!(s.schema_version().unwrap(), 3, "schema 3");
+    assert_eq!(s.schema_version().unwrap(), 4, "schema 4");
     assert_eq!(s.device().len(), 26, "device ID made");
 }
 
@@ -151,7 +151,8 @@ fn provider_calendars_are_replaced_quietly_and_accounts_cascade() {
     let log_before = s.changes_since(0, 10_000).unwrap().len();
     let a = item("New Year", date(2027, 1, 1), None);
     let b = item("Christmas", date(2026, 12, 25), None);
-    assert_eq!(s.replace_calendar_items(&cal_id, &[a.clone(), b]).unwrap(), 2, "two written");
+    assert_eq!(s.replace_calendar_items(&cal_id, &[a.clone(), b.clone()]).unwrap(), 2, "two written");
+    assert_eq!(s.replace_calendar_items(&cal_id, &[a.clone(), b]).unwrap(), 0, "the same list writes nothing");
     assert_eq!(s.replace_calendar_items(&cal_id, &[a]).unwrap(), 1, "one left");
     assert_eq!(s.items_between(date(2026, 12, 1), date(2027, 1, 31)).unwrap().len(), 1, "Christmas removed");
     assert_eq!(s.changes_since(0, 10_000).unwrap().len(), log_before, "provider items are not logged");
@@ -159,6 +160,118 @@ fn provider_calendars_are_replaced_quietly_and_accounts_cascade() {
     assert!(s.accounts().unwrap().is_empty(), "account removed");
     assert_eq!(s.calendars().unwrap().len(), 1, "its calendar removed");
     assert!(s.items_between(date(2026, 12, 1), date(2027, 1, 31)).unwrap().is_empty(), "its items removed");
+}
+
+fn provider_calendar(s: &mut Store, id: &str) -> CalendarId {
+    let mut cal = timestack_core::item::local_calendar();
+    cal.id = CalendarId::new(id);
+    cal.name = id.into();
+    s.put_calendar(&cal).unwrap();
+    cal.id
+}
+
+#[test]
+fn replacing_writes_only_what_changed() {
+    let mut s = Store::open_in_memory().unwrap();
+    let cal = provider_calendar(&mut s, "A1:main");
+    let a = item("Standup", date(2026, 12, 1), Some(540));
+    let b = item("Review", date(2026, 12, 2), Some(600));
+    s.replace_calendar_items(&cal, &[a.clone(), b.clone()]).unwrap();
+    let kept = s.item(&a.id).unwrap().unwrap().updated;
+
+    let mut moved = b.clone();
+    moved.start = Some(660);
+    assert_eq!(s.replace_calendar_items(&cal, &[a.clone(), moved]).unwrap(), 1, "only the moved item counts");
+    assert_eq!(s.item(&a.id).unwrap().unwrap().updated, kept, "the same item is not rewritten");
+    assert_eq!(s.item(&b.id).unwrap().unwrap().start, Some(660), "the change is stored");
+
+    // An item the provider dropped and then lists again comes back.
+    s.replace_calendar_items(&cal, std::slice::from_ref(&a)).unwrap();
+    assert!(s.item(&b.id).unwrap().is_none(), "dropped item hidden");
+    assert_eq!(s.replace_calendar_items(&cal, &[a.clone(), b.clone()]).unwrap(), 1, "listed again");
+    assert!(s.item(&b.id).unwrap().is_some(), "back again");
+
+    // The same ID twice: the last one is kept, and an unchanged list stays unchanged.
+    let mut twice = a.clone();
+    twice.title = "Standup (moved)".into();
+    s.replace_calendar_items(&cal, &[a.clone(), twice.clone(), b.clone()]).unwrap();
+    assert_eq!(s.item(&a.id).unwrap().unwrap().title, "Standup (moved)", "last one kept");
+    assert_eq!(s.replace_calendar_items(&cal, &[a, twice, b]).unwrap(), 0, "no change counted again");
+}
+
+#[test]
+fn replacing_one_calendar_leaves_the_others() {
+    let mut s = Store::open_in_memory().unwrap();
+    let one = provider_calendar(&mut s, "A1:one");
+    let two = provider_calendar(&mut s, "A1:two");
+    let mine = s.put_item(&item("Dentist", date(2026, 12, 3), Some(540))).unwrap();
+    let theirs = item("Offsite", date(2026, 12, 3), None);
+    s.replace_calendar_items(&two, std::slice::from_ref(&theirs)).unwrap();
+    assert_eq!(s.replace_calendar_items(&one, &[]).unwrap(), 0, "an empty calendar has nothing to drop");
+    assert!(s.item(&mine.id).unwrap().is_some(), "local item kept");
+    assert!(s.item(&theirs.id).unwrap().is_some(), "other calendar kept");
+}
+
+#[test]
+fn search_follows_soft_deletes_and_edits() {
+    let mut s = Store::open_in_memory().unwrap();
+    let cal = provider_calendar(&mut s, "A1:main");
+    let mut a = item("Quarterly planning", date(2026, 12, 1), Some(540));
+    s.replace_calendar_items(&cal, std::slice::from_ref(&a)).unwrap();
+    assert_eq!(s.search("quarterly", 10).unwrap().len(), 1, "found");
+    s.replace_calendar_items(&cal, &[]).unwrap();
+    assert!(s.search("quarterly", 10).unwrap().is_empty(), "a dropped item is not found");
+    a.title = "Budget planning".into();
+    s.replace_calendar_items(&cal, std::slice::from_ref(&a)).unwrap();
+    assert!(s.search("quarterly", 10).unwrap().is_empty(), "old title gone");
+    assert_eq!(s.search("budget", 10).unwrap().len(), 1, "new title found");
+    s.conn.execute("INSERT INTO items_fts(items_fts) VALUES('integrity-check')", []).unwrap();
+}
+
+#[test]
+fn a_schema_3_database_upgrades_with_its_search() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    for sql in &schema::MIGRATIONS[..3] {
+        conn.execute_batch(sql).unwrap();
+    }
+    conn.pragma_update(None, "user_version", 3).unwrap();
+    conn.execute(
+        "INSERT INTO items(id,date,calendar,kind,title,data,updated,device) VALUES('x','2026-12-01','local','event','Harbor walk','{}',0,'d')",
+        [],
+    )
+    .unwrap();
+    assert!(!schema::migrate(&mut conn).unwrap(), "not a new database");
+    conn.execute("UPDATE items SET title='Harbor run' WHERE id='x'", []).unwrap();
+    conn.execute("UPDATE items SET deleted=1 WHERE id='x'", []).unwrap();
+    let hits: i64 = conn.query_row("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH 'run'", [], |r| r.get(0)).unwrap();
+    assert_eq!(hits, 1, "the new trigger indexes edits");
+    conn.execute("INSERT INTO items_fts(items_fts) VALUES('integrity-check')", []).unwrap();
+}
+
+fn plan(s: &Store, sql: &str) -> String {
+    let mut stmt = s.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+    let rows = stmt.query_map([], |r| r.get::<_, String>(3)).unwrap();
+    rows.collect::<rusqlite::Result<Vec<String>>>().unwrap().join("; ")
+}
+
+#[test]
+fn hot_queries_use_their_indexes() {
+    let s = Store::open_in_memory().unwrap();
+    let items = plan(
+        &s,
+        "SELECT data FROM items WHERE deleted=0 AND recurring=0 AND +date<='2026-12-31' AND COALESCE(end_date,date)>='2026-12-01'",
+    );
+    assert!(items.contains("items_by_end"), "day range from its end: {items}");
+    let list = plan(&s, "SELECT m.data FROM messages m WHERE m.folder='inbox' ORDER BY m.pinned DESC, m.date DESC LIMIT 50");
+    assert!(list.contains("messages_list") && !list.contains("TEMP B-TREE"), "mail page without a sort: {list}");
+    let counts = plan(
+        &s,
+        "SELECT CASE WHEN folder='inbox' AND screened=1 THEN 'screener' ELSE folder END, stack, COUNT(*) FROM messages
+         WHERE unread=1 AND muted=0 AND (snoozed IS NULL OR snoozed<=0) GROUP BY 1, 2",
+    );
+    assert!(counts.contains("messages_unread"), "unread counts from unread rows: {counts}");
+    let cal = plan(&s, "SELECT id, updated, data FROM items WHERE calendar='A1:main' AND deleted=0");
+    assert!(cal.contains("items_by_calendar"), "one calendar by index: {cal}");
 }
 
 fn scratch() -> std::path::PathBuf {

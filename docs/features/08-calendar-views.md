@@ -20,3 +20,10 @@ Code: `ui/src/views/Calendar.svelte`, `ui/src/lib/day.ts` (same rules as `crates
 
 Verified in Chromium with sample data: week view with stacks and free time; dragging "Coffee with Ana" one column right and 46 px down moved it to Saturday 16:00.
 Not verified: performance targets (16 ms per view switch) on a busy month.
+
+## Result (2026-11-26) — month view reads less
+Code: `ensureRange` and `monthGridStart` in `ui/src/lib/state.svelte.ts`.
+- Moving in month view reads items again only when the six weeks shown fall outside the days already read; before, every move in month view read them again.
+
+Verified: `npm run check`; e2e on the sample.
+Not verified: on the release exe.
