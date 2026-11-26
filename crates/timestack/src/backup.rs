@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
+use timestack_core::channel::Channel;
 use timestack_store::backup::{self, Backup, Restored};
 
 use crate::app::AppState;
@@ -73,13 +74,17 @@ fn now_ms() -> i64 {
     jiff::Timestamp::now().as_millisecond()
 }
 
-/// Backups in a folder, newest first.
+/// This build's backups in a folder, newest first. Releases and
+/// pre-releases name theirs differently, so one never lists or removes the
+/// other's.
 pub fn files(dir: &Path) -> Vec<BackupFile> {
+    let prefix = Channel::current().backup_prefix();
     let mut out: Vec<BackupFile> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == EXT))
+        .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
         .filter_map(|e| {
             let meta = e.metadata().ok()?;
             let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
@@ -116,7 +121,7 @@ pub fn run(app: &AppHandle) -> Result<PathBuf, String> {
     let d = dir(app);
     std::fs::create_dir_all(&d).map_err(|e| format!("The backup folder cannot be made: {e}"))?;
     let stamp = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H%M%S").to_string();
-    let path = d.join(format!("TimeStack backup {stamp}.{EXT}"));
+    let path = d.join(format!("{}{stamp}.{EXT}", Channel::current().backup_prefix()));
     std::fs::write(&path, sealed).map_err(|e| format!("The backup cannot be written: {e}"))?;
     with_store(app, |s| s.set_meta("backup:last", Some(&made.to_string())))?;
     prune(app, &d);

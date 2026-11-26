@@ -18,7 +18,7 @@
 - A settings file (Export settings) is plain JSON with your settings and spaces only: no passwords, keys, tokens or accounts, and none of the settings that belong to one PC. Importing one cannot turn off the app lock or change start with Windows.
 - Calendar answers are parsed by TimeStack's own readers (iCalendar, WebDAV XML); nothing from a server is run.
 - For notifications it registers, under `HKCU\Software\Classes`, its app ID (`AppUserModelId\net.apixels.timestack`) and the `timestack:` link scheme, which runs `timestack.exe --uri "<link>"`. Links only open TimeStack's own screens or snooze a reminder.
-- It writes only to `%LOCALAPPDATA%\TimeStack`, the WebView2 profile in `%LOCALAPPDATA%\net.apixels.timestack`, and, when **Start with Windows** is on, one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, and the notification keys above.
+- It writes only to `%LOCALAPPDATA%\TimeStack` (a pre-release: `%LOCALAPPDATA%\TimeStack Preview`; a folder replaced by the other's newer data is kept once as `TimeStack.previous` or `TimeStack Preview.previous`), the WebView2 profile in `%LOCALAPPDATA%\net.apixels.timestack`, and, when **Start with Windows** is on, one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, and the notification keys above.
 - The window opens only TimeStack's own web pages; links to the outside open in your browser, and only for the project's own pages.
 - All `unsafe` code is in `crates/timestack-win`.
 

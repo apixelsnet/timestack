@@ -74,6 +74,9 @@ SectionEnd
 
 Section /o "un.Also delete my TimeStack data (events, settings, mail kept on this PC)" SecData
   RMDir /r "$LOCALAPPDATA\TimeStack"
+  RMDir /r "$LOCALAPPDATA\TimeStack.previous"
+  RMDir /r "$LOCALAPPDATA\TimeStack Preview"
+  RMDir /r "$LOCALAPPDATA\TimeStack Preview.previous"
   RMDir /r "$LOCALAPPDATA\net.apixels.timestack"
 SectionEnd
 
