@@ -93,7 +93,8 @@ button{cursor:pointer}
 .rail{border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 0; background:var(--raised)}
 .nav{width:58px; border:0; background:transparent; border-radius:8px; padding:8px 0 6px; display:flex; flex-direction:column; align-items:center; gap:3px; color:var(--muted); font-size:10.5px; font-weight:600; position:relative}
 .nav:hover{background:var(--sunken); color:var(--fg)}
-.nav[aria-current="page"]{background:var(--sunken); color:var(--fg); box-shadow:inset 3px 0 0 var(--accent)}
+.nav[aria-current="page"]{background:var(--sunken); color:var(--fg)}
+.nav[aria-current="page"] svg{color:var(--accent)}
 .nav .badge{position:absolute; top:4px; right:8px; min-width:17px; height:17px; border-radius:4px; background:var(--life); color:var(--on-color); font-size:10px; display:grid; place-items:center; padding:0 4px}
 .nav.add{margin-top:auto; color:var(--fg)}
 .nav.add .plus{width:34px; height:34px; border-radius:4px; display:grid; place-items:center; color:var(--on-color); background:var(--accent)}
@@ -426,7 +427,7 @@ button{cursor:pointer}
 .snav h2{font-family:var(--font-display); font-size:20px; font-weight:600; margin:4px 10px 12px}
 .snav button{border:0; background:transparent; text-align:left; padding:8px 12px; border-radius:4px; font-size:13.5px; color:var(--fg)}
 .snav button:hover{background:var(--sunken)}
-.snav button[aria-current="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent); font-weight:600}
+.snav button[aria-current="true"]{background:var(--sunken); font-weight:600}
 .sbody{flex:1; overflow:auto; padding:24px clamp(16px, 3vw, 48px) 40px; min-width:0}
 .sbody > h2{font-family:var(--font-display); font-size:26px; font-weight:600; margin:0 0 6px}
 .sintro{color:var(--muted); margin:0 0 18px; max-width:64ch}
@@ -483,7 +484,39 @@ button{cursor:pointer}
 .snav .sgh{font-size:12px; font-weight:600; color:var(--muted); margin:14px 12px 4px}
 .snav button{display:flex; align-items:center; gap:10px}
 .snav button svg{flex:none; color:var(--muted)}
-.snav button[aria-current="true"] svg{color:var(--fg)}
+.snav button[aria-current="true"] svg{color:var(--accent)}
+
+/* ---------- navigation: selection pill and icon motion (docs/features/11-design.md) ----------
+   The selected item has a 3 x 18 px (rail) or 3 x 16 px (Settings) accent pill on its left edge, as
+   in Windows 11, that grows in from its middle, and its icon in the accent color. Hovering moves the
+   icon a little, each in its own way; pressing sinks it. None of it with Reduce motion. */
+.nav::before,.snav button::before{content:""; position:absolute; left:0; top:50%; width:3px; height:18px; margin-top:-9px; border-radius:2px;
+  background:var(--accent); transform:scaleY(0); opacity:0; pointer-events:none}
+.snav button{position:relative}
+.snav button::before{height:16px; margin-top:-8px}
+.nav[aria-current="page"]::before,.snav button[aria-current="true"]::before{transform:scaleY(1); opacity:1}
+svg[data-icon="bell"]{transform-origin:50% 12%}
+svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
+@media (prefers-reduced-motion: no-preference){
+  .app:not(.reduce) :is(.nav,.snav button)::before{transition:transform .25s cubic-bezier(.2,0,0,1), opacity .15s ease-out}
+  .app:not(.reduce) :is(.nav,.snav button) svg{transition:transform .2s cubic-bezier(.2,0,0,1), color .15s ease-out}
+  .app:not(.reduce) .nav:hover svg{transform:translateY(-1px)}
+  .app:not(.reduce) .snav button:hover svg{transform:scale(1.1)}
+  .app:not(.reduce) :is(.nav,.snav button):active svg{transform:scale(.88); transition-duration:.08s}
+  .app:not(.reduce) :is(.nav[aria-current="page"],.snav button[aria-current="true"]) svg{animation:nav-pick .3s cubic-bezier(.2,0,0,1)}
+  /* each icon's own move: whole turns of its symmetry, so it never looks off when it stops */
+  .app:not(.reduce) :is(.nav,.snav button):hover svg:is([data-icon="gear"],[data-icon="sun"]){transform:rotate(45deg); transition-duration:.45s}
+  .app:not(.reduce) :is(.nav,.snav button):hover svg[data-icon="spark"]{transform:rotate(90deg) scale(1.1); transition-duration:.45s}
+  .app:not(.reduce) :is(.nav,.snav button):hover svg[data-icon="bell"]{animation:nav-ring .6s ease-out}
+  .app:not(.reduce) :is(.nav,.snav button):hover svg[data-icon="chart"] .bar{animation:nav-rise .4s cubic-bezier(.2,0,0,1) backwards}
+  .app:not(.reduce) :is(.nav,.snav button):hover svg[data-icon="chart"] .bar:nth-of-type(3){animation-delay:.05s}
+  .app:not(.reduce) :is(.nav,.snav button):hover svg[data-icon="chart"] .bar:nth-of-type(4){animation-delay:.1s}
+  .app:not(.reduce) .nav.add .plus svg{transition:transform .3s cubic-bezier(.2,0,0,1)}
+  .app:not(.reduce) .nav.add:hover .plus svg{transform:rotate(90deg)}
+}
+@keyframes nav-pick{0%{transform:scale(.8)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes nav-ring{0%,100%{transform:rotate(0)}20%{transform:rotate(14deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(7deg)}80%{transform:rotate(-4deg)}}
+@keyframes nav-rise{0%{transform:scaleY(.25)}100%{transform:scaleY(1)}}
 .snav .ssearch{position:relative; margin:0 2px 2px}
 .snav .ssearch input{width:100%; padding-left:30px}
 .snav .ssearch svg{position:absolute; left:10px; top:9px; color:var(--muted); pointer-events:none}
