@@ -58,7 +58,21 @@ export interface MailQuery { folder: string; accounts: string[]; unread: boolean
 export interface MailBody { html: string; text: string; thread: Message[] }
 /** `from`: one of the account's addresses; empty or missing for its own. */
 /** An email being written, for Write with AI and suggestions: the text around the cursor. */
-export interface AiDraft { account: string; to: string; subject: string; before: string; after: string; instruction: string }
+export interface AiDraft { account: string; to: string; subject: string; before: string; after: string; instruction: string; selection?: string }
+/** An email an AI answer names. */
+export interface AiSource { id: string; subject: string; from: string; date: number }
+/** An answer with the emails it used. */
+export interface AiAnswer { answer: string; sources: AiSource[] }
+/** Reply ideas for an email, and whether it asks to find a time. */
+export interface AiQuick { replies: string[]; meeting: boolean }
+/** An event or task read from plain words. */
+export interface AiEvent { title: string; date: string; start: number | null; end: number | null; endDate: string | null; location: string; repeat: string | null; task: boolean }
+/** What an unread email needs. */
+export interface AiMark { id: string; need: 'reply' | 'act' | 'read' | 'skip'; why: string }
+/** A task placed in today's free time. */
+export interface AiPlanned { id: string; title: string; start: number; end: number }
+/** Requests of aiDo and what each returns. */
+export interface AiDoKinds { quick: AiQuick; slots: string; quickadd: AiEvent; triage: AiMark[]; askmail: AiAnswer; plan: AiPlanned[]; prep: AiAnswer; review: string }
 export interface DraftIn { account: string; from?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null }
 
 export type AccountKind = 'caldav' | 'ics' | 'google' | 'microsoft' | 'imap';

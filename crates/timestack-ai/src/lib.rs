@@ -81,6 +81,9 @@ pub struct Provider {
     pub key: Option<String>,
     /// The model.
     pub model: String,
+    /// A model server on this PC (Ollama, LM Studio), which is asked to answer
+    /// without thinking first (`reasoning_effort: none`).
+    pub local: bool,
 }
 
 impl Provider {
@@ -107,7 +110,7 @@ impl Provider {
             base.push('/');
         }
         let model = if model.trim().is_empty() { default_model.to_owned() } else { model.trim().to_owned() };
-        Self { wire, base, key: key.filter(|k| !k.trim().is_empty()), model }
+        Self { wire, base, key: key.filter(|k| !k.trim().is_empty()), model, local: matches!(id, "ollama" | "lmstudio") }
     }
 }
 
@@ -277,18 +280,22 @@ impl Ai {
                 non_empty(text)
             }
             Wire::OpenAi => {
-                // Qwen3 thinks before it answers unless told not to, which makes a local
-                // model slow to start; its soft switch turns that off.
+                // Models that think before they answer (Qwen3 and others) are slow to start on
+                // a PC, and their thinking can use up `max_tokens` before any answer. A local
+                // server is asked not to think; Qwen3 elsewhere gets its own soft switch.
                 let user = if self.p.model.to_ascii_lowercase().contains("qwen3") {
                     format!("{user}\n\n/no_think")
                 } else {
                     user.to_owned()
                 };
-                let body = json!({
+                let mut body = json!({
                     "model": self.p.model,
                     "max_tokens": max_tokens,
                     "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user }],
                 });
+                if self.p.local {
+                    body["reasoning_effort"] = json!("none");
+                }
                 let v = self.send(self.http.post(self.url("chat/completions")?).json(&body)).await?;
                 if v.pointer("/choices/0/finish_reason").and_then(Value::as_str) == Some("content_filter") {
                     return Err(AiError::Refused);
@@ -382,6 +389,235 @@ pub const BRIEF: &str = "You write a short morning brief from the person's event
 /// The instructions for finding dates in an email.
 pub const DATES: &str = r#"You find events and deadlines in an email. Answer only with JSON: {"items":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"kind":"event" or "due"}]}. Use only dates the email states; resolve relative dates against the date given. At most five items. If there are none, answer {"items":[]}."#;
 
+/// The instructions for rewriting a passage the person selected.
+pub const REWRITE: &str = "You rewrite a passage of an email the person is writing, as they ask. Answer with only the new passage in plain US English, keeping its meaning, names, dates and facts. No preamble, no quotes, no markdown.";
+/// The instructions for short replies to pick from.
+pub const QUICK: &str = r#"You suggest short replies to the last email in a thread, for the person who received it. Answer only with JSON: {"replies":["...","...","..."],"meeting":true or false}: three different replies of at most twelve words each in plain US English, such as a yes, a no, and a question, and whether the email asks the person to find a time to meet or talk. Do not invent facts or commitments beyond a simple yes or no."#;
+/// The instructions for a reply that offers free times.
+pub const SLOTS: &str = "You draft a reply to the last email in a thread that offers meeting times, for the person who received it. Offer two or three of the times listed, on different days when you can, written as they are listed, preferring ones that suit what the email asks for. Never offer a time that is not listed, and do not mention the list. Write only the body: short, polite, plain US English, matching the thread's formality. No subject line, no signature.";
+/// The instructions for reading an event or task typed in plain words.
+pub const QUICK_ADD: &str = r#"You read an event or task the person typed in plain words. Answer only with JSON: {"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"endDate":"YYYY-MM-DD" or null,"location":"...","repeat":"an iCalendar RRULE such as FREQ=WEEKLY;INTERVAL=2;BYDAY=FR" or null,"task":true or false}. Resolve relative dates against the date given. The title is short and leaves out the date, time, place and repetition. A task is something to do rather than a meeting or appointment. Use an empty location when none is given."#;
+/// The instructions for sorting unread email by what it needs.
+pub const TRIAGE: &str = r#"You sort the person's unread email by what it needs from them. You get numbered emails with the sender, the subject and the start of the text. Answer only with JSON: {"items":[{"n":1,"need":"reply","why":"..."}]}, one item for each email. need is "reply" (a person wrote and waits for the person's answer), "act" (something to do that is not writing back: pay a bill, sign, book, decide), "read" (worth reading, nothing to do) or "skip" (newsletters, promotions, notifications). Bills, invoices and automatic messages are never "reply". why is at most eight plain words."#;
+/// The instructions for questions about one's email.
+pub const ASK_MAIL: &str = "You answer the person's question from their own email, using only the numbered emails you are given. Answer in one to three plain sentences in US English and name the emails you used as [1], [2] and so on. If the emails do not answer the question, say so.";
+/// The instructions for planning open tasks into today's free time.
+pub const PLAN: &str = r#"You plan the person's open tasks into today's free time. You get the time now, today's free stretches, and numbered tasks with how long each takes and when each is due. Answer only with JSON: {"plan":[{"n":1,"start":"HH:MM"}]}: the tasks worth doing today, most pressing first (overdue and due today before later ones), each starting inside a free stretch with room for its length, none overlapping. Leave out tasks that do not fit."#;
+/// The instructions for preparing for an event.
+pub const PREP: &str = "You prepare the person for an event on their calendar. You get the event and numbered emails that may be about it. In at most five short sentences of plain US English, say what the event is about, what was agreed or asked in the emails, and what to bring or decide. Name the emails you used as [1], [2]. If no email is about the event, say only what the event's own details tell. No lists, no markdown.";
+/// The instructions for the weekly review.
+pub const REVIEW: &str = "You write the person's weekly review from the figures you are given about their week. At most five sentences of plain US English: where the time went across their spaces, what got done, what slipped, and one concrete suggestion for next week. Use only the figures given. No lists, no markdown.";
+
+/// The JSON object in an answer: without thinking, from the first `{` to the last `}`
+/// (so a fenced block or a sentence around it is dropped).
+fn json_in(answer: &str) -> Option<Value> {
+    let t = without_thinking(answer);
+    let (a, b) = (t.find('{')?, t.rfind('}')?);
+    if b < a {
+        return None;
+    }
+    serde_json::from_str(&t[a..=b]).ok()
+}
+
+/// Validates the answer to [`QUICK`]: at most three different replies, one line each, at most 200 characters.
+#[must_use]
+pub fn quick_replies(answer: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let list = json_in(answer).and_then(|v| v.get("replies").and_then(Value::as_array).cloned()).unwrap_or_default();
+    for r in list.iter().filter_map(Value::as_str) {
+        let r = r.lines().next().unwrap_or_default().trim();
+        if !r.is_empty() && r.chars().count() <= 200 && !out.iter().any(|o| o.eq_ignore_ascii_case(r)) {
+            out.push(r.to_owned());
+        }
+        if out.len() == 3 {
+            break;
+        }
+    }
+    out
+}
+
+/// Whether the answer to [`QUICK`] says the email asks to find a time to meet.
+#[must_use]
+pub fn asks_to_meet(answer: &str) -> bool {
+    json_in(answer).and_then(|v| v.get("meeting").and_then(Value::as_bool)).unwrap_or(false)
+}
+
+/// An event or task read from plain words by [`QUICK_ADD`], after validation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickEvent {
+    /// A short title.
+    pub title: String,
+    /// The day.
+    pub date: Date,
+    /// Start (minutes after midnight).
+    pub start: Option<u16>,
+    /// End (minutes after midnight).
+    pub end: Option<u16>,
+    /// The last day, for an event over several days.
+    pub end_date: Option<Date>,
+    /// Where.
+    pub location: String,
+    /// A repeat rule (RRULE) that TimeStack reads.
+    pub repeat: Option<String>,
+    /// A task rather than an event.
+    pub task: bool,
+}
+
+/// Validates the answer to [`QUICK_ADD`]: a title, a real date within a
+/// month back and two years ahead, times that make sense (a wrong end is
+/// dropped), an end date after the date, and a repeat rule TimeStack reads.
+#[must_use]
+pub fn quick_event(answer: &str, today: Date) -> Option<QuickEvent> {
+    let v = json_in(answer)?;
+    let words: String = v.get("title")?.as_str()?.trim().chars().take(120).collect();
+    // A title starts with a capital, as quick add's own titles do.
+    let mut chars = words.chars();
+    let title: String = chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default();
+    let date: Date = v.get("date")?.as_str()?.parse().ok()?;
+    let (from, to) = (today.saturating_sub(jiff::Span::new().days(31)), today.saturating_add(jiff::Span::new().days(730)));
+    if title.is_empty() || date < from || date > to {
+        return None;
+    }
+    let start = minutes(v.get("start")).flatten();
+    let end = minutes(v.get("end")).flatten().filter(|e| start.is_some_and(|s| *e > s));
+    let end_date =
+        v.get("endDate").and_then(Value::as_str).and_then(|d| d.parse::<Date>().ok()).filter(|d| *d > date && *d <= to);
+    let repeat = v
+        .get("repeat")
+        .and_then(Value::as_str)
+        .map(|r| r.trim().trim_start_matches("RRULE:").to_owned())
+        .filter(|r| !r.is_empty() && timestack_core::recur::Rule::parse(r).is_ok());
+    Some(QuickEvent {
+        title,
+        date,
+        start,
+        end,
+        end_date,
+        location: v.get("location").and_then(Value::as_str).unwrap_or_default().trim().chars().take(200).collect(),
+        repeat,
+        task: v.get("task").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
+/// What an unread email needs, from [`TRIAGE`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Need {
+    /// Someone waits for an answer.
+    Reply,
+    /// Something to do, pay, sign or decide.
+    Act,
+    /// Worth reading.
+    Read,
+    /// Nothing for the person.
+    Skip,
+}
+
+/// Validates the answer to [`TRIAGE`] for `count` numbered emails: each
+/// number once, in range, with a known need; the reason one line of at most
+/// 80 characters. Returns (index from 0, need, reason), most pressing first.
+#[must_use]
+pub fn triage(answer: &str, count: usize) -> Vec<(usize, Need, String)> {
+    let mut out: Vec<(usize, Need, String)> = Vec::new();
+    let items = json_in(answer).and_then(|v| v.get("items").and_then(Value::as_array).cloned()).unwrap_or_default();
+    for it in &items {
+        let Some(n) = it.get("n").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()) else { continue };
+        let need = match it.get("need").and_then(Value::as_str) {
+            Some("reply") => Need::Reply,
+            Some("act") => Need::Act,
+            Some("read") => Need::Read,
+            Some("skip") => Need::Skip,
+            _ => continue,
+        };
+        if n == 0 || n > count || out.iter().any(|(i, _, _)| *i == n - 1) {
+            continue;
+        }
+        let why: String = it
+            .get("why")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .chars()
+            .take(80)
+            .collect();
+        out.push((n - 1, need, why));
+    }
+    out.sort_by_key(|(i, need, _)| (*need, *i));
+    out
+}
+
+/// The numbered sources `[n]` an answer names, from 0, each once, in the order named.
+#[must_use]
+pub fn cited(answer: &str, count: usize) -> Vec<usize> {
+    let mut out = Vec::new();
+    for part in answer.split('[').skip(1) {
+        let Some((n, _)) = part.split_once(']') else { continue };
+        for n in n.split(',') {
+            if let Ok(n) = n.trim().parse::<usize>()
+                && (1..=count).contains(&n)
+                && !out.contains(&(n - 1))
+            {
+                out.push(n - 1);
+            }
+        }
+    }
+    out
+}
+
+/// Removes the `[n]` marks from an answer, for showing the sources apart.
+#[must_use]
+pub fn without_marks(answer: &str) -> String {
+    let mut out = String::with_capacity(answer.len());
+    let mut rest = answer;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        match after.find(']') {
+            Some(close) if after[..close].chars().all(|c| c.is_ascii_digit() || c == ',' || c == ' ') && close > 0 => {
+                rest = &after[close + 1..];
+                while out.ends_with(' ') && rest.starts_with([' ', '.', ',']) {
+                    out.pop();
+                }
+            }
+            _ => {
+                out.push('[');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Validates the answer to [`PLAN`] for tasks of the given lengths (minutes)
+/// and today's free stretches: each task once, starting inside a stretch with
+/// room for its length, none overlapping, at most eight. Returns (index from
+/// 0, start, end) in time order.
+#[must_use]
+pub fn day_plan(answer: &str, lengths: &[u16], free: &[timestack_core::day::Span]) -> Vec<(usize, u16, u16)> {
+    let mut out: Vec<(usize, u16, u16)> = Vec::new();
+    let plan = json_in(answer).and_then(|v| v.get("plan").and_then(Value::as_array).cloned()).unwrap_or_default();
+    for p in &plan {
+        let Some(n) = p.get("n").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()) else { continue };
+        let Some(Some(start)) = minutes(p.get("start")) else { continue };
+        if n == 0 || n > lengths.len() || out.iter().any(|(i, _, _)| *i == n - 1) {
+            continue;
+        }
+        let end = start.saturating_add(lengths[n - 1]);
+        let fits = free.iter().any(|g| g.from <= start && end <= g.to);
+        let clash = out.iter().any(|(_, s, e)| start < *e && *s < end);
+        if fits && !clash && out.len() < 8 {
+            out.push((n - 1, start, end));
+        }
+    }
+    out.sort_by_key(|(_, s, _)| *s);
+    out
+}
+
 /// A date the AI found in an email, after validation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Found {
@@ -414,8 +650,7 @@ fn minutes(v: Option<&Value>) -> Option<Option<u16>> {
 /// `today`, times that make sense; anything else is dropped.
 #[must_use]
 pub fn found_dates(answer: &str, today: Date) -> Vec<Found> {
-    let text = answer.trim().trim_start_matches("```json").trim_start_matches("```").trim_end_matches("```").trim();
-    let Ok(v) = serde_json::from_str::<Value>(text) else { return Vec::new() };
+    let Some(v) = json_in(answer) else { return Vec::new() };
     let (from, to) = (today.saturating_sub(jiff::Span::new().days(31)), today.saturating_add(jiff::Span::new().days(730)));
     v.get("items")
         .and_then(Value::as_array)
@@ -568,7 +803,14 @@ mod tests {
         assert!(seen.lock().unwrap().last().unwrap().contains("/no_think"), "Qwen3 is told not to think");
         let l = Ai::new(Provider::for_id("ollama", &base, "llama3.2", None)).unwrap();
         let _ = l.complete(SUGGEST, "text", 40).await;
-        assert!(!seen.lock().unwrap().last().unwrap().contains("/no_think"), "other models are not");
+        let req = seen.lock().unwrap().last().cloned().unwrap();
+        assert!(
+            !req.contains("/no_think") && req.contains("\"reasoning_effort\":\"none\""),
+            "a local server is asked not to think: {req}"
+        );
+        let o = Ai::new(Provider::for_id("openai", &base, "gpt-5-mini", Some("k".into()))).unwrap();
+        let _ = o.complete(SUGGEST, "text", 40).await;
+        assert!(!seen.lock().unwrap().last().unwrap().contains("reasoning_effort"), "online services keep their own setting");
         assert_eq!(without_thinking("a<think>x</think>b<think>y"), "ab", "an unclosed block is cut");
     }
 
@@ -584,6 +826,62 @@ mod tests {
         let long = "word ".repeat(40);
         let s = suggestion("A ", &long);
         assert!(s.chars().count() <= MAX_SUGGESTION_CHARS && s.ends_with("word"), "cut at a word: {s}");
+    }
+
+    #[test]
+    fn quick_replies_are_checked() {
+        let r = quick_replies(
+            "Here:\n```json\n{\"replies\":[\"Yes, Friday works.\",\"yes, friday works.\",\"\",\"Can we do Monday?\",\"No, sorry.\",\"Extra\"]}\n```",
+        );
+        assert_eq!(r, vec!["Yes, Friday works.", "Can we do Monday?", "No, sorry."], "three, different, not empty");
+        assert!(quick_replies("Sure!").is_empty(), "not JSON");
+        assert!(asks_to_meet(r#"{"replies":["Yes"],"meeting":true}"#) && !asks_to_meet(r#"{"replies":["Yes"]}"#), "meeting flag");
+    }
+
+    #[test]
+    fn quick_events_are_checked() {
+        let today = date(2026, 11, 24);
+        let e = quick_event(
+            r#"{"title":"lunch with Sam","date":"2026-11-27","start":"12:30","end":"13:30","endDate":null,"location":"Café Luna","repeat":"RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=FR","task":false}"#,
+            today,
+        )
+        .unwrap();
+        assert_eq!((e.start, e.end, e.location.as_str()), (Some(750), Some(810), "Café Luna"), "times and place");
+        assert_eq!(e.title, "Lunch with Sam", "a capital first letter");
+        assert_eq!(e.repeat.as_deref(), Some("FREQ=WEEKLY;INTERVAL=2;BYDAY=FR"), "the rule, without RRULE:");
+        let e =
+            quick_event(r#"{"title":"Call","date":"2026-11-25","start":"10:00","end":"09:00","repeat":"every friday"}"#, today)
+                .unwrap();
+        assert_eq!((e.end, e.repeat, e.task), (None, None, false), "a wrong end and an unknown rule are dropped");
+        assert!(quick_event(r#"{"title":"Old","date":"1999-01-01"}"#, today).is_none(), "a date far away");
+        assert!(quick_event(r#"{"title":"","date":"2026-11-25"}"#, today).is_none(), "no title");
+    }
+
+    #[test]
+    fn triage_and_citations_are_checked() {
+        let t = triage(
+            r#"{"items":[{"n":2,"need":"skip","why":"A newsletter"},{"n":1,"need":"reply","why":"Sam asks about Friday"},{"n":1,"need":"read"},{"n":9,"need":"act"},{"n":3,"need":"panic"}]}"#,
+            3,
+        );
+        assert_eq!(
+            t,
+            vec![(0, Need::Reply, "Sam asks about Friday".to_owned()), (1, Need::Skip, "A newsletter".to_owned())],
+            "{t:?}"
+        );
+        assert_eq!(cited("Sam sent it on Monday [2]. See also [1, 2] and [7] [x].", 3), vec![1, 0], "in order, once, in range");
+        assert_eq!(without_marks("Sam sent it [2]. Then [1, 3] more [note]."), "Sam sent it. Then more [note].", "marks removed");
+    }
+
+    #[test]
+    fn day_plans_are_checked() {
+        use timestack_core::day::Span;
+        let free = [Span { from: 660, to: 720 }, Span { from: 840, to: 1020 }];
+        let p = day_plan(
+            r#"{"plan":[{"n":2,"start":"14:00"},{"n":1,"start":"11:00"},{"n":3,"start":"14:30"},{"n":3,"start":"15:00"},{"n":4,"start":"11:30"},{"n":2,"start":"16:00"}]}"#,
+            &[45, 60, 30, 60],
+            &free,
+        );
+        assert_eq!(p, vec![(0, 660, 705), (1, 840, 900), (2, 900, 930)], "in time order, fitting, no overlap, each once");
     }
 
     #[tokio::test]

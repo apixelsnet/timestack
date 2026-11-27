@@ -751,14 +751,28 @@ pub async fn ai_check(app: tauri::AppHandle) -> Res<String> {
 
 /// What a request would send.
 #[tauri::command]
-pub fn ai_preview(app: tauri::AppHandle, kind: String, id: Option<Id>, draft: Option<crate::ai::Draft>) -> Res<String> {
-    crate::ai::preview(&app, &kind, id.as_ref(), draft.as_ref())
+pub fn ai_preview(
+    app: tauri::AppHandle,
+    kind: String,
+    id: Option<Id>,
+    draft: Option<crate::ai::Draft>,
+    note: Option<String>,
+) -> Res<String> {
+    crate::ai::preview(&app, &kind, id.as_ref(), draft.as_ref(), note.as_deref().unwrap_or_default())
 }
 
 /// A summary, a reply draft, or dates found, for an email.
 #[tauri::command]
-pub async fn ai_email(app: tauri::AppHandle, kind: String, id: Id) -> Res<serde_json::Value> {
-    crate::ai::on_email(&app, &kind, &id).await
+pub async fn ai_email(app: tauri::AppHandle, kind: String, id: Id, note: Option<String>) -> Res<serde_json::Value> {
+    crate::ai::on_email(&app, &kind, &id, note.as_deref().unwrap_or_default()).await
+}
+
+/// Reply ideas, a reply offering free times, quick add in plain words,
+/// unread email sorted by need, a question about one's email, a day plan,
+/// event preparation or the weekly review (`crate::ai_assist::gather`).
+#[tauri::command]
+pub async fn ai_do(app: tauri::AppHandle, kind: String, id: Option<Id>, note: Option<String>) -> Res<serde_json::Value> {
+    crate::ai_assist::run(&app, &kind, id.as_ref(), note.as_deref().unwrap_or_default()).await
 }
 
 /// An answer about one's plans, or the brief when the question is empty.

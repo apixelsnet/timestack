@@ -5,10 +5,10 @@
   import {
     app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, endFocus, settingsChanged,
     habitWeek, habitStreaks, logHabit, planHabit, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
-    celebrating, saveUi, refresh, toast, toastMore, cheer, companionKind, companionPose, companionStage, companionColor,
+    celebrating, saveUi, refresh, toast, toastMore, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
-  import type { Habit, Item } from '../lib/types';
+  import type { AiPlanned, Habit, Item } from '../lib/types';
   import { backend } from '../lib/backend';
   import { flip, rise, fade, check } from '../lib/motion';
 
@@ -113,6 +113,23 @@
   async function ask(q: string) {
     asking = true;
     try { const a = await aiRun(q.trim() ? 'ask' : 'brief', null, () => backend.aiPlans(q)); if (a) answer = a; } catch (e) { fail(e); } finally { asking = false; }
+  }
+  // Plan my day: the AI places open tasks in today's free time; nothing moves until Plan these.
+  let plan = $state<AiPlanned[] | null>(null);
+  let planning = $state(false);
+  async function planDay() {
+    planning = true;
+    try { const p = await aiRun('plan', null, () => backend.aiDo('plan', null, '')); if (p) plan = p; } catch (e) { fail(e); } finally { planning = false; }
+  }
+  async function acceptPlan() {
+    const list = plan ?? [];
+    plan = null;
+    let n = 0;
+    for (const p of list) {
+      const task = app.items.find((i) => i.id === p.id);
+      if (task && (await saveItem({ ...task, date: app.today, start: p.start, end: p.end }))) n++;
+    }
+    toast(`Planned ${n === 1 ? '1 task' : `${n} tasks`} into today.`);
   }
   /** "3-week streak", with the best one too once it is longer (progress features on). */
   function streakText(h: Habit) {
@@ -238,10 +255,16 @@
 
   <div class="col">
     <div class="card">
-      <h3><Icon name="task" size={15} />Tasks for today<span class="grow"></span><small style="font-weight:600;color:var(--faint)">{tasks.filter((x) => x.done).length} of {tasks.length}</small></h3>
+      <h3><Icon name="task" size={15} />Tasks for today<span class="grow"></span>{#if app.settings.aiOn && openTasks.some((x) => x.start === null)}<button class="btn ghost sm" disabled={planning} onclick={planDay}><Icon name="spark" size={13} />{planning ? 'Planning…' : 'Plan my day'}</button>{/if}<small style="font-weight:600;color:var(--faint)">{tasks.filter((x) => x.done).length} of {tasks.length}</small></h3>
       {#each tasks as x (x.id)}
         <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} onclick={() => toggleDone(x)}><span class="box">{#if x.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</span><span class="tt">{x.title}</span><small>{x.start !== null ? t(x.start) : x.fromEmail ? 'from email' : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
       {:else}<p class="empty" style="padding:12px">Nothing due in this space today. Press {app.settings.keys.quick} and type “task …”.</p>{/each}
+      {#if plan}
+        <div class="aiplan" role="region" aria-label="Suggested plan" in:rise={{ y: -6 }}>
+          {#each plan as p (p.id)}<div class="prow"><b>{t(p.start)}–{t(p.end)}</b><span>{p.title}</span></div>{/each}
+          <div class="pacts"><button class="btn primary sm" onclick={acceptPlan}>Plan these</button><button class="btn ghost sm" onclick={() => (plan = null)}>Not now</button><span class="grow"></span><small class="aifoot">Suggested by AI. Nothing moves until you choose Plan these.</small></div>
+        </div>
+      {/if}
     </div>
 
     <div class="card"><h3><Icon name="repeat" size={15} />Habits<span class="grow"></span><button class="btn ghost sm" onclick={addHabit}>New habit</button></h3>

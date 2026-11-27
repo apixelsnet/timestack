@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { Account, AiDraft, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import type { Account, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -278,7 +278,7 @@ export function sampleBackend(): Backend {
       const inboxVisible = (m: SampleMail) => m.folder === 'inbox' && !m.screened && !(m.snoozed && m.snoozed > now);
       return db.mail.filter((m) => {
         const f = q.folder;
-        const inFolder = f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6) : f === 'screener' ? m.folder === 'inbox' && m.screened
+        const inFolder = f === '' ? true : f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6) : f === 'screener' ? m.folder === 'inbox' && m.screened
           : f === 'starred' ? m.starred && m.folder !== 'trash' : f === 'snoozed' ? !!m.snoozed && m.snoozed > now : f === 'files' ? m.attachments.length > 0 && m.folder !== 'trash' && !m.screened : m.folder === f;
         if (!inFolder) return false;
         if (q.accounts.length && !q.accounts.includes(m.account)) return false;
@@ -432,13 +432,45 @@ export function sampleBackend(): Backend {
       const m = db.mail.find((x) => x.id === mid);
       return m ? `From: ${m.from.name} <${m.from.address}>\nSubject: ${m.subject}\n\n${m.snippet}` : 'Today is 2026-11-24 (Tuesday).\n\nEvents:\n- 2026-11-24 13:00–14:00 Design review\n\nOpen tasks:\n- Pay rent (due 2026-11-24)';
     },
-    aiEmail: async (kind, mid) => {
+    aiEmail: async (kind, mid, note) => {
       await wait(250); sampleAiReady(db.settings);
       const m = db.mail.find((x) => x.id === mid);
       if (!m) throw new Error('That email is gone.');
       if (kind === 'summary') return `${m.from.name} writes about “${m.subject}” and asks for an answer by Friday.`;
-      if (kind === 'reply') return `Hi ${m.from.name.split(' ')[0]},\n\nThank you. Friday works for me; [choose] a time.\n`;
+      if (kind === 'reply') return note?.trim() ? `Hi ${m.from.name.split(' ')[0]},\n\nThank you for asking. I can't make Friday, but next week works; [choose] a day.\n` : `Hi ${m.from.name.split(' ')[0]},\n\nThank you. Friday works for me; [choose] a time.\n`;
       return [{ title: m.subject, date: addKey(todayKey(), 3), start: 750, end: 810, kind: 'event' as const }];
+    },
+    // The browser sample's answers for the other AI requests (crates/timestack/src/ai_assist.rs).
+    aiDo: async function <K extends keyof AiDoKinds>(kind: K, id: string | null, note: string): Promise<AiDoKinds[K]> {
+      await wait(200); sampleAiReady(db.settings);
+      const src = (m: SampleMail): AiSource => ({ id: m.id, subject: m.subject, from: m.from.name || m.from.address, date: m.date });
+      const first = (m?: SampleMail) => (m?.from.name || 'there').split(' ')[0];
+      const out: { [P in keyof AiDoKinds]: () => AiDoKinds[P] } = {
+        quick: () => ({ replies: ['Friday works for me.', 'Sorry, I can’t make Friday.', 'What time suits you?'], meeting: true }),
+        slots: () => `Hi ${first(db.mail.find((x) => x.id === id))},\n\nI could do Thursday, November 26, 14:00–15:00, or Friday, November 27, 10:00–11:00. Would either suit you?\n`,
+        quickadd: () => {
+          if (!note.trim()) throw new Error('Type what and when first.');
+          return { title: 'Lunch with Sam', date: addKey(todayKey(), 3), start: 750, end: 810, endDate: null, location: 'Café Luna', repeat: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=FR', task: false };
+        },
+        triage: () => {
+          const unread = db.mail.filter((m) => m.folder === 'inbox' && m.unread && !m.screened);
+          if (!unread.length) throw new Error('No unread email in your inbox.');
+          return unread.slice(0, 30).map((m, i): AiMark => ({ id: m.id, need: i === 0 ? 'reply' : i === 1 ? 'act' : 'read', why: i === 0 ? `${first(m)} asks about Friday` : i === 1 ? 'Something to do' : 'Worth a look' }));
+        },
+        askmail: () => {
+          const words = note.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+          const hit = db.mail.find((m) => words.some((w) => `${m.subject} ${m.snippet}`.toLowerCase().includes(w)));
+          return hit ? { answer: `${hit.from.name} wrote about “${hit.subject}”.`, sources: [src(hit)] } : { answer: 'No email on this PC matches that question.', sources: [] };
+        },
+        plan: () => {
+          const open = db.items.filter((i) => i.kind === 'task' && !i.done && i.start === null && i.date <= todayKey());
+          if (!open.length) throw new Error('No open tasks without a time for today.');
+          return open.slice(0, 2).map((t, i): AiPlanned => ({ id: t.id, title: t.title, start: 15 * 60 + i * 45, end: 15 * 60 + i * 45 + 30 }));
+        },
+        prep: () => ({ answer: 'This is the review of the new layout. Sam asked to see the mockups first, so bring them.', sources: db.mail.slice(0, 1).map(src) }),
+        review: () => 'Most of your time went to Work this week, with steady focus mornings. Two tasks slipped; plan them into Monday morning.',
+      };
+      return out[kind]();
     },
     aiPlans: async (q) => { await wait(250); sampleAiReady(db.settings); return q.trim() ? 'You are free on Thursday afternoon after 14:00.' : 'A design review at 13:00 is the main event today; you have two free hours this afternoon, and one email needs a reply.'; },
     aiDraft: async (kind, draft) => {
@@ -447,6 +479,10 @@ export function sampleBackend(): Backend {
         if (!db.settings.aiSuggest) throw new Error('Turn on Suggest as I write in Settings › AI first.');
         const t = draft.before;
         return /thank you for\s$/i.test(t) ? 'your quick reply.' : /see you\s$/i.test(t) ? 'on Friday.' : '';
+      }
+      if (kind === 'rewrite') {
+        if (!draft.selection?.trim()) throw new Error('Select the text to change first.');
+        return /shorter/i.test(draft.instruction) ? 'Friday works.' : /formal/i.test(draft.instruction) ? 'Friday would suit me well.' : 'Friday works for me!';
       }
       if (!draft.instruction.trim()) throw new Error('Describe what to write first.');
       return `${/\S/.test(draft.before) ? '' : 'Hi Sam,\n\n'}Friday at 12:30 works for me. Shall we meet at [choose]?`;

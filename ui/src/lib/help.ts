@@ -64,7 +64,7 @@ export const HELP = {
   aiModelLmStudio: 'The model’s name as LM Studio shows it. Leave it empty to use the model loaded in LM Studio.',
   aiModelOnline: 'Leave it empty for the default model, or type the name of another one from the provider’s list of models.',
   aiSuggest:
-    'While you write an email, the AI guesses the next few words and shows them in gray after the cursor. Press Tab to use them, or keep typing to ignore them. Each time you pause, the text around the cursor, the To line and the subject are sent to the provider. With Ollama or LM Studio, that stays on this PC.',
+    'Lets the AI help without being asked. While you write an email, it guesses the next few words and shows them in gray after the cursor: press Tab to use them, or keep typing to ignore them. When you open an email, short reply ideas show under it. In the inbox, unread email that needs a reply or something done is marked. Each time, the text it needs (the email, or the words around the cursor) is sent to the provider. With Ollama or LM Studio, that stays on this PC.',
   mcp:
     'MCP (Model Context Protocol) is a standard way for AI apps to read from other apps. Turn it on only if you use Claude Desktop or a similar app and want it to see your agenda and tasks.',
 

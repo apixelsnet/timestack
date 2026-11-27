@@ -4,12 +4,12 @@
   import { HELP } from '../lib/help';
   import {
     app, spaceOf, spaceName, calById, visibility, itemsOn, isPast, LENSES, ensureRange, saveUi, newItem, saveItem, deleteItem,
-    toggleDone, inSpace, saveCountdown, toast, fail,
+    toggleDone, inSpace, saveCountdown, toast, fail, aiRun, openSource,
   } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { stacks, freeGaps, loadWord } from '../lib/day';
   import { DOW, MON, MONL, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
-  import type { Item } from '../lib/types';
+  import type { AiAnswer, Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
   import { rise, MS } from '../lib/motion';
@@ -143,6 +143,13 @@
   }
   const dragStyle = (id: string, height: number) => (drag && drag.id === id && drag.moved && drag.resize ? `height:${Math.max(16, height + Math.round(((drag.dy / ROW) * 60) / 15) * 15 * (ROW / 60))}px;z-index:5` : drag && drag.id === id && drag.moved ? `transform:translate(${app.cal.view === 'day' ? 0 : Math.round(drag.dx / drag.w) * drag.w}px, ${Math.round(((drag.dy / ROW) * 60) / 15) * 15 * (ROW / 60)}px);z-index:5` : '');
 
+  // Prepare (docs/features/31-ai.md): what the event is about, from its details and related email.
+  let prep = $state<{ id: string; a: AiAnswer } | null>(null);
+  let prepBusy = $state(false);
+  async function prepare(it: Item) {
+    prepBusy = true;
+    try { const a = await aiRun('prep', it.id, () => backend.aiDo('prep', it.id, '')); if (a) prep = { id: it.id, a }; } catch (e) { fail(e); } finally { prepBusy = false; }
+  }
   async function countdownFor(it: Item) {
     try {
       await saveCountdown({ id: await backend.newId(), title: it.title, date: it.date, space: spaceOf(it) || (app.spaces[0]?.id ?? '') });
@@ -293,8 +300,15 @@
           {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? 'Mark not done' : 'Mark done'}</button>{/if}
           {#if !c?.readOnly && !it.remote?.recurring}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags], skip: [...it.skip] })}>Edit</button>{/if}
           <button class="btn" onclick={() => countdownFor(it)}>Count down</button>
+          {#if app.settings.aiOn && it.kind !== 'task'}<button class="btn" disabled={prepBusy} onclick={() => prepare(it)}><Icon name="spark" size={14} />{prepBusy ? 'Preparing…' : 'Prepare'}</button>{/if}
           {#if !c?.readOnly && !it.remote?.recurring}<button class="btn ghost" style="color:var(--danger)" onclick={() => { if (it.series) app.dialog = { kind: 'delete', item: it }; else void deleteItem(it); }}>Delete</button>{/if}
         </div>
+        {#if prep && prep.id === it.id}
+          <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
+            <span class="aitext">{prep.a.answer}</span>
+            {#each prep.a.sources as s (s.id)}<button class="aisrc" onclick={() => openSource(s)}><Icon name="inbox" size={13} /><b>{s.subject}</b><small>{s.from}</small></button>{/each}
+            <small>Written by AI from the event and your email. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (prep = null)}>×</button></div>
+        {/if}
         {#if c && c.readOnly}<p class="callout">{c.name} is a subscribed calendar: it can’t be changed here.</p>
         {:else if it.remote?.recurring}<p class="callout">This event repeats on {c?.account || c?.name}; change it there.</p>
         {:else if c && c.source !== 'local'}<p class="callout">Edits made here go back to {c.account || c.name}.</p>{/if}

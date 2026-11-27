@@ -38,3 +38,10 @@ Not verified: in the exe on this PC.
 Code: the scrim of `ui/src/components/EventEditor.svelte`. A click beside the editor closed it and lost what was typed; now only Cancel, Save and Esc close it.
 Verified: `npm run check`; e2e on the sample.
 Not verified: in the exe on this PC.
+
+## Result (2026-11-27) — quick add with AI, Show on a repeating event
+Code: `aiQuick` in `ui/src/components/Palette.svelte`; `openItem` in `ui/src/lib/state.svelte.ts`.
+- With AI features on, quick add sends words its own reader leaves alone to the AI (see `docs/features/31-ai.md`, Result 2026-11-27); the preview line says "AI reads this when you press Enter".
+- **Show** in the toast after adding a repeating event opened nothing, as the calendar shows a repeating event by its times, whose IDs differ from the series. `openItem` now opens the first time of the series.
+
+Verified: e2e on the sample (quick add with AI, then Show opens the details with the place and "Every 2 weeks").

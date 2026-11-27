@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
-  import { app, quickAdd, openQuick, openItem, startFocus, settingsChanged, spaceName, spaceOf, saveUi } from '../lib/state.svelte';
+  import { app, quickAdd, openQuick, openItem, startFocus, settingsChanged, spaceName, spaceOf, saveUi, aiRun, newItem, saveItem, fail, toast } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import { SET_INDEX, SECTION_NAME } from '../lib/settings-index';
@@ -58,9 +58,30 @@
     close();
     if (c) c.run(); else if (text) openQuick(text);
   }
+  // Quick add with AI (docs/features/31-ai.md): words the plain reader leaves alone (repeats,
+  // places, parts of the day) go to the AI on Enter; Ctrl+Enter sends anything.
+  const NEEDS_AI = /\b(every|each|daily|weekly|monthly|yearly|annually|biweekly|fortnightly|other week|until|morning|afternoon|evening|tonight|noon|midnight|weekend|next week|in \d+ (days|weeks))\b/i;
+  const viaAi = $derived(app.settings.aiOn && (NEEDS_AI.test(q) || /\bat [A-Z]/.test(q)));
+  async function aiQuick(text: string) {
+    const space = quickSpace;
+    close();
+    try {
+      const ev = await aiRun('quickadd', null, () => { toast(`Reading “${text}” with AI…`); return backend.aiDo('quickadd', null, text); }, undefined, text);
+      if (!ev) return;
+      const end = ev.end ?? (ev.start !== null ? Math.min(ev.start + app.settings.evLen, 1440) : null);
+      const it = await newItem({ title: ev.title, date: ev.date, endDate: ev.endDate, start: ev.start, end, location: ev.location, repeat: ev.repeat, kind: ev.task ? 'task' : 'event', space, ...(ev.task ? { icon: 'task' as const } : {}) });
+      await saveItem(it, `Added “${it.title}” on ${fmtDayKey(it.date)}${ev.repeat ? ', repeating' : ''}.`);
+    } catch (e) { fail(e); }
+  }
   function key(e: KeyboardEvent) {
     if (app.palette === 'quick') {
-      if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const v = q.trim(); close(); void quickAdd(v); }
+      if (e.key === 'Enter' && q.trim()) {
+        e.preventDefault();
+        const v = q.trim();
+        if (app.settings.aiOn && (viaAi || e.ctrlKey)) { void aiQuick(v); return; }
+        close();
+        void quickAdd(v);
+      }
       return;
     }
     const n = cmds.length;
@@ -92,12 +113,13 @@
         <input id="pin" bind:this={input} bind:value={q} onkeydown={key} placeholder="Lunch with Ana fri 12:30 #life" autocomplete="off" /></div>
       <div class="pv">
         {#if !preview}<span>Type what and when, in plain words.</span>
+        {:else if viaAi}<span class="pill {quickSpace ? 'sp-' + quickSpace : ''}">{quickSpace ? spaceName(quickSpace) : 'No space'}</span><Icon name="spark" size={14} /><span>AI reads this when you press Enter: the day, time, place and how it repeats.</span><span class="grow"></span><span class="kbd">Enter</span>
         {:else}
           <span class="pill {quickSpace ? 'sp-' + quickSpace : ''}">{quickSpace ? spaceName(quickSpace) : 'No space'}</span><b>{preview.task ? 'Task: ' : ''}{preview.title || 'New event'}</b>
           <span>{fmtDayKey(preview.date)} · {preview.start !== null ? `${t(preview.start)}–${t(Math.min(preview.start + preview.minutes, 1440))}` : preview.task ? 'any time' : 'all day'}</span><span class="grow"></span><span class="kbd">Enter</span>
         {/if}
       </div>
-      <div class="hints"><span>Try: <b>focus write RFC tomorrow 9:00 2h #work</b> · <b>task call the bank fri #life</b> · <b>Tokyo dec 3 all day</b></span></div>
+      <div class="hints"><span>Try: <b>focus write RFC tomorrow 9:00 2h #work</b> · <b>task call the bank fri #life</b> · <b>Tokyo dec 3 all day</b>{#if app.settings.aiOn} · <b>lunch with Sam every other Friday at Café Luna</b> · <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> reads anything with AI{/if}</span></div>
     </div>
   {/if}
 </div>

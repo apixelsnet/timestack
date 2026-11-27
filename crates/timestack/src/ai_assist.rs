@@ -1,0 +1,464 @@
+//! More AI help, under the same rules as `ai.rs`: short replies to pick from,
+//! a reply that offers free times, quick add in plain words, sorting unread
+//! email by what it needs, questions about one's email, a plan for today's
+//! open tasks, preparing for an event, and the weekly review. Only mail and
+//! events of the spaces allowed in Settings › AI are read; every answer is
+//! checked before it is shown, and nothing changes without a click.
+//!
+//! Feature doc: docs/features/31-ai.md
+
+use jiff::civil::Date;
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Manager};
+use timestack_core::day::{Span, free_gaps};
+use timestack_core::mail::Message;
+use timestack_core::{Id, Item, ItemKind};
+use timestack_store::{MailQuery, Store};
+
+use crate::ai::{allowed, client, said, settings, spaces_allowed_items, thread_text};
+use crate::app::AppState;
+
+/// What a request needs besides its text, to check the answer against.
+pub enum Ctx {
+    /// Nothing.
+    None,
+    /// Numbered emails, in the order sent.
+    Mail(Vec<Message>),
+    /// Numbered tasks, their lengths and today's free time.
+    Plan(Vec<Item>, Vec<u16>, Vec<Span>),
+}
+
+/// An email named in an answer.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    id: Id,
+    subject: String,
+    from: String,
+    date: i64,
+}
+
+impl From<&Message> for Source {
+    fn from(m: &Message) -> Self {
+        Self { id: m.id.clone(), subject: m.subject.clone(), from: m.from.label().to_owned(), date: m.date }
+    }
+}
+
+fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+/// Today and the minute now.
+fn now() -> (Date, u16) {
+    let n = jiff::ZonedDateTime::now();
+    (n.date(), u16::try_from(i32::from(n.hour()) * 60 + i32::from(n.minute())).unwrap_or(0))
+}
+
+fn hm(m: u16) -> String {
+    format!("{:02}:{:02}", m / 60, m % 60)
+}
+
+const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const MONTHS: [&str; 12] =
+    ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/// "Thursday, December 3".
+fn day_name(d: Date) -> String {
+    let wd = usize::try_from(d.weekday().to_monday_zero_offset()).unwrap_or(0);
+    let mo = usize::try_from(d.month() - 1).unwrap_or(0);
+    format!("{}, {} {}", DAYS[wd % 7], MONTHS[mo % 12], d.day())
+}
+
+/// The first `n` characters of a text.
+fn clip(text: &str, n: usize) -> String {
+    text.chars().take(n).collect()
+}
+
+/// The space an item counts toward: its own, or its calendar's.
+fn space_of(it: &Item, cals: &[timestack_core::Calendar]) -> Option<String> {
+    it.space
+        .clone()
+        .or_else(|| cals.iter().find(|c| c.id == it.calendar).and_then(|c| c.space.clone()))
+        .map(|s| s.as_str().to_owned())
+}
+
+/// The mailboxes AI may read.
+fn mail_accounts(s: &Store, st: &Value) -> Result<Vec<String>, String> {
+    let ids: Vec<String> = s
+        .accounts()
+        .map_err(err)?
+        .into_iter()
+        .filter(|a| a.mail && allowed(st, a.space.as_ref().map(|x| x.as_str())))
+        .map(|a| a.id.as_str().to_owned())
+        .collect();
+    if ids.is_empty() { Err("AI may not read any mailbox. Tick their spaces in Settings › AI.".to_owned()) } else { Ok(ids) }
+}
+
+/// Words worth searching for in a question or a title.
+fn terms(text: &str) -> Vec<String> {
+    const SKIP: [&str; 48] = [
+        "the", "and", "for", "with", "what", "when", "where", "who", "whom", "which", "did", "does", "was", "were", "has",
+        "have", "had", "about", "from", "that", "this", "there", "their", "they", "them", "you", "your", "our", "are", "any",
+        "can", "could", "would", "should", "will", "into", "how", "why", "send", "sent", "email", "emails", "mail", "said",
+        "tell", "last", "meeting", "call",
+    ];
+    let mut out: Vec<String> = Vec::new();
+    for w in text.split(|c: char| !(c.is_alphanumeric() || c == '@' || c == '.')) {
+        let w = w.trim_matches('.').to_lowercase();
+        if w.chars().count() >= 3 && !SKIP.contains(&w.as_str()) && !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    out.truncate(8);
+    out
+}
+
+/// Email that matches the most of `words`, newest first among equals, not in Trash or Spam.
+fn find_mail(s: &Store, accounts: &[String], words: &[String], limit: usize) -> Result<Vec<Message>, String> {
+    let mut hits: Vec<(Message, usize)> = Vec::new();
+    for w in words {
+        let q = MailQuery { accounts: accounts.to_vec(), query: w.clone(), limit: 25, ..MailQuery::default() };
+        for m in s.messages(&q).map_err(err)? {
+            if m.folder == "trash" || m.folder == "spam" {
+                continue;
+            }
+            match hits.iter_mut().find(|(h, _)| h.id == m.id) {
+                Some((_, n)) => *n += 1,
+                None => hits.push((m, 1)),
+            }
+        }
+    }
+    hits.sort_by(|(a, x), (b, y)| y.cmp(x).then(b.date.cmp(&a.date)));
+    Ok(hits.into_iter().take(limit).map(|(m, _)| m).collect())
+}
+
+/// Numbered emails with their text, as sent.
+fn numbered(s: &Store, mail: &[Message], each: usize) -> Result<String, String> {
+    let mut out = String::new();
+    for (i, m) in mail.iter().enumerate() {
+        let body = s.message_body(&m.id).map_err(err)?.map(|(_, text)| text).filter(|t| !t.trim().is_empty());
+        let when = jiff::Timestamp::from_millisecond(m.date).map(|d| d.to_string()).unwrap_or_default();
+        out.push_str(&format!(
+            "[{}] From: {} <{}>\nDate: {when}\nSubject: {}\n{}\n\n",
+            i + 1,
+            m.from.label(),
+            m.from.address,
+            m.subject,
+            clip(body.as_deref().unwrap_or(&m.snippet).trim(), each)
+        ));
+    }
+    Ok(out)
+}
+
+/// Free slots of up to an hour, 9:00 to 17:00 on weekdays, over the next week.
+fn free_times(s: &Store) -> Result<Vec<(Date, Span)>, String> {
+    let (today, minute) = now();
+    let to = today.saturating_add(jiff::Span::new().days(8));
+    let items = s.items_between(today, to).map_err(err)?;
+    let mut out = Vec::new();
+    let mut d = today;
+    while d < to && out.len() < 10 {
+        if d.weekday().to_monday_zero_offset() < 5 {
+            let busy: Vec<Span> = items
+                .iter()
+                .filter(|it| it.date == d)
+                .filter_map(|it| it.start.map(|a| Span { from: a, to: it.end.unwrap_or(a.saturating_add(30)) }))
+                .collect();
+            let from = if d == today { (minute.div_ceil(30) * 30).max(9 * 60) } else { 9 * 60 };
+            // Slots of an hour (shorter at the end of a stretch), two hours apart, at most
+            // three a day, so the model offers real times and several days.
+            let mut today_slots = 0;
+            for g in free_gaps(&busy, from, 17 * 60, 30) {
+                let mut s = g.from;
+                while s.saturating_add(30) <= g.to && today_slots < 3 {
+                    out.push((d, Span { from: s, to: s.saturating_add(60).min(g.to) }));
+                    today_slots += 1;
+                    s = s.saturating_add(120);
+                }
+            }
+        }
+        d = d.saturating_add(jiff::Span::new().days(1));
+    }
+    out.truncate(10);
+    Ok(out)
+}
+
+/// The text a request of `kind` sends, and what its answer is checked against.
+///
+/// Kinds: `quick` and `slots` (on email `id`), `quickadd` (the words in
+/// `note`), `triage`, `askmail` (the question in `note`), `plan`, `prep` (on
+/// event `id`) and `review` (the week starting on the day in `note`, or this one).
+pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) -> Result<(String, Ctx), String> {
+    let (today, minute) = now();
+    match kind {
+        "quick" => Ok((thread_text(s, id.ok_or("Pick an email first.")?, st)?, Ctx::None)),
+        "slots" => {
+            let thread = thread_text(s, id.ok_or("Pick an email first.")?, st)?;
+            let free = free_times(s)?;
+            if free.is_empty() {
+                return Err("You have no free time on weekdays from 9:00 to 17:00 in the next week.".to_owned());
+            }
+            let list: Vec<String> =
+                free.iter().map(|(d, g)| format!("- {}, {}–{}", day_name(*d), hm(g.from), hm(g.to))).collect();
+            Ok((format!("{thread}\nThe person's free times:\n{}\n", list.join("\n")), Ctx::None))
+        }
+        "quickadd" => {
+            if note.trim().is_empty() {
+                return Err("Type what and when first.".to_owned());
+            }
+            Ok((format!("Today is {} ({today}).\n\n{}", day_name(today), clip(note.trim(), 500)), Ctx::None))
+        }
+        "triage" => {
+            let accounts = mail_accounts(s, st)?;
+            let q = MailQuery { folder: "inbox".into(), accounts, unread: true, limit: 30, ..MailQuery::default() };
+            let mail = s.messages(&q).map_err(err)?;
+            if mail.is_empty() {
+                return Err("No unread email in your inbox.".to_owned());
+            }
+            let mut out = String::new();
+            for (i, m) in mail.iter().enumerate() {
+                out.push_str(&format!(
+                    "{}. From: {} <{}>\nSubject: {}\nText: {}\n\n",
+                    i + 1,
+                    m.from.label(),
+                    m.from.address,
+                    m.subject,
+                    clip(m.snippet.trim(), 240)
+                ));
+            }
+            Ok((out, Ctx::Mail(mail)))
+        }
+        "askmail" => {
+            let question = note.trim();
+            if question.is_empty() {
+                return Err("Type a question first.".to_owned());
+            }
+            let accounts = mail_accounts(s, st)?;
+            let mail = find_mail(s, &accounts, &terms(question), 6)?;
+            let text = format!("Question: {question}\n\nEmails:\n{}", numbered(s, &mail, 1_500)?);
+            Ok((text, Ctx::Mail(mail)))
+        }
+        "plan" => {
+            let cals = s.calendars().map_err(err)?;
+            let ev_len = st.get("evLen").and_then(Value::as_u64).and_then(|v| u16::try_from(v).ok()).unwrap_or(30);
+            let tasks: Vec<Item> = s
+                .open_tasks()
+                .map_err(err)?
+                .into_iter()
+                .filter(|t| t.date <= today && t.start.is_none() && allowed(st, space_of(t, &cals).as_deref()))
+                .take(12)
+                .collect();
+            if tasks.is_empty() {
+                return Err("No open tasks without a time for today.".to_owned());
+            }
+            let busy: Vec<Span> = s
+                .items_between(today, today)
+                .map_err(err)?
+                .iter()
+                .filter(|it| it.date == today && !(it.kind == ItemKind::Task && it.done))
+                .filter_map(|it| it.start.map(|a| Span { from: a, to: it.end.unwrap_or(a.saturating_add(30)) }))
+                .collect();
+            let free = free_gaps(&busy, (minute.div_ceil(15) * 15).max(8 * 60), 22 * 60, 15);
+            if free.is_empty() {
+                return Err("No free time is left today.".to_owned());
+            }
+            let lengths: Vec<u16> = tasks.iter().map(|t| t.estimate.unwrap_or(ev_len).clamp(5, 480)).collect();
+            let mut out = format!(
+                "Now: {}\nFree today: {}\n\nTasks:\n",
+                hm(minute),
+                free.iter().map(|g| format!("{}–{}", hm(g.from), hm(g.to))).collect::<Vec<_>>().join(", ")
+            );
+            for (i, (t, len)) in tasks.iter().zip(&lengths).enumerate() {
+                let due = if t.date < today { format!("was due {} (overdue)", t.date) } else { "due today".to_owned() };
+                out.push_str(&format!("{}. {}, {len} minutes, {due}\n", i + 1, t.title));
+            }
+            Ok((out, Ctx::Plan(tasks, lengths, free)))
+        }
+        "prep" => {
+            let id = id.ok_or("Pick an event first.")?;
+            let it = match s.item(id).map_err(err)? {
+                Some(it) => it,
+                // One time of a repeating event, `<series>@<day>`: the series on that day.
+                None => {
+                    let (series, day) = id.as_str().split_once('@').ok_or("That event is gone.")?;
+                    let mut it = s.item(&Id::from_string(series)).map_err(err)?.ok_or("That event is gone.")?;
+                    if let Ok(day) = day.parse::<Date>() {
+                        it.date = day;
+                    }
+                    it
+                }
+            };
+            let cals = s.calendars().map_err(err)?;
+            if !allowed(st, space_of(&it, &cals).as_deref()) {
+                return Err("AI is turned off for this event's space in Settings › AI.".to_owned());
+            }
+            let words = terms(&it.title);
+            let mail = match mail_accounts(s, st) {
+                Ok(accounts) if !words.is_empty() => find_mail(s, &accounts, &words, 5)?,
+                _ => Vec::new(),
+            };
+            let when = match (it.start, it.end) {
+                (Some(a), Some(b)) => format!("{}, {}–{}", day_name(it.date), hm(a), hm(b)),
+                (Some(a), None) => format!("{}, {}", day_name(it.date), hm(a)),
+                _ => format!("{}, all day", day_name(it.date)),
+            };
+            let mut out = format!("Event: {}\nWhen: {when}\n", it.title);
+            if !it.location.is_empty() {
+                out.push_str(&format!("Where: {}\n", it.location));
+            }
+            if !it.notes.trim().is_empty() {
+                out.push_str(&format!("Notes: {}\n", clip(it.notes.trim(), 1_500)));
+            }
+            out.push_str("\nEmails:\n");
+            out.push_str(&if mail.is_empty() { "None found.\n".to_owned() } else { numbered(s, &mail, 1_200)? });
+            Ok((out, Ctx::Mail(mail)))
+        }
+        "review" => review(s, st, note, today),
+        _ => Err("Nothing to show.".to_owned()),
+    }
+}
+
+/// The figures of a week for the review: time in events by space, tasks done, focus, tasks that slipped.
+fn review(s: &Store, st: &Value, note: &str, today: Date) -> Result<(String, Ctx), String> {
+    let from: Date = note
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| today.saturating_sub(jiff::Span::new().days(i64::from(today.weekday().to_monday_zero_offset()))));
+    let to = from.saturating_add(jiff::Span::new().days(6));
+    let cals = s.calendars().map_err(err)?;
+    let names: Vec<(String, String)> =
+        s.spaces().map_err(err)?.into_iter().map(|sp| (sp.id.as_str().to_owned(), sp.name)).collect();
+    let name = |id: Option<&str>| {
+        id.and_then(|id| names.iter().find(|(i, _)| i == id)).map_or_else(|| "No space".to_owned(), |(_, n)| n.clone())
+    };
+    let space_ok = |sp: Option<&timestack_core::SpaceId>, cal: Option<&timestack_core::CalendarId>| {
+        let sp = sp.cloned().or_else(|| cal.and_then(|c| cals.iter().find(|x| x.id == *c)).and_then(|x| x.space.clone()));
+        allowed(st, sp.as_ref().map(|x| x.as_str()))
+    };
+    let mut per: Vec<(String, u32, u32)> = Vec::new();
+    for it in spaces_allowed_items(s, st, from, to)?.iter().filter(|i| i.kind != ItemKind::Task) {
+        let (Some(a), Some(b)) = (it.start, it.end) else { continue };
+        let n = name(space_of(it, &cals).as_deref());
+        let mins = u32::from(b.saturating_sub(a));
+        match per.iter_mut().find(|(x, _, _)| *x == n) {
+            Some((_, m, c)) => {
+                *m += mins;
+                *c += 1;
+            }
+            None => per.push((n, mins, 1)),
+        }
+    }
+    let done = s
+        .done_tasks()
+        .map_err(err)?
+        .iter()
+        .filter(|d| d.date >= from && d.date <= to && space_ok(d.space.as_ref(), Some(&d.calendar)))
+        .count();
+    let focus: u32 = s
+        .focus_sessions()
+        .map_err(err)?
+        .iter()
+        .filter(|f| f.date >= from && f.date <= to && space_ok(f.space.as_ref(), None))
+        .map(|f| u32::from(f.minutes))
+        .sum();
+    let slipped: Vec<Item> = s
+        .open_tasks()
+        .map_err(err)?
+        .into_iter()
+        .filter(|t| t.date >= from && t.date <= to && t.date < today && space_ok(t.space.as_ref(), Some(&t.calendar)))
+        .collect();
+    let mut out = format!("Week of {from} to {to}; today is {today}.\n\nTime in events by space:\n");
+    if per.is_empty() {
+        out.push_str("- none\n");
+    }
+    for (n, m, c) in &per {
+        out.push_str(&format!("- {n}: {} h {} min in {c} events\n", m / 60, m % 60));
+    }
+    out.push_str(&format!("\nTasks done: {done}\nFocus time: {} h {} min\n", focus / 60, focus % 60));
+    out.push_str(&format!("Tasks due this week and not done: {}\n", slipped.len()));
+    for t in slipped.iter().take(8) {
+        out.push_str(&format!("- {} (due {})\n", t.title, t.date));
+    }
+    Ok((out, Ctx::None))
+}
+
+/// Runs a request of `kind` (see [`gather`]) and returns its checked answer.
+pub async fn run(app: &AppHandle, kind: &str, id: Option<&Id>, note: &str) -> Result<Value, String> {
+    let st = settings(app);
+    let (text, ctx) = {
+        let state = app.state::<AppState>();
+        let s = state.store.lock().map_err(|_| "The database is not available.".to_owned())?;
+        gather(&s, &st, kind, id, note)?
+    };
+    let (today, _) = now();
+    if kind == "askmail" && matches!(&ctx, Ctx::Mail(m) if m.is_empty()) {
+        return Ok(json!({ "answer": "No email on this PC matches that question.", "sources": [] }));
+    }
+    let ai = client(app)?;
+    match (kind, ctx) {
+        ("quick", _) => {
+            let answer = ai.complete(timestack_ai::QUICK, &text, 300).await.map_err(said)?;
+            let replies = timestack_ai::quick_replies(&answer);
+            if replies.is_empty() {
+                return Err("The model gave no replies to pick from. Try again.".to_owned());
+            }
+            Ok(json!({ "replies": replies, "meeting": timestack_ai::asks_to_meet(&answer) }))
+        }
+        ("slots", _) => Ok(Value::String(ai.complete(timestack_ai::SLOTS, &text, 1_000).await.map_err(said)?)),
+        ("quickadd", _) => {
+            let answer = ai.complete(timestack_ai::QUICK_ADD, &text, 400).await.map_err(said)?;
+            let event =
+                timestack_ai::quick_event(&answer, today).ok_or("The model could not read a day from that. Try other words.")?;
+            serde_json::to_value(event).map_err(err)
+        }
+        ("triage", Ctx::Mail(mail)) => {
+            let answer = ai.complete(timestack_ai::TRIAGE, &text, 2_000).await.map_err(said)?;
+            let marks = timestack_ai::triage(&answer, mail.len());
+            if marks.is_empty() {
+                return Err("The model's answer could not be read. Try again.".to_owned());
+            }
+            Ok(json!(
+                marks.into_iter().map(|(i, need, why)| json!({ "id": mail[i].id, "need": need, "why": why })).collect::<Vec<_>>()
+            ))
+        }
+        ("askmail" | "prep", Ctx::Mail(mail)) => {
+            let system = if kind == "prep" { timestack_ai::PREP } else { timestack_ai::ASK_MAIL };
+            let answer = ai.complete(system, &text, 800).await.map_err(said)?;
+            let sources: Vec<Source> =
+                timestack_ai::cited(&answer, mail.len()).into_iter().map(|i| Source::from(&mail[i])).collect();
+            Ok(json!({ "answer": timestack_ai::without_marks(&answer), "sources": sources }))
+        }
+        ("plan", Ctx::Plan(tasks, lengths, free)) => {
+            let answer = ai.complete(timestack_ai::PLAN, &text, 600).await.map_err(said)?;
+            let plan = timestack_ai::day_plan(&answer, &lengths, &free);
+            if plan.is_empty() {
+                return Err("The model found no task that fits today's free time.".to_owned());
+            }
+            Ok(json!(
+                plan.into_iter()
+                    .map(|(i, start, end)| json!({ "id": tasks[i].id, "title": tasks[i].title, "start": start, "end": end }))
+                    .collect::<Vec<_>>()
+            ))
+        }
+        ("review", _) => Ok(Value::String(ai.complete(timestack_ai::REVIEW, &text, 800).await.map_err(said)?)),
+        _ => Err("Nothing to do.".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_words_and_names() {
+        assert_eq!(
+            terms("When did Sam send the contract for Lisbon?"),
+            vec!["sam", "contract", "lisbon"],
+            "question words left out"
+        );
+        assert_eq!(terms("Design review with ana@example.com"), vec!["design", "review", "ana@example.com"], "addresses kept");
+        assert_eq!(day_name(jiff::civil::date(2026, 12, 3)), "Thursday, December 3", "day names");
+        assert_eq!(clip("Café au lait", 4), "Café", "characters, not bytes");
+    }
+}

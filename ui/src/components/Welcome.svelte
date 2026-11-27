@@ -6,7 +6,7 @@
   import SpaceEditor from './SpaceEditor.svelte';
   import Help from './Help.svelte';
   import { HELP } from '../lib/help';
-  import { app, settingsChanged, flushSettings, reloadData, toast, fail, saveUi } from '../lib/state.svelte';
+  import { app, settingsChanged, flushSettings, settingsSaved, reloadData, toast, fail, saveUi } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import { fmtT } from '../lib/time';
@@ -58,6 +58,8 @@
     input.value = '';
     if (!f) return;
     try {
+      // A change still waiting to be saved would be written over the imported settings.
+      await settingsSaved();
       const r = await backend.importSettings(await f.text());
       await reloadData();
       imported = `Your settings and ${r.spaces} ${r.spaces === 1 ? 'space are' : 'spaces are'} here.`;

@@ -112,3 +112,9 @@ Code: `.cbody .ghost`, `.ctools .aiwrite` and `.aicompose` in `ui/src/styles/app
 - **Write with AI** in the composer toolbar has the 13 px `spark` icon. Its box (`.aicompose`) sits under the cursor's line, inside the message, 12 px from each side: `--surface`, 1 px `--line-strong` border, 8 px corners, `--shadow`, an accent `spark`, a borderless text box, a small primary **Write** button and a ghost ✕. It pops in and fades out as menus do.
 
 Verified: screenshots in Chromium on the sample (light theme).
+- The rewrite bar (`.airewrite`) has the same shape as the Write with AI box and sits right above the selection (below it when the selection is at the top): an accent `spark`, ghost small buttons Shorter, More formal, Friendlier, Fix spelling, and a borderless "Or say how…" box.
+- Reply ideas (`.aireplies`) are small standard buttons under the email, with **Offer my free times** (13 px `cal` icon) and a text box to tell AI what to reply. The inbox marks are the list's own tag (`.pill.need`, accent, `spark`), cut with an ellipsis.
+- "Ask AI: …" (`.aiaskmail`) is a full-width 4 px-corner row under the mail search box, `--raised`, with an Enter key sign. Answers use the existing AI box; the emails they used (`.aisrc`) are 4 px-corner bordered rows with the subject in 600 weight and sender and time muted.
+- Plan my day's suggestion (`.aiplan`) is an 8 px-corner `--raised` panel inside the Tasks card with times in tabular figures; the weekly review's text (`.aireview`) is 14 px body text above the figures.
+
+Verified: screenshots in Chromium on the sample (mail reader with reply ideas and marks, an answer in the mail list, the rewrite bar, Plan my day).

@@ -226,6 +226,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::ai_email,
             commands::ai_plans,
             commands::ai_draft,
+            commands::ai_do,
             commands::program_path,
             commands::export_settings,
             commands::import_settings,

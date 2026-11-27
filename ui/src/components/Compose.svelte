@@ -16,7 +16,8 @@
   onMount(() => {
     if (body) body.innerHTML = c.html;
     (c.to ? body : to)?.focus();
-    return () => clearTimeout(timer);
+    document.addEventListener('selectionchange', selChanged);
+    return () => { clearTimeout(timer); document.removeEventListener('selectionchange', selChanged); };
   });
 
   // From lists every address of every mailbox: "<account id> <address>"; its own address sends as `from: ''`.
@@ -237,6 +238,59 @@
       asking = false;
     }
   }
+  // Rewrite: selecting text in the message shows changes to make to it, right above it.
+  const REWRITES: [string, string][] = [['Shorter', 'make it shorter'], ['More formal', 'make it more formal'], ['Friendlier', 'make it friendlier'], ['Fix spelling', 'fix only spelling and grammar']];
+  let rw = $state<{ top: number } | null>(null);
+  let rwText = $state('');
+  let rwBusy = $state(false);
+  let rwInput = $state<HTMLInputElement>();
+  let rwAt: Range | null = null;
+  function selChanged() {
+    if (rwBusy || !app.settings.aiOn || !body || !form || (rwInput && document.activeElement === rwInput)) return;
+    const sel = getSelection();
+    const r = sel?.rangeCount ? sel.getRangeAt(0) : null;
+    if (!r || r.collapsed || !body.contains(r.commonAncestorContainer) || !r.toString().trim()) { rw = null; return; }
+    const box = form.getBoundingClientRect();
+    const area = body.getBoundingClientRect();
+    const at = r.getBoundingClientRect();
+    rwAt = r.cloneRange();
+    const above = at.top - 46;
+    rw = { top: (above >= area.top ? above : at.bottom + 6) - box.top };
+  }
+  /** The plain text of a selection, with its line breaks. */
+  function plain(r: Range): string {
+    const walk = (n: Node): string => {
+      if (n.nodeType === Node.TEXT_NODE) return (n as Text).data.replace(/\u00a0/g, ' ');
+      if (n instanceof HTMLElement && n.tagName === 'BR') return '\n';
+      const inner = Array.from(n.childNodes).map(walk).join('');
+      return n instanceof HTMLElement && BLOCK.test(n.tagName) ? `${inner}\n` : inner;
+    };
+    return walk(r.cloneContents()).replace(/\n+$/, '');
+  }
+  async function rewrite(how: string) {
+    if (!rwAt || rwBusy) return;
+    const draft = { ...draftOf('', '', how), selection: plain(rwAt) };
+    rwBusy = true;
+    try {
+      const text = await aiRun('rewrite', null, () => backend.aiDraft('rewrite', draft), draft);
+      if (text === null || !rwAt) return;
+      body?.focus();
+      place(rwAt);
+      document.execCommand('insertHTML', false, esc(text).replace(/\n/g, '<br>'));
+      rw = null;
+      rwText = '';
+      toast('Changed by AI. Ctrl+Z puts it back.');
+    } catch (e) {
+      fail(e);
+    } finally {
+      rwBusy = false;
+    }
+  }
+  function rwKeys(e: KeyboardEvent) {
+    if (e.key === 'Enter') { e.preventDefault(); if (rwText.trim()) void rewrite(rwText.trim()); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rw = null; if (rwAt) { body?.focus(); place(rwAt); } }
+  }
+
   function askKeys(e: KeyboardEvent) {
     if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); void write(); }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAsk(true); }
@@ -254,6 +308,13 @@
   <div class="ctools"><button type="button" aria-label="Bold" onclick={() => cmd('bold')}><b>B</b></button><button type="button" aria-label="Italic" onclick={() => cmd('italic')}><i>I</i></button><button type="button" onclick={() => cmd('insertUnorderedList')}>• List</button><button type="button" onclick={link}>Link</button><span class="grow"></span>{#if app.settings.aiOn}<button type="button" class="aiwrite" onmousedown={(e) => e.preventDefault()} onclick={() => openAsk(false)}><Icon name="spark" size={13} />Write with AI</button>{/if}<button type="button" onclick={insertFree}>Insert free times</button></div>
   <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label="Message" data-ph={app.settings.aiOn ? 'Write your message, or type / to have AI write it' : 'Write your message'} onkeydown={bodyKeys} oninput={bodyInput} onmousedown={drop} onblur={drop}></div>
   <span class="sr" aria-live="polite">{ghost ? `Suggestion: ${ghost.trim()} Press Tab to accept it.` : ''}</span>
+  {#if rw}
+    <div class="airewrite" style="top:{rw.top}px" role="group" aria-label="Change the selected text" in:pop out:fade={{ out: true }}>
+      <Icon name="spark" size={14} />
+      {#each REWRITES as [label, how] (label)}<button type="button" class="btn ghost sm" disabled={rwBusy} onmousedown={(e) => e.preventDefault()} onclick={() => rewrite(how)}>{label}</button>{/each}
+      <input bind:this={rwInput} bind:value={rwText} aria-label="How to change it" placeholder={rwBusy ? 'Changing…' : 'Or say how…'} disabled={rwBusy} onkeydown={rwKeys} />
+    </div>
+  {/if}
   {#if ask}
     <div class="aicompose" style="top:{ask.top}px" role="group" aria-label="Write with AI" in:pop out:fade={{ out: true }}>
       <Icon name="spark" size={14} />
