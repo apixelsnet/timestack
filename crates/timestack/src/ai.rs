@@ -22,7 +22,7 @@ pub fn key_name(provider: &str) -> String {
 
 const LOCAL: [&str; 2] = ["ollama", "lmstudio"];
 
-fn settings(app: &AppHandle) -> Value {
+pub(crate) fn settings(app: &AppHandle) -> Value {
     with_store(app, |s| s.settings()).unwrap_or_default()
 }
 
@@ -40,7 +40,7 @@ pub fn provider_from(settings: &Value, key: impl Fn(&str) -> Option<String>) -> 
     Ok(Provider::for_id(id, &pick("aiUrl"), &pick("aiModel"), secret))
 }
 
-fn client(app: &AppHandle) -> Result<Ai, String> {
+pub(crate) fn client(app: &AppHandle) -> Result<Ai, String> {
     let state = app.state::<AppState>();
     let p = provider_from(&settings(app), |id| state.secrets.get(&key_name(id)).ok().flatten())?;
     Ok(Ai::with_http(p, crate::net::ai(app)))
@@ -51,7 +51,7 @@ pub fn allowed(settings: &Value, space: Option<&str>) -> bool {
     space.is_none_or(|s| settings.get("aiSpaces").and_then(|m| m.get(s)).and_then(Value::as_bool) != Some(false))
 }
 
-fn said(e: timestack_ai::AiError) -> String {
+pub(crate) fn said(e: timestack_ai::AiError) -> String {
     match e {
         timestack_ai::AiError::Auth => "The AI provider did not accept the key. Check it in Settings › AI.".to_owned(),
         timestack_ai::AiError::Refused => "The model declined this request.".to_owned(),
@@ -97,7 +97,8 @@ pub fn thread_text(s: &Store, id: &Id, settings: &Value) -> Result<String, Strin
     Ok(chars[chars.len().saturating_sub(12_000)..].iter().collect())
 }
 
-fn spaces_allowed_items(
+/// The items between two days of the spaces AI may see, without busy holds.
+pub(crate) fn spaces_allowed_items(
     s: &Store,
     settings: &Value,
     from: jiff::civil::Date,
@@ -165,9 +166,12 @@ pub struct Draft {
     /// The text after the cursor (a signature, a quoted email).
     #[serde(default)]
     pub after: String,
-    /// What to write, in the person's words (Write with AI only).
+    /// What to write, in the person's words (Write with AI), or how to change the selection.
     #[serde(default)]
     pub instruction: String,
+    /// The text the person selected, to rewrite.
+    #[serde(default)]
+    pub selection: String,
 }
 
 /// The last `n` characters of a text.
@@ -180,7 +184,7 @@ fn first_chars(text: &str, n: usize) -> &str {
     text.char_indices().nth(n).map_or(text, |(i, _)| &text[..i])
 }
 
-/// What a draft request of `kind` (`write` or `suggest`) sends.
+/// What a draft request of `kind` (`write`, `suggest` or `rewrite`) sends.
 pub fn draft_text(s: &Store, settings: &Value, kind: &str, d: &Draft) -> Result<String, String> {
     let space = s.accounts().map_err(|e| e.to_string())?.into_iter().find(|a| a.id == d.account).and_then(|a| a.space);
     if !allowed(settings, space.as_ref().map(|x| x.as_str())) {
@@ -199,6 +203,12 @@ pub fn draft_text(s: &Store, settings: &Value, kind: &str, d: &Draft) -> Result<
                 d.instruction.trim()
             ))
         }
+        "rewrite" => {
+            if d.selection.trim().is_empty() || d.instruction.trim().is_empty() {
+                return Err("Select the text to change first.".to_owned());
+            }
+            Ok(format!("{head}Passage:\n{}\n\nChange it: {}", first_chars(&d.selection, 6_000), d.instruction.trim()))
+        }
         "suggest" => {
             let mut out = format!("{head}Text so far:\n{}", last_chars(&d.before, 3_000));
             if !d.after.trim().is_empty() {
@@ -211,16 +221,22 @@ pub fn draft_text(s: &Store, settings: &Value, kind: &str, d: &Draft) -> Result<
 }
 
 /// What a request of `kind` would send (`summary`, `reply`, `dates` for an
-/// email; `ask`, `brief` for one's plans; `write`, `suggest` for a draft).
-pub fn preview(app: &AppHandle, kind: &str, id: Option<&Id>, draft: Option<&Draft>) -> Result<String, String> {
+/// email, with what the reply should say in `note`; `ask`, `brief` for one's
+/// plans; `write`, `suggest`, `rewrite` for a draft; the kinds of
+/// [`crate::ai_assist::gather`]).
+pub fn preview(app: &AppHandle, kind: &str, id: Option<&Id>, draft: Option<&Draft>, note: &str) -> Result<String, String> {
     let st = settings(app);
     let state = app.state::<AppState>();
     let s = state.store.lock().map_err(|_| "The database is not available.".to_owned())?;
     match (kind, id, draft) {
+        ("reply", Some(id), _) if !note.trim().is_empty() => {
+            Ok(format!("{}\nThe person wants the reply to: {}", thread_text(&s, id, &st)?, note.trim()))
+        }
         ("summary" | "reply" | "dates", Some(id), _) => thread_text(&s, id, &st),
         ("ask" | "brief", _, _) => plans_text(&s, &st),
-        ("write" | "suggest", _, Some(d)) => draft_text(&s, &st, kind, d),
-        _ => Err("Nothing to show.".to_owned()),
+        ("write" | "suggest" | "rewrite", _, Some(d)) => draft_text(&s, &st, kind, d),
+        ("write" | "suggest" | "rewrite", _, None) => Err("Nothing to show.".to_owned()),
+        _ => crate::ai_assist::gather(&s, &st, kind, id, note).map(|(text, _)| text),
     }
 }
 
@@ -230,10 +246,13 @@ pub async fn on_draft(app: &AppHandle, kind: &str, d: &Draft) -> Result<String, 
     if kind == "suggest" && settings(app).get("aiSuggest").and_then(Value::as_bool) != Some(true) {
         return Err("Turn on Suggest as I write in Settings › AI first.".to_owned());
     }
-    let text = preview(app, kind, None, Some(d))?;
+    let text = preview(app, kind, None, Some(d), "")?;
     let ai = client(app)?;
     if kind == "write" {
         return ai.complete(timestack_ai::WRITE, &text, 1500).await.map_err(said);
+    }
+    if kind == "rewrite" {
+        return ai.complete(timestack_ai::REWRITE, &text, 1500).await.map_err(said);
     }
     match ai.complete(timestack_ai::SUGGEST, &text, 40).await {
         Ok(answer) => Ok(timestack_ai::suggestion(&d.before, &answer)),
@@ -243,9 +262,9 @@ pub async fn on_draft(app: &AppHandle, kind: &str, d: &Draft) -> Result<String, 
     }
 }
 
-/// Runs a request on an email: `summary`, `reply` or `dates`.
-pub async fn on_email(app: &AppHandle, kind: &str, id: &Id) -> Result<Value, String> {
-    let text = preview(app, kind, Some(id), None)?;
+/// Runs a request on an email: `summary`, `reply` (saying what `note` asks, when given) or `dates`.
+pub async fn on_email(app: &AppHandle, kind: &str, id: &Id, note: &str) -> Result<Value, String> {
+    let text = preview(app, kind, Some(id), None, note)?;
     let ai = client(app)?;
     match kind {
         "summary" => Ok(Value::String(ai.complete(timestack_ai::SUMMARY, &text, 600).await.map_err(said)?)),
@@ -261,7 +280,7 @@ pub async fn on_email(app: &AppHandle, kind: &str, id: &Id) -> Result<Value, Str
 
 /// Answers a question about one's plans, or writes the brief (empty question).
 pub async fn plans(app: &AppHandle, question: &str) -> Result<String, String> {
-    let text = preview(app, "ask", None, None)?;
+    let text = preview(app, "ask", None, None, "")?;
     let ai = client(app)?;
     if question.trim().is_empty() {
         ai.complete(timestack_ai::BRIEF, &text, 800).await.map_err(said)
@@ -313,6 +332,7 @@ mod tests {
             before: "Hi Sam,\n\n".into(),
             after: "\n--\nAna".into(),
             instruction: "say Friday works".into(),
+            selection: "Friday works.".into(),
         };
         let w = draft_text(&s, &st, "write", &d).unwrap();
         assert!(
@@ -326,6 +346,8 @@ mod tests {
             g.contains("Text so far:\nHi Sam,") && g.contains("for context only:\n--\nAna") && !g.contains("Instruction"),
             "{g}"
         );
+        let r = draft_text(&s, &st, "rewrite", &Draft { instruction: "shorter".into(), ..d.clone() }).unwrap();
+        assert!(r.contains("Passage:\nFriday works.") && r.ends_with("Change it: shorter"), "{r}");
         assert!(
             draft_text(&s, &st, "write", &Draft { instruction: " ".into(), ..d.clone() }).is_err(),
             "an instruction is needed"

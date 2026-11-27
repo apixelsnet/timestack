@@ -39,3 +39,9 @@ Code: `crates/timestack-core/src/settings_file.rs` (the file, the device-only ke
 - Import settings lays the file's settings over this PC's, adds or updates its spaces, re-registers the quick add shortcut if it changed, and reloads the window. A file of another kind or a newer version is refused.
 
 Verified: core unit tests (round trip without device keys; merging keeps this PC's own; other files and newer versions refused; a file cannot turn off the app lock); e2e on the sample (export downloads the file without device keys; import adds a space and changes the theme; a wrong file is refused; the setup imports a file and goes on to accounts); the release exe end to end (export on one install, import on a fresh one keeps its own settings).
+
+## Result (2026-11-27) — importing settings while a change waits
+Code: `importSettings` in `ui/src/components/Welcome.svelte` and `ui/src/views/Settings.svelte`.
+- A settings change is saved 250 ms after it is made. Importing a settings file in that time read the file's settings, then the waiting save wrote the old ones over them, and the window kept the old ones too (the theme stayed as it was). Both imports now save any waiting change first.
+
+Verified: `welcome.spec.ts` "imports their settings" fails on main and passes three runs in a row with the change; the full e2e suite.

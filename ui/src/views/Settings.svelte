@@ -76,6 +76,7 @@
     input.value = '';
     if (!f) return;
     try {
+      await settingsSaved();
       const r = await backend.importSettings(await f.text());
       await reloadData();
       toast(`Imported your settings and ${r.spaces} ${r.spaces === 1 ? 'space' : 'spaces'}. Sign in to your accounts under Accounts.`);
@@ -459,7 +460,7 @@
     </div>
     <div class="sgroup"><h3>Where it can help</h3>
       <div class="srow"><div class="tx"><b>Spaces</b><span>AI only sees mail and events from the spaces ticked here.</span></div><div class="ctl"><div class="aispaces">{#each app.spaces as sp (sp.id)}<label><input type="checkbox" checked={S.aiSpaces[sp.id] !== false} onchange={(e) => { app.settings.aiSpaces = { ...S.aiSpaces, [sp.id]: (e.target as HTMLInputElement).checked }; changed(); }} /><span class="dot sp-{sp.id}"></span>{sp.name}</label>{/each}</div></div></div>
-      <div class="srow"><div class="tx"><b>Suggest as I write<Help about="Suggest as I write" text={HELP.aiSuggest} /></b><span>Shows the next few words in gray while you write an email; press Tab to use them. Write with AI, or / at the start of a line, works either way.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiSuggest} onchange={changed} aria-label="Suggest as I write" /></div></div>
+      <div class="srow"><div class="tx"><b>Suggest as I write<Help about="Suggest as I write" text={HELP.aiSuggest} /></b><span>Without a click: the next few words in gray while you write an email (Tab takes them), reply ideas under an email you open, and what needs you in the inbox. Each kind shows what it sends once first when Show what will be sent is on.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiSuggest} onchange={changed} aria-label="Suggest as I write" /></div></div>
       <div class="srow"><div class="tx"><b>Show what will be sent</b><span>The first time each kind of request runs, see exactly what leaves your PC.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiPreview} onchange={changed} aria-label="Show what will be sent" /></div></div>
     </div>
     <div class="sgroup"><h3>Local MCP server</h3>

@@ -3,7 +3,8 @@
   // meeting load, tasks, habits and a short review.
   // Feature docs: docs/features/27-insights.md; records, milestones and the mosaic: docs/features/37-progress.md
   import Icon from '../components/Icon.svelte';
-  import { app, spaceOf, weekStartKey, saveItem, restDays, progressIn, fmtUnit, spaceById } from '../lib/state.svelte';
+  import { app, spaceOf, weekStartKey, saveItem, restDays, progressIn, fmtUnit, spaceById, aiRun, fail } from '../lib/state.svelte';
+  import { backend } from '../lib/backend';
   import { addKey, parseKey, fmtDur, DOW, MON } from '../lib/time';
   import { weekInsights } from '../lib/insights';
   import { records, milestones, tilesByDay, daySpace, GROUP_NAME, type Group, type Milestone, type Tile } from '../lib/progress';
@@ -25,6 +26,15 @@
     out.push(w.focusTotal ? `${hrs(w.focusTotal)} of focus time.` : 'No focus time yet.');
     return out;
   });
+
+  // Weekly review with AI (docs/features/31-ai.md): a few sentences from the week's figures.
+  let aiReview = $state<{ ws: string; text: string } | null>(null);
+  let reviewing = $state(false);
+  async function writeReview() {
+    reviewing = true;
+    const week = ws;
+    try { const t = await aiRun('review', null, () => backend.aiDo('review', null, week), undefined, week); if (t) aiReview = { ws: week, text: t }; } catch (e) { fail(e); } finally { reviewing = false; }
+  }
 
   // ---------------- progress (docs/features/37-progress.md)
   const P = $derived(app.settings);
@@ -106,7 +116,8 @@
       {:else}<p class="empty">No habits yet. Add them on Today.</p>{/each}
     </div>
 
-    <div class="card wide"><h3><Icon name="check" size={15} />Weekly review</h3>
+    <div class="card wide"><h3><Icon name="check" size={15} />Weekly review{#if app.settings.aiOn}<span class="grow"></span><button class="btn ghost sm" disabled={reviewing} onclick={writeReview}><Icon name="spark" size={13} />{reviewing ? 'Writing…' : 'Write it with AI'}</button>{/if}</h3>
+      {#if aiReview && aiReview.ws === ws}<p class="aireview" role="status">{aiReview.text}</p><small class="aifoot">Written by AI from this week’s figures.</small>{/if}
       <ul class="rv">{#each review as r (r)}<li>{r}</li>{/each}</ul>
     </div>
 

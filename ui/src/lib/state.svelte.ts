@@ -2,7 +2,7 @@
 // this keeps what is on screen and asks the backend for the rest.
 // Feature doc: docs/features/03-window-shell.md
 import { backend } from './backend';
-import { defaultSettings, type Account, type AiDraft, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -406,9 +406,10 @@ function progressNews(before: Snap | null): string | null {
   return beat ? `New record: ${beat.name.charAt(0).toLowerCase()}${beat.name.slice(1)}, ${fmtUnit(beat.value, beat.unit)}.` : null;
 }
 export function openItem(id: string) {
-  const it = app.items.find((i) => i.id === id);
+  // A repeating event is shown by its times, which carry the series' ID: open the first.
+  const it = app.items.find((i) => i.id === id) ?? app.items.filter((i) => i.series === id).sort((a, b) => a.date.localeCompare(b.date))[0];
   app.nav = 'calendar';
-  app.cal.sel = id;
+  app.cal.sel = it?.id ?? id;
   if (it) {
     app.cal.cursor = it.date;
     if (app.cal.view === 'month' || app.cal.view === 'agenda') app.cal.view = 'week';
@@ -644,11 +645,14 @@ export function freeTimesText(): string {
 }
 
 // ------------------------------------------------------------ AI (docs/features/31-ai.md)
-const AI_KIND: Record<string, string> = { summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI' };
+const AI_KIND: Record<string, string> = {
+  summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI', rewrite: 'Rewrite',
+  quick: 'Reply ideas', slots: 'Offer my free times', quickadd: 'Quick add with AI', triage: 'What needs me', askmail: 'Ask your mail', plan: 'Plan my day', prep: 'Prepare', review: 'Weekly review',
+};
 /** Runs an AI request; the first time of each kind (with Show what will be sent on), shows what leaves the PC and asks. */
-export async function aiRun<T>(kind: string, id: string | null, run: () => Promise<T>, draft?: AiDraft): Promise<T | null> {
+export async function aiRun<T>(kind: string, id: string | null, run: () => Promise<T>, draft?: AiDraft, note?: string): Promise<T | null> {
   if (app.settings.aiPreview && !(app.settings.aiSeen ?? []).includes(kind)) {
-    const text = await backend.aiPreview(kind, id, draft);
+    const text = await backend.aiPreview(kind, id, draft, note);
     const ok = await new Promise<boolean>((resolve) => { app.aiPreview = { kind: AI_KIND[kind] ?? kind, text, resolve }; });
     app.aiPreview = null;
     if (!ok) return null;
@@ -656,4 +660,20 @@ export async function aiRun<T>(kind: string, id: string | null, run: () => Promi
     settingsChanged();
   }
   return run();
+}
+/**
+ * Whether a suggestion may run without a click: Suggest as I write is on, and what this kind
+ * sends was already shown once (or Show what will be sent is off).
+ */
+export function aiAuto(kind: string): boolean {
+  return app.settings.aiOn && app.settings.aiSuggest && (!app.settings.aiPreview || (app.settings.aiSeen ?? []).includes(kind));
+}
+/** Opens an email an AI answer names: Mail, all folders, searched by its subject. */
+export async function openSource(s: AiSource) {
+  app.nav = 'mail';
+  app.mail.folder = '';
+  app.mail.chips = [];
+  app.mail.q = s.subject;
+  await loadMail();
+  await openMail(s.id);
 }

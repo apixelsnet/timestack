@@ -1,9 +1,10 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, saveItem, newItem, refresh, openItem, aiRun } from '../lib/state.svelte';
+  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource } from '../lib/state.svelte';
+  import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
-  import type { AiFound, Message } from '../lib/types';
+  import type { AiAnswer, AiFound, AiMark, AiQuick, Message } from '../lib/types';
   import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 18-screener, 19-attachments
@@ -18,6 +19,7 @@
     const f = app.mail.folder;
     if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
     if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
+    if (f === '') return 'All mail';
     return { screener: 'Screener', files: 'Attachments', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
   });
   let snoozeOpen = $state(false);
@@ -78,19 +80,85 @@
   // AI (docs/features/31-ai.md): only suggestions; nothing changes without a click.
   let aiBusy = $state(false);
   let aiOut = $state<{ id: string; text: string; found: AiFound[] } | null>(null);
-  async function aiCall<T>(kind: 'summary' | 'reply' | 'dates', m: Message): Promise<T | null> {
+  async function aiCall<T>(kind: 'summary' | 'reply' | 'dates', m: Message, note = ''): Promise<T | null> {
     aiBusy = true;
-    try { return await aiRun(kind, m.id, () => backend.aiEmail(kind, m.id) as Promise<T>); } catch (e) { fail(e); return null; } finally { aiBusy = false; }
+    try { return await aiRun(kind, m.id, () => backend.aiEmail(kind, m.id, note) as Promise<T>, undefined, note); } catch (e) { fail(e); return null; } finally { aiBusy = false; }
   }
   async function aiSummary(m: Message) { const t = await aiCall<string>('summary', m); if (t) aiOut = { id: m.id, text: t, found: [] }; }
   async function aiDates(m: Message) { const f = await aiCall<AiFound[]>('dates', m); if (f) aiOut = { id: m.id, text: '', found: f }; }
-  async function aiReply(m: Message) {
-    const t = await aiCall<string>('reply', m);
-    if (!t) return;
+  /** Opens a reply with an AI draft at the top, for the person to read and change. */
+  function replyWith(m: Message, t: string) {
     replyTo(m, 'reply');
     if (app.compose) app.compose = { ...app.compose, html: `<p>${t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>${app.compose.html}` };
     toast('The draft is in the reply. Read it and change it before you send.');
   }
+  async function aiReply(m: Message, note = '') {
+    const t = await aiCall<string>('reply', m, note);
+    if (!t) return;
+    replyNote = '';
+    replyWith(m, t);
+  }
+  /** A reply that offers free times from the calendar. */
+  async function aiSlots(m: Message) {
+    aiBusy = true;
+    try { const t = await aiRun('slots', m.id, () => backend.aiDo('slots', m.id, '')); if (t) replyWith(m, t); } catch (e) { fail(e); } finally { aiBusy = false; }
+  }
+
+  // Reply ideas under an email: on their own with Suggest as I write (after the first time), else on a click.
+  const ideaCache = new Map<string, AiQuick>();
+  let ideas = $state<{ id: string; q: AiQuick } | null>(null);
+  let ideasBusy = $state(false);
+  let replyNote = $state('');
+  async function loadIdeas(m: Message, auto = false) {
+    const hit = ideaCache.get(m.id);
+    if (hit) { ideas = { id: m.id, q: hit }; return; }
+    if (ideasBusy) return;
+    ideasBusy = true;
+    try {
+      const q = auto ? await backend.aiDo('quick', m.id, '') : await aiRun('quick', m.id, () => backend.aiDo('quick', m.id, ''));
+      if (q) { ideaCache.set(m.id, q); if (app.mail.sel === m.id) ideas = { id: m.id, q }; }
+    } catch (e) { if (!auto) fail(e); } finally { ideasBusy = false; }
+  }
+  $effect(() => {
+    const m = sel;
+    if (m && m.folder !== 'sent' && m.folder !== 'drafts' && aiAuto('quick')) untrack(() => void loadIdeas(m, true));
+  });
+  function useIdea(r: string) { quick = r; requestAnimationFrame(() => document.getElementById('qr')?.focus()); }
+
+  // What needs me: unread inbox email marked by what it needs; on its own with Suggest as I write.
+  let marks = $state<Record<string, AiMark>>({});
+  let triBusy = $state(false);
+  let needsOnly = $state(false);
+  let triaged = '';
+  const unreadKey = $derived(app.mail.folder === 'inbox' ? app.mail.list.filter((m) => m.unread).map((m) => m.id).sort().join() : '');
+  const needCount = $derived(app.mail.list.filter((m) => marks[m.id]?.need === 'reply' || marks[m.id]?.need === 'act').length);
+  const shown = $derived(needsOnly ? app.mail.list.filter((m) => marks[m.id]?.need === 'reply' || marks[m.id]?.need === 'act') : app.mail.list);
+  async function triage(auto = false) {
+    if (triBusy) return;
+    triBusy = true;
+    triaged = unreadKey;
+    try {
+      const got = auto ? await backend.aiDo('triage', null, '') : await aiRun('triage', null, () => backend.aiDo('triage', null, ''));
+      if (got) { marks = { ...marks, ...Object.fromEntries(got.map((x) => [x.id, x])) }; if (!auto && !got.some((x) => x.need === 'reply' || x.need === 'act')) toast('Nothing in your unread email needs you.'); }
+    } catch (e) { if (!auto) fail(e); } finally { triBusy = false; }
+  }
+  $effect(() => {
+    const key = unreadKey;
+    if (key && key !== triaged && aiAuto('triage') && key.split(',').some((id) => !marks[id])) untrack(() => void triage(true));
+  });
+  const NEED_LABEL: Record<string, string> = { reply: 'Needs a reply', act: 'To do' };
+
+  // Ask your mail: a question typed in the search box.
+  const question = $derived(app.settings.aiOn && /\S+\s+\S+\s+\S+/.test(app.mail.q) && (/\?\s*$/.test(app.mail.q) || /^\s*(who|what|when|where|why|how|did|does|do|is|are|was|were|which|has|have|can)\b/i.test(app.mail.q)));
+  let asked = $state<{ q: string; a: AiAnswer } | null>(null);
+  let askBusy = $state(false);
+  async function askMail() {
+    const q = app.mail.q.trim();
+    if (!q || askBusy) return;
+    askBusy = true;
+    try { const a = await aiRun('askmail', null, () => backend.aiDo('askmail', null, q), undefined, q); if (a) asked = { q, a }; } catch (e) { fail(e); } finally { askBusy = false; }
+  }
+
   async function addFound(f: AiFound) {
     try {
       const it = await newItem({ title: f.title, date: f.date, start: f.start, end: f.end ?? (f.start !== null ? f.start + 60 : null), kind: f.kind === 'due' ? 'task' : 'event', ...(f.kind === 'due' ? { icon: 'task' as const } : {}) });
@@ -179,8 +247,9 @@
 
   <div class="mlistcol">
     <div class="mlist-h">
-      <div class="ttl"><h2>{title}</h2><span class="grow"></span><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
-      <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:value={app.mail.q} oninput={search} placeholder="Search all mail" autocomplete="off" /></label>
+      <div class="ttl"><h2>{title}</h2><span class="grow"></span>{#if app.settings.aiOn && app.mail.folder === 'inbox'}{#if needCount}<button class="btn sm" aria-pressed={needsOnly} onclick={() => (needsOnly = !needsOnly)}><Icon name="spark" size={13} />{needCount} {needCount === 1 ? 'needs' : 'need'} you</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? 'Sorting…' : 'What needs me'}</button>{/if}{/if}<button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
+      <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:value={app.mail.q} oninput={search} onkeydown={(e) => { if (e.key === 'Enter' && question) { e.preventDefault(); void askMail(); } }} placeholder={app.settings.aiOn ? 'Search all mail, or ask a question' : 'Search all mail'} autocomplete="off" /></label>
+      {#if question}<button class="aiaskmail" disabled={askBusy} onclick={askMail}><Icon name="spark" size={14} /><span>{askBusy ? 'Reading your email…' : `Ask AI: ${app.mail.q.trim()}`}</span><span class="grow"></span><span class="kbd">Enter</span></button>{/if}
       <div style="display:flex;gap:6px;flex-wrap:wrap">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{l}</button>{/each}</div>
     </div>
     <div class="mlist" role="listbox" aria-label="Messages">
@@ -191,13 +260,20 @@
           <button class="msg file {sp ? 'sp-' + sp : ''}" role="option" aria-selected={app.mail.sel === m.id} onclick={() => backend.mailAttachment(m.id, a.index).then(() => openMail(m.id)).catch(fail)}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{size(a.size)} · from {m.from.name || m.from.address} · {m.subject}</span></span></button>
         {:else}<div class="empty" style="padding:24px">No attachments here.</div>{/each}
       {:else}
-        {#each app.mail.list as m (m.id)}
+        {#if asked && asked.q === app.mail.q.trim()}
+          <div class="banner aibox askmail" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
+            <span class="aitext">{asked.a.answer}</span>
+            {#each asked.a.sources as s (s.id)}<button class="aisrc" onclick={() => openSource(s)}><Icon name="inbox" size={13} /><b>{s.subject}</b><small>{s.from} · {rel(s.date)}</small></button>{/each}
+            <small>Written by AI from your email. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (asked = null)}>×</button></div>
+        {/if}
+        {#each shown as m (m.id)}
           {@const sp = acct(m.account)?.space}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
           <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" role="option" aria-selected={app.mail.sel === m.id} onclick={() => openMail(m.id)} animate:flip in:rise={{ y: -8 }} out:rise={{ x: -24, y: 0, out: true }}>
             <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || 'You') : (m.from.name || m.from.address))}</span>
             <span style="min-width:0"><span class="l1"><span class="from">{out ? 'To: ' + m.to.map((c) => c.name || c.address).join(', ') : (m.from.name || m.from.address)}</span><span class="tm">{rel(m.date)}</span></span>
               <span class="subj">{m.subject}</span><span class="snip">{m.snippet}</span>
               <span class="tags">
+                {#if NEED_LABEL[marks[m.id]?.need ?? '']}<span class="pill need" style="--c:var(--accent)" title={marks[m.id].why}><Icon name="spark" size={11} /> {NEED_LABEL[marks[m.id].need]}{marks[m.id].why ? ': ' + marks[m.id].why : ''}</span>{/if}
                 {#if app.space === 'all' && sp}<span class="pill sp-{sp}">{acct(m.account)?.name}</span>{/if}
                 {#if m.suggestion}<span class="pill" style="--c:var(--free)"><Icon name="cal" size={11} /> {m.suggestion.kind === 'invite' ? 'Invitation' : m.suggestion.kind === 'due' ? 'Due ' + m.suggestion.date.slice(5) : m.suggestion.title}</span>{/if}
                 {#if m.pinned}<span class="pill" style="--c:var(--accent)"><Icon name="pin" size={11} /> Pinned</span>{/if}
@@ -206,7 +282,7 @@
                 {#if m.starred}<span class="pill" style="--c:var(--warn)"><Icon name="starO" size={11} /> Starred</span>{/if}
                 {#if m.snoozed && m.snoozed > Date.now()}<span class="pill" style="--c:var(--shared)"><Icon name="snooze" size={11} /> {new Date(m.snoozed).toLocaleString('en-US', { weekday: 'short', hour: 'numeric' })}</span>{/if}
               </span></span></button>
-        {:else}<p class="empty">{app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/each}
+        {:else}{#if !(asked && asked.q === app.mail.q.trim())}<p class="empty">{app.mail.q.trim() ? 'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/if}{/each}
       {/if}
       </div>{/key}
     </div>
@@ -264,6 +340,15 @@
           <div class="paper"><iframe bind:this={frame} title="Email from {m.from.name || m.from.address}" sandbox="allow-same-origin" referrerpolicy="no-referrer" srcdoc={doc} onload={frameLoaded}></iframe></div>
         {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i><i></i><i></i></div>{/if}
         {#if m.attachments.length}<div class="atts">{#each m.attachments as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(m.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
+        {#if !out && app.settings.aiOn}
+          <div class="aireplies" role="group" aria-label="Reply with AI">
+            {#if ideas?.id === m.id}
+              {#each ideas.q.replies as r (r)}<button class="btn sm" onclick={() => useIdea(r)}>{r}</button>{/each}
+              {#if ideas.q.meeting}<button class="btn sm" disabled={aiBusy} onclick={() => aiSlots(m)}><Icon name="cal" size={13} />Offer my free times</button>{/if}
+            {:else}<button class="btn ghost sm" disabled={ideasBusy} onclick={() => loadIdeas(m)}><Icon name="spark" size={13} />{ideasBusy ? 'Thinking…' : 'Reply ideas'}</button>{/if}
+            <input class="sinput" aria-label="What to reply" placeholder="Or tell AI what to reply, such as: say no politely" bind:value={replyNote} disabled={aiBusy} onkeydown={(e) => { if (e.key === 'Enter' && replyNote.trim()) { e.preventDefault(); void aiReply(m, replyNote.trim()); } }} />
+          </div>
+        {/if}
         {#if !out}<div class="qreply"><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} placeholder="Reply to {(m.from.name || m.from.address).split(' ')[0]}…"></textarea><button class="btn primary sm" onclick={() => quickSend(m)}>Send</button></div>{/if}
       </div>{/key}
     {/if}

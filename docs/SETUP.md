@@ -272,7 +272,9 @@ AI is **off** until you add a key. With it on, TimeStack can summarize email thr
 4. Choose **Check connection**. It should say the connection works.
 5. Optional: under **Where it can help**, choose which **Spaces** may use AI, turn on **Suggest as I write** for gray suggestions while you write email, and turn on **Show what will be sent** to review each request first.
 
-**Writing email with AI:** in a new email or reply, type **/** at the start of a line (or choose **Write with AI** above the message), describe what to write and press Enter; the text goes where the / was. With **Suggest as I write** on, the next few words show in gray when you pause; press **Tab** to use them.
+**Writing email with AI:** in a new email or reply, type **/** at the start of a line (or choose **Write with AI** above the message), describe what to write and press Enter; the text goes where the / was. Select text to make it shorter, more formal, friendlier or correct. With **Suggest as I write** on, the next few words show in gray when you pause; press **Tab** to use them.
+
+**Elsewhere:** under an email, **Reply ideas** and **Offer my free times**, or tell AI what to reply; **What needs me** in the inbox; a question typed in the mail search box; words quick add cannot read ("every other Friday at Café Luna"); **Plan my day** on Today; **Prepare** in an event's details; **Write it with AI** in Insights' weekly review.
 
 The key is kept in Windows Credential Manager.
 
