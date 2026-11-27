@@ -861,3 +861,23 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 }
 .hero .pal{align-self:flex-end; margin-right:8px}
 .barpal{display:inline-flex; align-items:flex-end; margin-right:6px}
+
+/* Status marks (docs/features/11-design.md): an icon and a word in the state's color; no fill, no badge. */
+.stat{display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600; white-space:nowrap}
+.stat svg{flex:none}
+.stat.ok{color:var(--free)}
+.stat.wait{color:var(--warn)}
+.stat.bad{color:var(--danger)}
+.stat.off{color:var(--muted)} .stat.off svg{color:var(--faint)}
+.stat.new{color:var(--accent)}
+@media (prefers-reduced-motion: no-preference){
+  .app:not(.reduce) .stat.busy svg{animation:stat-busy 1s cubic-bezier(.8,0,.2,1) infinite alternate}
+}
+@keyframes stat-busy{from{opacity:1} to{opacity:.35}}
+/* A row whose check failed has a danger edge, as a confirm row does. */
+.srow.bad{border-color:var(--danger)}
+/* The mark beside a Settings section and on the rail's Settings button while something there does not work. */
+.navmark{display:inline-flex; color:var(--danger); margin-left:auto}
+.nav .navmark{position:absolute; top:4px; right:10px; margin:0}
+:is(.snav button,.nav) .navmark svg{color:var(--danger); transform:none; animation:none}
+.srow .tx .err-text{color:var(--danger); font-size:12px}

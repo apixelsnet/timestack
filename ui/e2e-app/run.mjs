@@ -288,8 +288,10 @@ try {
     await page.getByLabel('Local MCP server', { exact: true }).check();
     await page.waitForTimeout(1200);
     await page.getByRole('button', { name: 'Check connection' }).click();
-    const said = await page.locator('.srow', { hasText: 'Connected' }).textContent({ timeout: 10000 }).catch(() => '');
-    check('AI Check connection', (said ?? '').includes('Connected: e2e-model answers.'), said ?? '');
+    const conn = page.locator('.srow', { hasText: 'Check connection' });
+    await conn.locator('.stat[data-tone="ok"]').waitFor({ timeout: 10000 }).catch(() => {});
+    const said = await conn.textContent().catch(() => '');
+    check('AI Check connection', (said ?? '').includes('e2e-model answers.') && (said ?? '').includes('Connected'), said ?? '');
     await page.locator('.rail .nav', { hasText: 'Mail' }).click();
     await page.locator('.msg', { hasText: 'Gmail e2e message' }).click();
     await page.getByRole('button', { name: 'Summarize' }).click();

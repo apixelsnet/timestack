@@ -58,6 +58,8 @@ class AppState {
   dialog = $state<Dialog>(null);
   toast = $state<Toast | null>(null);
   update = $state<import('./types').UpdateOffer | null>(null);
+  /** The last AI Check connection: for which provider, address and model, and what it said (docs/features/31-ai.md). */
+  aiConn = $state<{ sig: string; ok: boolean; said: string; at: number } | null>(null);
   aiPreview = $state<{ kind: string; text: string; resolve: (ok: boolean, always?: boolean) => void } | null>(null);
   focus = $state({ on: false, paused: false, total: 1500, left: 1500, label: '' });
   /** Every focus session; minutes per day are worked out from them (docs/features/37-progress.md). */

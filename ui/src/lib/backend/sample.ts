@@ -269,7 +269,15 @@ export function sampleBackend(): Backend {
       db.items = db.items.filter((i) => !i.calendar.startsWith(aid + ':'));
       save();
     },
-    syncNow: async () => { for (const a of db.accounts) a.synced = Date.now(); save(); return []; },
+    // An account whose address is at fail.example does not answer, to show a problem in Settings › Accounts.
+    syncNow: async () => {
+      const problems: string[] = [];
+      for (const a of db.accounts) {
+        if (a.url.includes('fail.example')) { a.error = 'The server did not answer.'; problems.push(`${a.name}: ${a.error}`); }
+        else { a.error = null; a.synced = Date.now(); }
+      }
+      save(); return problems;
+    },
     testReminder: async () => {},
     signIn: async (provider, space) => {
       await wait(300);

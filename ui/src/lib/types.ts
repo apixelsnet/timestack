@@ -1,5 +1,7 @@
 // Shapes shared with the Rust side (serde camelCase). Feature doc: docs/features/03-window-shell.md
 
+/** A status mark's state: works (green), waiting or needs a look (yellow), does not work (red), not known (gray), something new (accent). */
+export type Tone = 'ok' | 'wait' | 'bad' | 'off' | 'new';
 export type Nav = 'today' | 'calendar' | 'mail' | 'insights' | 'settings';
 export type ItemKind = 'event' | 'task' | 'focus';
 export type IconName = 'meet' | 'call' | 'fit' | 'food' | 'travel' | 'focus' | 'build' | 'game' | 'health' | 'home' | 'star' | 'task';

@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **See at a glance what works**: Settings shows a status mark, an icon and a word in green, yellow or red, wherever something can work or not. **Check connection** in Settings › AI shows **Connected** in green, **Checking…** in yellow or **Not connected** in red with the reason, and says when the provider, address, model or key changed since the last check. **Accounts** has a Status row and a mark on every account (**Connected**, **Syncing…**, **Problem** with the server's reason in red). **Back up now** shows **Backed up**, **Overdue**, **Not set up** or **Failed**; **Check for updates** shows **Up to date**, **Update available** or **Check failed**; **Encryption** uses the same mark. While an account or the AI connection does not work, a red mark appears beside that page in Settings and on the Settings button.
 - **More AI help, where you already are** (when AI features is on; nothing changes without your click):
   - **Rewrite**: select text in an email and choose **Shorter**, **More formal**, **Friendlier** or **Fix spelling**, or type how to change it. Ctrl+Z puts it back.
   - **Reply ideas** under an email: three short replies to put in the quick reply, and **Offer my free times** when the email asks to meet, which drafts a reply with real free times from your calendar. **Or tell AI what to reply** ("say no politely") drafts the reply your way.

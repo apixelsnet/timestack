@@ -18,6 +18,7 @@
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
+  import { attention } from './lib/health';
   import { fmtClock } from './lib/time';
   import { comboOf } from './lib/keys';
   import { toastIn, toastOut } from './lib/motion';
@@ -72,6 +73,8 @@
       if (i === 0) setSpace('all'); else if (app.spaces[i - 1]) setSpace(app.spaces[i - 1].id);
     }
   }
+  // A red mark on Settings while an account or the AI does not work (docs/features/11-design.md, status marks).
+  const trouble = $derived(Object.values(attention()).join('; '));
 </script>
 
 <svelte:window onkeydown={(e) => { touch(); onKey(e); }} onpointerdown={touch} onpointermove={touch} onwheel={touch} />
@@ -111,7 +114,7 @@
         <button class="nav" aria-current={app.nav === id ? 'page' : 'false'} onclick={() => (app.nav = id)}><Icon name={icon} size={20} />{label}{#if id === 'mail' && app.mail.counts.inbox}<span class="badge">{app.mail.counts.inbox}</span>{/if}</button>
       {/each}
       <button class="nav add" title="Quick add ({app.settings.keys.quick})" onclick={() => openQuick('')}><span class="plus"><Icon name="add" size={16} /></span>Add</button>
-      <button class="nav" aria-current={app.nav === 'settings' ? 'page' : 'false'} onclick={() => (app.nav = 'settings')}><Icon name="gear" size={20} />Settings</button>
+      <button class="nav" aria-current={app.nav === 'settings' ? 'page' : 'false'} onclick={() => (app.nav = 'settings')}><Icon name="gear" size={20} />Settings{#if trouble}<span class="navmark" title={trouble}><Icon name="stBad" size={12} /><span class="sr">: {trouble}</span></span>{/if}</button>
     </nav>
     <main class="stage">
       {#if app.nav === 'today'}<section class="view" aria-label="Today"><Today /></section>{/if}

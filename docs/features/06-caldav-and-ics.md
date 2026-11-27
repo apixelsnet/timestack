@@ -46,3 +46,12 @@ Code: `read_text`, `MAX_CALENDAR_BYTES` in `crates/timestack-calendar/src/lib.rs
 
 Verified: unit tests (within the limit; declared length over it; no length, stopped while reading); the remote build.
 Not verified: a real 32 MB calendar.
+
+## Result (2026-11-27) — account status
+Code: the Accounts section in `ui/src/views/Settings.svelte`, `accountTone`, `attention` in `ui/src/lib/health.ts`.
+- Settings › Accounts starts with a **Status** row: **All connected** (green), **Not synced yet** or **Syncing…** (yellow), **Problem** or **Not working** (red, every account failing), with how many accounts have a problem, and **Sync now**.
+- Each account has its own mark (Connected, Syncing…, Not synced yet, Problem). A problem shows the server's reason in red under the account, a red row border, "Last synced" instead of "Synced", and a red mark beside Accounts in Settings and on the rail's Settings button.
+- The sample backend fails to sync an account whose address is at `fail.example`, for the tests.
+
+Verified: e2e on the sample (`ui/e2e/status.spec.ts`); `npm run check`.
+Not verified: the Windows build with a failing server.

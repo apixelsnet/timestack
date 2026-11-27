@@ -51,7 +51,7 @@ Other good open-source choices: `granite3.3:8b` (IBM, written for business text)
 2. Under **Provider**, choose **Ollama (on this PC)**. No API key is needed.
 3. Leave **Server address** as it is (`http://localhost:11434`).
 4. In **Model**, type the model's name exactly as `ollama list` shows it, including the part after the colon, for example `qwen3:4b`.
-5. Click **Check connection**. It should say "Connected: qwen3:4b answers."
+5. Click **Check connection**. It should show **Connected** in green, with "qwen3:4b answers." beside it. **Not connected** in red comes with the reason.
 6. Optional: under **Where it can help**, untick the **Spaces** whose mail and events the AI should not see.
 
 Try it: open an email in Mail and click **Summarize**. In a new email, type **/** at the start of a line and describe what to write. To get the next words in gray as you write (Tab takes them), turn on **Suggest as I write** in **Settings › AI**; a small model such as `qwen3:4b` or `qwen3:8b` keeps them quick. Select text in an email to rewrite it, use **Reply ideas** under an email, or type a question in the mail search box and press Enter.
