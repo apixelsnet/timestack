@@ -93,14 +93,10 @@ The first step of the setup shows the same list as below, so everything here can
 2. Choose **Spaces**.
 3. For each space you can:
    - rename it, and choose the colored square to pick its color (12 colors, or **Custom** for any color);
-   - set its **active hours** (for example, Work from 9:00 to 17:00 on weekdays), each day on its own;
-   - turn on **Hold notifications outside these hours**, so work reminders wait until morning;
-   - set a weekly **Goal**, the hours a week you want to spend in it;
-   - move it up or down with the arrows. Where two spaces' hours overlap, the higher one wins.
-4. To make a new space, type a name under **Add a space** at the bottom and choose **Add space**, or choose one of the ready names under **Or add**, such as **+ Health** or **+ Family**. To remove one, choose **Delete**.
-5. Under **Behavior**, turn on **Switch spaces on a schedule** to let TimeStack change space by itself at the start of each space's active hours.
+   - drag it by its handle to change the order of the space buttons at the top of the window (or focus the handle and press the Up and Down arrow keys).
+4. To make a new space, type a name under **Add a space** at the bottom and choose **Add space**, or choose one of the ready names under **Or add**, such as **+ Health** or **+ Family**. To remove one, choose **Delete** (the trash icon); **Undo** in the message that follows puts it back.
 
-You can always switch space by hand at the top of the window.
+Switch space at the top of the window, or with the keys 1 to 9 in the order of the buttons; 0 shows all spaces.
 
 ---
 
