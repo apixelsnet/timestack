@@ -57,6 +57,8 @@ export interface Message {
 export interface MailQuery { folder: string; accounts: string[]; unread: boolean; starred: boolean; files: boolean; query: string; offset: number }
 export interface MailBody { html: string; text: string; thread: Message[] }
 /** `from`: one of the account's addresses; empty or missing for its own. */
+/** An email being written, for Write with AI and suggestions: the text around the cursor. */
+export interface AiDraft { account: string; to: string; subject: string; before: string; after: string; instruction: string }
 export interface DraftIn { account: string; from?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null }
 
 export type AccountKind = 'caldav' | 'ics' | 'google' | 'microsoft' | 'imap';
@@ -158,6 +160,8 @@ export interface Settings {
   aiUrl: Record<string, string>;
   aiSpaces: Record<string, boolean>;
   aiPreview: boolean;
+  /** Suggestions while writing an email (Settings › AI › Suggest as I write). */
+  aiSuggest: boolean;
   aiSeen: string[];
   mcpOn: boolean;
   updates: 'ask' | 'install' | 'off';
@@ -229,7 +233,7 @@ export function defaultSettings(): Settings {
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
     quietTo: 7, sound: true, mailNotify: {}, blockImages: true, undoSecs: 10, markRead: 'When opened', screener: true,
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
-    aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
+    aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', focusMin: 25,
     mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,

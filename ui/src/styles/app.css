@@ -696,6 +696,12 @@ html,body{margin:0; overflow:hidden}
 .askrow{display:flex; gap:8px; flex-wrap:wrap}
 .askrow .sinput{flex:1; min-width:200px}
 .aiask .answer{margin:10px 0 4px; font-size:14px}
+/* In the composer: the gray suggestion after the cursor, and Write with AI. */
+.cbody .ghost{color:var(--faint); user-select:none; pointer-events:none}
+.cbody .ghost .kbd{margin-left:6px; font-size:10.5px; vertical-align:1px}
+.ctools .aiwrite{display:inline-flex; align-items:center; gap:5px}
+.aicompose{position:absolute; left:12px; right:12px; z-index:2; display:flex; align-items:center; gap:8px; padding:6px 6px 6px 10px; background:var(--surface); border:1px solid var(--line-strong); border-radius:8px; box-shadow:var(--shadow); color:var(--accent)}
+.aicompose input{flex:1; min-width:0; border:0; outline:0; background:transparent; font-size:13px; color:var(--fg)}
 .mcpcfg{margin:6px 0 0; padding:8px 10px; background:var(--sunken); border-radius:4px; font:12px/1.4 Consolas, monospace; white-space:pre}
 
 /* Devices and sharing (docs/features/32-accounts-and-devices.md) */

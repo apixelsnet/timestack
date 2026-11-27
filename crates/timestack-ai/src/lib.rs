@@ -277,6 +277,13 @@ impl Ai {
                 non_empty(text)
             }
             Wire::OpenAi => {
+                // Qwen3 thinks before it answers unless told not to, which makes a local
+                // model slow to start; its soft switch turns that off.
+                let user = if self.p.model.to_ascii_lowercase().contains("qwen3") {
+                    format!("{user}\n\n/no_think")
+                } else {
+                    user.to_owned()
+                };
                 let body = json!({
                     "model": self.p.model,
                     "max_tokens": max_tokens,
@@ -286,7 +293,7 @@ impl Ai {
                 if v.pointer("/choices/0/finish_reason").and_then(Value::as_str) == Some("content_filter") {
                     return Err(AiError::Refused);
                 }
-                non_empty(v.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or_default().to_owned())
+                non_empty(without_thinking(v.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or_default()))
             }
         }
     }
@@ -306,12 +313,68 @@ fn non_empty(text: String) -> Result<String> {
     if t.is_empty() { Err(AiError::Answer("the answer was empty".to_owned())) } else { Ok(t) }
 }
 
+/// An answer without the `<think>…</think>` blocks some local models put before it.
+fn without_thinking(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find("<think>") {
+        out.push_str(&rest[..open]);
+        match rest[open..].find("</think>") {
+            Some(close) => rest = &rest[open + close + "</think>".len()..],
+            // Cut off while thinking: there is no answer yet.
+            None => return out,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The most characters a suggestion shows.
+const MAX_SUGGESTION_CHARS: usize = 120;
+
+/// Cleans the answer to [`SUGGEST`] for showing after `before`, the text up
+/// to the cursor: one line, no quotes around it, without words the text
+/// already ends with, at most 120 characters cut at a
+/// word, and with a space in front when it starts a new word. Empty when
+/// nothing is left.
+#[must_use]
+pub fn suggestion(before: &str, answer: &str) -> String {
+    let line = without_thinking(answer);
+    let line = line.trim().lines().next().unwrap_or_default().trim();
+    let line = line.trim_matches(|c| matches!(c, '"' | '“' | '”' | '`')).trim();
+    // A model that repeats the end of the text: keep only what is new.
+    let tail = before.trim_end();
+    let mut line = line;
+    for (i, _) in tail.char_indices().rev().take(60) {
+        let end = &tail[i..];
+        if end.chars().count() >= 4 && line.starts_with(end) {
+            line = line[end.len()..].trim_start();
+            break;
+        }
+    }
+    let mut out: String = line.chars().take(MAX_SUGGESTION_CHARS).collect();
+    let cut = if line.chars().count() > MAX_SUGGESTION_CHARS { out.rfind(' ') } else { None };
+    if let Some(cut) = cut {
+        out.truncate(cut);
+    }
+    let out = out.trim_end();
+    if out.is_empty() {
+        return String::new();
+    }
+    let new_word = out.chars().next().is_some_and(char::is_alphanumeric);
+    if new_word && before.chars().last().is_some_and(|c| !c.is_whitespace()) { format!(" {out}") } else { out.to_owned() }
+}
+
 // ------------------------------------------------------------ prompts
 
 /// The instructions for a thread summary.
 pub const SUMMARY: &str = "You summarize an email thread for the person who received it. Write at most three short sentences in plain US English: what it is about, what is asked of them, and any date or deadline. No preamble, no lists, no markdown.";
 /// The instructions for a reply draft.
 pub const REPLY: &str = "You draft a reply to the last email in a thread, for the person who received it. Write only the body: short, polite, plain US English, matching the thread's formality. Do not invent facts, dates or commitments; where the person must decide something, write [choose] for them to fill in. No subject line, no signature.";
+/// The instructions for Write with AI: part of an email from the person's description.
+pub const WRITE: &str = "You write part of an email for the person writing it, following their instruction. You get the recipients, the subject, the draft with [write here] where your text goes, and the instruction. Answer with only the text to put there, in plain US English, matching the draft's tone. If the draft has no text of its own yet, write the whole body with a greeting, but no subject line and no signature. Do not invent facts, dates or commitments; where something is unknown, write [choose]. No markdown, no preamble.";
+/// The instructions for a suggestion while the person writes.
+pub const SUGGEST: &str = "You predict how the person goes on writing their email. You get the recipients, the subject, the text so far and, for context only, any text below it. Answer with only the words that come next, at most ten, ending where a phrase or sentence ends. Do not repeat the text so far. If you cannot tell, answer with nothing.";
 /// The instructions for questions about one's plans.
 pub const ASK: &str = "You answer questions about the person's calendar and tasks, using only the list you are given (dates are YYYY-MM-DD, times are 24-hour). Answer in one to three plain sentences in US English. If the list does not answer the question, say so.";
 /// The instructions for the daily brief.
@@ -491,6 +554,36 @@ mod tests {
         assert!(same_model("gpt-5-mini", "gpt-5-mini"));
         assert!(!same_model("qwen3:4b", "qwen3"));
         assert!(!same_model("anthropic/claude-opus-5-5", "claude-opus-5-5"));
+    }
+
+    #[tokio::test]
+    async fn qwen3_answers_without_thinking() {
+        let (base, seen) = serve(vec![(
+            "POST /v1/chat/completions",
+            200,
+            r#"{"choices":[{"message":{"role":"assistant","content":"<think>\nHmm.\n</think>\n\nSee you Friday."},"finish_reason":"stop"}]}"#,
+        )]);
+        let q = Ai::new(Provider::for_id("ollama", &base, "qwen3:8b", None)).unwrap();
+        assert_eq!(q.complete(SUGGEST, "text", 40).await.unwrap(), "See you Friday.", "thinking removed");
+        assert!(seen.lock().unwrap().last().unwrap().contains("/no_think"), "Qwen3 is told not to think");
+        let l = Ai::new(Provider::for_id("ollama", &base, "llama3.2", None)).unwrap();
+        let _ = l.complete(SUGGEST, "text", 40).await;
+        assert!(!seen.lock().unwrap().last().unwrap().contains("/no_think"), "other models are not");
+        assert_eq!(without_thinking("a<think>x</think>b<think>y"), "ab", "an unclosed block is cut");
+    }
+
+    #[test]
+    fn suggestions_are_cleaned() {
+        assert_eq!(suggestion("Thanks for ", "the update."), "the update.", "after a space, as it is");
+        assert_eq!(suggestion("Thanks for", "the update."), " the update.", "a new word gets a space");
+        assert_eq!(suggestion("Hi Sam,", "I hope you are well."), " I hope you are well.", "after a comma");
+        assert_eq!(suggestion("Hi Sam,\n", "\"I hope you are well.\"\nBest,"), "I hope you are well.", "one line, no quotes");
+        assert_eq!(suggestion("Can we meet on ", "meet on Friday at 10?"), "Friday at 10?", "repeated words dropped");
+        assert_eq!(suggestion("Ok ", "<think>x</think>"), "", "nothing left");
+        assert_eq!(suggestion("See you", ", then."), ", then.", "punctuation needs no space");
+        let long = "word ".repeat(40);
+        let s = suggestion("A ", &long);
+        assert!(s.chars().count() <= MAX_SUGGESTION_CHARS && s.ends_with("word"), "cut at a word: {s}");
     }
 
     #[tokio::test]

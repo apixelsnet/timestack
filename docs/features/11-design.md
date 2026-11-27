@@ -76,7 +76,7 @@ Code: `ui/src/components/Help.svelte`, the texts in `ui/src/lib/help.ts`, the `h
 - A help tip is a 20 px ghost button with the `help` icon (a question mark in a 6.2 px circle, `--faint`, 4 px corners; hover and open `--sunken` with `--fg`, pressed `--line`) after a field's label. Its name is "More about" and the field's name. In a `.form`, the label and the button sit together in `.flabel`.
 - The tip: up to 320 px wide, `--surface` with a 1 px `--line-strong` border, 4 px corners, `--shadow`, 12 px text, line breaks kept. It opens below the button (above it when there is no room), kept 8 px inside the window, and is moved to the window's root so a scrolling dialog cannot clip it. It fades in over 83 ms (none with Reduce motion).
 - Hover (after 300 ms) or keyboard focus shows it; a click keeps it open until a second click, a click elsewhere, scrolling or Esc. Esc closes the tip only, not the dialog under it.
-- Where: Add a mailbox (every field), Add a CalDAV account, Subscribe to a calendar link, the Space of an account, Addresses; Settings › Accounts (Import tasks From, Start a copy), Mail (New rule), AI (Provider, API key, Server address, Model, Local MCP server), Backup and restore (Backup password, Backup folder); the first-start setup's backup step; the Calendar side pane (Share, Show only). Texts are plain US English for people who have never set up a mail server, with the names of buttons and settings copied from the source.
+- Where: Add a mailbox (every field), Add a CalDAV account, Subscribe to a calendar link, the Space of an account, Addresses; Settings › Accounts (Import tasks From, Start a copy), Mail (New rule), AI (Provider, API key, Server address, Model, Suggest as I write, Local MCP server), Backup and restore (Backup password, Backup folder); the first-start setup's backup step; the Calendar side pane (Share, Show only). Texts are plain US English for people who have never set up a mail server, with the names of buttons and settings copied from the source.
 
 Verified: in Chromium on the sample (1440 × 900): the tips in Add a mailbox (nine) and Settings › AI with Ollama (four), the Password tip above the dialog unclipped, Esc closing the tip while the dialog stays, the Calendar's Show only tip in the dark theme solid after its fade; `npm run check`, `npm run build`; e2e 66 pass. The two that fail (the focus timer's toast, the Addresses dialog in mail.spec) fail the same way on main without this change. Tests that find a field by its label now match it exactly, as the tip's name contains the field's name.
 Not verified: in the exe (WebView2) on this PC; with a screen reader.
@@ -105,3 +105,10 @@ Code: `ui/src/components/Companion.svelte`, `ui/src/lib/companion.ts`.
 - Pixel sprites are the one place with drawn art: solid colors only, whole-pixel scales (never fractional), soft brown outlines, no gradients. They sit beside content and never over it.
 - Motion: frame changes every 120 ms (not a transition), none with Reduce motion.
 Verified: screenshots in light and dark.
+
+## Result (2026-11-27) — AI in the composer
+Code: `.cbody .ghost`, `.ctools .aiwrite` and `.aicompose` in `ui/src/styles/app.css`; `ui/src/components/Compose.svelte`.
+- A suggestion is the next words in `--faint` right after the cursor, followed by a 10.5 px `.kbd` "Tab"; it cannot be selected or clicked.
+- **Write with AI** in the composer toolbar has the 13 px `spark` icon. Its box (`.aicompose`) sits under the cursor's line, inside the message, 12 px from each side: `--surface`, 1 px `--line-strong` border, 8 px corners, `--shadow`, an accent `spark`, a borderless text box, a small primary **Write** button and a ghost ✕. It pops in and fades out as menus do.
+
+Verified: screenshots in Chromium on the sample (light theme).

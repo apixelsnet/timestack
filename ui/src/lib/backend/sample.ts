@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { Account, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import type { Account, AiDraft, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -99,6 +99,12 @@ function sampleAiReady(st: AiSet) {
   if (!st.aiOn) throw new Error('Turn on AI features in Settings › AI first.');
   const p = st.aiProvider ?? 'anthropic';
   if (!sampleKeys[p] && p !== 'ollama' && p !== 'lmstudio' && p !== 'custom') throw new Error('Add an API key in Settings › AI first.');
+}
+/** What a draft request sends, as crates/timestack/src/ai.rs builds it. */
+function sampleDraftText(kind: string, d: AiDraft) {
+  const head = `To: ${d.to.trim()}\nSubject: ${d.subject.trim()}\n\n`;
+  if (kind === 'write') return `${head}Draft:\n${d.before}[write here]${d.after}\n\nInstruction: ${d.instruction.trim()}`;
+  return `${head}Text so far:\n${d.before}${d.after.trim() ? `\n\nBelow it, for context only:\n${d.after.trim()}` : ''}`;
 }
 function sampleModel(st: AiSet) { const p = st.aiProvider ?? 'anthropic'; return p === 'anthropic' ? 'Claude Opus 5.5' : st.aiModel?.[p] || 'the default model'; }
 
@@ -421,7 +427,8 @@ export function sampleBackend(): Backend {
     aiKey: async (provider, key) => { if (key.trim()) sampleKeys[provider] = key.trim(); else delete sampleKeys[provider]; },
     aiHasKey: async (provider) => !!sampleKeys[provider],
     aiCheck: async () => { await wait(200); sampleAiReady(db.settings); return sampleModel(db.settings); },
-    aiPreview: async (_kind, mid) => {
+    aiPreview: async (kind, mid, draft) => {
+      if (draft) return sampleDraftText(kind, draft);
       const m = db.mail.find((x) => x.id === mid);
       return m ? `From: ${m.from.name} <${m.from.address}>\nSubject: ${m.subject}\n\n${m.snippet}` : 'Today is 2026-11-24 (Tuesday).\n\nEvents:\n- 2026-11-24 13:00–14:00 Design review\n\nOpen tasks:\n- Pay rent (due 2026-11-24)';
     },
@@ -434,6 +441,16 @@ export function sampleBackend(): Backend {
       return [{ title: m.subject, date: addKey(todayKey(), 3), start: 750, end: 810, kind: 'event' as const }];
     },
     aiPlans: async (q) => { await wait(250); sampleAiReady(db.settings); return q.trim() ? 'You are free on Thursday afternoon after 14:00.' : 'A design review at 13:00 is the main event today; you have two free hours this afternoon, and one email needs a reply.'; },
+    aiDraft: async (kind, draft) => {
+      await wait(kind === 'suggest' ? 120 : 250); sampleAiReady(db.settings);
+      if (kind === 'suggest') {
+        if (!db.settings.aiSuggest) throw new Error('Turn on Suggest as I write in Settings › AI first.');
+        const t = draft.before;
+        return /thank you for\s$/i.test(t) ? 'your quick reply.' : /see you\s$/i.test(t) ? 'on Friday.' : '';
+      }
+      if (!draft.instruction.trim()) throw new Error('Describe what to write first.');
+      return `${/\S/.test(draft.before) ? '' : 'Hi Sam,\n\n'}Friday at 12:30 works for me. Shall we meet at [choose]?`;
+    },
     programPath: async () => 'C:\\Users\\you\\AppData\\Local\\Programs\\TimeStack\\timestack.exe',
     // Account and devices in the browser sample: a pretend server in memory.
     // The settings file (docs/features/29-storage-backup-and-import.md); in a browser it downloads.

@@ -147,22 +147,105 @@ pub fn plans_text(s: &Store, settings: &Value) -> Result<String, String> {
     Ok(out)
 }
 
+/// An email being written, as Write with AI and suggestions read it.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    /// The mailbox it is sent from, which decides its space.
+    pub account: Id,
+    /// The To line as typed.
+    #[serde(default)]
+    pub to: String,
+    /// The subject.
+    #[serde(default)]
+    pub subject: String,
+    /// The text before the cursor.
+    #[serde(default)]
+    pub before: String,
+    /// The text after the cursor (a signature, a quoted email).
+    #[serde(default)]
+    pub after: String,
+    /// What to write, in the person's words (Write with AI only).
+    #[serde(default)]
+    pub instruction: String,
+}
+
+/// The last `n` characters of a text.
+fn last_chars(text: &str, n: usize) -> &str {
+    text.char_indices().rev().nth(n.saturating_sub(1)).map_or(text, |(i, _)| &text[i..])
+}
+
+/// The first `n` characters of a text.
+fn first_chars(text: &str, n: usize) -> &str {
+    text.char_indices().nth(n).map_or(text, |(i, _)| &text[..i])
+}
+
+/// What a draft request of `kind` (`write` or `suggest`) sends.
+pub fn draft_text(s: &Store, settings: &Value, kind: &str, d: &Draft) -> Result<String, String> {
+    let space = s.accounts().map_err(|e| e.to_string())?.into_iter().find(|a| a.id == d.account).and_then(|a| a.space);
+    if !allowed(settings, space.as_ref().map(|x| x.as_str())) {
+        return Err("AI is turned off for this mailbox's space in Settings › AI.".to_owned());
+    }
+    let head = format!("To: {}\nSubject: {}\n\n", d.to.trim(), d.subject.trim());
+    match kind {
+        "write" => {
+            if d.instruction.trim().is_empty() {
+                return Err("Describe what to write first.".to_owned());
+            }
+            Ok(format!(
+                "{head}Draft:\n{}[write here]{}\n\nInstruction: {}",
+                last_chars(&d.before, 6_000),
+                first_chars(&d.after, 6_000),
+                d.instruction.trim()
+            ))
+        }
+        "suggest" => {
+            let mut out = format!("{head}Text so far:\n{}", last_chars(&d.before, 3_000));
+            if !d.after.trim().is_empty() {
+                out.push_str(&format!("\n\nBelow it, for context only:\n{}", first_chars(d.after.trim(), 2_000)));
+            }
+            Ok(out)
+        }
+        _ => Err("Nothing to show.".to_owned()),
+    }
+}
+
 /// What a request of `kind` would send (`summary`, `reply`, `dates` for an
-/// email; `ask`, `brief` for one's plans).
-pub fn preview(app: &AppHandle, kind: &str, id: Option<&Id>) -> Result<String, String> {
+/// email; `ask`, `brief` for one's plans; `write`, `suggest` for a draft).
+pub fn preview(app: &AppHandle, kind: &str, id: Option<&Id>, draft: Option<&Draft>) -> Result<String, String> {
     let st = settings(app);
     let state = app.state::<AppState>();
     let s = state.store.lock().map_err(|_| "The database is not available.".to_owned())?;
-    match (kind, id) {
-        ("summary" | "reply" | "dates", Some(id)) => thread_text(&s, id, &st),
-        ("ask" | "brief", _) => plans_text(&s, &st),
+    match (kind, id, draft) {
+        ("summary" | "reply" | "dates", Some(id), _) => thread_text(&s, id, &st),
+        ("ask" | "brief", _, _) => plans_text(&s, &st),
+        ("write" | "suggest", _, Some(d)) => draft_text(&s, &st, kind, d),
         _ => Err("Nothing to show.".to_owned()),
+    }
+}
+
+/// Runs a request on a draft: `write` returns the text to put at the cursor;
+/// `suggest` the words that may come next, or nothing.
+pub async fn on_draft(app: &AppHandle, kind: &str, d: &Draft) -> Result<String, String> {
+    if kind == "suggest" && settings(app).get("aiSuggest").and_then(Value::as_bool) != Some(true) {
+        return Err("Turn on Suggest as I write in Settings › AI first.".to_owned());
+    }
+    let text = preview(app, kind, None, Some(d))?;
+    let ai = client(app)?;
+    if kind == "write" {
+        return ai.complete(timestack_ai::WRITE, &text, 1500).await.map_err(said);
+    }
+    match ai.complete(timestack_ai::SUGGEST, &text, 40).await {
+        Ok(answer) => Ok(timestack_ai::suggestion(&d.before, &answer)),
+        // "Nothing" is a fine answer to a suggestion.
+        Err(timestack_ai::AiError::Answer(_)) => Ok(String::new()),
+        Err(e) => Err(said(e)),
     }
 }
 
 /// Runs a request on an email: `summary`, `reply` or `dates`.
 pub async fn on_email(app: &AppHandle, kind: &str, id: &Id) -> Result<Value, String> {
-    let text = preview(app, kind, Some(id))?;
+    let text = preview(app, kind, Some(id), None)?;
     let ai = client(app)?;
     match kind {
         "summary" => Ok(Value::String(ai.complete(timestack_ai::SUMMARY, &text, 600).await.map_err(said)?)),
@@ -178,7 +261,7 @@ pub async fn on_email(app: &AppHandle, kind: &str, id: &Id) -> Result<Value, Str
 
 /// Answers a question about one's plans, or writes the brief (empty question).
 pub async fn plans(app: &AppHandle, question: &str) -> Result<String, String> {
-    let text = preview(app, "ask", None)?;
+    let text = preview(app, "ask", None, None)?;
     let ai = client(app)?;
     if question.trim().is_empty() {
         ai.complete(timestack_ai::BRIEF, &text, 800).await.map_err(said)
@@ -201,5 +284,56 @@ mod tests {
         let local = serde_json::json!({ "aiOn": true, "aiProvider": "ollama", "aiModel": { "ollama": "qwen3" } });
         assert_eq!(provider_from(&local, |_| None).unwrap().model, "qwen3", "a local server needs no key");
         assert!(!allowed(&on, Some("work")) && allowed(&on, Some("life")) && allowed(&on, None), "per space");
+    }
+
+    #[test]
+    fn drafts_send_the_text_around_the_cursor() {
+        let mut s = Store::open_in_memory().unwrap();
+        let acct = |id: &str, space: &str| timestack_core::Account {
+            id: Id::from_string(id),
+            kind: timestack_core::AccountKind::Imap,
+            name: id.into(),
+            url: String::new(),
+            user: format!("{id}@example.com"),
+            space: Some(timestack_core::SpaceId::new(space)),
+            synced: 0,
+            error: None,
+            mail: true,
+            smtp: String::new(),
+            login: String::new(),
+            aliases: Vec::new(),
+        };
+        s.put_account(&acct("home", "life")).unwrap();
+        s.put_account(&acct("office", "work")).unwrap();
+        let st = serde_json::json!({ "aiSpaces": { "work": false } });
+        let d = Draft {
+            account: Id::from_string("home"),
+            to: "sam@example.com".into(),
+            subject: "Lunch".into(),
+            before: "Hi Sam,\n\n".into(),
+            after: "\n--\nAna".into(),
+            instruction: "say Friday works".into(),
+        };
+        let w = draft_text(&s, &st, "write", &d).unwrap();
+        assert!(
+            w.contains("Subject: Lunch")
+                && w.contains("Hi Sam,\n\n[write here]\n--\nAna")
+                && w.ends_with("Instruction: say Friday works"),
+            "{w}"
+        );
+        let g = draft_text(&s, &st, "suggest", &d).unwrap();
+        assert!(
+            g.contains("Text so far:\nHi Sam,") && g.contains("for context only:\n--\nAna") && !g.contains("Instruction"),
+            "{g}"
+        );
+        assert!(
+            draft_text(&s, &st, "write", &Draft { instruction: " ".into(), ..d.clone() }).is_err(),
+            "an instruction is needed"
+        );
+        assert!(
+            draft_text(&s, &st, "suggest", &Draft { account: Id::from_string("office"), ..d }).is_err(),
+            "not for a space AI may not see"
+        );
+        assert_eq!((last_chars("abcdé", 2), first_chars("éabc", 2), last_chars("ab", 5)), ("dé", "éa", "ab"), "by characters");
     }
 }
