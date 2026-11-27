@@ -49,6 +49,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Screener**: the first email from someone new now goes straight to the inbox, like any other email. The Screener folder, its Allow and Block, and Settings › Mail › Screen new senders are gone; email it was holding shows in the inbox.
 
 ### Fixed
+- **Mail in a space with no mailbox of its own**: a space whose mailboxes all belong to other spaces showed every account's email; it now shows none and says "No mailbox belongs to Life."
 - **The same email delivered more than once** (one Message-ID, several copies in a mailbox, such as a DMARC report sent to several addresses) shows once in the list, the conversation and the unread counts, and reading, archiving or deleting it applies to every copy. The database is upgraded (schema 5) when the new version first starts; earlier versions cannot open it afterwards.
 - **An email with no text** (a report that is only an attachment) shows its attachment without an empty frame above it.
 - **Security**: an attachment that runs code (a program, script, installer, shortcut or disk image, such as `invoice.pdf.exe`) is no longer opened by a click in an email; TimeStack shows it in its folder instead. Every saved attachment is marked as downloaded from the internet, so Windows SmartScreen and Office's Protected View check it.

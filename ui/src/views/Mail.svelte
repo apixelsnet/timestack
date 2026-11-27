@@ -208,8 +208,10 @@
   const plural = (n: number) => `${n} ${n === 1 ? 'email' : 'emails'}`;
   const anyUnread = $derived(shown.some((x) => x.unread) || (app.mail.counts[app.mail.folder] ?? 0) > 0);
   async function readAll() {
+    const ids = spaceMailIds();
+    if (!ids.length) return;
     try {
-      const n = await backend.mailReadAll(app.mail.folder, spaceMailIds(), app.mail.q);
+      const n = await backend.mailReadAll(app.mail.folder, ids, app.mail.q);
       await loadMail();
       toast(n ? `Marked ${plural(n)} as read.` : 'Nothing here is unread.');
     } catch (e) { fail(e); }
@@ -406,7 +408,7 @@
                 {#if m.snoozed && m.snoozed > Date.now()}<span class="pill" style="--c:var(--shared)"><Icon name="snooze" size={11} /> {new Date(m.snoozed).toLocaleString('en-US', { weekday: 'short', hour: 'numeric' })}</span>{/if}
               </span></span></button>
           </div>
-        {:else}{#if !(asked && asked.q === app.mail.q.trim())}<p class="empty">{app.mail.q.trim() ? 'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/if}{/each}
+        {:else}{#if !(asked && asked.q === app.mail.q.trim())}<p class="empty">{!spaceMailIds().length ? `No mailbox belongs to ${spaceName(app.space)}.` : app.mail.q.trim() ?'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/if}{/each}
       {/if}
       </div>{/key}
     </div>
