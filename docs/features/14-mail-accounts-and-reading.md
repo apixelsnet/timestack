@@ -18,7 +18,7 @@ Code: `crates/timestack-mail/` (`parse.rs` with mail-parser, `clean.rs` with amm
 - Sync of the standard folders (inbox, sent, drafts, archive, trash, spam; found by special-use flags or common names) for the offline period (Settings › Storage › Offline mail, 90 days by default), new UIDs after the last one per folder with UIDVALIDITY checked, flags (read, starred) refreshed and removals noticed. Every 2 minutes, and at once through one IDLE connection per account on the inbox.
 - Messages are kept with their raw form, cleaned HTML and text; FTS5 search over subject, people and text. Conversations by References/In-Reply-To; the reader shows earlier messages of the conversation.
 - Safe HTML: ammonia removes scripts, forms, frames and handlers, keeps styles; links open in the browser (http, https, mailto only, through `open_url`). The reader is a sandboxed frame without scripts whose own content policy blocks remote images until Show images (Settings › Mail › Block remote images).
-- Lists: All inboxes or the space's inboxes, stacks, Screener, Attachments, Starred, Snoozed, Drafts, Sent, Archive, Spam, Trash; chips Unread, Starred, Attachments, Has a date; search; unread counts and the badge on Mail. Mark as read when opened, after 3 seconds, or never.
+- Lists: All inboxes or the space's inboxes, stacks, Attachments, Starred, Snoozed, Drafts, Sent, Archive, Spam, Trash; chips Unread, Starred, Attachments, Has a date; search; unread counts and the badge on Mail. Mark as read when opened, after 3 seconds, or never.
 - New-mail notifications per space (Settings › Notifications › email: All email, Important people only, Off), not in quiet hours, not for muted or screened mail.
 
 Verified: Rust tests (parsing people, threads, dates, HTML, attachments and their bytes; cleaning; stacks and needs-a-reply; store lists, stacks, screener, files, search, counts, pins kept over a sync, outbox). e2e with the sample backend (inbox, stacks, reading marks read, thread, search, images, keyboard). the release exe on this PC (`npm run e2e:app` with `TIMESTACK_E2E_MAIL_HOST` pointing at a GreenMail test server on the build server, IMAP and SMTP without TLS, sign-in off): the inbox read after adding the mailbox; a message from a new sender arrived through IDLE.
@@ -29,7 +29,7 @@ Code: `crates/timestack-mail/src/gmail.rs`, `graph.rs`, `b64.rs`; `sync_gmail`, 
 - Signing in to Google or Microsoft now also asks for mail (Gmail: modify, send, basic settings; Microsoft: Mail.ReadWrite, Mail.Send, MailboxSettings.ReadWrite); accounts added before must sign in again for mail.
 - Gmail: the offline period's messages the first time (`newer_than:<days>d`), then changes through history IDs (new, removed, relabeled); a history too old starts again. Labels give the folder (Inbox, Sent, Drafts, Archive, Spam, Trash), unread and starred.
 - Outlook: each well-known folder (inbox, sentitems, drafts, archive, deleteditems, junkemail) through its own delta link; new messages are read as MIME; an expired link starts again.
-- Both go through the same screener, rules and notifications as IMAP mail.
+- Both go through the same rules and notifications as IMAP mail.
 Verified: Rust tests with mock Gmail and Graph servers (profile, list, raw, history, too-old history, modify and send bodies; delta over two pages with a removal, MIME, patch, move, send). The release exe against mock Google and Microsoft servers: Gmail and Outlook messages in the inbox, a star and read sent to Gmail, an archive sent to Outlook.
 Not verified: real Gmail and Outlook mailboxes (they need registered client IDs).
 
@@ -108,3 +108,11 @@ Code: `view`, `dark`, `ownText`, the `convo-*` and `cv-*` markup in `ui/src/view
 
 Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: Stacked is the default; Cards with its buttons; Chat with 4 bubbles, 2 on the right, the quote left out, Open as email; Stacked in the dark theme in the window's colors and on white with the sun button; the designed newsletter on white with its own colors and no sun button in the dark theme; every email on white in the light theme); full e2e 95 passed; screenshots in light and dark.
 Not verified: the Windows build; real designed email from many senders (the check is a heuristic).
+
+## Result (2026-11-27) — no screener
+Code: `intake` in `crates/timestack/src/mail.rs`; `messages` and `mail_counts` in `crates/timestack-store/src/mail.rs`; the folder list in `ui/src/views/Mail.svelte`.
+- The screener is gone: the first email from someone new goes straight to the inbox, like any other. Incoming email only goes through rules and automatic replies.
+- Removed: the Screener folder, Allow and Block, the `mail_screen` command, Settings › Mail › Screen new senders, and `Message.screened`. The database keeps its `screened` column and `senders` table, now unused (written 0, never read), so email it was holding shows in the inbox and older databases open unchanged.
+
+Verified: e2e on the sample (a new sender's first email is in the inbox; 94 passed); the store test lists every inbox email.
+Not verified: the Windows build with a mailbox that had screened email.

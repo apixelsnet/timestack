@@ -469,11 +469,6 @@ pub fn mail_send_now(app: tauri::AppHandle, id: String) -> Res<bool> {
     crate::mail::send_now(&app, &id)
 }
 
-#[tauri::command]
-pub async fn mail_screen(app: tauri::AppHandle, id: Id, verdict: String) -> Res<()> {
-    crate::mail::screen(&app, &id, &verdict).await
-}
-
 /// Saves an attachment to the data folder and opens it.
 #[tauri::command]
 pub fn mail_attachment(state: tauri::State<'_, AppState>, id: Id, index: usize) -> Res<()> {

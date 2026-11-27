@@ -10,7 +10,7 @@ function mail(x: Partial<SampleMail> & Pick<SampleMail, 'account' | 'from' | 'su
   n++;
   return {
     id: `m${n}`, folder: 'inbox', remote: `INBOX\n${n}`, thread: `t${n}`, messageId: `m${n}@example.com`, to: [{ name: 'Ana', address: 'ana@example.com' }], cc: [],
-    snippet: x.text.replace(/\s+/g, ' ').slice(0, 140), date: at(0, 9), unread: true, starred: false, pinned: false, muted: false, stack: 'people', screened: false,
+    snippet: x.text.replace(/\s+/g, ' ').slice(0, 140), date: at(0, 9), unread: true, starred: false, pinned: false, muted: false, stack: 'people',
     snoozed: null, tasked: false, attachments: [], unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: '',
     html: `<p>${x.text.replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>')}</p>`, ...x,
   };
@@ -40,7 +40,7 @@ export function sampleMail(): SampleMail[] {
       unsubscribe: 'https://weekly.example/unsubscribe', images: true, html: '<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#F4F1EA"><tr><td style="background-color:#1B3A5C;color:#FFFFFF;padding:20px 24px"><h2 style="margin:0;color:#FFFFFF">This week in Rust</h2></td></tr><tr><td style="padding:16px 24px;color:#333333"><p>Ten links you should read this week.</p><img src="https://weekly.example/banner.png" alt="Banner"></td></tr></table>' }),
     mail({ account: 'mb-work', from: { name: 'Kim Park', address: 'kim@contoso.com' }, subject: 'Q4 numbers', text: 'Numbers attached. Can you check slide 3 before Thursday?', date: at(0, 10, 5), needsReply: true,
       attachments: [{ index: 0, name: 'q4.xlsx', mime: 'application/vnd.ms-excel', size: 51200 }] }),
-    mail({ account: 'mb-life', from: { name: 'Alex Rivera', address: 'alex.rivera@newmail.example' }, subject: 'Hello from the climbing club', text: 'Hi! I got your address from Sam. Want to join on Saturday?', date: at(0, 9, 30), screened: true }),
+    mail({ account: 'mb-life', from: { name: 'Alex Rivera', address: 'alex.rivera@newmail.example' }, subject: 'Hello from the climbing club', text: 'Hi! I got your address from Sam. Want to join on Saturday?', date: at(0, 9, 30) }),
     mail({ account: 'mb-work', from: { name: 'Facilities', address: 'facilities@contoso.com' }, subject: 'Parking garage closed Monday', text: 'The garage is closed on Monday for cleaning.', date: at(4, 11), folder: 'archive', unread: false }),
     mail({ account: 'mb-work', from: { name: 'Ana', address: 'ana@contoso.com' }, to: [{ name: 'Jordan Blake', address: 'jordan@contoso.com' }], folder: 'sent', unread: false, subject: 'Venue for the team offsite', text: 'Jordan, can you look for a venue for the offsite in March? About 20 people, two days.', date: at(6, 11), thread: 'offsite', stack: 'people' }),
     mail({ account: 'mb-work', from: { name: 'Jordan Blake', address: 'jordan@contoso.com' }, to: [{ name: 'Ana', address: 'ana@contoso.com' }], folder: 'archive', unread: false, subject: 'Re: Venue for the team offsite', text: 'Sure. Lakeside Lodge or the Harbor Center, which do you prefer?', date: at(5, 11), thread: 'offsite', stack: 'people', html: gmailReply('Sure. Lakeside Lodge or the Harbor Center, which do you prefer?', 'Ana', 'Jordan, can you look for a venue for the offsite in March? About 20 people, two days.') }),

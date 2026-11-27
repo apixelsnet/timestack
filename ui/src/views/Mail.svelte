@@ -8,7 +8,7 @@
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
   import { flip, rise, pop, fade } from '../lib/motion';
 
-  // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 18-screener, 19-attachments
+  // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 19-attachments
   const STACKS: [string, string, string][] = [['people', 'People', 'people'], ['plans', 'Plans', 'plans'], ['updates', 'Updates', 'updates'], ['newsletters', 'Newsletters', 'newsletters'], ['receipts', 'Receipts', 'receipts']];
   const FOLDERS: [string, string, string][] = [['starred', 'Starred', 'starO'], ['snoozed', 'Snoozed', 'snooze'], ['drafts', 'Drafts', 'draft'], ['sent', 'Sent', 'sent'], ['archive', 'Archive', 'archive'], ['spam', 'Spam', 'shield'], ['trash', 'Trash', 'trash']];
   const CHIPS: [string, string][] = [['unread', 'Unread'], ['starred', 'Starred'], ['att', 'Attachments'], ['plan', 'Has a date']];
@@ -21,7 +21,7 @@
     if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
     if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
     if (f === '') return 'All mail';
-    return { screener: 'New senders', files: 'Attachments', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
+    return { files: 'Attachments', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
   });
   let snoozeOpen = $state(false);
   let quick = $state('');
@@ -238,9 +238,6 @@
     const saved = await saveItem(it, s.kind === 'due' ? `Added “${s.title}” to tasks.` : `Added “${s.title}” to your calendar.`);
     if (saved) await mailDo([m.id], 'read');
   }
-  async function screen(m: Message, verdict: 'allow' | 'block') {
-    try { await backend.mailScreen(m.id, verdict); await loadMail(); toast(verdict === 'allow' ? `${m.from.address} can reach your inbox now.` : `Blocked ${m.from.address}. Their email goes to Trash.`); } catch (e) { fail(e); }
-  }
   async function quickSend(m: Message) {
     if (!quick.trim()) return;
     const { sendMail } = await import('../lib/state.svelte');
@@ -276,7 +273,7 @@
     <div>
       <Icon name="inbox" size={40} />
       <h2>No mailboxes yet</h2>
-      <p>Mail reads any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server) sorted into your spaces, with New senders, attachments, Undo send and email to task. Gmail and Outlook arrive with their sign-in.</p>
+      <p>Mail reads any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server) sorted into your spaces, with attachments, Undo send and email to task. Gmail and Outlook arrive with their sign-in.</p>
       <button class="btn primary" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}>Add a mailbox</button>
     </div>
   </div>
@@ -287,7 +284,6 @@
       {#each STACKS as [id, label, icon] (id)}<button class="fold sub" aria-pressed={app.mail.folder === 'stack:' + id} onclick={() => go('stack:' + id)}><Icon name={icon} size={15} />{label}<small class={app.mail.counts['stack:' + id] ? 'unread' : ''}>{app.mail.counts['stack:' + id] || ''}</small></button>{/each}
     </div>
     <div>
-      {#if app.settings.screener}<button class="fold" aria-pressed={app.mail.folder === 'screener'} onclick={() => go('screener')}><Icon name="shield" size={15} />New senders<small class={app.mail.counts.screener ? 'unread' : ''}>{app.mail.counts.screener || ''}</small></button>{/if}
       <button class="fold" aria-pressed={app.mail.folder === 'files'} onclick={() => go('files')}><Icon name="clip" size={15} />Attachments<small></small></button>
       {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small class={id === 'sent' && failing ? 'unread' : ''} title={id === 'sent' && app.mail.outbox.length ? 'Waiting to send' : undefined}>{id === 'drafts' && app.mail.counts.drafts ? app.mail.counts.drafts : id === 'sent' && app.mail.outbox.length ? app.mail.outbox.length : ''}</small></button>{/each}
     </div>
@@ -388,9 +384,6 @@
       </div>
       {#key m.id}<div class="mread-scroll enter">
         {#snippet extras()}
-            {#if m.screened}
-              <div class="banner" style="--c:var(--shared)"><span class="ic"><Icon name="people" size={18} /></span><div class="tx"><b>First email from {m.from.address}</b><span>Allow them and their email goes to your inbox from now on. Block them and it goes to Trash without a notification.</span></div><button class="btn primary sm" onclick={() => screen(m, 'allow')}>Allow</button><button class="btn sm" onclick={() => screen(m, 'block')}>Block</button></div>
-            {/if}
             {#if aiOut && aiOut.id === m.id}
               <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
                 {#if aiOut.text}<span class="aitext">{aiOut.text}</span>{/if}

@@ -341,7 +341,7 @@ TimeStack sends through your provider's server, which signs each message (DKIM).
 
 #### An email to one of a mailbox's other addresses does not arrive
 
-Every address under **Settings › Accounts › Addresses** is listed under the mailbox in Mail. TimeStack shows what the provider puts in that mailbox's folders, so check that the provider delivers the address there: for an iCloud+ custom domain, open **iCloud › Custom Email Domain** and make sure the address belongs to you, not to another member of your family group. An email from a sender you have not had mail from before waits in **Screener** (when Screen new senders is on) until you allow it.
+Every address under **Settings › Accounts › Addresses** is listed under the mailbox in Mail. TimeStack shows what the provider puts in that mailbox's folders, so check that the provider delivers the address there: for an iCloud+ custom domain, open **iCloud › Custom Email Domain** and make sure the address belongs to you, not to another member of your family group.
 
 #### An account shows "Problem: …"
 

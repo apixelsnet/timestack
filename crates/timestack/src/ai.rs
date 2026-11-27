@@ -523,7 +523,6 @@ mod tests {
             pinned: false,
             muted: false,
             stack: timestack_core::mail::Stack::People,
-            screened: false,
             snoozed: None,
             tasked: false,
             attachments: vec![],

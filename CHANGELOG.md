@@ -32,7 +32,6 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **See what is waiting to send**: **Sent** lists emails not sent yet first, under **Waiting to send**: sending (during the Undo time), scheduled, or not sent with the server's reason and when it tries again. **Send now** and **Edit** act on each, and other folders say when an email is not sent yet.
 
 ### Changed
-- **Screener is now called New senders** in Mail, so it says what it holds: the first email from someone new, waiting until you allow or block them. Settings › Mail › Screen new senders still turns it off.
 - **Sending is faster**: "Sent." comes as soon as the server takes the email; the copy in Sent and the sync that shows it follow right after, instead of first. Sent mail shows up in Sent right away instead of at the next sync.
 - **Email is built the way spam filters expect**: the HTML part is a whole document rather than a fragment.
 - **AI on your own PC answers in about a second**: TimeStack asks Ollama and LM Studio to answer without thinking first (a thinking model such as Qwen3 took several seconds and could use up its answer on thinking), and removes any thinking a model puts before its answer.
@@ -44,6 +43,9 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Loading**: TimeStack starts with placeholders in the shape of the window, and an email shows placeholder lines while it opens.
 - **Buttons and rows** respond the same way everywhere: hover and pressed colors, dimmed when unavailable. Keyboard focus is drawn inside list rows so it is never cut off, and text boxes show focus with an accent underline.
 - **Navigation**: the selected section and Settings page get a Windows 11 accent pill that grows in and an accent icon; icons move a little on hover (the gear turns, the bell rings, the Insights bars rise) and not at all with Reduce motion. The Settings gear is redrawn evenly, and the keyboard and sliders icons are centered.
+
+### Removed
+- **Screener**: the first email from someone new now goes straight to the inbox, like any other email. The Screener folder, its Allow and Block, and Settings › Mail › Screen new senders are gone; email it was holding shows in the inbox.
 
 ### Fixed
 - **Reply ideas and Draft reply answer the right email**: under a short reply such as "Acknowledged.", they no longer answer the letter you sent ("Yes, I can help with the test."). What AI gets now marks the email to answer apart from your own earlier emails.

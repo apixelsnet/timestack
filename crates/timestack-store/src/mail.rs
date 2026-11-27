@@ -1,5 +1,5 @@
 //! Mail in the database: messages with their cleaned bodies and raw form,
-//! the outbox (for Undo send and Send later), and screener decisions.
+//! and the outbox (for Undo send and Send later).
 //! Messages belong to their provider and are not written to the change log.
 //!
 //! Feature doc: docs/features/14-mail-accounts-and-reading.md
@@ -16,7 +16,7 @@ use crate::{Result, Store, read_all};
 /// What a mail list shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MailQuery {
-    /// `inbox`, `stack:<name>`, `screener`, `starred`, `snoozed`, `files`, or a folder.
+    /// `inbox`, `stack:<name>`, `starred`, `snoozed`, `files`, or a folder.
     pub folder: String,
     /// Only these accounts; all when empty.
     pub accounts: Vec<String>,
@@ -61,7 +61,7 @@ fn people(m: &Message) -> String {
 
 impl Store {
     /// Adds a message, or changes one, keeping what the person set on it in
-    /// TimeStack (pinned, muted, snoozed, task made, screener answer).
+    /// TimeStack (pinned, muted, snoozed, task made).
     ///
     /// # Errors
     /// When SQLite fails.
@@ -72,7 +72,6 @@ impl Store {
             m.muted = old.muted;
             m.snoozed = old.snoozed;
             m.tasked = old.tasked;
-            m.screened = old.screened && m.screened;
         }
         let data = serde_json::to_string(&m)?;
         self.conn.execute(
@@ -93,7 +92,7 @@ impl Store {
                 m.pinned,
                 m.muted,
                 m.stack.name(),
-                m.screened,
+                false,
                 m.snoozed,
                 !m.attachments.is_empty(),
                 m.needs_reply,
@@ -116,7 +115,7 @@ impl Store {
         let data = serde_json::to_string(m)?;
         self.conn.execute(
             "UPDATE messages SET folder=?2, unread=?3, starred=?4, pinned=?5, muted=?6, stack=?7, screened=?8, snoozed=?9, needs_reply=?10, data=?11 WHERE id=?1",
-            params![m.id.as_str(), m.folder, m.unread, m.starred, m.pinned, m.muted, m.stack.name(), m.screened, m.snoozed, m.needs_reply, data],
+            params![m.id.as_str(), m.folder, m.unread, m.starred, m.pinned, m.muted, m.stack.name(), false, m.snoozed, m.needs_reply, data],
         )?;
         Ok(())
     }
@@ -181,7 +180,7 @@ impl Store {
         let mut w: Vec<String> = Vec::new();
         let mut p: Vec<V> = Vec::new();
         let f = q.folder.as_str();
-        let visible_inbox = "m.folder='inbox' AND m.screened=0 AND (m.snoozed IS NULL OR m.snoozed<=?)";
+        let visible_inbox = "m.folder='inbox' AND (m.snoozed IS NULL OR m.snoozed<=?)";
         if f == "inbox" {
             w.push(visible_inbox.to_owned());
             p.push(V::Integer(now));
@@ -189,15 +188,13 @@ impl Store {
             w.push(format!("{visible_inbox} AND m.stack=?"));
             p.push(V::Integer(now));
             p.push(V::Text(stack.to_owned()));
-        } else if f == "screener" {
-            w.push("m.folder='inbox' AND m.screened=1".into());
         } else if f == "starred" {
             w.push("m.starred=1 AND m.folder<>'trash'".into());
         } else if f == "snoozed" {
             w.push("m.snoozed>?".into());
             p.push(V::Integer(now));
         } else if f == "files" {
-            w.push("m.has_files=1 AND m.folder NOT IN ('trash','spam') AND m.screened=0".into());
+            w.push("m.has_files=1 AND m.folder NOT IN ('trash','spam')".into());
         } else if !f.is_empty() {
             w.push("m.folder=?".into());
             p.push(V::Text(f.to_owned()));
@@ -248,7 +245,7 @@ impl Store {
         read_all(rows)
     }
 
-    /// Unread counts by list: `inbox`, `stack:<name>`, `screener`, and every folder.
+    /// Unread counts by list: `inbox`, `stack:<name>`, and every folder.
     ///
     /// # Errors
     /// When SQLite fails.
@@ -261,7 +258,7 @@ impl Store {
         };
         let now = now_ms();
         let sql = format!(
-            "SELECT CASE WHEN folder='inbox' AND screened=1 THEN 'screener' ELSE folder END, stack, COUNT(*) FROM messages
+            "SELECT folder, stack, COUNT(*) FROM messages INDEXED BY messages_unread
              WHERE unread=1 AND muted=0 AND (snoozed IS NULL OR snoozed<={now}){filter} GROUP BY 1, 2"
         );
         let mut stmt = self.conn.prepare(&sql)?;
@@ -310,43 +307,6 @@ impl Store {
             [],
             |r| Ok((r.get::<_, i64>(0)?.unsigned_abs(), r.get::<_, i64>(1)?.unsigned_abs())),
         )?)
-    }
-
-    // ------------------------------------------------------------ screener
-
-    /// `allow` or `block` for a sender, if decided.
-    ///
-    /// # Errors
-    /// When SQLite fails.
-    pub fn sender_verdict(&self, address: &str) -> Result<Option<String>> {
-        Ok(self
-            .conn
-            .query_row("SELECT verdict FROM senders WHERE address=?1", [address.to_lowercase()], |r| r.get(0))
-            .optional()?)
-    }
-
-    /// Records a sender as allowed or blocked.
-    ///
-    /// # Errors
-    /// When SQLite fails.
-    pub fn set_sender(&mut self, address: &str, verdict: &str) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO senders(address,verdict,at) VALUES(?1,?2,?3) ON CONFLICT(address) DO UPDATE SET verdict=excluded.verdict, at=excluded.at",
-            params![address.to_lowercase(), verdict, now_ms()],
-        )?;
-        Ok(())
-    }
-
-    /// Allows senders not decided yet (the people already in a mailbox when it is added).
-    ///
-    /// # Errors
-    /// When SQLite fails.
-    pub fn allow_if_new(&mut self, address: &str) -> Result<()> {
-        self.conn.execute(
-            "INSERT OR IGNORE INTO senders(address,verdict,at) VALUES(?1,'allow',?2)",
-            params![address.to_lowercase(), now_ms()],
-        )?;
-        Ok(())
     }
 
     // ------------------------------------------------------------ outbox
@@ -438,7 +398,6 @@ mod tests {
             pinned: false,
             muted: false,
             stack: Stack::People,
-            screened: false,
             snoozed: None,
             tasked: false,
             attachments: vec![],
@@ -451,15 +410,13 @@ mod tests {
     }
 
     #[test]
-    fn lists_search_counts_screener_and_outbox() {
+    fn lists_search_counts_and_outbox() {
         let mut s = Store::open_in_memory().unwrap();
         s.put_message(&msg("1", "inbox", "Lunch on Friday", 3), "<p>hi</p>", "pasta place", None).unwrap();
         let mut news = msg("2", "inbox", "Weekly digest", 2);
         news.stack = Stack::Newsletters;
         s.put_message(&news, "", "", None).unwrap();
-        let mut new_sender = msg("3", "inbox", "Hello there", 1);
-        new_sender.screened = true;
-        s.put_message(&new_sender, "", "", None).unwrap();
+        s.put_message(&msg("3", "inbox", "Hello there", 1), "", "", None).unwrap();
         let mut file = msg("4", "archive", "Invoice", 0);
         file.attachments = vec![Attachment { index: 0, name: "a.pdf".into(), mime: "application/pdf".into(), size: 3 }];
         file.unread = false;
@@ -467,26 +424,19 @@ mod tests {
 
         let q = |folder: &str| MailQuery { folder: folder.into(), limit: 50, ..MailQuery::default() };
         let ids = |v: Vec<Message>| v.into_iter().map(|m| m.id.to_string()).collect::<Vec<_>>();
-        assert_eq!(ids(s.messages(&q("inbox")).unwrap()), ["1", "2"], "screened mail kept out of the inbox");
+        assert_eq!(ids(s.messages(&q("inbox")).unwrap()), ["1", "2", "3"], "inbox, newest first");
         assert_eq!(ids(s.messages(&q("stack:newsletters")).unwrap()), ["2"], "stack");
-        assert_eq!(ids(s.messages(&q("screener")).unwrap()), ["3"], "screener");
         assert_eq!(ids(s.messages(&q("files")).unwrap()), ["4"], "files");
         assert_eq!(ids(s.messages(&MailQuery { query: "pasta".into(), ..q("inbox") }).unwrap()), ["1"], "body search");
         let counts = s.mail_counts(&[]).unwrap();
-        assert_eq!((counts["inbox"], counts["stack:people"], counts["screener"]), (2, 1, 1), "counts");
+        assert_eq!((counts["inbox"], counts["stack:people"]), (3, 2), "counts");
 
         let mut pinned = s.message(&Id::from_string("2")).unwrap().unwrap();
         pinned.pinned = true;
         s.update_message(&pinned).unwrap();
-        assert_eq!(ids(s.messages(&q("inbox")).unwrap()), ["2", "1"], "pinned first");
+        assert_eq!(ids(s.messages(&q("inbox")).unwrap()), ["2", "1", "3"], "pinned first");
         s.put_message(&msg("2", "inbox", "Weekly digest", 2), "", "", None).unwrap();
         assert!(s.message(&Id::from_string("2")).unwrap().unwrap().pinned, "a sync keeps the pin");
-
-        assert_eq!(s.sender_verdict("Sam@x.com").unwrap(), None, "no verdict");
-        s.allow_if_new("sam@x.com").unwrap();
-        s.set_sender("spam@x.com", "block").unwrap();
-        s.allow_if_new("spam@x.com").unwrap();
-        assert_eq!(s.sender_verdict("spam@x.com").unwrap().as_deref(), Some("block"), "allow_if_new keeps a block");
 
         let o = Outgoing {
             id: "o1".into(),

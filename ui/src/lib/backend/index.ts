@@ -53,7 +53,6 @@ export interface Backend {
   mailUnsend(id: string): Promise<string | null>;
   mailOutbox(): Promise<OutboxItem[]>;
   mailSendNow(id: string): Promise<boolean>;
-  mailScreen(id: string, verdict: 'allow' | 'block'): Promise<void>;
   mailAttachment(id: string, index: number): Promise<void>;
   mailToTask(id: string): Promise<Item>;
   mailInvite(id: string, answer: 'yes' | 'maybe' | 'no'): Promise<Item | null>;

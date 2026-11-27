@@ -4,7 +4,8 @@ test('inbox, stacks, counts and reading', async ({ app }) => {
   await nav(app, 'Mail');
   await expect(app.locator('.mlist-h h2')).toHaveText('All inboxes');
   await expect(app.locator('.rail .nav .badge')).toBeVisible();
-  await expect(app.locator('.msg', { hasText: 'Alex Rivera' })).toHaveCount(0);
+  // A new sender's first email goes straight to the inbox.
+  await expect(app.locator('.msg', { hasText: 'Alex Rivera' })).toHaveCount(1);
   await app.locator('.fold.sub', { hasText: 'Newsletters' }).click();
   await expect(app.locator('.msg')).toHaveCount(1);
   await app.locator('.fold', { hasText: 'All inboxes' }).click();
@@ -137,17 +138,6 @@ test('snooze puts the email on the calendar and hides it', async ({ app }) => {
   await expect(app.locator('.msg', { hasText: 'Lunch on Friday?' })).toHaveCount(1);
   await nav(app, 'Calendar');
   await expect(app.locator('.ev', { hasText: 'Email: Lunch on Friday?' })).toBeVisible();
-});
-
-test('the screener allows and blocks new senders', async ({ app }) => {
-  await nav(app, 'Mail');
-  await app.locator('.fold', { hasText: 'New senders' }).click();
-  await app.locator('.msg', { hasText: 'Alex Rivera' }).click();
-  await expect(app.locator('.banner')).toContainText('First email from alex.rivera@newmail.example');
-  await app.getByRole('button', { name: 'Allow' }).click();
-  await expect(app.locator('.toast:not([inert])')).toContainText('can reach your inbox');
-  await app.locator('.fold', { hasText: 'All inboxes' }).click();
-  await expect(app.locator('.msg', { hasText: 'Alex Rivera' })).toHaveCount(1);
 });
 
 test('attachments, suggestions and email to task', async ({ app }) => {

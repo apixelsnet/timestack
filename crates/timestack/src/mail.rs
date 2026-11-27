@@ -1,9 +1,9 @@
 //! Mail accounts in the app: IMAP sync of the standard folders, the
-//! screener, notifications for new mail, actions sent to the server, the
+//! notifications for new mail, actions sent to the server, the
 //! outbox (Undo send, Send later) and IDLE watchers.
 //!
 //! Feature doc: docs/features/14-mail-accounts-and-reading.md, 15-mail-writing.md,
-//! 16-mail-organizing.md, 18-screener.md, 19-attachments.md
+//! 16-mail-organizing.md, 19-attachments.md
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -198,7 +198,6 @@ fn message_from(
         pinned: false,
         muted: false,
         stack,
-        screened: false,
         snoozed: None,
         tasked: false,
         attachments: p.attachments.clone(),
@@ -224,12 +223,11 @@ pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, Stri
         .saturating_sub(jiff::Span::new().days(offline_days(app)))
         .strftime("%d-%b-%Y")
         .to_string();
-    let screener_on = settings(app).get("screener").and_then(|v| v.as_bool()).unwrap_or(true);
     let mut total = 0;
     let mut fresh_inbox: Vec<Message> = Vec::new();
     for role in ROLES {
         let Some(f) = all.iter().find(|f| f.role == role) else { continue };
-        let result = sync_folder(app, account, &mut conn, &f.path, role, &since, screener_on).await;
+        let result = sync_folder(app, account, &mut conn, &f.path, role, &since).await;
         match result {
             Ok((n, fresh)) => {
                 total += n;
@@ -247,44 +245,12 @@ pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, Stri
     Ok(total)
 }
 
-/// What to do with an incoming message.
-enum Intake {
-    /// Store it, then apply these server actions (from rules).
-    Keep(Box<Message>, Vec<String>),
-    /// From a blocked sender: to Trash, not stored.
-    Blocked,
-}
-
-/// The screener, rules and automatic replies for an incoming message.
-fn intake(
-    app: &AppHandle,
-    account: &Account,
-    mut m: Message,
-    p: &Parsed,
-    role: &str,
-    first: bool,
-    screener_on: bool,
-) -> Result<Intake, String> {
-    match role {
-        "sent" => with_store(app, |s| {
-            for c in m.to.iter().chain(&m.cc) {
-                s.allow_if_new(&c.address)?;
-            }
-            Ok(())
-        })?,
-        "inbox" if first => with_store(app, |s| s.allow_if_new(&m.from.address))?,
-        "inbox" => {
-            let verdict = with_store(app, |s| s.sender_verdict(&m.from.address))?;
-            if verdict.as_deref() == Some("block") {
-                return Ok(Intake::Blocked);
-            }
-            m.screened = screener_on && verdict.is_none() && !account.sends_from(&m.from.address);
-            auto_reply(app, account, &m, p);
-        }
-        _ => {}
-    }
+/// Rules and automatic replies for an incoming message: the message to
+/// store, and the server actions its rules ask for.
+fn intake(app: &AppHandle, account: &Account, mut m: Message, p: &Parsed, role: &str) -> (Box<Message>, Vec<String>) {
     let mut actions = Vec::new();
-    if role == "inbox" && !m.screened {
+    if role == "inbox" {
+        auto_reply(app, account, &m, p);
         let rules: Vec<rules::Rule> =
             settings(app).get("mailRules").and_then(|r| serde_json::from_value(r.clone()).ok()).unwrap_or_default();
         let (acts, stack, mute) = rules::apply(&rules, &m);
@@ -294,7 +260,7 @@ fn intake(
         m.muted |= mute;
         actions = acts;
     }
-    Ok(Intake::Keep(Box::new(m), actions))
+    (Box::new(m), actions)
 }
 
 static PENDING: Mutex<Vec<(Id, String)>> = Mutex::new(Vec::new());
@@ -369,7 +335,6 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
     let token = crate::providers::access_token(app, account).await?;
     let c = gmail::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
     let key = format!("gmail:{}", account.id);
-    let screener_on = settings(app).get("screener").and_then(serde_json::Value::as_bool).unwrap_or(true);
     let stored = with_store(app, |s| s.meta(&key))?;
     let changes = match &stored {
         Some(h) => c.history(h).await.map_err(|e| e.to_string())?,
@@ -396,18 +361,12 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
         let Some(p) = parse::parse(&raw) else { continue };
         let role = g.folder();
         let (m, html) = message_from(account, role, gid, gid.clone(), &p, !g.unread(), g.starred());
-        match intake(app, account, m, &p, role, first, screener_on)? {
-            Intake::Blocked => {
-                let _ = c.trash(gid).await;
-            }
-            Intake::Keep(m, actions) => {
-                let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(&raw)))?;
-                if role == "inbox" && !first {
-                    fresh.push(saved);
-                }
-                pending_actions(app, &m.id, actions);
-            }
+        let (m, actions) = intake(app, account, m, &p, role);
+        let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(&raw)))?;
+        if role == "inbox" && !first {
+            fresh.push(saved);
         }
+        pending_actions(app, &m.id, actions);
     }
     for gid in &deleted {
         with_store(app, |s| s.delete_message(&local(gid)))?;
@@ -432,7 +391,6 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
 pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = crate::providers::access_token(app, account).await?;
     let c = graph::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
-    let screener_on = settings(app).get("screener").and_then(serde_json::Value::as_bool).unwrap_or(true);
     let (_, since) = mail_since(app);
     let local = |oid: &str| Id::from_string(item_id(&CalendarId::new(account.id.as_str()), oid));
     let mut total = 0;
@@ -464,18 +422,12 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
             let Ok(raw) = c.mime(&ms.id).await else { continue };
             let Some(p) = parse::parse(&raw) else { continue };
             let (m, html) = message_from(account, role, &ms.id, ms.id.clone(), &p, ms.is_read, ms.flagged());
-            match intake(app, account, m, &p, role, first, screener_on)? {
-                Intake::Blocked => {
-                    let _ = c.move_to(&ms.id, "deleteditems").await;
-                }
-                Intake::Keep(m, actions) => {
-                    let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(&raw)))?;
-                    if role == "inbox" && !first {
-                        fresh.push(saved);
-                    }
-                    pending_actions(app, &m.id, actions);
-                }
+            let (m, actions) = intake(app, account, m, &p, role);
+            let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(&raw)))?;
+            if role == "inbox" && !first {
+                fresh.push(saved);
             }
+            pending_actions(app, &m.id, actions);
         }
         with_store(app, |s| s.set_meta(&key, Some(&delta.link)))?;
     }
@@ -491,7 +443,6 @@ async fn sync_folder(
     path: &str,
     role: &str,
     since: &str,
-    screener_on: bool,
 ) -> Result<(usize, Vec<Message>), String> {
     let key = format!("imap:{}:{path}", account.id);
     let validity = conn.select(path).await.map_err(|e| e.to_string())?;
@@ -523,21 +474,12 @@ async fn sync_folder(
             let Some(p) = parse::parse(raw) else { continue };
             let (m, html) =
                 message_from(account, role, &format!("{path}/{}", f.uid), format!("{path}\n{}", f.uid), &p, f.seen, f.flagged);
-            match intake(app, account, m, &p, role, first, screener_on)? {
-                Intake::Blocked => {
-                    if let Some(trash) = path_of(app, account, "trash") {
-                        let _ = conn.move_to(f.uid, &trash).await;
-                        conn.select(path).await.map_err(|e| e.to_string())?;
-                    }
-                }
-                Intake::Keep(m, actions) => {
-                    let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(raw)))?;
-                    if role == "inbox" && !first {
-                        fresh.push(saved);
-                    }
-                    pending_actions(app, &m.id, actions);
-                }
+            let (m, actions) = intake(app, account, m, &p, role);
+            let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(raw)))?;
+            if role == "inbox" && !first {
+                fresh.push(saved);
             }
+            pending_actions(app, &m.id, actions);
         }
     }
     with_store(app, |s| s.set_meta(&key, Some(&format!("{validity}|{last}"))))?;
@@ -595,7 +537,7 @@ fn notify_new(app: &AppHandle, account: &Account, fresh: &[Message]) {
     if agent.quiet && timestack_core::reminders::in_quiet(minute, agent.quiet_from, agent.quiet_to) {
         return;
     }
-    for m in fresh.iter().filter(|m| m.unread && !m.screened && !m.muted).take(3) {
+    for m in fresh.iter().filter(|m| m.unread && !m.muted).take(3) {
         if rule == "Important people only" && m.stack != timestack_core::mail::Stack::People {
             continue;
         }
@@ -949,10 +891,7 @@ pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String
                 "unread" => m.unread = true,
                 "star" => m.starred = true,
                 "unstar" => m.starred = false,
-                "archive" | "trash" | "spam" | "inbox" => {
-                    m.folder = act.to_owned();
-                    m.screened = false;
-                }
+                "archive" | "trash" | "spam" | "inbox" => m.folder = act.to_owned(),
                 "pin" => m.pinned = true,
                 "unpin" => m.pinned = false,
                 "mute" => m.muted = true,
@@ -971,31 +910,6 @@ pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String
         }
     }
     Ok(())
-}
-
-/// Allows or blocks the sender of a screened message.
-pub async fn screen(app: &AppHandle, id: &Id, verdict: &str) -> Result<(), String> {
-    let m = with_store(app, |s| s.message(id))?.ok_or_else(|| "That email is gone.".to_owned())?;
-    with_store(app, |s| s.set_sender(&m.from.address, if verdict == "allow" { "allow" } else { "block" }))?;
-    let same: Vec<Message> = with_store(app, |s| {
-        s.messages(&timestack_store::MailQuery { folder: "screener".into(), limit: 1000, ..Default::default() })
-    })?
-    .into_iter()
-    .filter(|x| x.from.address == m.from.address)
-    .collect();
-    if verdict == "allow" {
-        with_store(app, |s| {
-            for mut x in same.clone() {
-                x.screened = false;
-                s.update_message(&x)?;
-            }
-            Ok(())
-        })?;
-        Ok(())
-    } else {
-        let ids: Vec<Id> = same.into_iter().map(|x| x.id).collect();
-        action(app, &ids, "trash").await
-    }
 }
 
 /// Read, star and folder changes for Gmail and Outlook mail.
@@ -1042,10 +956,7 @@ fn apply_local(app: &AppHandle, mut m: Message, act: &str) -> Result<(), String>
         "unread" => m.unread = true,
         "star" => m.starred = true,
         "unstar" => m.starred = false,
-        folder => {
-            m.folder = folder.to_owned();
-            m.screened = false;
-        }
+        folder => m.folder = folder.to_owned(),
     }
     with_store(app, |s| s.update_message(&m)).map(|_| ())
 }
