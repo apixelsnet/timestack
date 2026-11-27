@@ -14,6 +14,7 @@ pub mod item;
 pub mod mail;
 pub mod mirror;
 pub mod net;
+pub mod progress;
 pub mod quickadd;
 pub mod recur;
 pub mod reminders;
@@ -26,6 +27,7 @@ pub use account::{Account, AccountKind};
 pub use color::Color;
 pub use id::Id;
 pub use item::{Calendar, CalendarId, Countdown, Habit, Icon, Item, ItemKind, Remote, Source};
+pub use progress::{DoneTask, FocusSession};
 pub use space::{HourRange, Preset, Schedule, Space, SpaceId};
 
 /// Milliseconds since the Unix epoch, for `updated` times and IDs.

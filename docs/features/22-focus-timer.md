@@ -13,3 +13,7 @@ Code: `startFocus`, `endFocus`, `focusMinutesThisWeek`, `focusStreak` in `ui/src
 - 25, 50 or 90 minutes on a task or anything; pause, +5 minutes, stop. Minutes are kept per day in the window's storage and count toward wins.
 
 Not verified: keeping focus minutes in the database.
+
+## Result (2026-11-26) — kept in the database
+Code: `FocusSession` (`crates/timestack-core/src/progress.rs`), `put_focus` and `focus_sessions` in the store, `endFocus` in `ui/src/lib/state.svelte.ts`. Each run is a record in the database (and in backups) instead of a day total in the window's storage; earlier day totals move in once. Details in [37-progress.md](37-progress.md).
+Verified: store test; e2e (a session kept after a reload, old totals moved once).

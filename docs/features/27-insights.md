@@ -18,3 +18,7 @@ Not verified: a week with real provider data.
 ## Result (2026-11-25) — without goals
 Code: `ui/src/lib/insights.ts` (no `goal` per space), `ui/src/views/Insights.svelte`. Balance shows planned and done per space, with no goal line; the Weekly review says "Work: 7 h 30 m planned, 6 h done." for each space with planned time. Insights now fills the window width (it shrank to its content before).
 Verified: e2e unit test and the sample week; the page in Chromium at 1100 px.
+
+## Result (2026-11-26) — mosaic, records and milestones
+Code: `ui/src/views/Insights.svelte`, `ui/src/lib/progress.ts`. Below the weekly review: the Mosaic, Records and Milestones (each can be turned off in Settings › Progress); the focus streak counts rest days. Details in [37-progress.md](37-progress.md).
+Verified: e2e on the sample's history; screenshots in light and dark.

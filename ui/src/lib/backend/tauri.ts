@@ -29,6 +29,8 @@ export function tauriBackend(): Backend {
     deleteHabit: (id) => invoke('delete_habit', { id }),
     saveCountdown: (countdown) => invoke('save_countdown', { countdown }),
     deleteCountdown: (id) => invoke('delete_countdown', { id }),
+    saveFocus: (session) => invoke('save_focus', { session }),
+    doneTasks: () => invoke('done_tasks'),
     openLink: (url) => invoke('open_link', { url }),
     openUrl: (url) => invoke('open_url', { url }),
     openDataFolder: () => invoke('open_data_folder'),

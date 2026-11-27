@@ -1,12 +1,14 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import Ring from '../components/Ring.svelte';
+  import Companion from '../components/Companion.svelte';
   import {
     app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, endFocus, settingsChanged,
-    habitWeek, habitStreak, logHabit, planHabit, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
+    habitWeek, habitStreaks, logHabit, planHabit, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
+    celebrating, saveUi, refresh, toast, toastMore, cheer, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
-  import type { Item } from '../lib/types';
+  import type { Habit, Item } from '../lib/types';
   import { backend } from '../lib/backend';
   import { flip, rise, fade, check } from '../lib/motion';
 
@@ -70,6 +72,40 @@
   const tasksDoneWeek = $derived(app.items.filter((it) => it.kind === 'task' && it.done && it.date >= ws && it.date <= app.today).length);
   const eventsDone = $derived(weekItems.filter((it) => it.date < app.today || (it.date === app.today && (it.end ?? 0) <= app.now)).length);
 
+  // Closing the day (docs/features/37-progress.md): from the chosen time, what got done and the open tasks to move.
+  const closeAt = $derived(app.settings.progress && /^\d{2}:\d{2}$/.test(app.settings.dayClose) ? Number(app.settings.dayClose.slice(0, 2)) * 60 + Number(app.settings.dayClose.slice(3)) : null);
+  const closing = $derived(closeAt !== null && app.now >= closeAt && app.dayClosed !== app.today);
+  const tomorrow = $derived(addKey(app.today, 1));
+  const firstTomorrow = $derived(app.items.filter((it) => it.date === tomorrow && it.start !== null && it.kind !== 'task' && visible(it)).sort((a, b) => (a.start ?? 0) - (b.start ?? 0))[0]);
+  const habitsToday = $derived(habits.filter((h) => h.done.includes(app.today)).length);
+  let moving = $state(false);
+  function closeDay() { app.dayClosed = app.today; saveUi(); }
+  async function moveOpen() {
+    moving = true;
+    const n = openTasks.length;
+    try {
+      for (const x of openTasks) await backend.saveItem($state.snapshot({ ...x, date: tomorrow }));
+      await refresh();
+      toast(`Moved ${n === 1 ? '1 task' : `${n} tasks`} to tomorrow.`);
+    } catch (e) { fail(e); } finally { moving = false; }
+  }
+
+  // The ring fills: a short pulse and a word, once a day, when everything left today is done.
+  let wasFull: boolean | null = null;
+  let pulse = $state(false);
+  let cheered = '';
+  $effect(() => {
+    const full = total > 0 && done === total;
+    if (wasFull === false && full && cheered !== app.today) cheer();
+    if (wasFull === false && full && cheered !== app.today && celebrating()) {
+      cheered = app.today;
+      pulse = true;
+      setTimeout(() => (pulse = false), 900);
+      toastMore('Everything for today is done.');
+    }
+    wasFull = full;
+  });
+
   // AI (docs/features/31-ai.md)
   let question = $state('');
   let answer = $state('');
@@ -77,6 +113,11 @@
   async function ask(q: string) {
     asking = true;
     try { const a = await aiRun(q.trim() ? 'ask' : 'brief', null, () => backend.aiPlans(q)); if (a) answer = a; } catch (e) { fail(e); } finally { asking = false; }
+  }
+  /** "3-week streak", with the best one too once it is longer (progress features on). */
+  function streakText(h: Habit) {
+    const s = habitStreaks(h), unit = h.perWeek >= 7 ? 'day' : 'week';
+    return `${s.current}-${unit} streak${app.settings.progress && s.best > s.current ? ` · best ${s.best}` : ''}`;
   }
   async function addHabit() {
     const id = (await newItem({})).id;
@@ -98,10 +139,27 @@
         {#each allDay as a (a.id)}<span>{a.title}</span>{/each}
       </div>
     </div>
-    <div class="ring"><Ring p={total ? done / total : 0} /><div class="lbl"><div><b>{done}/{total}</b><span>done</span></div></div></div>
+    {#if companionKind()}<div class="pal"><Companion kind={companionKind() ?? 'cat'} pose={companionPose()} scale={5} stage={companionStage()} color={companionColor()} /></div>{/if}
+    <div class="ring" class:pulse><Ring p={total ? done / total : 0} /><div class="lbl"><div><b>{done}/{total}</b><span>done</span></div></div></div>
   </div>
 
   <div class="col">
+    {#if closing}
+      <div class="card dayclose" role="region" aria-label="Close the day" in:rise={{ y: -6 }}>
+        <h3><Icon name="sun" size={15} />Close the day<span class="grow"></span><button class="btn ghost sm" onclick={closeDay}>Done for today</button></h3>
+        <div class="wins">
+          <div class="win"><b>{tasks.filter((x) => x.done).length}</b><span>tasks done</span></div>
+          <div class="win"><b>{fmtDur(app.focusLog[app.today] ?? 0)}</b><span>focus time</span></div>
+          <div class="win"><b>{habitsToday}</b><span>{habitsToday === 1 ? 'habit' : 'habits'} logged</span></div>
+          <div class="win"><b>{timed.filter((it) => it.kind !== 'task' && (it.end ?? 0) <= app.now).length}</b><span>events behind you</span></div>
+        </div>
+        <div class="dcfoot">
+          {#if openTasks.length}<span>{openTasks.length === 1 ? 'One task is' : `${openTasks.length} tasks are`} still open.</span><button class="btn sm" disabled={moving} onclick={moveOpen}>Move to tomorrow</button>
+          {:else}<span>No open tasks left today.</span>{/if}
+        </div>
+        <p class="note">{firstTomorrow ? `Tomorrow starts at ${t(firstTomorrow.start ?? 0)} with ${firstTomorrow.title}.` : 'Nothing at a set time tomorrow.'}</p>
+      </div>
+    {/if}
     {#if next}
       {@const sp = spaceOf(next)}
       {@const mins = (next.start ?? 0) - app.now}
@@ -190,10 +248,10 @@
       {#each habits as h (h.id)}
         {@const n = habitWeek(h)}{@const daily = h.perWeek >= 7}{@const today = h.done.includes(app.today)}
         {#if daily}
-          <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Done today: {h.title}" onclick={() => logHabit(h)}>{#if today}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button><div class="hn"><b>{h.title}</b><span>Every day · {habitStreak(h)}-day streak</span></div><button class="btn ghost sm" onclick={() => (app.dialog = { kind: 'habit', habit: { ...h, done: [...h.done] } })}>Edit</button></div>
+          <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Done today: {h.title}" onclick={() => logHabit(h)}>{#if today}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button><div class="hn"><b>{h.title}</b><span>Every day · {streakText(h)}</span></div><button class="btn ghost sm" onclick={() => (app.dialog = { kind: 'habit', habit: { ...h, done: [...h.done] } })}>Edit</button></div>
         {:else}
           <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Log {h.title} today" onclick={() => logHabit(h)}>{#if today}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button>
-            <div class="hn"><b>{h.title}</b><span><span class="hdots">{#each Array.from({ length: h.perWeek }, (_, i) => i) as i (i)}<i class={i < n ? 'on' : ''}></i>{/each}</span>{n} of {h.perWeek} this week · {habitStreak(h)}-week streak</span></div>
+            <div class="hn"><b>{h.title}</b><span><span class="hdots">{#each Array.from({ length: h.perWeek }, (_, i) => i) as i (i)}<i class={i < n ? 'on' : ''}></i>{/each}</span>{n} of {h.perWeek} this week · {streakText(h)}</span></div>
             {#if n >= h.perWeek}<small class="cmuted">Done this week</small>{:else}<button class="btn sm" onclick={() => planHabit(h)}>Plan</button>{/if}</div>
         {/if}
       {:else}<p class="empty" style="padding:12px">“Gym 3 times a week”: name it, and TimeStack finds the time.</p>{/each}

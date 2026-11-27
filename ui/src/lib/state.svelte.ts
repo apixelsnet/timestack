@@ -2,10 +2,12 @@
 // this keeps what is on screen and asks the backend for the rest.
 // Feature doc: docs/features/03-window-shell.md
 import { backend } from './backend';
-import { defaultSettings, type Account, type Calendar, type Countdown, type DraftIn, type Habit, type Item, type MailBody, type Message, type Nav, type Settings, type Space } from './types';
-import { addKey, daysBetween, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
+import { defaultSettings, type Account, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type Nav, type Settings, type Space } from './types';
+import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
+import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
+import { sproutStage, type Pose } from './companion';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
@@ -58,7 +60,17 @@ class AppState {
   update = $state<import('./types').UpdateOffer | null>(null);
   aiPreview = $state<{ kind: string; text: string; resolve: (ok: boolean) => void } | null>(null);
   focus = $state({ on: false, paused: false, total: 1500, left: 1500, label: '' });
-  focusLog = $state<Record<string, number>>({});
+  /** Every focus session; minutes per day are worked out from them (docs/features/37-progress.md). */
+  focusSessions = $state<FocusSession[]>([]);
+  focusLog = $derived(focusByDay(this.focusSessions));
+  /** Every checked-off task; read after the first paint, for records, milestones and the mosaic. */
+  doneTasks = $state<DoneTask[]>([]);
+  /** Done tasks are read and the milestones seen so far are known. */
+  progressReady = $state(false);
+  /** The day Today's day close was put away. */
+  dayClosed = $state('');
+  /** The companion is celebrating something that just happened. */
+  cheering = $state(false);
   mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[] });
   compose = $state<(DraftIn & { title: string }) | null>(null);
 }
@@ -107,6 +119,12 @@ export function toast(msg: string, opt: { action?: string; fn?: () => void } = {
   app.toast = { msg, ...opt, n: Date.now() };
   toastTimer = setTimeout(() => { app.toast = null; }, 4500);
 }
+/** A progress message: joins the one just shown (such as the day being done and a record) instead of replacing it. */
+export function toastMore(msg: string) {
+  const t = app.toast;
+  if (t && !t.action && Date.now() - t.n < 1500 && !t.msg.includes(msg)) toast(`${t.msg} ${msg}`);
+  else toast(msg);
+}
 export function fail(e: unknown) { toast(typeof e === 'string' ? e : e instanceof Error ? e.message : 'Something went wrong.'); }
 
 // ------------------------------------------------------------ loading
@@ -124,9 +142,11 @@ export async function load() {
     app.calendars = b.calendars;
     app.habits = b.habits;
     app.countdowns = b.countdowns;
+    app.focusSessions = b.focus ?? [];
     app.accounts = b.accounts;
     app.providers = b.providers;
     restoreUi();
+    await carryFocusLog();
     app.nav = app.settings.startView;
     if (app.settings.calView !== 'last') app.cal.view = app.settings.calView;
     applyLook();
@@ -141,6 +161,7 @@ export async function load() {
   backend.onUpdate((offer) => { app.update = offer; });
     backend.onMail((ev, detail) => { if (ev === 'sent') { toast('Sent.'); void loadMail(); } else toast(`Not sent yet: ${detail} It tries again in a minute.`); });
     void loadMail();
+    void loadProgress();
     setInterval(tick, 20_000);
   } catch (e) {
     app.error = typeof e === 'string' ? e : e instanceof Error ? e.message : 'TimeStack could not read its data.';
@@ -153,11 +174,34 @@ function restoreUi() {
     if (typeof s.space === 'string' && (s.space === 'all' || spaceById(s.space))) app.space = s.space;
     if (['day', 'week', 'month', 'agenda'].includes(s.view)) app.cal.view = s.view;
     if (typeof s.section === 'string') app.section = s.section;
-    if (s.focusLog && typeof s.focusLog === 'object') app.focusLog = s.focusLog;
+    if (s.focusLog && typeof s.focusLog === 'object') oldFocusLog = s.focusLog;
+    if (typeof s.dayClosed === 'string') app.dayClosed = s.dayClosed;
   } catch { /* first start */ }
 }
 export function saveUi() {
-  try { localStorage.setItem(UI_KEY, JSON.stringify({ space: app.space, view: app.cal.view, section: app.section, focusLog: app.focusLog })); } catch { /* ignore */ }
+  try { localStorage.setItem(UI_KEY, JSON.stringify({ space: app.space, view: app.cal.view, section: app.section, dayClosed: app.dayClosed })); } catch { /* ignore */ }
+}
+
+/** Focus minutes per day that earlier versions kept in the window's storage. */
+let oldFocusLog: Record<string, number> | null = null;
+/** Moves the window's old focus day totals into the database, once. */
+async function carryFocusLog() {
+  const old = oldFocusLog;
+  oldFocusLog = null;
+  if (!old) return;
+  if (!app.focusSessions.length) {
+    // Never in the way of starting: on a failure the old minutes stay in the
+    // window's storage, and a day's total is at most the day.
+    try {
+      for (const [date, minutes] of Object.entries(old).sort()) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof minutes !== 'number' || !(minutes > 0)) continue;
+        const f: FocusSession = { id: await backend.newId(), date, start: null, minutes: Math.min(1440, Math.round(minutes)), label: '', space: null, finished: false };
+        await backend.saveFocus(f);
+        app.focusSessions.push(f);
+      }
+    } catch { return; }
+  }
+  saveUi();
 }
 
 function tick() {
@@ -194,6 +238,7 @@ export async function reloadData() {
   app.spaces = b.spaces;
   app.habits = b.habits;
   app.countdowns = b.countdowns;
+  app.focusSessions = b.focus ?? [];
   if (!savePending) app.settings = { ...defaultSettings(), ...b.settings, keys: { ...defaultSettings().keys, ...(b.settings.keys ?? {}) } };
   if (app.space !== 'all' && !app.spaces.some((s) => s.id === app.space)) { app.space = 'all'; saveUi(); }
   applyLook();
@@ -277,7 +322,89 @@ export async function deleteItem(it: Item, all = false) {
     else toast(`Deleted “${it.title}”.`, { action: 'Undo', fn: () => { void saveItem(it); } });
   } catch (e) { fail(e); }
 }
-export async function toggleDone(it: Item) { await saveItem({ ...it, done: !it.done }); }
+export async function toggleDone(it: Item) {
+  const before = progressNow();
+  const saved = await saveItem({ ...it, done: !it.done });
+  if (!saved || it.kind !== 'task' || !app.progressReady) return;
+  try { app.doneTasks = await backend.doneTasks(); } catch { return; }
+  if (!it.done) { const news = progressNews(before); if (news) toastMore(news); }
+}
+
+// ------------------------------------------------------------ progress (docs/features/37-progress.md)
+export const celebrating = () => app.settings.progress && app.settings.celebrate;
+
+let cheerTimer: ReturnType<typeof setTimeout> | undefined;
+/** The companion jumps for a few seconds: a focus session ran to the end, the day is done, a milestone, a record. */
+export function cheer() {
+  app.cheering = true;
+  clearTimeout(cheerTimer);
+  cheerTimer = setTimeout(() => { app.cheering = false; }, 4000);
+}
+/** The companion that shows, if any: progress features on and one picked. */
+export const companionKind = () => (app.settings.progress && app.settings.companion !== 'off' ? app.settings.companion : null);
+/** What the companion does now: celebrates, focuses with the timer, naps when the day is closed or nothing is done yet, or idles. */
+export function companionPose(): Pose {
+  if (app.cheering) return 'celebrate';
+  if (app.focus.on) return 'focus';
+  if (app.dayClosed === app.today) return 'rest';
+  const did = (app.focusLog[app.today] ?? 0) > 0
+    || app.habits.some((h) => h.done.includes(app.today))
+    || app.items.some((it) => it.kind === 'task' && it.done && it.date === app.today);
+  return did ? 'idle' : 'rest';
+}
+/** Sprout's stage, from all focus time. */
+export const companionStage = () => sproutStage(app.focusSessions.reduce((a, s) => a + s.minutes, 0) / 60);
+/** Bit's color: the space that is showing, or the accent in All. */
+export const companionColor = () => (app.space === 'all' ? 'var(--accent)' : `var(--sp-${app.space})`);
+const showRecords = () => app.settings.progress && app.settings.records;
+export function progressIn(): ProgressIn {
+  return {
+    sessions: app.focusSessions, tasks: app.doneTasks, habits: app.habits, today: app.today, weekStart: app.settings.weekStart, rest: restDays(),
+    taskSpace: (t) => t.space ?? calById(t.calendar)?.space ?? '',
+  };
+}
+/** Reads the done tasks after the first paint; the first time ever, the milestones already earned count as seen. */
+export async function loadProgress() {
+  try { app.doneTasks = await backend.doneTasks(); } catch { return; }
+  if (app.settings.milestonesSeen === null) {
+    app.settings.milestonesSeen = milestones(progressIn()).filter((m) => m.earned).map((m) => m.id);
+    settingsChanged();
+  }
+  app.progressReady = true;
+}
+type Snap = { records: Map<string, number>; earned: Set<string> };
+function progressNow(): Snap | null {
+  if (!app.progressReady || !showRecords()) return null;
+  const x = progressIn();
+  return { records: new Map(records(x).map((r) => [r.id, r.value])), earned: new Set(milestones(x).filter((m) => m.earned).map((m) => m.id)) };
+}
+export function fmtUnit(v: number, unit: Unit): string {
+  const n = Math.round(v * 10) / 10;
+  switch (unit) {
+    case 'min': return fmtDur(Math.round(v));
+    case 'hours': return `${n} ${n === 1 ? 'hour' : 'hours'}`;
+    case 'days': return `${n} ${n === 1 ? 'day' : 'days'}`;
+    case 'weeks': return `${n} ${n === 1 ? 'week' : 'weeks'}`;
+    case 'tasks': return `${n} ${n === 1 ? 'task' : 'tasks'}`;
+    case 'sessions': return `${n} ${n === 1 ? 'session' : 'sessions'}`;
+  }
+}
+/** What a change brought: a milestone first, else a record beaten (never a first one). Marks the milestone seen. */
+function progressNews(before: Snap | null): string | null {
+  if (!before || !showRecords()) return null;
+  const x = progressIn();
+  const seen = app.settings.milestonesSeen ?? [];
+  const fresh = milestones(x).filter((m) => m.earned && !before.earned.has(m.id) && !seen.includes(m.id));
+  if (fresh.length) {
+    app.settings.milestonesSeen = [...seen, ...fresh.map((m) => m.id)];
+    settingsChanged();
+    cheer();
+    return `Milestone: ${fresh[fresh.length - 1].name}.`;
+  }
+  const beat = records(x).find((r) => (before.records.get(r.id) ?? 0) > 0 && r.value > (before.records.get(r.id) ?? 0));
+  if (beat) cheer();
+  return beat ? `New record: ${beat.name.charAt(0).toLowerCase()}${beat.name.slice(1)}, ${fmtUnit(beat.value, beat.unit)}.` : null;
+}
 export function openItem(id: string) {
   const it = app.items.find((i) => i.id === id);
   app.nav = 'calendar';
@@ -314,7 +441,9 @@ export async function planTask(task: Item, from: number) {
 
 // ------------------------------------------------------------ focus timer (docs/features/22-focus-timer.md)
 let focusTimer: ReturnType<typeof setInterval> | undefined;
+let focusStart = 0;
 export function startFocus(min: number, label: string) {
+  focusStart = app.now;
   Object.assign(app.focus, { on: true, paused: false, total: min * 60, left: min * 60, label });
   clearInterval(focusTimer);
   focusTimer = setInterval(() => {
@@ -324,23 +453,33 @@ export function startFocus(min: number, label: string) {
   }, 1000);
   toast(`Focus for ${min} minutes${label ? `: ${label}` : ''}.`);
 }
-export function endFocus(finished: boolean) {
+export async function endFocus(finished: boolean) {
   clearInterval(focusTimer);
   const mins = Math.round((app.focus.total - Math.max(app.focus.left, 0)) / 60);
   app.focus.on = false;
-  app.focusLog[app.today] = (app.focusLog[app.today] ?? 0) + mins;
-  saveUi();
-  toast(finished ? `Focus done: ${Math.round(app.focus.total / 60)} minutes. Take a short break.` : `Focus stopped after ${mins} ${mins === 1 ? 'minute' : 'minutes'}. It counts toward today.`);
+  const msg = finished ? `Focus done: ${Math.round(app.focus.total / 60)} minutes. Take a short break.` : `Focus stopped after ${mins} ${mins === 1 ? 'minute' : 'minutes'}. It counts toward today.`;
+  if (mins <= 0) { toast(msg); return; }
+  // The space: the task's, when the timer was for one, or the space that is showing.
+  const task = app.focus.label ? app.items.find((it) => it.kind === 'task' && it.title === app.focus.label && it.date === app.today) : undefined;
+  const space = (task ? spaceOf(task) : '') || (app.space !== 'all' ? app.space : '') || null;
+  const before = progressNow();
+  try {
+    const f: FocusSession = { id: await backend.newId(), date: app.today, start: focusStart, minutes: mins, label: app.focus.label, space, finished };
+    await backend.saveFocus(f);
+    app.focusSessions.push(f);
+  } catch (e) { fail(e); return; }
+  if (finished) cheer();
+  const news = progressNews(before);
+  toast(news ? `${msg} ${news}` : msg);
 }
 export function focusMinutesThisWeek() {
   const ws = weekStartKey(app.today);
   return Object.entries(app.focusLog).filter(([k]) => k >= ws && k <= app.today).reduce((a, [, v]) => a + v, 0) + (app.focus.on ? Math.round((app.focus.total - app.focus.left) / 60) : 0);
 }
+/** Rest days a month that keep streaks going; none when progress features are off. */
+export const restDays = () => (app.settings.progress ? app.settings.restDays : 0);
 export function focusStreak() {
-  let n = 0, k = app.today;
-  if (!(app.focusLog[k] > 0)) k = addKey(k, -1);
-  while (app.focusLog[k] > 0) { n++; k = addKey(k, -1); }
-  return n;
+  return dailyStreak(Object.keys(app.focusLog).filter((k) => app.focusLog[k] > 0), app.today, restDays()).current;
 }
 
 // ------------------------------------------------------------ habits and countdowns (docs/features/23-habits.md)
@@ -350,18 +489,20 @@ export async function saveHabit(h: Habit) {
   if (i >= 0) app.habits[i] = h; else app.habits.push(h);
 }
 export async function logHabit(h: Habit) {
-  const done = h.done.includes(app.today) ? h.done.filter((d) => d !== app.today) : [...h.done, app.today];
-  await saveHabit({ ...h, done }).catch(fail);
+  const adding = !h.done.includes(app.today);
+  const done = adding ? [...h.done, app.today] : h.done.filter((d) => d !== app.today);
+  const before = progressNow();
+  try { await saveHabit({ ...h, done }); } catch (e) { fail(e); return; }
+  if (!adding) return;
+  const news = progressNews(before);
+  const met = h.perWeek < 7 && habitWeek({ ...h, done }) === h.perWeek && celebrating();
+  if (met) cheer();
+  if (news || met) toast([met ? `${h.title}: done for this week.` : '', news ?? ''].filter(Boolean).join(' '));
 }
 export const habitWeek = (h: Habit) => { const ws = weekStartKey(app.today); return h.done.filter((d) => d >= ws && d < addKey(ws, 7)).length; };
-export function habitStreak(h: Habit): number {
-  if (h.perWeek >= 7) { let n = 0, k = h.done.includes(app.today) ? app.today : addKey(app.today, -1); while (h.done.includes(k)) { n++; k = addKey(k, -1); } return n; }
-  let n = 0, ws = addKey(weekStartKey(app.today), -7);
-  const count = (s: string) => h.done.filter((d) => d >= s && d < addKey(s, 7)).length;
-  if (count(weekStartKey(app.today)) >= h.perWeek) n++;
-  while (count(ws) >= h.perWeek && n < 520) { n++; ws = addKey(ws, -7); }
-  return n;
-}
+/** A habit's streak now and its best, in days for an every-day habit and in weeks otherwise. */
+export const habitStreaks = (h: Habit) => habitRun(h, app.today, app.settings.weekStart, restDays());
+export const habitStreak = (h: Habit): number => habitStreaks(h).current;
 /** The next free slot for a habit: today after now, then the coming days, 8:00 to 21:00. */
 export async function nextSlot(minutes: number): Promise<{ date: string; start: number } | null> {
   const items = await backend.itemsBetween(app.today, addKey(app.today, 6));
@@ -426,11 +567,14 @@ export async function mailDo(ids: string[], action: string, message?: string) {
     app.mail.sel = next?.id ?? null;
     app.mail.body = next ? await backend.mailBody(next.id) : null;
   }
+  const plainInbox = moving && app.mail.folder === 'inbox' && !app.mail.chips.length && !app.mail.q && app.mail.list.length > 0;
   try {
     await backend.mailAction(ids, action);
     await loadMail();
     const undo = { archive: 'inbox', trash: 'inbox', spam: 'inbox', star: 'unstar', pin: 'unpin', mute: 'unmute' }[action];
-    if (message) toast(message, undo ? { action: 'Undo', fn: () => { void backend.mailAction(ids, undo).then(loadMail); } } : {});
+    const cleared = plainInbox && app.mail.list.length === 0 && celebrating();
+    if (plainInbox && app.mail.list.length === 0) cheer();
+    if (message) toast(cleared ? `${message} Inbox empty.` : message, undo ? { action: 'Undo', fn: () => { void backend.mailAction(ids, undo).then(loadMail); } } : {});
   } catch (e) { fail(e); await loadMail(); }
 }
 

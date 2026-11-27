@@ -2,7 +2,7 @@
 // Feature doc: docs/features/03-window-shell.md
 
 export const SECTION_GROUPS: [string, [string, string, string][]][] = [
-  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and time', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell'], ['privacy', 'Privacy and security', 'lock']]],
+  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and time', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell'], ['progress', 'Progress', 'star'], ['privacy', 'Privacy and security', 'lock']]],
   ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person']]],
   ['Apps', [['calset', 'Calendar', 'cal'], ['mailset', 'Mail', 'inbox'], ['ai', 'AI', 'spark']]],
   ['Data', [['storage', 'Storage', 'disk'], ['backup', 'Backup and restore', 'backup'], ['import', 'Import', 'import']]],
@@ -19,6 +19,7 @@ export const SET_INDEX: [string, string][] = [
   ['Keyboard shortcuts', 'keys'], ['Command palette shortcut, Ctrl+K', 'keys'], ['Quick add shortcut', 'keys'],
   ['App lock, Windows Hello, PIN, fingerprint', 'privacy'], ['Lock now', 'privacy'], ['Lock after, away', 'privacy'], ['Encryption, database', 'privacy'],
   ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Quiet hours, do not disturb', 'notifications'], ['Sound', 'notifications'],
+  ['Progress features, motivation', 'progress'], ['Rest days, streaks', 'progress'], ['Records, personal bests', 'progress'], ['Milestones, badges', 'progress'], ['Mosaic', 'progress'], ['Close the day, end of day', 'progress'], ['Celebrations', 'progress'], ['Companion, pet, cat, flower, owl, blob', 'progress'],
   ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Show other spaces as busy', 'spaces'],
   ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'accounts'],
   ['Week starts on, first day', 'calset'], ['Calendar view', 'calset'], ['Default event length', 'calset'], ['Second time zone', 'calset'],

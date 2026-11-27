@@ -1,15 +1,16 @@
 <script lang="ts">
   // Insights: one week's hours per space, planned and done, focus,
   // meeting load, tasks, habits and a short review.
-  // Feature doc: docs/features/27-insights.md
+  // Feature docs: docs/features/27-insights.md; records, milestones and the mosaic: docs/features/37-progress.md
   import Icon from '../components/Icon.svelte';
-  import { app, spaceOf, weekStartKey, saveItem } from '../lib/state.svelte';
+  import { app, spaceOf, weekStartKey, saveItem, restDays, progressIn, fmtUnit, spaceById } from '../lib/state.svelte';
   import { addKey, parseKey, fmtDur, DOW, MON } from '../lib/time';
   import { weekInsights } from '../lib/insights';
+  import { records, milestones, tilesByDay, daySpace, GROUP_NAME, type Group, type Milestone, type Tile } from '../lib/progress';
 
   let offset = $state(0);
   const ws = $derived(addKey(weekStartKey(app.today), offset * 7));
-  const w = $derived(weekInsights({ items: app.items, spaces: app.spaces, habits: app.habits, focusLog: app.focusLog, spaceOf, weekStart: ws, today: app.today, now: app.now }));
+  const w = $derived(weekInsights({ items: app.items, spaces: app.spaces, habits: app.habits, focusLog: app.focusLog, spaceOf, weekStart: ws, today: app.today, now: app.now, rest: restDays() }));
   const label = (k: string) => { const d = parseKey(k); return `${MON[d.getMonth()]} ${d.getDate()}`; };
   const hrs = (min: number) => (min ? fmtDur(min) : '0 h');
   const maxSpace = $derived(Math.max(60, ...w.spaces.map((s) => s.planned)));
@@ -24,6 +25,39 @@
     out.push(w.focusTotal ? `${hrs(w.focusTotal)} of focus time.` : 'No focus time yet.');
     return out;
   });
+
+  // ---------------- progress (docs/features/37-progress.md)
+  const P = $derived(app.settings);
+  const showRecords = $derived(P.progress && P.records && app.progressReady);
+  const showMosaic = $derived(P.progress && P.mosaic && app.progressReady);
+  const pin = $derived(progressIn());
+  const recs = $derived(showRecords ? records(pin) : []);
+  const stones = $derived(showRecords ? milestones(pin) : []);
+  const GROUP_ICON: Record<Group, string> = { 'focus-hours': 'focus', 'focus-sessions': 'check', 'focus-streak': 'repeat', tasks: 'task', 'habit-weeks': 'star', 'habit-days': 'sun' };
+  /** Each group: the milestones earned, then the next one to aim for. */
+  const shelves = $derived((Object.keys(GROUP_NAME) as Group[]).map((g) => {
+    const all = stones.filter((m) => m.group === g);
+    return { g, earned: all.filter((m) => m.earned), next: all.find((m) => !m.earned) ?? null };
+  }).filter((x) => x.earned.length || x.next));
+  const longDay = (k: string) => { const d = parseKey(k); return `${MON[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
+  const earnedLabel = (m: Milestone) => `${m.name}, earned ${longDay(m.earned ?? '')}`;
+  const nextLabel = (m: Milestone) => `${Math.floor(m.have * 10) / 10} of ${fmtUnit(m.goal, m.unit)}`;
+
+  const tiles = $derived(showMosaic ? tilesByDay(pin) : new Map<string, Tile[]>());
+  const color = (space: string) => (spaceById(space) ? `var(--sp-${space})` : 'var(--accent)');
+  const tileCount = (l: Tile[], k: Tile['kind']) => l.filter((t) => t.kind === k).length;
+  const dayTitle = (k: string) => {
+    const l = tiles.get(k) ?? [], d = parseKey(k);
+    const parts: string[] = [];
+    for (const [kind, one, many] of [['focus', 'focus block', 'focus blocks'], ['task', 'task', 'tasks'], ['habit', 'habit', 'habits']] as const) {
+      const n = tileCount(l, kind);
+      if (n) parts.push(`${n} ${n === 1 ? one : many}`);
+    }
+    return `${DOW[d.getDay()]}, ${MON[d.getMonth()]} ${d.getDate()}: ${parts.length ? parts.join(', ') : 'nothing yet'}`;
+  };
+  /** 26 weeks up to the week shown, oldest first; days after today stay empty. */
+  const yearWeeks = $derived(Array.from({ length: 26 }, (_, i) => addKey(ws, (i - 25) * 7)));
+  const mosaicSpaces = $derived(app.spaces.filter((s) => [...tiles.values()].some((l) => l.some((t) => t.space === s.id))));
 </script>
 
 <div class="ins">
@@ -75,6 +109,52 @@
     <div class="card wide"><h3><Icon name="check" size={15} />Weekly review</h3>
       <ul class="rv">{#each review as r (r)}<li>{r}</li>{/each}</ul>
     </div>
+
+    {#if showMosaic}
+      <div class="card wide mosaic"><h3><Icon name="layers" size={15} />Mosaic</h3>
+        <p class="hint">A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.</p>
+        <div class="quilt" aria-label="This week’s tiles">
+          {#each w.days as d (d)}
+            {@const l = tiles.get(d) ?? []}
+            <div class="qcol" title={dayTitle(d)} data-day={d} data-tiles={l.length}>
+              <div class="qstack">{#each l.slice(0, 24) as t, i (i)}<i style="background:{color(t.space)}"></i>{/each}{#if l.length > 24}<small>+{l.length - 24}</small>{/if}</div>
+              <span>{DOW[parseKey(d).getDay()][0]}</span>
+            </div>
+          {/each}
+        </div>
+        <div class="year" role="img" aria-label="Half a year of days, each in the color of the space that had the most tiles">
+          {#each yearWeeks as wk (wk)}
+            <div class="ywk">{#each Array.from({ length: 7 }, (_, i) => addKey(wk, i)) as d (d)}
+              {@const l = d <= app.today ? tiles.get(d) ?? [] : []}
+              <i class:later={d > app.today} style={l.length ? `background:${color(daySpace(l))}` : ''} title={d <= app.today ? dayTitle(d) : ''}></i>
+            {/each}</div>
+          {/each}
+        </div>
+        {#if mosaicSpaces.length}<div class="key">{#each mosaicSpaces as s (s.id)}<span><i style="background:var(--sp-{s.id})"></i>{s.name}</span>{/each}</div>{/if}
+      </div>
+    {/if}
+
+    {#if showRecords}
+      <div class="card wide"><h3><Icon name="chart" size={15} />Records</h3>
+        <div class="recs">
+          {#each recs as r (r.id)}
+            <div class="rec" data-record={r.id}><span>{r.name}</span><b>{fmtUnit(r.value, r.unit)}</b><small>{r.when ? (r.week ? `Week of ${label(r.when)}` : label(r.when)) : ''}</small></div>
+          {:else}<p class="empty">Your bests show here as you focus, finish tasks and keep habits.</p>{/each}
+        </div>
+      </div>
+
+      <div class="card wide"><h3><Icon name="star" size={15} />Milestones</h3>
+        {#each shelves as sh (sh.g)}
+          <div class="shelf">
+            <span class="gname">{GROUP_NAME[sh.g]}</span>
+            <ul class="mstones">
+              {#each sh.earned as m (m.id)}<li class="mstone on" aria-label={earnedLabel(m)} title={earnedLabel(m)}><span class="medal"><Icon name={GROUP_ICON[sh.g]} size={18} /></span><b>{m.name}</b><small>{label(m.earned ?? '')}</small></li>{/each}
+              {#if sh.next}{@const m = sh.next}<li class="mstone" aria-label="Next: {m.name}, {nextLabel(m)}"><span class="medal"><Icon name={GROUP_ICON[sh.g]} size={18} /></span><b>{m.name}</b><small>{nextLabel(m)}</small></li>{/if}
+            </ul>
+          </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -114,4 +194,31 @@
   .hb{display:flex; justify-content:space-between; padding:4px 0; font-size:14px}
   .rv{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px; font-size:14px}
   .empty{color:var(--muted); font-size:13px; margin:0}
+
+  .hint{margin:0 0 12px; color:var(--muted); font-size:13px}
+  .quilt{display:grid; grid-template-columns:repeat(7, 1fr); gap:8px; margin-bottom:16px}
+  .qcol{display:flex; flex-direction:column; align-items:center; gap:4px}
+  .qstack{display:flex; flex-wrap:wrap-reverse; align-content:flex-start; gap:2px; width:46px; min-height:46px}
+  .qstack i{width:10px; height:10px; border-radius:2px}
+  .qstack small{font-size:11px; color:var(--muted)}
+  .qcol span{font-size:11px; color:var(--muted)}
+  .year{display:flex; gap:3px; overflow-x:auto; padding-bottom:4px}
+  .ywk{display:grid; grid-template-rows:repeat(7, 12px); gap:3px}
+  .ywk i{width:12px; height:12px; border-radius:2px; background:var(--sunken)}
+  .ywk i.later{background:transparent; border:1px dashed var(--line)}
+  .mosaic .key{margin:10px 0 0}
+  .recs{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); column-gap:32px}
+  .rec{display:grid; grid-template-columns:1fr auto; column-gap:12px; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px}
+  .rec b{text-align:right}
+  .rec small{grid-column:1 / -1; color:var(--muted); font-size:12px}
+  .shelf{display:grid; grid-template-columns:160px 1fr; gap:12px; padding:10px 0; border-bottom:1px solid var(--line)}
+  .shelf:last-child{border-bottom:0}
+  .gname{font-size:14px; font-weight:600; padding-top:10px}
+  .mstones{list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:8px}
+  .mstone{display:grid; grid-template-columns:40px auto; grid-template-rows:auto auto; column-gap:8px; align-items:center; padding:6px 10px 6px 6px; border-radius:8px; border:1px solid var(--line); min-width:180px}
+  .mstone .medal{grid-row:1 / 3; width:40px; height:40px; border-radius:8px; display:grid; place-items:center; background:var(--sunken); color:var(--muted); border:1px dashed var(--line-strong)}
+  .mstone.on .medal{background:var(--accent); color:var(--on-accent, #fff); border:0}
+  .mstone b{font-size:13px; font-weight:600}
+  .mstone small{font-size:12px; color:var(--muted)}
+  @media (max-width: 700px){ .shelf{grid-template-columns:1fr} .gname{padding-top:0} }
 </style>

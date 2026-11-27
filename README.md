@@ -42,7 +42,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | | |
 | --- | --- |
 | **Spaces** | Life, Work, Studio and your own, each with a name and a color; drag to reorder. Every calendar and mailbox belongs to a space. *(Settings › Spaces)* |
-| **Today** | A progress ring, what is up next, your day with free time, tasks, habits, countdowns, the week's balance and your wins. |
+| **Today** | A progress ring, what is up next, your day with free time, tasks, habits, countdowns, the week's balance, your wins, and a card to close the day. |
 | **Calendar** | Day, week, month and agenda views. Free time is drawn, overlapping events are stacked, drag to move or resize (the new time shows as you drag), a second time zone, repeating events. |
 | **Quick add in plain words** | `Lunch with Sam fri 12:30 1h #life`, `task call the bank fri`, `Tokyo dec 3 all day`. Press **N** in the window, or **Ctrl+Alt+Space** from any app. |
 | **Mail** | Gmail, Outlook and any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server): stacks, Screener, attachments, search, snooze onto the calendar, email to task, answering invitations, rules, unsubscribe, automatic replies, Undo send and Send later. |
@@ -50,6 +50,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | **Reminders** | Windows notifications with Join and Snooze, catch-up after sleep, quiet hours and a morning digest. *(Settings › Notifications)* |
 | **Focus, habits and countdowns** | A focus timer, habits with streaks planned into your free time, and countdowns to the days that matter. |
 | **Insights** | The week's hours per space, planned against done, focus time, meetings, overdue tasks and a weekly review. |
+| **Progress** | Your records, milestones you earn, a mosaic of tiles for what got done, streaks that allow rest days, closing the day, and a pixel companion to pick (a cat, a flower, a blob or an owl); only ever against your own past, and every part can be turned off. *(Settings › Progress)* |
 | **Copies in other calendars** | Keep a space's events in a calendar your phone can see, or show them as Busy in another calendar. Export any space as .ics. |
 | **Import** | Tasks from Google Tasks, Microsoft To Do and Todoist; .ics, .eml and .mbox files; Thunderbird accounts and Local Folders. |
 | **Encrypted backups** | To a folder or a shared folder on your home server, every day or week, and restore on a new PC. *(Settings › Backup and restore)* |
@@ -84,7 +85,7 @@ TimeStack does not yet have a Windows code-signing certificate. Choose **More in
 No. Updates replace only the program. TimeStack checks once a day and asks before installing (**Settings › About**).
 
 **I moved to a new PC. How do I get my things back?**
-Calendars and mail come back from their accounts by themselves. Sign in to your accounts again on the new PC and they come back. Import a settings file for your settings and spaces, and restore a backup for the events, tasks, habits and countdowns kept only in TimeStack (both in **Settings › Backup and restore**). The [setup guide](docs/SETUP.md#9-move-to-a-new-pc-or-use-two-pcs) shows how.
+Calendars and mail come back from their accounts by themselves. Sign in to your accounts again on the new PC and they come back. Import a settings file for your settings and spaces, and restore a backup for the events, tasks, habits, countdowns and focus sessions kept only in TimeStack (both in **Settings › Backup and restore**). The [setup guide](docs/SETUP.md#9-move-to-a-new-pc-or-use-two-pcs) shows how.
 
 **Why does Google or Microsoft sign-in say it is not set up?**
 Google and Microsoft sign-in need a client ID that is built into official releases. A build made without it still works with iCloud, Fastmail, CalDAV, IMAP and calendar links.

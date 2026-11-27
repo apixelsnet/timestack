@@ -23,3 +23,7 @@ Not verified: "Email that needs you" with real mail (14).
 ## Result (2026-11-25) — This week without goals
 Code: `ui/src/views/Today.svelte`. This week shows planned and done so far per space only; the Goals view and its rings are gone with the weekly goal (`balTab` is no longer a setting). With nothing planned it says "Nothing planned this week yet."
 Verified: e2e on the sample; the card in Chromium.
+
+## Result (2026-11-26) — close the day
+Code: `ui/src/views/Today.svelte`. From the time set in Settings › Progress (18:00 at first), a Close the day card leads the page: tasks done, focus time, habits logged and events behind you, Move to tomorrow for open tasks, and Done for today. The ring pulses once when everything is done. Details in [37-progress.md](37-progress.md).
+Verified: e2e at 23:30 on the sample.

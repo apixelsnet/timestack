@@ -11,7 +11,9 @@ use tauri::Manager;
 use timestack_calendar::{caldav, feed, ics, map};
 use timestack_core::quickadd::{self, QuickAdd};
 use timestack_core::settings::AgentSettings;
-use timestack_core::{Account, AccountKind, Calendar, CalendarId, Countdown, Habit, Id, Item, Space, SpaceId};
+use timestack_core::{
+    Account, AccountKind, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Id, Item, Space, SpaceId,
+};
 use timestack_store::Store;
 
 use crate::app::{self, AppState};
@@ -40,6 +42,8 @@ pub struct Bootstrap {
     calendars: Vec<Calendar>,
     habits: Vec<Habit>,
     countdowns: Vec<Countdown>,
+    /// Focus sessions, for Today's wins and streaks (docs/features/37-progress.md).
+    focus: Vec<FocusSession>,
     accounts: Vec<Account>,
     providers: serde_json::Value,
     db_bytes: i64,
@@ -62,6 +66,7 @@ pub fn bootstrap(state: tauri::State<'_, AppState>) -> Res<Bootstrap> {
         calendars: s.calendars().map_err(msg)?,
         habits: s.habits().map_err(msg)?,
         countdowns: s.countdowns().map_err(msg)?,
+        focus: s.focus_sessions().map_err(msg)?,
         accounts: s.accounts().map_err(msg)?,
         providers: crate::providers::available(),
         db_bytes: s.size_bytes().unwrap_or(0),
@@ -193,6 +198,18 @@ pub fn save_habit(state: tauri::State<'_, AppState>, habit: Habit) -> Res<()> {
 #[tauri::command]
 pub fn delete_habit(state: tauri::State<'_, AppState>, id: Id) -> Res<()> {
     store(&state)?.delete_habit(&id).map_err(msg)
+}
+
+/// Keeps one run of the focus timer (docs/features/37-progress.md).
+#[tauri::command]
+pub fn save_focus(state: tauri::State<'_, AppState>, session: FocusSession) -> Res<()> {
+    store(&state)?.put_focus(&session).map_err(msg)
+}
+
+/// Every checked-off task, for records, milestones and the mosaic.
+#[tauri::command]
+pub fn done_tasks(state: tauri::State<'_, AppState>) -> Res<Vec<DoneTask>> {
+    store(&state)?.done_tasks().map_err(msg)
 }
 
 #[tauri::command]

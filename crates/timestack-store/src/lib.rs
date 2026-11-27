@@ -24,7 +24,7 @@ use timestack_core::id::RandomError;
 use timestack_core::item::local_calendar;
 use timestack_core::recur::Rule;
 use timestack_core::space::default_spaces;
-use timestack_core::{Account, Calendar, CalendarId, Countdown, Habit, Id, Item, Space, SpaceId, now_ms};
+use timestack_core::{Account, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Id, Item, Space, SpaceId, now_ms};
 
 /// What can go wrong with the database.
 #[derive(Debug, thiserror::Error)]
@@ -63,6 +63,7 @@ enum Kind {
     Habit,
     Countdown,
     Account,
+    Focus,
 }
 
 impl Kind {
@@ -73,6 +74,7 @@ impl Kind {
             Self::Habit => "habit",
             Self::Countdown => "countdown",
             Self::Account => "account",
+            Self::Focus => "focus",
         }
     }
 }
@@ -363,6 +365,44 @@ impl Store {
     /// When it does not exist or SQLite fails.
     pub fn delete_habit(&mut self, id: &Id) -> Result<()> {
         self.delete_record(Kind::Habit, id.as_str())
+    }
+
+    /// Focus sessions, oldest first (docs/features/37-progress.md).
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn focus_sessions(&self) -> Result<Vec<FocusSession>> {
+        let mut all: Vec<FocusSession> = self.records(Kind::Focus)?;
+        all.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.id.cmp(&b.id)));
+        Ok(all)
+    }
+
+    /// Adds or changes a focus session.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_focus(&mut self, session: &FocusSession) -> Result<()> {
+        self.put_record(Kind::Focus, session.id.as_str(), session)
+    }
+
+    /// Every task that was checked off: its day, space and calendar.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn done_tasks(&self) -> Result<Vec<DoneTask>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT date, space, calendar FROM items
+             WHERE deleted=0 AND kind='task' AND json_extract(data,'$.done')=1 ORDER BY date",
+        )?;
+        let rows =
+            stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (date, space, calendar) = row?;
+            let Ok(date) = date.parse::<Date>() else { continue };
+            out.push(DoneTask { date, space: space.map(SpaceId::new), calendar: CalendarId::new(calendar) });
+        }
+        Ok(out)
     }
 
     /// Countdowns, soonest first.
