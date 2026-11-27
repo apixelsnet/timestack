@@ -54,3 +54,9 @@ Code: `from` on `DraftIn` and `queue` in `crates/timestack/src/mail.rs`; From in
 
 Verified: e2e on the sample (From offers the other addresses; the sent email is from the chosen one); the remote build.
 Not verified: a reply from another address through a real server.
+
+## Result (2026-11-27) — the quote in a reply
+Code: `quotedBody` and `quote` in `ui/src/lib/state.svelte.ts`.
+- The composer is part of the window, not a sandboxed frame, so the quoted email is put in it safely: a text-only email and the sender's name are escaped, and while images are blocked for that email its remote images are left out and CSS backgrounds (`url(…)`) removed. The signature is escaped too.
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: a reply to the newsletter quotes its text without its remote image).

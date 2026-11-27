@@ -129,3 +129,16 @@ Code: `ui/src/components/Status.svelte`, `ui/src/lib/health.ts`, `stOk`, `stWait
 
 Verified: e2e on the sample (`ui/e2e/status.spec.ts`: every AI state, a check that no longer counts after the key or model changes, an account problem with its reason and the marks on Settings, backup, update and encryption marks); screenshots in Chromium, light and dark; `npm run check`.
 Not verified: the Windows build.
+
+## Result (2026-11-27) — reading views
+Code: "Conversations and the reading view" in `ui/src/styles/app.css`; the reader in `ui/src/views/Mail.svelte`; `ui/src/components/MailFrame.svelte`. Design canvas: the private artifact "TimeStack mail reading view".
+- Settings › Mail › **Reading view** picks one of three; **Stacked** is the default.
+- Every view shares one header for an open email: a 36 px avatar in the account's space color, the sender (or You, with the name and address it went from) in 600 weight, the address in `--faint`, a muted To line, and the date in `--faint`. A folded email is one line: 28 px avatar, the sender in a 140 px column, the start of the text muted with an ellipsis, the day.
+- **Stacked**: no boxes. Emails sit on the pane, divided by 1 px `--line` rules; the text is indented 48 px under the sender. Reply, Reply all and Forward are 32 px ghost icon buttons in the header. In the dark theme a simple email takes the window's own text and link colors on its background; a 32 px ghost **sun** button shows it on white, as sent.
+- **Cards**: each email on an 8 px-corner `--surface` card with a 1 px `--line` border, 8 px apart; the text on a white 4 px-corner sheet; Reply, Reply all and Forward as small standard buttons under it.
+- **Chat**: bubbles with 8 px corners, at most 70 % of the pane (640 px); the person's own on the right in `--accent` with `--on-accent` text, others on the left in `--sunken` with a 28 px avatar; a centered 12 px `--faint` day line between days. Under a bubble: sender and time in 11.5 px `--faint`, then Reply, Reply all, Forward and Open as email, shown on hover or keyboard focus (always under the open email). Open as email widens the bubble's column to the email on white.
+- An email laid out by its sender (tables, its own backgrounds) is always on white, as sent, in every view and theme, with no sun button.
+- "N more emails" (`.convo-more`) is a dashed `--line-strong` 8 px row with accent 600 text (a plain ruled row in Stacked). Show quoted text (`.quotebtn`) is a 4 px-corner bordered 12 px button with a bold "•••".
+- Hover `--sunken`, pressed `--line`; the chat actions fade in 83 ms. Solid colors only.
+
+Verified: screenshots in Chromium on the sample, every view in light and dark, single email and conversation, and the designed newsletter in the dark theme.

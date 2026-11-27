@@ -142,9 +142,6 @@ pub struct Message {
     /// Its stack in the inbox.
     #[serde(default)]
     pub stack: Stack,
-    /// The first email from a new sender, waiting in the Screener.
-    #[serde(default)]
-    pub screened: bool,
     /// Hidden until this time, Unix milliseconds.
     #[serde(default)]
     pub snoozed: Option<i64>,

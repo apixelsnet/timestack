@@ -266,7 +266,7 @@ fn hot_queries_use_their_indexes() {
     assert!(list.contains("messages_list") && !list.contains("TEMP B-TREE"), "mail page without a sort: {list}");
     let counts = plan(
         &s,
-        "SELECT CASE WHEN folder='inbox' AND screened=1 THEN 'screener' ELSE folder END, stack, COUNT(*) FROM messages
+        "SELECT folder, stack, COUNT(*) FROM messages INDEXED BY messages_unread
          WHERE unread=1 AND muted=0 AND (snoozed IS NULL OR snoozed<=0) GROUP BY 1, 2",
     );
     assert!(counts.contains("messages_unread"), "unread counts from unread rows: {counts}");

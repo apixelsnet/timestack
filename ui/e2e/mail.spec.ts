@@ -4,7 +4,8 @@ test('inbox, stacks, counts and reading', async ({ app }) => {
   await nav(app, 'Mail');
   await expect(app.locator('.mlist-h h2')).toHaveText('All inboxes');
   await expect(app.locator('.rail .nav .badge')).toBeVisible();
-  await expect(app.locator('.msg', { hasText: 'Alex Rivera' })).toHaveCount(0);
+  // A new sender's first email goes straight to the inbox.
+  await expect(app.locator('.msg', { hasText: 'Alex Rivera' })).toHaveCount(1);
   await app.locator('.fold.sub', { hasText: 'Newsletters' }).click();
   await expect(app.locator('.msg')).toHaveCount(1);
   await app.locator('.fold', { hasText: 'All inboxes' }).click();
@@ -14,12 +15,100 @@ test('inbox, stacks, counts and reading', async ({ app }) => {
   await expect(app.locator('.mread h2')).toHaveText('Lunch on Friday?');
   await expect(lunch).not.toHaveClass(/unread/);
   await expect(app.locator('.paper iframe')).toBeVisible();
-  await expect(app.locator('.thread-old', { hasText: 'Sam, lunch next week?' })).toBeVisible();
-  // The earlier email is in Sent, not in this list: it still opens, and the thread leads back.
-  await app.locator('.thread-old', { hasText: 'Sam, lunch next week?' }).click();
-  await expect(app.locator('.mread h2')).toHaveText('Lunch next week');
-  await app.locator('.thread-old', { hasText: 'Are you free for lunch' }).click();
+  // The earlier email, in Sent and not in this list, is part of the conversation and opens in place.
+  await expect(app.locator('.convo-row')).toHaveCount(1);
+  await expect(app.locator('.convo-row')).toContainText('YouSam, lunch next week?');
+  await app.locator('.convo-row').click();
+  const earlier = app.locator('.convo-msg:not(.cur)');
+  await expect(earlier.locator('button.convo-who')).toHaveAttribute('aria-expanded', 'true');
+  await expect(earlier.frameLocator('iframe').locator('body')).toContainText('Sam, lunch next week? Ana');
   await expect(app.locator('.mread h2')).toHaveText('Lunch on Friday?');
+  await earlier.locator('button.convo-who').click();
+  await expect(app.locator('.convo-msg:not(.cur)')).toHaveCount(0);
+  await expect(app.locator('.convo-row')).toHaveCount(1);
+});
+
+test('a long conversation shows on one page: the first email, how many more, the latest in full, quotes folded', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'Archive' }).click();
+  await app.locator('.msg', { hasText: 'Booked for March 12' }).click();
+  await expect(app.locator('.convo-bar')).toContainText('6 emails in this conversation');
+  // First email, "2 more emails", then the two before the open one.
+  await expect(app.locator('.convo-stacked')).toBeVisible();
+  await expect(app.locator('.convo-row')).toHaveCount(3);
+  await expect(app.locator('.convo-row').first()).toContainText('can you look for a venue');
+  await expect(app.locator('.convo-more')).toHaveText('2 more emails');
+  // The open email shows its own words; the email it quotes waits behind Show quoted text.
+  const body = app.locator('.convo-msg.cur .paper iframe').contentFrame().locator('body');
+  await expect(body).toContainText('Booked for March 12 and 13.');
+  await expect(body.locator('.gmail_quote_container')).toBeHidden();
+  await app.getByRole('button', { name: 'Show quoted text' }).click();
+  await expect(body.locator('.gmail_quote_container')).toBeVisible();
+  await expect(body).toContainText('Great, please book those days.');
+  await app.getByRole('button', { name: 'Hide quoted text' }).click();
+  await expect(body.locator('.gmail_quote_container')).toBeHidden();
+
+  await app.locator('.convo-more').click();
+  await expect(app.locator('.convo-row')).toHaveCount(5);
+  await app.getByRole('button', { name: 'Expand all' }).click();
+  await expect(app.locator('button.convo-who[aria-expanded="true"]')).toHaveCount(5);
+  const second = app.locator('.convo-msg').nth(1);
+  await expect(second.frameLocator('iframe').locator('body')).toContainText('Lakeside Lodge or the Harbor Center');
+  await expect(second.frameLocator('iframe').locator('.gmail_quote_container')).toBeHidden();
+  // Reply from an earlier email quotes that email.
+  await second.getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(app.locator('.compose')).toBeVisible();
+  await app.locator('.compose').getByRole('button', { name: 'Close' }).click();
+  await app.getByRole('button', { name: 'Collapse all' }).click();
+  await expect(app.locator('.convo-msg:not(.cur)')).toHaveCount(0);
+});
+
+test('Reading view: cards and chat show the same conversation; stacked follows the dark theme, designed email stays as sent', async ({ app }) => {
+  // Cards: each email on a card with Reply, Reply all and Forward under it.
+  await settings(app, 'Mail');
+  await expect(app.getByLabel('Reading view')).toHaveValue('stacked');
+  await app.getByLabel('Reading view').selectOption('cards');
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'Archive' }).click();
+  await app.locator('.msg', { hasText: 'Booked for March 12' }).click();
+  await expect(app.locator('.convo-cards .convo-row')).toHaveCount(3);
+  await expect(app.locator('.convo-msg.cur .convo-foot').getByRole('button')).toHaveText(['Reply', 'Reply all', 'Forward']);
+  // Chat: bubbles, the person's own on the right, without the quoted email.
+  await settings(app, 'Mail');
+  await app.getByLabel('Reading view').selectOption('chat');
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'Booked for March 12' }).click();
+  await expect(app.locator('.convo-chat .cv-bubble')).toHaveCount(4);
+  await expect(app.locator('.cv-msg.me')).toHaveCount(2);
+  await expect(app.locator('.cv-msg.cur .cv-bubble')).toHaveText('Booked for March 12 and 13. See you there.');
+  await app.locator('.cv-msg.cur').getByRole('button', { name: 'Open as email' }).click();
+  await expect(app.locator('.cv-msg.cur .paper iframe')).toBeVisible();
+  await expect(app.locator('.convo-more')).toHaveText('2 more emails');
+
+  // Stacked in the dark theme: a simple email takes the window's colors, and the sun button shows it on white.
+  await settings(app, 'Mail');
+  await app.getByLabel('Reading view').selectOption('stacked');
+  await app.emulateMedia({ colorScheme: 'dark' });
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'All inboxes' }).click();
+  await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
+  const cur = app.locator('.convo-msg.cur');
+  await expect(cur.locator('.paper.plain')).toHaveCount(1);
+  await cur.getByRole('button', { name: 'Show on white, as sent' }).click();
+  await expect(cur.locator('.paper.plain')).toHaveCount(0);
+  await expect(cur.locator('.paper')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  // A designed email (its own tables and colors) stays on white in the dark theme, with no sun button.
+  await app.locator('.msg', { hasText: 'This week in Rust' }).click();
+  await expect(cur.locator('.paper')).toHaveCount(1);
+  await expect(cur.locator('.paper.plain')).toHaveCount(0);
+  await expect(cur.locator('.paper')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(cur.getByRole('button', { name: 'Show on white, as sent' })).toHaveCount(0);
+  await expect(cur.frameLocator('iframe').locator('td').first()).toHaveCSS('background-color', 'rgb(27, 58, 92)');
+  // In the light theme every email is on white, as sent.
+  await app.emulateMedia({ colorScheme: 'light' });
+  await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
+  await expect(app.locator('.convo-msg.cur .paper')).toHaveCount(1);
+  await expect(app.locator('.convo-msg.cur .paper.plain')).toHaveCount(0);
 });
 
 test('archive with undo, star, pin and mute', async ({ app }) => {
@@ -49,17 +138,6 @@ test('snooze puts the email on the calendar and hides it', async ({ app }) => {
   await expect(app.locator('.msg', { hasText: 'Lunch on Friday?' })).toHaveCount(1);
   await nav(app, 'Calendar');
   await expect(app.locator('.ev', { hasText: 'Email: Lunch on Friday?' })).toBeVisible();
-});
-
-test('the screener allows and blocks new senders', async ({ app }) => {
-  await nav(app, 'Mail');
-  await app.locator('.fold', { hasText: 'Screener' }).click();
-  await app.locator('.msg', { hasText: 'Alex Rivera' }).click();
-  await expect(app.locator('.banner')).toContainText('First email from alex.rivera@newmail.example');
-  await app.getByRole('button', { name: 'Allow' }).click();
-  await expect(app.locator('.toast:not([inert])')).toContainText('can reach your inbox');
-  await app.locator('.fold', { hasText: 'All inboxes' }).click();
-  await expect(app.locator('.msg', { hasText: 'Alex Rivera' })).toHaveCount(1);
 });
 
 test('attachments, suggestions and email to task', async ({ app }) => {
@@ -261,6 +339,18 @@ test('an invitation is accepted, then shows as on the calendar', async ({ app })
   await expect(app.locator('.banner')).toContainText('On your calendar');
   await app.locator('.banner').getByRole('button', { name: 'Show' }).click();
   await expect(app.locator('.detail h4')).toHaveText('Roadmap review');
+});
+
+test('a reply quotes the email without its blocked remote images', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'This week in Rust' }).click();
+  await expect(app.locator('.imgbar')).toBeVisible();
+  await app.locator('.mread-bar').getByRole('button', { name: 'Reply', exact: true }).click();
+  const body = app.locator('#cBody');
+  await expect(body).toContainText('Ten links you should read this week.');
+  // The quote is in the window itself, so a remote image there would load: it is left out while images are blocked.
+  await expect(body.locator('img')).toHaveCount(0);
+  await expect(body).toContainText('The Weekly Rust wrote:');
 });
 
 test('unsubscribe archives the newsletter', async ({ app }) => {

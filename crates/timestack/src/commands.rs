@@ -469,11 +469,6 @@ pub fn mail_send_now(app: tauri::AppHandle, id: String) -> Res<bool> {
     crate::mail::send_now(&app, &id)
 }
 
-#[tauri::command]
-pub async fn mail_screen(app: tauri::AppHandle, id: Id, verdict: String) -> Res<()> {
-    crate::mail::screen(&app, &id, &verdict).await
-}
-
 /// Saves an attachment to the data folder and opens it.
 #[tauri::command]
 pub fn mail_attachment(state: tauri::State<'_, AppState>, id: Id, index: usize) -> Res<()> {
@@ -491,7 +486,31 @@ pub fn mail_attachment(state: tauri::State<'_, AppState>, id: Id, index: usize) 
     std::fs::create_dir_all(&dir).map_err(msg)?;
     let path = dir.join(safe.trim_start_matches('.'));
     std::fs::write(&path, bytes).map_err(msg)?;
+    // Marked as downloaded from the internet, as a browser does, so SmartScreen and Office's
+    // Protected View check it; the file stays usable if the mark cannot be written.
+    #[cfg(windows)]
+    let _ = std::fs::write(format!("{}:Zone.Identifier", path.display()), "[ZoneTransfer]\r\nZoneId=3\r\n");
+    // A file that runs code is shown in its folder, never started by a click in an email.
+    if runs_code(&safe) {
+        tauri_plugin_opener::reveal_item_in_dir(&path).map_err(msg)?;
+        return Err(format!(
+            "{safe} can run programs on this PC, so TimeStack shows it in its folder instead of opening it. Open it only if you trust the sender."
+        ));
+    }
     tauri_plugin_opener::open_path(path.display().to_string(), None::<&str>).map_err(msg)
+}
+
+/// Whether a file name's type runs code or changes the system when opened: programs,
+/// scripts, installers, shortcuts, disk images and the like.
+fn runs_code(name: &str) -> bool {
+    const TYPES: [&str; 4] = [
+        "exe com scr pif bat cmd ps1 psm1 psd1 vbs vbe js jse wsf wsh hta",
+        "msi msp mst msix msixbundle appx appxbundle appinstaller application",
+        "lnk url website reg cpl inf scf jar gadget chm iso img vhd vhdx xll",
+        "settingcontent-ms library-ms search-ms diagcab msc sys dll ocx",
+    ];
+    let lower = name.trim_end_matches(['.', ' ']).to_lowercase();
+    lower.rsplit_once('.').is_some_and(|(_, ext)| TYPES.iter().flat_map(|l| l.split_whitespace()).any(|t| t == ext))
 }
 
 /// Makes a task from an email, for today.
@@ -826,4 +845,21 @@ pub fn export_settings(app: tauri::AppHandle) -> Res<String> {
 #[tauri::command]
 pub fn import_settings(app: tauri::AppHandle, text: String) -> Res<crate::settings_io::Imported> {
     crate::settings_io::import(&app, &text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::runs_code;
+
+    #[test]
+    fn programs_in_attachments_are_not_opened() {
+        for name in
+            ["invoice.pdf.exe", "setup.MSI", "run.js", "notes.hta", "link.lnk", "x.ps1", "disk.iso", "a.exe. ", "page.url"]
+        {
+            assert!(runs_code(name), "{name}");
+        }
+        for name in ["report.pdf", "q4.xlsx", "photo.jpg", "notes.txt", "archive.zip", "noextension"] {
+            assert!(!runs_code(name), "{name}");
+        }
+    }
 }

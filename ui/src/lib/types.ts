@@ -52,7 +52,7 @@ export type Stack = 'people' | 'plans' | 'updates' | 'newsletters' | 'receipts';
 export interface Message {
   id: string; account: string; folder: string; remote: string; thread: string; messageId: string;
   from: Contact; to: Contact[]; cc: Contact[]; subject: string; snippet: string; date: number;
-  unread: boolean; starred: boolean; pinned: boolean; muted: boolean; stack: Stack; screened: boolean;
+  unread: boolean; starred: boolean; pinned: boolean; muted: boolean; stack: Stack;
   snoozed: number | null; tasked: boolean; attachments: Attachment[]; unsubscribe: string | null; images: boolean;
   suggestion: Suggestion | null; needsReply: boolean; inReplyTo: string;
 }
@@ -169,9 +169,10 @@ export interface Settings {
   sound: boolean;
   mailNotify: Record<string, string>;
   blockImages: boolean;
+  /** How an email and its conversation show: stacked on one page (the default), as cards, or as chat bubbles. */
+  mailView: 'stacked' | 'cards' | 'chat';
   undoSecs: number;
   markRead: string;
-  screener: boolean;
   busyOthers: boolean;
   aiOn: boolean;
   aiProvider: string;
@@ -254,7 +255,7 @@ export function defaultSettings(): Settings {
     theme: 'system', accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
-    quietTo: 7, sound: true, mailNotify: {}, blockImages: true, undoSecs: 10, markRead: 'When opened', screener: true,
+    quietTo: 7, sound: true, mailNotify: {}, blockImages: true, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiOpening: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,

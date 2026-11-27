@@ -320,11 +320,6 @@ button{cursor:pointer}
 .mread-bar{display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--surface)}
 .mread-scroll{flex:1; overflow:auto; padding:18px 22px 22px; display:flex; flex-direction:column; gap:12px; min-height:0}
 .mread h2{margin:0; font-family:var(--font-display); font-size:23px; letter-spacing:-.5px; line-height:1.2; font-weight:600; text-wrap:balance}
-.mhead{display:flex; gap:12px; align-items:center}
-.mhead .who{min-width:0; flex:1}
-.mhead .who b{font-size:13.5px}
-.mhead .who div{font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.mhead .tm{font-size:12px; color:var(--faint); white-space:nowrap}
 .banner{border-radius:8px; padding:12px 14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; border:1px solid color-mix(in srgb, var(--c) 30%, transparent); background:color-mix(in srgb, var(--c) 9%, var(--surface))}
 .banner .ic{width:34px; height:34px; border-radius:4px; display:grid; place-items:center; background:var(--c); color:var(--on-color); flex:none}
 .banner .tx{flex:1; min-width:180px}
@@ -333,13 +328,66 @@ button{cursor:pointer}
 .banner.warn{--c:var(--danger)}
 .banner.assist{--c:var(--accent); background:var(--surface)}
 .banner.assist .ic{background:var(--accent)}
-.thread-old{border:1px solid var(--line); border-radius:4px; background:var(--surface); padding:9px 12px; font-size:12.5px; display:flex; gap:10px; align-items:baseline; text-align:left; width:100%}
-.thread-old b{white-space:nowrap}
-.thread-old span{color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1}
-.thread-old.open{flex-direction:column; align-items:stretch}
-.thread-old.open span{white-space:normal}
 .paper{border-radius:8px; overflow:hidden; border:1px solid var(--line); background:#FFFFFF; min-height:320px; display:flex}
 .paper iframe{border:0; width:100%; min-height:420px; flex:1; background:#FFFFFF}
+/* Conversations and the reading view (docs/features/14-mail-accounts-and-reading.md): stacked (the default), cards or chat. */
+.convo-bar{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--muted); flex:none}
+.convo-bar span{flex:1}
+.convo{display:flex; flex-direction:column; flex:none}
+.convo .av{flex:none}
+.convo-row{border:0; background:transparent; color:inherit; font:inherit; padding:9px 8px; font-size:12.5px; display:flex; gap:12px; align-items:center; text-align:left; width:100%}
+.convo-row .av{width:28px; height:28px; font-size:11px}
+.convo-row b{width:140px; flex:none; font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.convo-row .tsnip{color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0}
+.convo-row small{color:var(--faint); white-space:nowrap; font-size:12px}
+.convo-msg{display:flex; flex-direction:column; gap:10px}
+.convo-head{display:flex; align-items:flex-start; gap:6px}
+.convo-who{flex:1; min-width:0; display:flex; align-items:center; gap:12px; border:0; background:transparent; padding:0; text-align:left; color:inherit; font:inherit}
+.convo-who .av{width:36px; height:36px; font-size:13px}
+.convo-who .who{min-width:0; display:flex; flex-direction:column}
+.convo-who .nm{font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.convo-who .nm b{font-weight:600}
+.convo-who .nm small{color:var(--faint); font-size:12px}
+.convo-who .to{font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.convo-head .tm{font-size:12px; color:var(--faint); white-space:nowrap; padding:9px 4px 0 0}
+.convo-body{display:flex; flex-direction:column; gap:8px; min-width:0}
+.convo-more{border:1px dashed var(--line-strong); border-radius:8px; background:transparent; padding:7px 12px; font-size:12.5px; color:var(--accent); font-weight:600; text-align:center}
+.paper.short{min-height:0}
+.paper.short iframe{min-height:0}
+.paper.plain{background:transparent; border:0; border-radius:0; min-height:0}
+.paper.plain iframe{background:transparent; min-height:0}
+.quotebtn{align-self:flex-start; border:1px solid var(--line); background:var(--surface); border-radius:4px; padding:2px 10px; font-size:12px; color:var(--muted); display:inline-flex; gap:8px; align-items:center}
+.quotebtn span{letter-spacing:1px; font-weight:700}
+/* Stacked: one surface, emails divided by lines; text indented under the sender. */
+.convo-stacked{border-top:1px solid var(--line)}
+.convo-stacked > *{border-bottom:1px solid var(--line)}
+.convo-stacked .convo-msg{padding:14px 8px 18px}
+.convo-stacked .convo-body{margin-left:48px}
+.convo-stacked .convo-more{border:0; border-bottom:1px solid var(--line); border-radius:0; padding:9px 12px}
+/* Cards: each email on an 8 px card, its text on white. */
+.convo-cards{gap:8px}
+.convo-cards .convo-row,.convo-cards .convo-msg{border:1px solid var(--line); border-radius:8px; background:var(--surface)}
+.convo-cards .convo-row{padding:10px 14px}
+.convo-cards .convo-msg{padding:14px 14px 0}
+.convo-cards .convo-body .paper{border-radius:4px}
+.convo-foot{display:flex; gap:8px; flex-wrap:wrap; padding:2px 0 14px}
+/* Chat: bubbles, the person's own on the right in the accent color. */
+.convo-chat{gap:10px}
+.cv-day{align-self:center; font-size:12px; color:var(--faint); padding-top:4px}
+.cv-msg{display:flex; gap:10px; align-self:flex-start; max-width:min(70%, 640px)}
+.cv-msg.me{align-self:flex-end}
+.cv-msg:has(.paper){max-width:100%; align-self:stretch}
+.cv-msg .av{width:28px; height:28px; font-size:11px}
+.cv-col{display:flex; flex-direction:column; gap:4px; min-width:0; flex:1}
+.cv-msg.me .cv-col{align-items:flex-end}
+.cv-bubble{padding:10px 14px; border-radius:8px; background:var(--sunken); color:var(--fg); font-size:14px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere}
+.cv-msg.me .cv-bubble{background:var(--accent); color:var(--on-accent)}
+.cv-meta{display:flex; align-items:center; gap:2px; font-size:11.5px; color:var(--faint); flex-wrap:wrap}
+.cv-meta > span{margin-right:6px}
+.cv-col .paper{align-self:stretch}
+/* Actions under a bubble show on hover or keyboard focus; under the open email they always show. */
+.cv-msg:not(.cur) .cv-meta .btn{opacity:0; transition:opacity var(--t-fast) linear}
+.cv-msg:hover .cv-meta .btn,.cv-msg:focus-within .cv-meta .btn{opacity:1}
 .imgbar{display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--muted); background:var(--sunken); border-radius:4px; padding:8px 12px}
 .atts{display:flex; gap:8px; flex-wrap:wrap}
 .att{display:inline-flex; gap:8px; align-items:center; border:1px solid var(--line); border-radius:4px; padding:7px 10px; background:var(--surface); font-size:12.5px; font-weight:600}
@@ -794,7 +842,7 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
   .cal .box svg{transition:opacity var(--t-fast) linear, transform var(--t-normal) var(--ease-in)}
   .cal input:not(:checked)+.box svg{transform:scale(.5)}
   /* hover and press colors change quickly instead of snapping */
-  :is(.btn,.seg button,.chip,.spc,.fold,.lens,.msg,.ci,.tl-card,.task,.menu button,.ag-it,.mc,.dh,.cal,.cal .box,.syncst,.cmdbtn,.ctools button,.thread-old,.att,.freeblk,.collapse-btn,.toast button,.task .box,.hbox,.search,.qreply,.cf,.sinput,.sname,.ssig){transition-property:background-color,border-color,color,box-shadow; transition-duration:var(--t-fast); transition-timing-function:linear}
+  :is(.btn,.seg button,.chip,.spc,.fold,.lens,.msg,.ci,.tl-card,.task,.menu button,.ag-it,.mc,.dh,.cal,.cal .box,.syncst,.cmdbtn,.ctools button,.convo-row,.convo-who,.convo-more,.quotebtn,.att,.freeblk,.collapse-btn,.toast button,.task .box,.hbox,.search,.qreply,.cf,.sinput,.sname,.ssig){transition-property:background-color,border-color,color,box-shadow; transition-duration:var(--t-fast); transition-timing-function:linear}
 }
 @keyframes view-in{from{opacity:0; transform:translateY(12px)}}
 @keyframes fade-in{from{opacity:0}}
@@ -837,8 +885,8 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .chip:active{background:var(--line)}
 :is(.fold,.lens,.ci,.task,.menu button,.snav button,.ag-it,.mc,.dh,.cal,.syncst,.ctools button,.tl-card,.msg):active{background:var(--line)}
 .nav:active{background:var(--line)}
-.thread-old:hover,.att:hover,.collapse-btn:hover{background:var(--sunken)}
-.thread-old:active,.att:active,.collapse-btn:active{background:var(--line)}
+.att:hover,.collapse-btn:hover,.convo-row:hover,button.convo-who:hover,.convo-more:hover,.quotebtn:hover{background:var(--sunken)}
+.att:active,.collapse-btn:active,.convo-row:active,button.convo-who:active,.convo-more:active,.quotebtn:active{background:var(--line)}
 .cmdbtn:active{background:var(--sunken)}
 .toast button:hover{background:color-mix(in srgb, var(--on-ink) 12%, transparent)}
 .ev:active:not(.busy){filter:brightness(.94)}

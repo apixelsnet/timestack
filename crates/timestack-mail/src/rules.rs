@@ -82,7 +82,6 @@ mod tests {
             pinned: false,
             muted: false,
             stack: Stack::People,
-            screened: false,
             snoozed: None,
             tasked: false,
             attachments: vec![],

@@ -7,12 +7,13 @@ import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
 
-const KEY = 'timestack-sample-v1';
+// Raised when the sample mail or events change, so a browser that kept older sample data gets the new one.
+const KEY = 'timestack-sample-v3';
 const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; senders: Record<string, string>; seq: number }
+interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -69,7 +70,6 @@ function seed(): Db {
     ],
     mail: sampleMail(),
     outbox: [],
-    senders: {},
     items,
     focus,
     doneLog,
@@ -113,7 +113,7 @@ function sampleModel(st: AiSet) { const p = st.aiProvider ?? 'anthropic'; return
 const sampleBackup: { password: string; files: { path: string; name: string; bytes: number; at: number }[]; data: Record<string, string> } = { password: '', files: [], data: {} };
 
 function load(): Db {
-  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], senders: {}, focus: [], doneLog: [], ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
+  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], focus: [], doneLog: [], ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
   return seed();
 }
 
@@ -306,11 +306,11 @@ export function sampleBackend(): Backend {
     },
     mailList: async (q) => {
       const now = Date.now(), words = q.query.toLowerCase().split(/\s+/).filter(Boolean);
-      const inboxVisible = (m: SampleMail) => m.folder === 'inbox' && !m.screened && !(m.snoozed && m.snoozed > now);
+      const inboxVisible = (m: SampleMail) => m.folder === 'inbox' && !(m.snoozed && m.snoozed > now);
       return db.mail.filter((m) => {
         const f = q.folder;
-        const inFolder = f === '' ? true : f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6) : f === 'screener' ? m.folder === 'inbox' && m.screened
-          : f === 'starred' ? m.starred && m.folder !== 'trash' : f === 'snoozed' ? !!m.snoozed && m.snoozed > now : f === 'files' ? m.attachments.length > 0 && m.folder !== 'trash' && !m.screened : m.folder === f;
+        const inFolder = f === '' ? true : f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6)
+          : f === 'starred' ? m.starred && m.folder !== 'trash' : f === 'snoozed' ? !!m.snoozed && m.snoozed > now : f === 'files' ? m.attachments.length > 0 && m.folder !== 'trash' : m.folder === f;
         if (!inFolder) return false;
         if (q.accounts.length && !q.accounts.includes(m.account)) return false;
         if (q.unread && !m.unread) return false;
@@ -324,7 +324,7 @@ export function sampleBackend(): Backend {
       const out: Record<string, number> = {}, now = Date.now();
       for (const m of db.mail) {
         if (!m.unread || m.muted || (m.snoozed && m.snoozed > now) || (accounts.length && !accounts.includes(m.account))) continue;
-        const f = m.folder === 'inbox' && m.screened ? 'screener' : m.folder;
+        const f = m.folder;
         out[f] = (out[f] ?? 0) + 1;
         if (f === 'inbox') out[`stack:${m.stack}`] = (out[`stack:${m.stack}`] ?? 0) + 1;
       }
@@ -338,7 +338,7 @@ export function sampleBackend(): Backend {
       for (const m of db.mail.filter((x) => ids.includes(x.id))) {
         if (action === 'read') m.unread = false; else if (action === 'unread') m.unread = true;
         else if (action === 'star') m.starred = true; else if (action === 'unstar') m.starred = false;
-        else if (['archive', 'trash', 'spam', 'inbox'].includes(action)) { m.folder = action; m.screened = false; }
+        else if (['archive', 'trash', 'spam', 'inbox'].includes(action)) { m.folder = action; }
         else if (action === 'pin') m.pinned = true; else if (action === 'unpin') m.pinned = false;
         else if (action === 'mute') m.muted = true; else if (action === 'unmute') m.muted = false;
         else if (action === 'unsnooze') m.snoozed = null;
@@ -355,7 +355,7 @@ export function sampleBackend(): Backend {
       const sender = d.from?.trim().toLowerCase() || acc.user;
       if (sender !== acc.user && !(acc.aliases ?? []).includes(sender)) throw new Error(`${acc.name} does not send from ${sender}; add it to the mailbox's addresses in Settings › Accounts.`);
       const msg: SampleMail = { id: `sent-${oid}`, account: acc.id, folder: 'sent', remote: '', thread: d.inReplyTo || oid, messageId: oid, from: { name: d.fromName || 'Ana', address: sender }, to: d.to.split(/[,;]/).map((a) => ({ name: '', address: a.trim() })).filter((c) => c.address),
-        cc: [], subject: d.subject || '(No subject)', snippet: d.html.replace(/<[^>]+>/g, ' ').trim().slice(0, 120), date: at, unread: false, starred: false, pinned: false, muted: false, stack: 'people', screened: false, snoozed: null, tasked: false,
+        cc: [], subject: d.subject || '(No subject)', snippet: d.html.replace(/<[^>]+>/g, ' ').trim().slice(0, 120), date: at, unread: false, starred: false, pinned: false, muted: false, stack: 'people', snoozed: null, tasked: false,
         attachments: d.files.map((f, i) => ({ index: i, name: f.name, mime: f.mime, size: f.data.length })), unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text: '' };
       db.outbox.push({ id: oid, at, draft: JSON.stringify(d), msg });
       save();
@@ -368,12 +368,6 @@ export function sampleBackend(): Backend {
       return { id: o.id, account: o.msg.account, sendAt: o.at, sender: o.msg.from.address, recipients: `${d.to},${d.cc}`.split(/[,;]/).map((a) => a.trim()).filter(Boolean), draft: o.draft, error: sendErrors[o.id] ?? null };
     }),
     mailSendNow: async (oid) => { const o = db.outbox.find((x) => x.id === oid); if (!o) return false; o.at = Date.now(); save(); deliver(oid); return true; },
-    mailScreen: async (mid, verdict) => {
-      const m = db.mail.find((x) => x.id === mid); if (!m) return;
-      db.senders[m.from.address] = verdict;
-      for (const x of db.mail.filter((x) => x.from.address === m.from.address && x.screened)) { x.screened = false; if (verdict === 'block') x.folder = 'trash'; }
-      save();
-    },
     mailAttachment: async () => {},
     mailToTask: async (mid) => {
       const m = db.mail.find((x) => x.id === mid);
@@ -446,7 +440,7 @@ export function sampleBackend(): Backend {
           const mid = `import-${subject}-${from}`;
           if (db.mail.some((m) => m.id === mid)) { skipped++; continue; }
           const addr = /<([^>]+)>/.exec(from)?.[1] ?? from;
-          db.mail.push({ ...db.mail[0], id: mid, account, folder: 'archive', subject, from: { name: from.replace(/<[^>]+>/, '').trim(), address: addr }, unread: false, starred: false, pinned: false, screened: false, snippet: raw.split(/\r?\n\r?\n/)[1]?.slice(0, 80) ?? '', date: Date.now(), suggestion: null, unsubscribe: null, attachments: [] } as SampleMail);
+          db.mail.push({ ...db.mail[0], id: mid, account, folder: 'archive', subject, from: { name: from.replace(/<[^>]+>/, '').trim(), address: addr }, unread: false, starred: false, pinned: false, snippet: raw.split(/\r?\n\r?\n/)[1]?.slice(0, 80) ?? '', date: Date.now(), suggestion: null, unsubscribe: null, attachments: [] } as SampleMail);
           added++;
         }
       }
@@ -489,7 +483,7 @@ export function sampleBackend(): Backend {
           return { title: 'Lunch with Sam', date: addKey(todayKey(), 3), start: 750, end: 810, endDate: null, location: 'Café Luna', repeat: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=FR', task: false };
         },
         triage: () => {
-          const unread = db.mail.filter((m) => m.folder === 'inbox' && m.unread && !m.screened);
+          const unread = db.mail.filter((m) => m.folder === 'inbox' && m.unread);
           if (!unread.length) throw new Error('No unread email in your inbox.');
           return unread.slice(0, 30).map((m, i): AiMark => ({ id: m.id, need: i === 0 ? 'reply' : i === 1 ? 'act' : 'read', why: i === 0 ? `${first(m)} asks about Friday` : i === 1 ? 'Something to do' : 'Worth a look' }));
         },

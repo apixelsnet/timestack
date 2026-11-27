@@ -13,12 +13,15 @@ export function applyLook() {
   const s = app.settings, root = document.documentElement;
   if (s.theme === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', s.theme);
   let light = '', dark = '', cls = '';
-  for (const sp of app.spaces) {
+  // Colors and ids reach a stylesheet, and can come from an imported settings file or backup:
+  // only a six-digit hex color and a plain id are used, so nothing else can be written into CSS.
+  const hex = (c: string | undefined) => !!c && /^#[0-9a-f]{6}$/i.test(c);
+  for (const sp of app.spaces.filter((x) => /^[a-z0-9_-]{1,64}$/i.test(x.id) && hex(x.color))) {
     light += `--sp-${sp.id}:${sp.color};--onc-${sp.id}:${textOn(sp.color)};`;
     dark += `--sp-${sp.id}:color-mix(in srgb, ${sp.color} 65%, #ffffff);--onc-${sp.id}:#1B1B1B;`;
     cls += `.sp-${sp.id}{--c:var(--sp-${sp.id});--onc:var(--onc-${sp.id})}`;
   }
-  if (s.accent) {
+  if (hex(s.accent)) {
     light += `--accent:${s.accent};--accent-hover:${s.accent};--on-accent:${textOn(s.accent)};`;
     dark += `--accent:color-mix(in srgb, ${s.accent} 60%, #ffffff);--accent-hover:color-mix(in srgb, ${s.accent} 50%, #ffffff);--on-accent:#000000;`;
   }
