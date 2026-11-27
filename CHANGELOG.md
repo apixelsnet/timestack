@@ -55,6 +55,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **A refused mailbox password** now says "the mail server did not accept the user name or password" instead of the server's raw answer (such as `no response: code: None, info: Some(...)`).
 - **Adding a mailbox** no longer waits for its first sync: the dialog closes once the mailbox signs in, and the mail arrives after.
 - The Add account dialog no longer says that sign-in opens in your browser for a mailbox or CalDAV account; only Google and Microsoft do that.
+- **Reply ideas and Suggest how to begin answer the right email**: in a reply to your own email ("Acknowledged." above your quoted letter), AI no longer answers your own letter. It is told which emails in the thread are yours, reads each email's own words apart from the email it quotes, and uses the quoted text only as context.
+- **Earlier emails of a thread open**: clicking an earlier email above the one you read, such as one you sent, now shows it instead of "Pick an email to read it here."
 
 ## 0.2.1 (2026-11-26)
 

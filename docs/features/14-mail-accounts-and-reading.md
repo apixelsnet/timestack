@@ -77,3 +77,10 @@ Code: `login` in `crates/timestack-mail/src/imap.rs`; the scrim of `ui/src/compo
 
 Verified: e2e on the sample (a click outside keeps the typed address; Esc closes); the remote build.
 Not verified: a refused password against Fastmail with the new build on this PC.
+
+## Result (2026-11-27) — open an earlier email of the thread
+Code: `openMail` and `app.mail.open` in `ui/src/lib/state.svelte.ts`; `sel` in `ui/src/views/Mail.svelte`.
+- The earlier emails above the one being read open when clicked even when they are not in the list shown (one in Sent while the inbox is shown): the reader keeps the email from the thread it came from.
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: the sent email opens from the inbox thread and leads back); the remote build.
+Not verified: the release exe on this PC.
