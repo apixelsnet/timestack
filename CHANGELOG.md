@@ -32,6 +32,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **See what is waiting to send**: **Sent** lists emails not sent yet first, under **Waiting to send**: sending (during the Undo time), scheduled, or not sent with the server's reason and when it tries again. **Send now** and **Edit** act on each, and other folders say when an email is not sent yet.
 
 ### Changed
+- **Screener is now called New senders** in Mail, so it says what it holds: the first email from someone new, waiting until you allow or block them. Settings › Mail › Screen new senders still turns it off.
 - **Sending is faster**: "Sent." comes as soon as the server takes the email; the copy in Sent and the sync that shows it follow right after, instead of first. Sent mail shows up in Sent right away instead of at the next sync.
 - **Email is built the way spam filters expect**: the HTML part is a whole document rather than a fragment.
 - **AI on your own PC answers in about a second**: TimeStack asks Ollama and LM Studio to answer without thinking first (a thinking model such as Qwen3 took several seconds and could use up its answer on thinking), and removes any thinking a model puts before its answer.

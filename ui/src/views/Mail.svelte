@@ -21,7 +21,7 @@
     if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
     if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
     if (f === '') return 'All mail';
-    return { screener: 'Screener', files: 'Attachments', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
+    return { screener: 'New senders', files: 'Attachments', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
   });
   let snoozeOpen = $state(false);
   let quick = $state('');
@@ -276,7 +276,7 @@
     <div>
       <Icon name="inbox" size={40} />
       <h2>No mailboxes yet</h2>
-      <p>Mail reads any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server) sorted into your spaces, with the Screener, attachments, Undo send and email to task. Gmail and Outlook arrive with their sign-in.</p>
+      <p>Mail reads any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server) sorted into your spaces, with New senders, attachments, Undo send and email to task. Gmail and Outlook arrive with their sign-in.</p>
       <button class="btn primary" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}>Add a mailbox</button>
     </div>
   </div>
@@ -287,7 +287,7 @@
       {#each STACKS as [id, label, icon] (id)}<button class="fold sub" aria-pressed={app.mail.folder === 'stack:' + id} onclick={() => go('stack:' + id)}><Icon name={icon} size={15} />{label}<small class={app.mail.counts['stack:' + id] ? 'unread' : ''}>{app.mail.counts['stack:' + id] || ''}</small></button>{/each}
     </div>
     <div>
-      {#if app.settings.screener}<button class="fold" aria-pressed={app.mail.folder === 'screener'} onclick={() => go('screener')}><Icon name="shield" size={15} />Screener<small class={app.mail.counts.screener ? 'unread' : ''}>{app.mail.counts.screener || ''}</small></button>{/if}
+      {#if app.settings.screener}<button class="fold" aria-pressed={app.mail.folder === 'screener'} onclick={() => go('screener')}><Icon name="shield" size={15} />New senders<small class={app.mail.counts.screener ? 'unread' : ''}>{app.mail.counts.screener || ''}</small></button>{/if}
       <button class="fold" aria-pressed={app.mail.folder === 'files'} onclick={() => go('files')}><Icon name="clip" size={15} />Attachments<small></small></button>
       {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small class={id === 'sent' && failing ? 'unread' : ''} title={id === 'sent' && app.mail.outbox.length ? 'Waiting to send' : undefined}>{id === 'drafts' && app.mail.counts.drafts ? app.mail.counts.drafts : id === 'sent' && app.mail.outbox.length ? app.mail.outbox.length : ''}</small></button>{/each}
     </div>

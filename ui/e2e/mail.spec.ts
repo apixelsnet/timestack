@@ -141,7 +141,7 @@ test('snooze puts the email on the calendar and hides it', async ({ app }) => {
 
 test('the screener allows and blocks new senders', async ({ app }) => {
   await nav(app, 'Mail');
-  await app.locator('.fold', { hasText: 'Screener' }).click();
+  await app.locator('.fold', { hasText: 'New senders' }).click();
   await app.locator('.msg', { hasText: 'Alex Rivera' }).click();
   await expect(app.locator('.banner')).toContainText('First email from alex.rivera@newmail.example');
   await app.getByRole('button', { name: 'Allow' }).click();

@@ -376,14 +376,14 @@ try {
     await page.locator('.rail .nav', { hasText: 'Mail' }).click();
     check('IMAP mailbox reads its inbox', await page.locator('.msg', { hasText: 'Seed message' }).waitFor({ timeout: 15000 }).then(() => true, () => false));
     await smtpSend('stranger@example.test', me, 'First contact', 'Hi, we have not met.');
-    await page.locator('.fold', { hasText: 'Screener' }).click();
+    await page.locator('.fold', { hasText: 'New senders' }).click();
     let screened = false;
     for (let i = 0; i < 20 && !screened; i++) {
       await page.waitForTimeout(1500);
-      await page.locator('.fold', { hasText: 'Screener' }).click();
+      await page.locator('.fold', { hasText: 'New senders' }).click();
       screened = (await page.locator('.msg', { hasText: 'First contact' }).count()) > 0;
     }
-    check('new mail arrives by IDLE, from a new sender into the Screener', screened);
+    check('new mail arrives by IDLE, from a new sender into New senders', screened);
     await page.locator('.fold', { hasText: 'All inboxes' }).click();
     await page.getByRole('button', { name: 'New mail' }).click();
     await page.locator('#cFrom').selectOption({ label: `Test mail · ${me}` });
