@@ -338,6 +338,40 @@ fn without_thinking(text: &str) -> String {
 
 /// The most characters a suggestion shows.
 const MAX_SUGGESTION_CHARS: usize = 120;
+/// The most characters a suggested opening shows.
+const MAX_OPENING_CHARS: usize = 200;
+
+/// Cleans the answer to [`OPENING`] for an empty email: one line, no quotes
+/// around it, at most 200 characters cut at a word. A greeting a model puts
+/// on a line of its own ("Hi Sam,") is joined with the sentence after it;
+/// a sign-off ends it. Empty when nothing is left.
+#[must_use]
+pub fn opening(answer: &str) -> String {
+    let text = without_thinking(answer);
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let first = lines.next().unwrap_or_default().to_owned();
+    let greeting_only = first.ends_with(',') && first.split_whitespace().count() <= 4;
+    let next = lines.next().filter(|l| greeting_only && !is_sign_off(l));
+    let line = match next {
+        Some(next) => {
+            let mut chars = next.chars();
+            let head = chars.next().unwrap_or_default();
+            // "Thanks for…" after "Hi Sam," reads "thanks for…"; "I" stays.
+            let lower = chars.clone().next().is_some_and(char::is_lowercase) && !next.starts_with("I ");
+            let head = if lower { head.to_lowercase().collect::<String>() } else { head.to_string() };
+            format!("{first} {head}{}", chars.as_str())
+        }
+        None => first,
+    };
+    clean_line("", &line, MAX_OPENING_CHARS)
+}
+
+/// Whether a line closes an email ("Best,", "Thanks,", "Regards").
+fn is_sign_off(line: &str) -> bool {
+    let l = line.trim_end_matches([',', '.', '!']).to_lowercase();
+    ["best", "best regards", "regards", "kind regards", "thanks", "thank you", "cheers", "sincerely", "all the best"]
+        .contains(&l.as_str())
+}
 
 /// Cleans the answer to [`SUGGEST`] for showing after `before`, the text up
 /// to the cursor: one line, no quotes around it, without words the text
@@ -346,6 +380,10 @@ const MAX_SUGGESTION_CHARS: usize = 120;
 /// nothing is left.
 #[must_use]
 pub fn suggestion(before: &str, answer: &str) -> String {
+    clean_line(before, answer, MAX_SUGGESTION_CHARS)
+}
+
+fn clean_line(before: &str, answer: &str, max: usize) -> String {
     let line = without_thinking(answer);
     let line = line.trim().lines().next().unwrap_or_default().trim();
     let line = line.trim_matches(|c| matches!(c, '"' | '“' | '”' | '`')).trim();
@@ -359,8 +397,8 @@ pub fn suggestion(before: &str, answer: &str) -> String {
             break;
         }
     }
-    let mut out: String = line.chars().take(MAX_SUGGESTION_CHARS).collect();
-    let cut = if line.chars().count() > MAX_SUGGESTION_CHARS { out.rfind(' ') } else { None };
+    let mut out: String = line.chars().take(max).collect();
+    let cut = if line.chars().count() > max { out.rfind(' ') } else { None };
     if let Some(cut) = cut {
         out.truncate(cut);
     }
@@ -382,6 +420,8 @@ pub const REPLY: &str = "You draft a reply to the last email in a thread, for th
 pub const WRITE: &str = "You write part of an email for the person writing it, following their instruction. You get the recipients, the subject, the draft with [write here] where your text goes, and the instruction. Answer with only the text to put there, in plain US English, matching the draft's tone. If the draft has no text of its own yet, write the whole body with a greeting, but no subject line and no signature. Do not invent facts, dates or commitments; where something is unknown, write [choose]. No markdown, no preamble.";
 /// The instructions for a suggestion while the person writes.
 pub const SUGGEST: &str = "You predict how the person goes on writing their email. You get the recipients, the subject, the text so far and, for context only, any text below it. Answer with only the words that come next, at most ten, ending where a phrase or sentence ends. Do not repeat the text so far. If you cannot tell, answer with nothing.";
+/// The instructions for a suggested opening of an empty email.
+pub const OPENING: &str = "You suggest how the person could begin the email they are about to write. You get the recipients, the subject and, when it is a reply, the email it answers. Answer with one line of at most two short sentences in plain US English that start the body, matching the formality of the email answered: a greeting, then the first point the email answered asks about. Do not invent facts, dates or commitments. No quotes, no subject, no signature. If you cannot tell, answer with nothing.";
 /// The instructions for questions about one's plans.
 pub const ASK: &str = "You answer questions about the person's calendar and tasks, using only the list you are given (dates are YYYY-MM-DD, times are 24-hour). Answer in one to three plain sentences in US English. If the list does not answer the question, say so.";
 /// The instructions for the daily brief.
@@ -826,6 +866,44 @@ mod tests {
         let long = "word ".repeat(40);
         let s = suggestion("A ", &long);
         assert!(s.chars().count() <= MAX_SUGGESTION_CHARS && s.ends_with("word"), "cut at a word: {s}");
+        assert_eq!(
+            opening("\"Hi Sam, Friday works for me.\"\nBest,\nAna"),
+            "Hi Sam, Friday works for me.",
+            "an opening: one line"
+        );
+        assert_eq!(
+            opening(
+                "Hi Sam,
+
+Thanks for asking.
+
+Best,
+Ana"
+            ),
+            "Hi Sam, thanks for asking.",
+            "a greeting joined"
+        );
+        assert_eq!(
+            opening(
+                "Hi Sam,
+I can do Tuesday."
+            ),
+            "Hi Sam, I can do Tuesday.",
+            "I stays"
+        );
+        assert_eq!(
+            opening(
+                "Dear Ms. Lee,
+Best,"
+            ),
+            "Dear Ms. Lee,",
+            "a sign-off is not joined"
+        );
+        let o = opening(&long);
+        assert!(
+            o.chars().count() <= MAX_OPENING_CHARS && o.chars().count() > MAX_SUGGESTION_CHARS,
+            "longer than a suggestion: {o}"
+        );
     }
 
     #[test]

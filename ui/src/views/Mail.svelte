@@ -1,10 +1,10 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource } from '../lib/state.svelte';
+  import { app, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
-  import type { AiAnswer, AiFound, AiMark, AiQuick, Message } from '../lib/types';
+  import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, Message, OutboxItem } from '../lib/types';
   import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 18-screener, 19-attachments
@@ -30,6 +30,15 @@
   let qTimer: ReturnType<typeof setTimeout> | undefined;
   function search() { clearTimeout(qTimer); qTimer = setTimeout(() => void loadMail(), 200); }
 
+  // The outbox (docs/features/15-mail-writing.md): emails waiting to send, listed first in Sent.
+  const draftOf = (o: OutboxItem): Partial<DraftIn> => { try { return JSON.parse(o.draft) as DraftIn; } catch { return {}; } };
+  const when = (ms: number) => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
+  const scheduled = (o: OutboxItem) => !o.error && o.sendAt > Date.now() + 60_000;
+  function outStatus(o: OutboxItem): string {
+    if (o.error) return `Not sent: ${o.error} Tries again at ${new Date(o.sendAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 })}.`;
+    return scheduled(o) ? `Scheduled for ${when(o.sendAt)}` : 'Sending…';
+  }
+  const failing = $derived(app.mail.outbox.filter((o) => o.error).length);
   const initials = (n: string) => n.split(/[\s,@.]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   function rel(ms: number) {
     const d = new Date(ms), k = keyOf(d);
@@ -235,11 +244,11 @@
     <div>
       {#if app.settings.screener}<button class="fold" aria-pressed={app.mail.folder === 'screener'} onclick={() => go('screener')}><Icon name="shield" size={15} />Screener<small class={app.mail.counts.screener ? 'unread' : ''}>{app.mail.counts.screener || ''}</small></button>{/if}
       <button class="fold" aria-pressed={app.mail.folder === 'files'} onclick={() => go('files')}><Icon name="clip" size={15} />Attachments<small></small></button>
-      {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small>{id === 'drafts' && app.mail.counts.drafts ? app.mail.counts.drafts : ''}</small></button>{/each}
+      {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small class={id === 'sent' && failing ? 'unread' : ''} title={id === 'sent' && app.mail.outbox.length ? 'Waiting to send' : undefined}>{id === 'drafts' && app.mail.counts.drafts ? app.mail.counts.drafts : id === 'sent' && app.mail.outbox.length ? app.mail.outbox.length : ''}</small></button>{/each}
     </div>
     <div><h4>Accounts</h4>
       {#each mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space) as a (a.id)}
-        <div class="fold {a.space ? 'sp-' + a.space : ''}" style="cursor:default"><span class="dot"></span><span style="display:flex;flex-direction:column;min-width:0"><span>{a.name}</span><span style="font-size:11px;color:var(--faint);font-weight:500">{a.user}{a.error ? ' · ' + a.error : ''}</span></span></div>
+        <div class="fold {a.space ? 'sp-' + a.space : ''}" style="cursor:default"><span class="dot"></span><span style="display:flex;flex-direction:column;min-width:0"><span>{a.name}</span>{#each [a.user, ...(a.aliases ?? [])] as addr (addr)}<span style="font-size:11px;color:var(--faint);font-weight:500;overflow:hidden;text-overflow:ellipsis">{addr}</span>{/each}{#if a.error}<span style="font-size:11px;color:var(--faint);font-weight:500">{a.error}</span>{/if}</span></div>
       {/each}
       <button class="fold" style="color:var(--muted)" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}>+ Add account</button>
     </div>
@@ -260,6 +269,28 @@
           <button class="msg file {sp ? 'sp-' + sp : ''}" role="option" aria-selected={app.mail.sel === m.id} onclick={() => backend.mailAttachment(m.id, a.index).then(() => openMail(m.id)).catch(fail)}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{size(a.size)} · from {m.from.name || m.from.address} · {m.subject}</span></span></button>
         {:else}<div class="empty" style="padding:24px">No attachments here.</div>{/each}
       {:else}
+        {#if app.mail.folder === 'sent' && app.mail.outbox.length && !app.mail.q.trim()}
+          <section class="obox" aria-label="Waiting to send">
+            <h3>Waiting to send</h3>
+            {#each app.mail.outbox as o (o.id)}
+              {@const d = draftOf(o)}
+              <div class="orow" in:rise={{ y: -8 }}>
+                <span class="av" style="--c:var(--accent)">{initials(o.recipients[0] ?? 'You')}</span>
+                <span style="min-width:0">
+                  <span class="l1"><span class="from">To: {o.recipients.join(', ') || '(no one)'}</span></span>
+                  <span class="subj">{d.subject || '(No subject)'}</span>
+                  <span class="ost" class:bad={!!o.error} role={o.error ? 'alert' : undefined}>{outStatus(o)}</span>
+                  <span class="oact">
+                    {#if o.error || scheduled(o)}<button class="btn sm" onclick={() => sendOutboxNow(o.id)}>Send now</button>{/if}
+                    <button class="btn ghost sm" onclick={() => editOutbox(o.id)}>Edit</button>
+                  </span>
+                </span>
+              </div>
+            {/each}
+          </section>
+        {:else if app.mail.folder !== 'sent' && failing}
+          <div class="banner" role="alert" style="--c:var(--danger);margin:8px 14px"><span class="ic"><Icon name="sent" size={18} /></span><div class="tx"><b>{failing === 1 ? '1 email is not sent yet' : `${failing} emails are not sent yet`}</b><span>TimeStack tries again each minute.</span></div><button class="btn sm" onclick={showOutbox}>Show</button></div>
+        {/if}
         {#if asked && asked.q === app.mail.q.trim()}
           <div class="banner aibox askmail" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
             <span class="aitext">{asked.a.answer}</span>
@@ -349,7 +380,11 @@
             <input class="sinput" aria-label="What to reply" placeholder="Or tell AI what to reply, such as: say no politely" bind:value={replyNote} disabled={aiBusy} onkeydown={(e) => { if (e.key === 'Enter' && replyNote.trim()) { e.preventDefault(); void aiReply(m, replyNote.trim()); } }} />
           </div>
         {/if}
-        {#if !out}<div class="qreply"><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} placeholder="Reply to {(m.from.name || m.from.address).split(' ')[0]}…"></textarea><button class="btn primary sm" onclick={() => quickSend(m)}>Send</button></div>{/if}
+        {#if !out}
+          <!-- With reply ideas loaded, the first shows in gray in the empty box; Tab puts it in. -->
+          {@const idea = (app.settings.aiOpening ?? true) && ideas?.id === m.id && !quick ? (ideas.q.replies[0] ?? '') : ''}
+          <div class="qreply"><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} aria-describedby={idea ? 'qrTab' : undefined} placeholder={idea || `Reply to ${(m.from.name || m.from.address).split(' ')[0]}…`} onkeydown={(e) => { if (idea && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); quick = idea; } }}></textarea>{#if idea}<span class="kbd qtab" id="qrTab" title="Tab puts in the suggested reply">Tab</span>{/if}<button class="btn primary sm" onclick={() => quickSend(m)}>Send</button></div>
+        {/if}
       </div>{/key}
     {/if}
   </div>

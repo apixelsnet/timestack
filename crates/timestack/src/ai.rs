@@ -209,6 +209,19 @@ pub fn draft_text(s: &Store, settings: &Value, kind: &str, d: &Draft) -> Result<
             }
             Ok(format!("{head}Passage:\n{}\n\nChange it: {}", first_chars(&d.selection, 6_000), d.instruction.trim()))
         }
+        "suggest" if d.before.trim().is_empty() => {
+            if d.subject.trim().is_empty() && d.after.trim().is_empty() {
+                return Err("Nothing to suggest yet.".to_owned());
+            }
+            let mut out = format!("{head}The email is empty so far.");
+            if !d.after.trim().is_empty() {
+                out.push_str(&format!(
+                    "\n\nBelow it (the signature, and the email it answers):\n{}",
+                    first_chars(d.after.trim(), 4_000)
+                ));
+            }
+            Ok(out)
+        }
         "suggest" => {
             let mut out = format!("{head}Text so far:\n{}", last_chars(&d.before, 3_000));
             if !d.after.trim().is_empty() {
@@ -234,8 +247,10 @@ pub fn preview(app: &AppHandle, kind: &str, id: Option<&Id>, draft: Option<&Draf
         }
         ("summary" | "reply" | "dates", Some(id), _) => thread_text(&s, id, &st),
         ("ask" | "brief", _, _) => plans_text(&s, &st),
+        // What an opening sends is what a suggestion sends in an empty email.
+        ("opening", _, Some(d)) => draft_text(&s, &st, "suggest", &Draft { before: String::new(), ..d.clone() }),
         ("write" | "suggest" | "rewrite", _, Some(d)) => draft_text(&s, &st, kind, d),
-        ("write" | "suggest" | "rewrite", _, None) => Err("Nothing to show.".to_owned()),
+        ("write" | "suggest" | "rewrite" | "opening", _, None) => Err("Nothing to show.".to_owned()),
         _ => crate::ai_assist::gather(&s, &st, kind, id, note).map(|(text, _)| text),
     }
 }
@@ -243,8 +258,19 @@ pub fn preview(app: &AppHandle, kind: &str, id: Option<&Id>, draft: Option<&Draf
 /// Runs a request on a draft: `write` returns the text to put at the cursor;
 /// `suggest` the words that may come next, or nothing.
 pub async fn on_draft(app: &AppHandle, kind: &str, d: &Draft) -> Result<String, String> {
-    if kind == "suggest" && settings(app).get("aiSuggest").and_then(Value::as_bool) != Some(true) {
-        return Err("Turn on Suggest as I write in Settings › AI first.".to_owned());
+    if kind == "suggest" {
+        // An opening (empty email) has its own switch, on unless turned off.
+        let opening = d.before.trim().is_empty();
+        let st = settings(app);
+        let on = if opening {
+            st.get("aiOpening").and_then(Value::as_bool) != Some(false)
+        } else {
+            st.get("aiSuggest").and_then(Value::as_bool) == Some(true)
+        };
+        if !on {
+            let name = if opening { "Suggest how to begin" } else { "Suggest as I write" };
+            return Err(format!("Turn on {name} in Settings › AI first."));
+        }
     }
     let text = preview(app, kind, None, Some(d), "")?;
     let ai = client(app)?;
@@ -253,6 +279,13 @@ pub async fn on_draft(app: &AppHandle, kind: &str, d: &Draft) -> Result<String, 
     }
     if kind == "rewrite" {
         return ai.complete(timestack_ai::REWRITE, &text, 1500).await.map_err(said);
+    }
+    if d.before.trim().is_empty() {
+        return match ai.complete(timestack_ai::OPENING, &text, 90).await {
+            Ok(answer) => Ok(timestack_ai::opening(&answer)),
+            Err(timestack_ai::AiError::Answer(_)) => Ok(String::new()),
+            Err(e) => Err(said(e)),
+        };
     }
     match ai.complete(timestack_ai::SUGGEST, &text, 40).await {
         Ok(answer) => Ok(timestack_ai::suggestion(&d.before, &answer)),
@@ -345,6 +378,19 @@ mod tests {
         assert!(
             g.contains("Text so far:\nHi Sam,") && g.contains("for context only:\n--\nAna") && !g.contains("Instruction"),
             "{g}"
+        );
+        let o = draft_text(&s, &st, "suggest", &Draft { before: "\n".into(), after: "> Lunch on Friday?".into(), ..d.clone() })
+            .unwrap();
+        assert!(o.contains("The email is empty so far.") && o.contains("the email it answers):\n> Lunch on Friday?"), "{o}");
+        assert!(
+            draft_text(
+                &s,
+                &st,
+                "suggest",
+                &Draft { before: String::new(), after: String::new(), subject: " ".into(), ..d.clone() }
+            )
+            .is_err(),
+            "nothing to go on"
         );
         let r = draft_text(&s, &st, "rewrite", &Draft { instruction: "shorter".into(), ..d.clone() }).unwrap();
         assert!(r.contains("Passage:\nFriday works.") && r.ends_with("Change it: shorter"), "{r}");

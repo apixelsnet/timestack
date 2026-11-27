@@ -50,6 +50,8 @@ export function tauriBackend(): Backend {
     mailAction: (ids, action) => invoke('mail_action', { ids, action }),
     mailSend: (draft) => invoke('mail_send', { draft }),
     mailUnsend: (id) => invoke('mail_unsend', { id }),
+    mailOutbox: () => invoke('mail_outbox'),
+    mailSendNow: (id) => invoke('mail_send_now', { id }),
     mailScreen: (id, verdict) => invoke('mail_screen', { id, verdict }),
     mailAttachment: (id, index) => invoke('mail_attachment', { id, index }),
     mailToTask: (id) => invoke('mail_to_task', { id }),

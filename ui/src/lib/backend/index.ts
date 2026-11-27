@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
+import type { AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -51,6 +51,8 @@ export interface Backend {
   mailAction(ids: string[], action: string): Promise<void>;
   mailSend(draft: DraftIn): Promise<string>;
   mailUnsend(id: string): Promise<string | null>;
+  mailOutbox(): Promise<OutboxItem[]>;
+  mailSendNow(id: string): Promise<boolean>;
   mailScreen(id: string, verdict: 'allow' | 'block'): Promise<void>;
   mailAttachment(id: string, index: number): Promise<void>;
   mailToTask(id: string): Promise<Item>;

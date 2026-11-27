@@ -2,7 +2,7 @@
 // this keeps what is on screen and asks the backend for the rest.
 // Feature doc: docs/features/03-window-shell.md
 import { backend } from './backend';
-import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type OutboxItem, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -58,7 +58,7 @@ class AppState {
   dialog = $state<Dialog>(null);
   toast = $state<Toast | null>(null);
   update = $state<import('./types').UpdateOffer | null>(null);
-  aiPreview = $state<{ kind: string; text: string; resolve: (ok: boolean) => void } | null>(null);
+  aiPreview = $state<{ kind: string; text: string; resolve: (ok: boolean, always?: boolean) => void } | null>(null);
   focus = $state({ on: false, paused: false, total: 1500, left: 1500, label: '' });
   /** Every focus session; minutes per day are worked out from them (docs/features/37-progress.md). */
   focusSessions = $state<FocusSession[]>([]);
@@ -71,7 +71,7 @@ class AppState {
   dayClosed = $state('');
   /** The companion is celebrating something that just happened. */
   cheering = $state(false);
-  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[] });
+  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[] });
   compose = $state<(DraftIn & { title: string }) | null>(null);
 }
 
@@ -159,7 +159,11 @@ export async function load() {
     // A sync that found nothing new: only the accounts' "Synced" times moved.
     backend.onAccountsChanged(() => { backend.accounts().then((a) => { app.accounts = a; }).catch(() => { /* the next sync tries again */ }); });
   backend.onUpdate((offer) => { app.update = offer; });
-    backend.onMail((ev, detail) => { if (ev === 'sent') { toast('Sent.'); void loadMail(); } else toast(`Not sent yet: ${detail} It tries again in a minute.`); });
+    backend.onMail((ev, detail) => {
+      void loadMail();
+      if (ev === 'sent') toast('Sent.');
+      else toast(`Not sent yet: ${detail} It tries again in a minute.`, { action: 'Show', fn: showOutbox });
+    });
     void loadMail();
     void loadProgress();
     setInterval(tick, 20_000);
@@ -537,15 +541,39 @@ export const spaceMailIds = () => mailAccounts().filter((a) => app.space === 'al
 
 export async function loadMail() {
   const accounts = spaceMailIds();
-  if (!mailAccounts().length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; return; }
-  const [list, counts, inbox] = await Promise.all([
+  if (!mailAccounts().length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; return; }
+  const [list, counts, inbox, outbox] = await Promise.all([
     backend.mailList({ folder: app.mail.folder, accounts, unread: app.mail.chips.includes('unread'), starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), query: app.mail.q, offset: 0 }),
     backend.mailCounts(accounts),
     backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, query: '', offset: 0 }),
+    backend.mailOutbox().catch(() => [] as OutboxItem[]),
   ]);
+  app.mail.outbox = outbox.filter((o) => accounts.length === 0 || accounts.includes(o.account));
   app.mail.list = app.mail.chips.includes('plan') ? list.filter((m) => m.suggestion) : list;
   app.mail.counts = counts;
   app.mail.needs = inbox.filter((m) => !m.muted && (m.needsReply || (m.suggestion && !m.tasked))).slice(0, 3);
+}
+
+/** Opens Sent, where emails still waiting to send are listed first. */
+export function showOutbox() {
+  app.nav = 'mail';
+  app.mail.folder = 'sent';
+  app.mail.sel = null;
+  app.mail.body = null;
+  void loadMail();
+}
+/** Takes an email out of the outbox and opens it again to change it. */
+export async function editOutbox(id: string) {
+  const draft = await backend.mailUnsend(id).catch(fail);
+  if (draft) app.compose = { ...JSON.parse(draft), files: [], title: 'New mail' };
+  else if (draft === null) toast('It was already sent.');
+  void loadMail();
+}
+/** Sends a waiting email now instead of at its time. */
+export async function sendOutboxNow(id: string) {
+  const ok = await backend.mailSendNow(id).catch(fail);
+  toast(ok ? 'Sending…' : 'It was already sent.');
+  void loadMail();
 }
 
 export async function openMail(id: string) {
@@ -617,10 +645,10 @@ export function replyTo(m: Message, mode: 'reply' | 'replyall' | 'forward') {
 /** Sends after the Undo time; the toast offers Undo while it waits. */
 export async function sendMail(d: DraftIn) {
   try {
-    const id = await backend.mailSend($state.snapshot(d) as DraftIn);
+    const id = await backend.mailSend({ ...($state.snapshot(d) as DraftIn), fromName: app.settings.senderNames?.[d.account] ?? '' });
     app.compose = null;
     const later = d.sendAt && d.sendAt > Date.now() + 60_000;
-    toast(later ? `Scheduled for ${new Date(d.sendAt ?? 0).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : 'Sending…', {
+    toast(later ? `Scheduled for ${new Date(d.sendAt ?? 0).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 })}.` : 'Sending…', {
       action: 'Undo',
       fn: () => { void backend.mailUnsend(id).then((draft) => { if (draft) { app.compose = { ...JSON.parse(draft), files: [], title: 'New mail' }; toast('Not sent. The email is open again.'); } else toast('It was already sent.'); }); },
     });
@@ -646,17 +674,25 @@ export function freeTimesText(): string {
 
 // ------------------------------------------------------------ AI (docs/features/31-ai.md)
 const AI_KIND: Record<string, string> = {
-  summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI', rewrite: 'Rewrite',
+  summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI', rewrite: 'Rewrite', opening: 'Suggest how to begin',
   quick: 'Reply ideas', slots: 'Offer my free times', quickadd: 'Quick add with AI', triage: 'What needs me', askmail: 'Ask your mail', plan: 'Plan my day', prep: 'Prepare', review: 'Weekly review',
 };
 /** Runs an AI request; the first time of each kind (with Show what will be sent on), shows what leaves the PC and asks. */
 export async function aiRun<T>(kind: string, id: string | null, run: () => Promise<T>, draft?: AiDraft, note?: string): Promise<T | null> {
   if (app.settings.aiPreview && !(app.settings.aiSeen ?? []).includes(kind)) {
     const text = await backend.aiPreview(kind, id, draft, note);
-    const ok = await new Promise<boolean>((resolve) => { app.aiPreview = { kind: AI_KIND[kind] ?? kind, text, resolve }; });
+    const [ok, always] = await new Promise<[boolean, boolean]>((resolve) => {
+      app.aiPreview = { kind: AI_KIND[kind] ?? kind, text, resolve: (o, a = false) => resolve([o, a]) };
+    });
     app.aiPreview = null;
     if (!ok) return null;
     app.settings.aiSeen = [...(app.settings.aiSeen ?? []), kind];
+    if (always) {
+      app.settings.aiPreview = false;
+      toast('AI requests now send directly. Settings › AI › Show what will be sent turns this back on.', {
+        action: 'Settings', fn: () => { app.nav = 'settings'; app.section = 'ai'; saveUi(); },
+      });
+    }
     settingsChanged();
   }
   return run();

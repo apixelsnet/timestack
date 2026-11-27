@@ -31,6 +31,16 @@ fn settings(app: &AppHandle) -> serde_json::Value {
     with_store(app, |s| s.settings()).unwrap_or_default()
 }
 
+/// The name set for a mailbox in Settings › Mail › Your name; empty when none.
+fn name_of(app: &AppHandle, account: &Id) -> String {
+    settings(app)
+        .get("senderNames")
+        .and_then(|n| n.get(account.as_str()))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// The mailbox password, wiped from memory when dropped.
 fn password(app: &AppHandle, account: &Account) -> Result<zeroize::Zeroizing<String>, String> {
     crate::sync::password(app, account).map(zeroize::Zeroizing::new)
@@ -332,6 +342,7 @@ fn auto_reply(app: &AppHandle, account: &Account, m: &Message, p: &Parsed) {
     let draft = DraftIn {
         account: account.id.clone(),
         from: my_address(account, m),
+        from_name: name_of(app, &account.id),
         to: m.from.address.clone(),
         cc: String::new(),
         subject: format!("Automatic reply: {}", m.subject),
@@ -630,28 +641,89 @@ fn ensure_watcher(app: &AppHandle, account: &Account) {
     });
 }
 
-/// Starts the outbox worker.
+/// Wakes the outbox worker before its next turn.
+static WAKE: std::sync::LazyLock<tokio::sync::Notify> = std::sync::LazyLock::new(tokio::sync::Notify::new);
+
+/// Starts the outbox worker: it looks every 2 seconds, and at once when a
+/// message is queued with no Undo time or sent now.
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
             send_due(&app).await;
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            let _ = tokio::time::timeout(Duration::from_secs(2), WAKE.notified()).await;
         }
     });
+}
+
+/// Why each message still in the outbox failed the last time it was tried,
+/// for the window's Outbox. Kept in memory: after a restart the next try
+/// (within a minute) fills it again.
+static SEND_ERRORS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+fn set_send_error(id: &str, error: Option<&str>) {
+    if let Ok(mut m) = SEND_ERRORS.lock() {
+        let m = m.get_or_insert_with(HashMap::new);
+        match error {
+            Some(e) => m.insert(id.to_owned(), e.to_owned()),
+            None => m.remove(id),
+        };
+    }
+}
+
+/// The last error of a message in the outbox, when its last try failed.
+pub fn send_error(id: &str) -> Option<String> {
+    SEND_ERRORS.lock().ok().and_then(|m| m.as_ref().and_then(|m| m.get(id).cloned()))
+}
+
+/// Forgets the error of a message taken out of the outbox.
+pub fn forget_send_error(id: &str) {
+    set_send_error(id, None);
+}
+
+/// Sends a message in the outbox at the worker's next turn (within two
+/// seconds) instead of at its time. Returns whether it was still there.
+pub fn send_now(app: &AppHandle, id: &str) -> Result<bool, String> {
+    with_store(app, |s| {
+        let Some(o) = s.unqueue_mail(id)? else { return Ok(false) };
+        s.queue_mail(&Outgoing { send_at: now_ms(), ..o })?;
+        Ok(true)
+    })
+    .inspect(|_| WAKE.notify_one())
 }
 
 async fn send_due(app: &AppHandle) {
     let Ok(due) = with_store(app, |s| s.due_mail(now_ms())) else { return };
     for o in due {
-        let result = send_one(app, &o).await;
+        let account = with_store(app, |s| s.accounts())
+            .unwrap_or_default()
+            .into_iter()
+            .find(|a| a.id.as_str() == o.account)
+            .ok_or_else(|| "The account is gone.".to_owned());
+        let result = match &account {
+            Ok(account) => send_one(app, account, &o).await,
+            Err(e) => Err(e.clone()),
+        };
         match result {
             Ok(()) => {
                 let _ = with_store(app, |s| s.unqueue_mail(&o.id));
+                set_send_error(&o.id, None);
                 let _ = app.emit("mail-sent", &o.id);
+                // After "sent" is shown: keep a copy in Sent and sync, so it is
+                // there now rather than at the next sync.
+                if let Ok(account) = account {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        keep_sent_copy(&app, &account, &o).await;
+                        if crate::sync::sync_account(&app, account).await.is_ok() {
+                            let _ = app.emit("data-changed", ());
+                        }
+                    });
+                }
             }
             Err(e) => {
                 tracing::warn!("sending failed: {e}");
-                // Try again in a minute; the window shows the problem.
+                // Try again in a minute; the window's Outbox shows the problem.
+                set_send_error(&o.id, Some(&e));
                 let _ = with_store(app, |s| {
                     s.unqueue_mail(&o.id)?;
                     s.queue_mail(&Outgoing { send_at: now_ms() + 60_000, ..o.clone() })
@@ -663,39 +735,50 @@ async fn send_due(app: &AppHandle) {
     }
 }
 
-async fn send_one(app: &AppHandle, o: &Outgoing) -> Result<(), String> {
-    let account = with_store(app, |s| s.accounts())?
-        .into_iter()
-        .find(|a| a.id.as_str() == o.account)
-        .ok_or_else(|| "The account is gone.".to_owned())?;
+/// Puts a copy of a message sent by SMTP in the mailbox's Sent folder, except
+/// on servers that keep one themselves (Gmail, Outlook). The message is
+/// already sent, so a copy that cannot be kept is only logged.
+async fn keep_sent_copy(app: &AppHandle, account: &Account, o: &Outgoing) {
+    if account.kind != AccountKind::Imap {
+        return;
+    }
+    let host = account.smtp.to_lowercase();
+    if host.contains("gmail") || host.contains("office365") || host.contains("outlook") {
+        return;
+    }
+    let Some(sent) = path_of(app, account, "sent") else {
+        tracing::warn!("sent copy: the mailbox has no Sent folder yet");
+        return;
+    };
+    let copy = async {
+        let pw = password(app, account)?;
+        let server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
+        let mut conn = imap::connect(&server, account.sign_in_name(), &pw).await.map_err(|e| e.to_string())?;
+        let result = conn.append(&sent, &o.raw, true).await.map_err(|e| e.to_string());
+        conn.logout().await;
+        result
+    };
+    if let Err(e) = copy.await {
+        tracing::warn!("sent copy: {e}");
+    }
+}
+
+async fn send_one(app: &AppHandle, account: &Account, o: &Outgoing) -> Result<(), String> {
     match account.kind {
         AccountKind::Imap => {
-            let pw = password(app, &account)?;
+            let pw = password(app, account)?;
             let server = smtp::Server::parse(&account.smtp).map_err(|e| e.to_string())?;
-            smtp::send(&server, account.sign_in_name(), &pw, &o.sender, &o.recipients, &o.raw)
-                .await
-                .map_err(|e| e.to_string())?;
-            let host = server.host.to_lowercase();
-            if !(host.contains("gmail") || host.contains("office365") || host.contains("outlook"))
-                && let Some(sent) = path_of(app, &account, "sent")
-            {
-                let imap_server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
-                if let Ok(mut conn) = imap::connect(&imap_server, account.sign_in_name(), &pw).await {
-                    let _ = conn.append(&sent, &o.raw, true).await;
-                    conn.logout().await;
-                }
-            }
-            Ok(())
+            smtp::send(&server, account.sign_in_name(), &pw, &o.sender, &o.recipients, &o.raw).await.map_err(|e| e.to_string())
         }
         AccountKind::Google => {
-            let token = crate::providers::access_token(app, &account).await?;
+            let token = crate::providers::access_token(app, account).await?;
             gmail::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind))
                 .send(&o.raw)
                 .await
                 .map_err(|e| e.to_string())
         }
         AccountKind::Microsoft => {
-            let token = crate::providers::access_token(app, &account).await?;
+            let token = crate::providers::access_token(app, account).await?;
             graph::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind))
                 .send_mime(&o.raw)
                 .await
@@ -714,6 +797,9 @@ pub struct DraftIn {
     /// The address to send from: one of the account's; empty for its own.
     #[serde(default)]
     pub from: String,
+    /// The name shown with it (Settings › Mail › Your name); empty for none.
+    #[serde(default)]
+    pub from_name: String,
     /// Recipients, as typed.
     pub to: String,
     /// Copied, as typed.
@@ -748,6 +834,11 @@ pub struct FileIn {
     pub data: Vec<u8>,
 }
 
+/// A sender name as it may go in the From header: one line, at most 80 characters.
+fn sender_name(name: &str) -> String {
+    name.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(80).collect()
+}
+
 /// Puts a draft in the outbox; it is sent after the Undo time or at
 /// `send_at`. Returns the outbox ID.
 pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
@@ -766,7 +857,7 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
         }
     };
     let draft = Draft {
-        from: Contact { name: String::new(), address: sender.clone() },
+        from: Contact { name: sender_name(&d.from_name), address: sender.clone() },
         to: compose::contacts(&d.to),
         cc: compose::contacts(&d.cc),
         subject: d.subject.clone(),
@@ -792,6 +883,7 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
         raw,
     };
     with_store(app, |s| s.queue_mail(&o))?;
+    WAKE.notify_one();
     Ok(id)
 }
 
@@ -975,6 +1067,7 @@ pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<ti
     let draft = DraftIn {
         account: account.id.clone(),
         from: me.clone(),
+        from_name: name_of(app, &account.id),
         to: s.organizer.clone(),
         cc: String::new(),
         subject: format!("{word}: {}", s.title),
@@ -1014,6 +1107,7 @@ pub async fn unsubscribe(app: &AppHandle, id: &Id) -> Result<String, String> {
             &DraftIn {
                 account: m.account.clone(),
                 from: String::new(),
+                from_name: name_of(app, &m.account),
                 to: addr.to_owned(),
                 cc: String::new(),
                 subject,
