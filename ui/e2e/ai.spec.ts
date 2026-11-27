@@ -18,7 +18,7 @@ test('AI stays off until turned on and a key is set; Check connection answers', 
   await app.getByLabel('API key', { exact: true }).press('Tab');
   await expect(app.locator('.toast:not([inert])')).toContainText('The key is saved in Windows Credential Manager.');
   await app.getByRole('button', { name: 'Check connection' }).click();
-  await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Connected: Claude Opus 5.5 answers.');
+  await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Claude Opus 5.5 answers.');
 });
 
 test('summarize shows what is sent first, then the summary; draft reply and dates are suggestions', async ({ app }) => {

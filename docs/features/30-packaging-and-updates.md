@@ -85,3 +85,10 @@ Code: `fetch` in `crates/timestack/src/update.rs`.
 
 Verified: the remote build; code review.
 Not verified: a test against an oversized release address (the exe's tests do not run on the Linux build).
+
+## Result (2026-11-27) — update check status
+Code: `checkUpdates` and the Check for updates row in `ui/src/views/Settings.svelte`.
+- Check for updates shows a status mark: **Not checked**, **Checking…** (yellow), **Up to date** (green), **Update available** (accent) or **Check failed** (red, with the reason in red).
+
+Verified: e2e on the sample (`ui/e2e/status.spec.ts`, `ui/e2e/update.spec.ts`).
+Not verified: the Windows build.

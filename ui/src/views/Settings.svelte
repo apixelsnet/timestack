@@ -3,7 +3,9 @@
   import SpaceEditor from '../components/SpaceEditor.svelte';
   import Help from '../components/Help.svelte';
   import Companion from '../components/Companion.svelte';
+  import Status from '../components/Status.svelte';
   import { KINDS } from '../lib/companion';
+  import { aiSig, aiConn, accountTone, backupTone, attention } from '../lib/health';
   import { HELP } from '../lib/help';
   import { app, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail, companionStage, companionColor } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
@@ -13,7 +15,7 @@
   import { fmtT, nowMinutes } from '../lib/time';
   import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
-  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type TbProfile, type Keys } from '../lib/types';
+  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type TbProfile, type Keys, type Tone } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
@@ -84,30 +86,43 @@
   }
   // ---------------- AI (docs/features/31-ai.md)
   let hasKey = $state(false);
-  let aiSaid = $state('');
   let aiChecking = $state(false);
+  // The last check, as long as the provider, address and model are still the ones it checked.
+  const conn = $derived(aiConn());
+  const aiTone = $derived<[Tone, string]>(aiChecking ? ['wait', 'Checking…'] : conn ? (conn.ok ? ['ok', 'Connected'] : ['bad', 'Not connected']) : ['off', 'Not checked']);
+  const aiDetail = $derived(aiChecking ? 'Asking the provider about the model…'
+    : conn ? (conn.ok ? `${conn.said} Checked at ${t(new Date(conn.at).getHours() * 60 + new Date(conn.at).getMinutes())}.` : conn.said)
+    : app.aiConn ? 'Not checked since the provider, address, model or key changed.' : 'Sends no email or event: it asks the provider about the model.');
   let exePath = $state('timestack.exe');
   $effect(() => { const id = app.settings.aiProvider; void backend.aiHasKey(id).then((h) => (hasKey = h)).catch(() => {}); });
   $effect(() => { if (app.section === 'ai') void backend.programPath().then((p) => (exePath = p)).catch(() => {}); });
   const mcpConfig = $derived(JSON.stringify({ mcpServers: { timestack: { command: exePath, args: ['mcp'] } } }, null, 2));
   async function saveKey() {
-    try { await backend.aiKey(app.settings.aiProvider, keyText); hasKey = !!keyText.trim(); toast(keyText.trim() ? 'The key is saved in Windows Credential Manager.' : 'The key is removed.'); keyText = ''; } catch (e) { fail(e); }
+    try { await backend.aiKey(app.settings.aiProvider, keyText); hasKey = !!keyText.trim(); app.aiConn = app.aiConn && { ...app.aiConn, sig: '' }; toast(keyText.trim() ? 'The key is saved in Windows Credential Manager.' : 'The key is removed.'); keyText = ''; } catch (e) { fail(e); }
   }
   async function aiCheckNow() {
     aiChecking = true;
-    try { aiSaid = `Connected: ${await backend.aiCheck()} answers.`; } catch (e) { aiSaid = typeof e === 'string' ? e : e instanceof Error ? e.message : 'The check did not succeed.'; } finally { aiChecking = false; }
+    const sig = aiSig();
+    try {
+      await settingsSaved(); // check what is on screen, not a setting still waiting to be saved
+      app.aiConn = { sig, ok: true, said: `${await backend.aiCheck()} answers.`, at: Date.now() };
+    } catch (e) {
+      app.aiConn = { sig, ok: false, said: errText(e), at: Date.now() };
+    } finally { aiChecking = false; }
   }
+  const errText = (e: unknown) => (typeof e === 'string' ? e : e instanceof Error ? e.message : 'The check did not succeed.');
 
   // ---------------- about
   let check = $state<'idle' | 'checking' | 'done'>('idle');
   let updateSaid = $state('');
+  let updateTone = $state<[Tone, string]>(['off', 'Not checked']);
   async function checkUpdates() {
     check = 'checking';
     try {
       const offer = await backend.updateCheck();
-      if (offer) { app.update = offer; updateSaid = `TimeStack ${offer.version} is available.`; }
-      else updateSaid = `TimeStack ${app.version} is up to date.`;
-    } catch (e) { updateSaid = typeof e === 'string' ? e : e instanceof Error ? e.message : 'The check did not succeed.'; }
+      if (offer) { app.update = offer; updateSaid = `TimeStack ${offer.version} is available.`; updateTone = ['new', 'Update available']; }
+      else { updateSaid = `TimeStack ${app.version} is up to date.`; updateTone = ['ok', 'Up to date']; }
+    } catch (e) { updateSaid = errText(e); updateTone = ['bad', 'Check failed']; }
     check = 'done';
   }
   async function resetAll() {
@@ -178,9 +193,11 @@
     if (pw1.length < 8) { toast('Use at least 8 characters.'); return; }
     try { await backend.backupPassword(pw1); pw1 = ''; toast('Backup password set.'); await loadBackups(); } catch (e) { fail(e); }
   }
+  let backupFailed = $state('');
+  const bkTone = $derived<[Tone, string] | null>(backingUp ? ['wait', 'Backing up…'] : backupFailed ? ['bad', 'Failed'] : bk ? backupTone(bk, S.backupAuto, S.backupEvery) : null);
   async function backupNow() {
     backingUp = true;
-    try { const p = await backend.backupNow(); toast(`Backed up to ${p.split(/[\\/]/).pop()}.`); await loadBackups(); } catch (e) { fail(e); } finally { backingUp = false; }
+    try { const p = await backend.backupNow(); backupFailed = ''; toast(`Backed up to ${p.split(/[\\/]/).pop()}.`); await loadBackups(); } catch (e) { backupFailed = errText(e); fail(e); } finally { backingUp = false; }
   }
   async function restore(path: string) {
     try {
@@ -253,6 +270,10 @@
   async function removeAccount(id: string, name: string) {
     try { await backend.removeAccount(id); await reloadData(); toast(`Removed ${name} and its calendars.`); } catch (e) { fail(e); }
   }
+  const needs = $derived(attention());
+  const acctBad = $derived(app.accounts.filter((a) => a.error).length);
+  const acctTone = $derived<[Tone, string]>(syncing ? ['wait', 'Syncing…'] : acctBad ? ['bad', acctBad === app.accounts.length ? 'Not working' : 'Problem'] : app.accounts.some((a) => !a.synced) ? ['wait', 'Not synced yet'] : ['ok', 'All connected']);
+  const acctSummary = $derived(syncing ? 'Syncing every account now…' : acctBad ? `${acctBad} of ${app.accounts.length} ${app.accounts.length === 1 ? 'account has' : 'accounts have'} a problem. The reason is under ${acctBad === 1 ? 'its' : 'each'} name below.` : app.accounts.some((a) => !a.synced) ? 'Waiting for the first sync. Sync now starts it.' : `${app.accounts.length} ${app.accounts.length === 1 ? 'account syncs' : 'accounts sync'} without problems.`);
   function ago(ms: number) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; }
   const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 </script>
@@ -266,7 +287,7 @@
   {:else}
     {#each SECTION_GROUPS as [g, list] (g)}
       {#if g}<div class="sgh">{g}</div>{:else}<div class="sabout"></div>{/if}
-      {#each list as [id, l, icon] (id)}<button type="button" aria-current={app.section === id} onclick={() => go(id)}><Icon name={icon} size={16} />{l}</button>{/each}
+      {#each list as [id, l, icon] (id)}<button type="button" aria-current={app.section === id} onclick={() => go(id)}><Icon name={icon} size={16} />{l}{#if needs[id]}<span class="navmark" title={needs[id]}><Icon name="stBad" size={12} /><span class="sr">: {needs[id]}</span></span>{/if}</button>{/each}
     {/each}
   {/if}
 </nav>
@@ -332,7 +353,7 @@
       {/if}
     </div>
     <div class="sgroup"><h3>Data on this PC</h3>
-      <div class="srow"><div class="tx"><b>Encryption</b><span>{app.encrypted ? 'Your events, tasks, mail and settings on this PC are encrypted (ChaCha20-Poly1305). The key is kept in Windows Credential Manager, never in a file, so a copy of the data folder cannot be read elsewhere.' : app.portable ? 'Not encrypted: this is a portable copy, made to be carried to other PCs, and the key would stay behind on this one. Install TimeStack to have it encrypted.' : 'Not encrypted yet. TimeStack encrypts the database the next time it starts, when Windows Credential Manager can be used.'}</span></div><div class="ctl"><span class="encst" style="color:{app.encrypted ? 'var(--free)' : 'var(--warn)'}"><Icon name={app.encrypted ? 'lock' : 'info'} size={14} />{app.encrypted ? 'Encrypted' : 'Not encrypted'}</span></div></div>
+      <div class="srow"><div class="tx"><b>Encryption</b><span>{app.encrypted ? 'Your events, tasks, mail and settings on this PC are encrypted (ChaCha20-Poly1305). The key is kept in Windows Credential Manager, never in a file, so a copy of the data folder cannot be read elsewhere.' : app.portable ? 'Not encrypted: this is a portable copy, made to be carried to other PCs, and the key would stay behind on this one. Install TimeStack to have it encrypted.' : 'Not encrypted yet. TimeStack encrypts the database the next time it starts, when Windows Credential Manager can be used.'}</span></div><div class="ctl"><Status tone={app.encrypted ? 'ok' : 'wait'} label={app.encrypted ? 'Encrypted' : 'Not encrypted'} /></div></div>
       <div class="srow"><div class="tx"><b>Passwords and keys</b><span>Account passwords, sign-in tokens, AI keys and the backup password are kept in Windows Credential Manager, sent only over encrypted connections, and never written to TimeStack’s files, backups or log.</span></div></div>
       <div class="provnote"><Icon name="info" size={14} /><span>To move to a new PC, use Export settings and a backup under Backup and restore; a copied data folder cannot be opened without this PC’s key.</span></div>
     </div>
@@ -382,10 +403,13 @@
     <SpaceEditor />
   {:else if app.section === 'accounts'}
     <h2>Accounts</h2><p class="sintro">Your connected accounts, and the space each calendar belongs to. Calendars sync every 2 minutes; calendar links every hour.</p>
-    <div class="sgroup"><div class="srow"><div class="tx"><b>Add an account</b><span>Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any CalDAV server, a calendar link, or a calendar file.</span></div><div class="ctl"><button type="button" class="btn" disabled={syncing} onclick={syncAll}>{syncing ? 'Syncing…' : 'Sync now'}</button><button type="button" class="btn primary" onclick={() => (app.dialog = { kind: 'account' })}>Add account</button></div></div>
+    <div class="sgroup">
+      {#if app.accounts.length}<div class="srow"><div class="tx"><b>Status</b><span>{acctSummary}</span></div><div class="ctl"><Status tone={acctTone[0]} label={acctTone[1]} busy={syncing} live /><button type="button" class="btn" disabled={syncing} onclick={syncAll}>Sync now</button></div></div>{/if}
+      <div class="srow"><div class="tx"><b>Add an account</b><span>Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any CalDAV server, a calendar link, or a calendar file.</span></div><div class="ctl"><button type="button" class="btn primary" onclick={() => (app.dialog = { kind: 'account' })}>Add account</button></div></div>
       {#each app.accounts as a (a.id)}
-        <div class="srow acct-row"><div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''} · {a.error ? 'Problem: ' + a.error : a.synced ? `Synced ${ago(a.synced)}` : 'Not synced yet'}</span></div>
-          <div class="ctl">{#if a.kind === 'imap'}<button type="button" class="btn" onclick={() => (app.dialog = { kind: 'addresses', account: a })}>Addresses</button>{/if}<button type="button" class="btn ghost" onclick={() => removeAccount(a.id, a.name)}>Remove</button></div></div>
+        {@const [tone, word] = accountTone(a, syncing)}
+        <div class="srow acct-row" class:bad={tone === 'bad'}><div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
+          <div class="ctl"><Status {tone} label={word} busy={syncing} />{#if a.kind === 'imap'}<button type="button" class="btn" onclick={() => (app.dialog = { kind: 'addresses', account: a })}>Addresses</button>{/if}<button type="button" class="btn ghost" onclick={() => removeAccount(a.id, a.name)}>Remove</button></div></div>
       {/each}
     </div>
     <div class="sgroup"><h3>Import tasks</h3>
@@ -458,7 +482,7 @@
     <div class="sgroup"><h3>Provider</h3>
       <div class="srow"><div class="tx"><b>Provider<Help about="Provider" text={HELP.aiProvider} /></b><span>Who runs the model.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
       {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}<Help about="API key" text={HELP.aiKey} /></b><span>Kept in Windows Credential Manager, never in TimeStack’s files.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} onchange={saveKey} />{#if hasKey}<span class="muted">A key is set.</span>{/if}</div></div>{/if}
-      <div class="srow"><div class="tx"><b>Check connection</b><span role="status">{aiSaid || 'Sends no email or event: it asks the provider about the model.'}</span></div><div class="ctl"><button class="btn" disabled={aiChecking} onclick={aiCheckNow}>{aiChecking ? 'Checking…' : 'Check connection'}</button></div></div>
+      <div class="srow aiconn" class:bad={aiTone[0] === 'bad'}><div class="tx"><b>Check connection</b><span role="status" class:err-text={aiTone[0] === 'bad'}><span class="sr">{aiTone[1]}. </span>{aiDetail}</span></div><div class="ctl"><Status tone={aiTone[0]} label={aiTone[1]} busy={aiChecking} /><button class="btn" disabled={aiChecking} onclick={aiCheckNow}>{conn ? 'Check again' : 'Check connection'}</button></div></div>
       {#if prov.url}<div class="srow"><div class="tx"><b>Server address<Help about="Server address" text={prov.local ? HELP.aiUrlLocal : HELP.aiUrlCustom} /></b><span>{prov.local ? 'Where the model server on this PC listens.' : 'The base address of the OpenAI-compatible API.'}</span></div><div class="ctl"><input class="sinput wide" aria-label="Server address" value={S.aiUrl[prov.id] ?? prov.url} onchange={(e) => { app.settings.aiUrl = { ...S.aiUrl, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>{/if}
       <div class="srow"><div class="tx"><b>Model<Help about="Model" text={prov.id === 'ollama' ? HELP.aiModelOllama : prov.id === 'lmstudio' ? HELP.aiModelLmStudio : HELP.aiModelOnline} /></b><span>{prov.id === 'anthropic' ? 'Claude Opus 5.5 is the default.' : prov.id === 'ollama' ? 'As ollama list shows it, such as qwen3:4b.' : 'The model to use.'}</span></div><div class="ctl"><input class="sinput" aria-label="Model" value={S.aiModel[prov.id] ?? ''} placeholder="Model name" onchange={(e) => { app.settings.aiModel = { ...S.aiModel, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>
       <div class="provnote"><Icon name={prov.local ? 'lock' : 'shield'} size={14} /><span>{prov.local ? `Runs on this PC through ${prov.short}. Nothing leaves your computer.` : `Requests go to ${prov.short} under your own account and its data terms. Only the item you point at is sent.`}</span>{#if prov.local}<span class="grow"></span><button class="btn sm" onclick={() => open(REPO + '/blob/main/docs/LOCAL-AI.md')}><Icon name="ext" size={14} />How to set it up</button>{/if}</div>
@@ -495,7 +519,7 @@
     </div>
     <div class="sgroup"><h3>Where</h3>
       <div class="srow"><div class="tx"><b>Backup folder<Help about="Backup folder" text={HELP.backupFolder} /></b><span>A folder on this PC, a USB drive, or a shared folder on your home server (\\server\share).</span></div><div class="ctl"><input class="sinput wide" aria-label="Backup folder" value={S.backupDir || bk?.dir || ''} onchange={(e) => { app.settings.backupDir = (e.target as HTMLInputElement).value.trim(); changed(); setTimeout(loadBackups, 600); }} /></div></div>
-      <div class="srow"><div class="tx"><b>Back up now</b><span>{bk?.last ? `Last backup ${new Date(bk.last).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'No backup yet.'}</span></div><div class="ctl"><button class="btn primary" disabled={!bk?.hasPassword || backingUp} onclick={backupNow}>{backingUp ? 'Backing up…' : 'Back up now'}</button></div></div>
+      <div class="srow" class:bad={bkTone?.[0] === 'bad'}><div class="tx"><b>Back up now</b><span>{bk?.last ? `Last backup ${new Date(bk.last).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'No backup yet.'}</span>{#if backupFailed && !backingUp}<span class="err-text">{backupFailed}</span>{/if}</div><div class="ctl">{#if bkTone}<Status tone={bkTone[0]} label={bkTone[1]} busy={backingUp} live />{/if}<button class="btn primary" disabled={!bk?.hasPassword || backingUp} onclick={backupNow}>{backingUp ? 'Backing up…' : 'Back up now'}</button></div></div>
     </div>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Back up automatically</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupEvery} onchange={changed} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option></select><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.backupAuto} onchange={changed} aria-label="Back up automatically" /></div></div>
@@ -535,7 +559,7 @@
     <h2>About</h2>
     <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>Version {app.version} · Preview · Windows 11, 64-bit</span><span>All your calendars and mail, sorted into spaces.</span></div><button class="btn" onclick={() => open(REPO + '/blob/main/CHANGELOG.md')}><Icon name="ext" size={14} />What’s new</button></div></div>
     <div class="sgroup"><h3>Updates</h3>
-      <div class="srow"><div class="tx"><b>Check for updates</b><span role="status">{check === 'checking' ? 'Checking for updates…' : check === 'done' ? updateSaid : 'Not checked yet.'}</span></div><div class="ctl"><button type="button" class="btn" disabled={check === 'checking'} onclick={checkUpdates}>{check === 'checking' ? 'Checking…' : 'Check for updates'}</button></div></div>
+      <div class="srow"><div class="tx"><b>Check for updates</b><span role="status" class:err-text={check === 'done' && updateTone[0] === 'bad'}>{check === 'checking' ? 'Checking for updates…' : check === 'done' ? updateSaid : 'Not checked yet.'}</span></div><div class="ctl"><Status tone={check === 'checking' ? 'wait' : updateTone[0]} label={check === 'checking' ? 'Checking…' : updateTone[1]} busy={check === 'checking'} /><button type="button" class="btn" disabled={check === 'checking'} onclick={checkUpdates}>{check === 'checking' ? 'Checking…' : 'Check for updates'}</button></div></div>
       <div class="srow"><div class="tx"><b>Automatic updates</b><span>{{ ask: 'TimeStack checks once a day and asks before installing.', install: 'TimeStack checks once a day and installs when you are not busy.', off: 'No automatic checks. Use Check for updates.' }[S.updates]}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.updates} onchange={changed} aria-label="Automatic updates"><option value="ask">Ask before installing</option><option value="install">Install automatically</option><option value="off">Off</option></select></div></div>
       <div class="srow"><div class="tx"><b>Get preview builds</b><span>Also offer pre-releases, such as 0.2.0-beta.1, before the release. They can have rough edges. A pre-release works on its own copy of your data, so the release you had is not changed; the next release continues from the pre-release’s data.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.beta} onchange={changed} aria-label="Get preview builds" /></div></div>
       <div class="provnote"><Icon name="shield" size={14} /><span>Every update is signed. TimeStack checks the signature and the file before installing, and an update never touches your settings, mail or calendars.</span></div>
@@ -555,6 +579,5 @@
 </div>
 
 <style>
-  .encst { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
   .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
 </style>

@@ -118,3 +118,14 @@ Verified: screenshots in Chromium on the sample (light theme).
 - Plan my day's suggestion (`.aiplan`) is an 8 px-corner `--raised` panel inside the Tasks card with times in tabular figures; the weekly review's text (`.aireview`) is 14 px body text above the figures.
 
 Verified: screenshots in Chromium on the sample (mail reader with reply ideas and marks, an answer in the mail list, the rewrite bar, Plan my day).
+
+## Result (2026-11-27) — status marks
+Code: `ui/src/components/Status.svelte`, `ui/src/lib/health.ts`, `stOk`, `stWait`, `stBad`, `stNew`, `stOff` in `ui/src/lib/icons.ts`, "Status marks" in `ui/src/styles/app.css`.
+- A status mark is a 16 px icon and a 13/600 word in the state's color, with no fill or badge: green `--free` with a check (works: Connected, Up to date, Backed up, Encrypted), yellow `--warn` with a clock (waiting or worth a look: Checking…, Syncing…, Not synced yet, Not set up, No backup yet, Overdue, Not encrypted), red `--danger` with an exclamation mark (does not work: Not connected, Problem, Check failed, Failed), accent with an up arrow (Update available) and a dashed `--faint` circle (Not checked). Each state differs by shape as well as color.
+- While something runs, the icon fades between 100 % and 35 % opacity (1 s, standard curve); none with Reduce motion.
+- A row whose check failed has a `--danger` border, and the reason under its title in `--danger` (`.err-text`).
+- While an account or the last AI check does not work, a 12 px red mark sits at the end of that Settings section's name and at the top right of the rail's Settings button; its hover text and screen reader text say what is wrong.
+- Used in Settings › AI (Check connection), Accounts (a Status row with Sync now, and one mark per account), Backup and restore (Back up now), About (Check for updates) and Privacy and security (Encryption).
+
+Verified: e2e on the sample (`ui/e2e/status.spec.ts`: every AI state, a check that no longer counts after the key or model changes, an account problem with its reason and the marks on Settings, backup, update and encryption marks); screenshots in Chromium, light and dark; `npm run check`.
+Not verified: the Windows build.

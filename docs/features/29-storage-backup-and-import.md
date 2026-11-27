@@ -45,3 +45,10 @@ Code: `importSettings` in `ui/src/components/Welcome.svelte` and `ui/src/views/S
 - A settings change is saved 250 ms after it is made. Importing a settings file in that time read the file's settings, then the waiting save wrote the old ones over them, and the window kept the old ones too (the theme stayed as it was). Both imports now save any waiting change first.
 
 Verified: `welcome.spec.ts` "imports their settings" fails on main and passes three runs in a row with the change; the full e2e suite.
+
+## Result (2026-11-27) — backup status
+Code: `bkTone`, `backupNow` in `ui/src/views/Settings.svelte`, `backupTone` in `ui/src/lib/health.ts`.
+- Back up now shows a status mark: **Not set up** (no password) and **No backup yet** in yellow, **Overdue** in yellow when the last backup is older than 2 days (every day), 8 days (every week) or 30 days (automatic backups off), **Backing up…**, **Backed up** in green, and **Failed** in red with the reason until a backup succeeds.
+
+Verified: e2e on the sample (`ui/e2e/status.spec.ts`); `npm run check`.
+Not verified: the Windows build; Overdue and Failed only by reading the code.
