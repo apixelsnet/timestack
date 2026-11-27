@@ -39,7 +39,8 @@
   async function remove() { app.editor = null; if (start.series) app.dialog = { kind: 'delete', item: start }; else await deleteItem(start); }
 </script>
 
-<div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget) app.editor = null; }}>
+<!-- A click outside does not close the editor, so what was typed is not lost; Cancel and Escape do. -->
+<div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }}>
   <div class="modal" role="dialog" in:dialog aria-modal="true" aria-labelledby="edT" style="width:min(560px,100%)">
     <div class="modal-h"><div><h3 id="edT">{isNew ? 'New event' : 'Edit'}</h3><p>{start.series ? 'This event repeats: changes apply to every time.' : `Saved to ${app.calendars.find((c) => c.id === it.calendar)?.name ?? 'this PC'}.`}</p></div></div>
     <div class="modal-b">

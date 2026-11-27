@@ -27,6 +27,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Dialogs** opened right after another one closes, such as **Addresses** just after adding a mailbox, now show what was asked for instead of bringing back the dialog that was closing.
 - **Ollama**: Check connection no longer says the model is missing when **Model** is left empty or typed without its tag (`llama3.2` for `llama3.2:latest`), as Ollama lists every model with its tag.
 - **iCloud Mail with your own domain**: Add a mailbox has a **Sign-in name** for when the server signs in with another name than the email address. iCloud signs in only with your `@icloud.com` address, so an address on your own domain was refused; now it signs in with the `@icloud.com` address and sends from yours. Settings › Accounts shows the sign-in name under the mailbox.
+- **Dialogs keep what you typed**: a click outside Add a mailbox, Add a CalDAV account, a calendar link, a habit, a countdown, Addresses or the event editor no longer closes it and throws away what was typed; Cancel or Esc closes it. A click outside still closes the account choices and the question about deleting a repeating event.
+- **A refused mailbox password** now says "the mail server did not accept the user name or password" instead of the server's raw answer (such as `no response: code: None, info: Some(...)`).
 - **Adding a mailbox** no longer waits for its first sync: the dialog closes once the mailbox signs in, and the mail arrives after.
 - The Add account dialog no longer says that sign-in opens in your browser for a mailbox or CalDAV account; only Google and Microsoft do that.
 

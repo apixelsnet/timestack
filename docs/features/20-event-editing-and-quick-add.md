@@ -33,3 +33,8 @@ The bottom 6 px of an event in the day and week views changes its end in 15-minu
 Code: `dragTimes` and `up` in `ui/src/views/Calendar.svelte`. While an event is moved or its end is dragged, its card shows the times it will get, in 15-minute steps, and glides from slot to slot. On release the card takes its new place at once and is saved after; if saving fails it goes back.
 Verified: e2e (move by a day and an hour; drag the bottom edge) on the sample.
 Not verified: in the exe on this PC.
+
+## Result (2026-11-27) — a click outside keeps the editor open
+Code: the scrim of `ui/src/components/EventEditor.svelte`. A click beside the editor closed it and lost what was typed; now only Cancel, Save and Esc close it.
+Verified: `npm run check`; e2e on the sample.
+Not verified: in the exe on this PC.

@@ -157,7 +157,8 @@
   ];
 </script>
 
-<div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget) close(); }}>
+<!-- A click outside closes only a dialog with nothing typed in it (the delete question, the account choices); a form keeps what was typed until Cancel or Escape. -->
+<div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget && (del || (!habit && !cd && !addrAcc && pick === null))) close(); }}>
   <div class="modal" role="dialog" in:dialog aria-modal="true" aria-labelledby="dlgT" style="width:min(560px,100%)">
     {#if habit}
       <div class="modal-h"><div><h3 id="dlgT">{exists(habit.id) ? 'Edit habit' : 'New habit'}</h3><p>TimeStack finds free time for it and keeps the streak.</p></div></div>
