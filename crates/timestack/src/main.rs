@@ -23,6 +23,7 @@ mod people;
 mod providers;
 mod quick;
 mod reminders;
+mod secure;
 mod settings_io;
 mod sync;
 mod update;

@@ -12,6 +12,7 @@ pub mod graph;
 pub mod imap;
 pub mod import;
 pub mod parse;
+pub mod pgp;
 pub mod rules;
 pub mod smtp;
 pub mod stacks;

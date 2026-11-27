@@ -1,6 +1,7 @@
 //! Reading a raw message (RFC 5322 and MIME) into what TimeStack keeps.
 
 use mail_parser::MessageParser;
+use timestack_core::mail::Protection;
 use timestack_core::mail::{Attachment, Contact};
 
 /// A message read from its raw form.
@@ -36,6 +37,10 @@ pub struct Parsed {
     pub list: bool,
     /// A calendar part (`text/calendar`), such as an invitation.
     pub calendar: Option<String>,
+    /// Encrypted or signed with OpenPGP (docs/features/43-encrypted-email.md).
+    pub protection: Protection,
+    /// The sender's public key from an Autocrypt header, armored.
+    pub autocrypt: Option<String>,
 }
 
 fn contact(name: Option<&str>, address: Option<&str>) -> Option<Contact> {
@@ -102,7 +107,9 @@ pub fn parse(raw: &[u8]) -> Option<Parsed> {
         || raw_text.contains("\nlist-id:")
         || raw_text.contains("\nprecedence: bulk")
         || raw_text.contains("\nprecedence: list");
-    Some(Parsed {
+    let from_address = from.address.clone();
+    let protection = crate::pgp::protection(raw);
+    let mut parsed = Parsed {
         message_id,
         thread,
         in_reply_to,
@@ -118,7 +125,34 @@ pub fn parse(raw: &[u8]) -> Option<Parsed> {
         unsubscribe,
         list,
         calendar,
-    })
+        protection,
+        autocrypt: crate::pgp::read_autocrypt(raw, &from_address),
+    };
+    if protection == Protection::Encrypted {
+        // Nothing of an encrypted body is kept readable: it is read with the key when opened.
+        parsed.html = String::new();
+        parsed.text = String::new();
+        parsed.snippet = "Encrypted email".to_owned();
+        parsed.attachments = Vec::new();
+        parsed.calendar = None;
+    }
+    if protection == Protection::Signed {
+        // The signature file is not an attachment to open.
+        parsed.attachments.retain(|a| a.mime != "application/pgp-signature");
+    }
+    Some(parsed)
+}
+
+/// Reads the content of a decrypted email: what [`parse`] reads, for an
+/// entity that has only content headers (and perhaps a protected subject).
+#[must_use]
+pub fn parse_inner(inner: &[u8]) -> Option<Parsed> {
+    let mut with_head = b"From: <>\r\n".to_vec();
+    with_head.extend_from_slice(inner);
+    let mut p = parse(&with_head)?;
+    p.protection = Protection::Plain;
+    p.autocrypt = None;
+    Some(p)
 }
 
 /// The bytes of one attachment of a raw message.

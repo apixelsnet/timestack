@@ -2,7 +2,7 @@
   import Icon from '../components/Icon.svelte';
   import { app, loadPeople, newMail, fail, toast, openItem, ensureRange } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import type { Person } from '../lib/types';
+  import type { KeyInfo, Person } from '../lib/types';
   import { rise } from '../lib/motion';
   import { addKey } from '../lib/time';
 
@@ -11,6 +11,8 @@
   let edit = $state<Person | null>(null);
   let err = $state('');
   let saving = $state(false);
+  let keyInfo = $state<KeyInfo | null>(null);
+  let keyErr = $state('');
   let fileInput = $state<HTMLInputElement>();
   let nameInput = $state<HTMLInputElement>();
 
@@ -35,7 +37,16 @@
   function startEdit(p: Person) {
     edit = { ...p, emails: p.emails.length ? [...p.emails] : [''], phones: p.phones.length ? [...p.phones] : [''], links: p.links.length ? [...p.links] : [''] };
     err = '';
+    keyErr = '';
+    keyInfo = null;
+    if (p.key) void checkKey(p.key);
     requestAnimationFrame(() => nameInput?.focus());
+  }
+  async function checkKey(text: string) {
+    keyInfo = null;
+    keyErr = '';
+    if (!text.trim()) return;
+    try { keyInfo = await backend.pgpKeyInfo(text); } catch (e) { keyErr = e instanceof Error ? e.message : String(e); }
   }
   async function save() {
     if (!edit || saving) return;
@@ -74,6 +85,13 @@
   }
   async function exportAll() {
     try { const p = await backend.peopleExport(); toast(`Saved ${p.split(/[\\/]/).pop()} to your Downloads folder.`); } catch (e) { fail(e); }
+  }
+  async function useMailKey() {
+    if (!edit) return;
+    const address = edit.emails.find((x) => x.trim());
+    if (!address) { keyErr = 'Add their email address first.'; return; }
+    const k = await backend.pgpAutocryptKey(address).catch(() => null);
+    if (k) { edit.key = k; void checkKey(k); } else keyErr = 'No email from this address has sent a key along.';
   }
   // The birthday: a date, with "Year unknown" keeping only the day and month.
   const bdayDate = (b: string | null) => (b ? (b.startsWith('--') ? `2000-${b.slice(2)}` : b) : '');
@@ -120,6 +138,7 @@
         <span class="av" style="--c:var(--accent)">{initials(p.name)}</span>
         <span class="pt"><b>{p.name}</b><small>{p.emails[0] ?? p.phones[0] ?? p.company}</small></span>
         {#if p.favorite}<Icon name="star" size={13} />{/if}
+        {#if p.key}<span title="Has an encryption key"><Icon name="lock" size={13} /></span>{/if}
       </button></div>
     {:else}
       <p class="empty" style="padding:16px">{app.people.length ? 'No one matches.' : 'No one yet. Add people with New, import a .vcf file, or choose Add to Contacts on an email.'}</p>
@@ -146,6 +165,14 @@
         <label for="pLink0">Web pages</label>
         <div class="multi">{#each edit.links as _, i (i)}<div class="line"><input id={`pLink${i}`} class="sinput" type="url" placeholder="https://" aria-label="Web page {i + 1}" bind:value={edit.links[i]} />{#if edit.links.length > 1}<button type="button" class="btn ghost sm" aria-label="Remove web page {i + 1}" onclick={() => { if (edit) edit.links = edit.links.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.links.push('')}>Add a web page</button></div>
         <label for="pNotes">Notes</label><textarea id="pNotes" class="sinput" rows="3" bind:value={edit.notes}></textarea>
+        <label for="pKey">Encryption key</label>
+        <div class="multi">
+          <textarea id="pKey" class="sinput mono" rows="3" placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----" bind:value={edit.key} onchange={() => { if (edit) void checkKey(edit.key); }}></textarea>
+          <div class="line"><button type="button" class="btn ghost sm" onclick={useMailKey}>Use the key from their email</button>{#if edit.key}<button type="button" class="btn ghost sm" onclick={() => { if (edit) { edit.key = ''; keyInfo = null; keyErr = ''; } }}>Remove the key</button>{/if}</div>
+          {#if keyInfo}<small class="keyok"><Icon name="stOk" size={12} />Fingerprint {keyInfo.fingerprint.replace(/(.{4})/g, '$1 ').trim()} · {keyInfo.addresses.join(', ')}</small>{/if}
+          {#if keyErr}<small class="err-text" role="alert">{keyErr}</small>{/if}
+          <small class="hint">Compare the fingerprint with the person, by phone or in person, before you rely on the key.</small>
+        </div>
       </div>
       <div class="pfoot"><span class="grow err-text" role="alert">{err}</span><button type="button" class="btn" onclick={() => (edit = null)}>Cancel</button><button class="btn primary" disabled={saving}>Save</button></div>
     </form>
@@ -161,6 +188,7 @@
         {#if p.address}<div class="row"><span>Address</span><span style="white-space:pre-wrap">{p.address}</span></div>{/if}
         {#each p.links as l (l)}<div class="row"><span>Web</span><span><button class="linkish" onclick={() => backend.openUrl(l).catch(fail)}>{l.replace(/^https:\/\//, '')}</button></span></div>{/each}
         {#if p.notes}<div class="row"><span>Notes</span><span style="white-space:pre-wrap">{p.notes}</span></div>{/if}
+        <div class="row"><span>Encryption</span><span>{p.key ? 'Email to them can be encrypted.' : 'No key: email to them cannot be encrypted.'}</span></div>
       </div>
       <div class="pfoot">
         {#if p.emails[0]}<button class="btn primary" onclick={() => newMail({ to: `${p.name} <${p.emails[0]}>` })}><Icon name="mail" size={14} />Write</button>{/if}
@@ -170,7 +198,7 @@
       </div>
     </div>
   {:else}
-    <div class="pempty"><Icon name="people" size={28} /><p>{app.people.length ? 'Choose someone to see their details.' : 'Contacts keeps the people you write to: their addresses, numbers and birthdays. It stays on this PC.'}</p>
+    <div class="pempty"><Icon name="people" size={28} /><p>{app.people.length ? 'Choose someone to see their details.' : 'Contacts keeps the people you write to: their addresses, numbers, birthdays and encryption keys. It stays on this PC.'}</p>
       {#if upcoming}<small>Birthdays show on the Birthdays calendar. Next: {upcoming.p.name}, {upcoming.k === app.today ? 'today' : upcoming.k === addKey(app.today, 1) ? 'tomorrow' : bdayText(`--${upcoming.k.slice(5)}`)}.</small>{/if}
     </div>
   {/if}
@@ -202,6 +230,9 @@
   .multi .line .sinput{flex:1}
   .line{display:flex; gap:6px; align-items:center}
   .chk{display:flex; gap:6px; align-items:center; font-weight:400; color:var(--fg); font-size:13px}
+  .mono{font-family:Consolas, monospace; font-size:12px}
+  .keyok{display:flex; gap:6px; align-items:center; color:var(--muted); font-size:12px}
+  .hint{color:var(--faint); font-size:12px}
   .linkish{border:0; background:none; padding:0; color:var(--accent); cursor:pointer; font:inherit; text-align:left}
   .linkish:hover{text-decoration:underline}
   .pempty{display:flex; flex-direction:column; align-items:center; gap:8px; color:var(--muted); text-align:center; margin-top:15vh; padding:0 20px}

@@ -166,6 +166,45 @@ pub struct Message {
     /// The In-Reply-To header.
     #[serde(default)]
     pub in_reply_to: String,
+    /// OpenPGP: encrypted, signed, or neither (docs/features/43-encrypted-email.md).
+    #[serde(default)]
+    pub protection: Protection,
+}
+
+/// One of your own OpenPGP keys, for an address you send from
+/// (docs/features/43-encrypted-email.md). The private key is kept sealed:
+/// encrypted with a key held in the system's secret store, so the database
+/// and its backups never hold it readable.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnKey {
+    /// Its ID.
+    pub id: Id,
+    /// The address it is for, lower case.
+    pub address: String,
+    /// Its fingerprint, upper-case hex.
+    pub fingerprint: String,
+    /// The public key, armored: what others need to write to you.
+    pub public: String,
+    /// The private key, sealed (base64); never sent to the window.
+    #[serde(default)]
+    pub sealed: String,
+    /// When it was made or added, Unix milliseconds.
+    pub created: i64,
+}
+
+/// How an email is protected with OpenPGP.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Protection {
+    /// Neither encrypted nor signed.
+    #[default]
+    Plain,
+    /// Signed; the body is readable without a key.
+    Signed,
+    /// Encrypted (and perhaps signed inside): the body is read with the
+    /// private key when the email is opened, and never stored readable.
+    Encrypted,
 }
 
 /// Splits an email's text into what its writer wrote and the earlier email

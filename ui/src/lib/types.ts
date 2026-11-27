@@ -61,9 +61,21 @@ export interface Message {
   unread: boolean; starred: boolean; pinned: boolean; muted: boolean; stack: Stack;
   snoozed: number | null; tasked: boolean; attachments: Attachment[]; unsubscribe: string | null; images: boolean;
   suggestion: Suggestion | null; needsReply: boolean; inReplyTo: string;
+  /** OpenPGP (docs/features/43-encrypted-email.md). */
+  protection?: 'plain' | 'signed' | 'encrypted';
 }
 export interface MailQuery { folder: string; accounts: string[]; unread: boolean; starred: boolean; files: boolean; query: string; offset: number }
-export interface MailBody { html: string; text: string; thread: Message[] }
+export interface MailBody { html: string; text: string; thread: Message[]; secure?: Opened | null }
+/** A signature's result. */
+export type SigState = { state: 'none' } | { state: 'verified'; fingerprint: string } | { state: 'unknown' } | { state: 'bad' };
+/** An encrypted or signed email as opened. */
+export interface Opened { encrypted: boolean; signature: SigState; subject: string | null; attachments: Attachment[]; error: string | null }
+/** One of your OpenPGP keys; the private part never comes to the window. */
+export interface OwnKey { id: string; address: string; fingerprint: string; created: number; public: string }
+/** What a public key says about itself. */
+export interface KeyInfo { fingerprint: string; users: string[]; addresses: string[] }
+/** Where a recipient's key comes from. */
+export type KeySource = 'contact' | 'own' | 'autocrypt' | 'none';
 /** A person in Contacts (docs/features/38-contacts.md). `birthday`: YYYY-MM-DD, or --MM-DD without a year. */
 export interface Person { id: string; name: string; emails: string[]; phones: string[]; company: string; title: string; birthday: string | null; address: string; links: string[]; notes: string; favorite: boolean; key: string; updated: number }
 /** Someone to write to, from Contacts or from mail. */
@@ -114,7 +126,7 @@ export interface AiMark { id: string; need: 'reply' | 'act' | 'read' | 'skip'; w
 export interface AiPlanned { id: string; title: string; start: number; end: number }
 /** Requests of aiDo and what each returns. */
 export interface AiDoKinds { quick: AiQuick; slots: string; quickadd: AiEvent; triage: AiMark[]; askmail: AiAnswer; plan: AiPlanned[]; prep: AiAnswer; review: string }
-export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null; followUp?: number | null }
+export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null; encrypt?: boolean; sign?: boolean; followUp?: number | null }
 
 /** An email waiting in the outbox: during the Undo time, scheduled, or failed and tried again each minute. */
 export interface OutboxItem { id: string; account: string; sendAt: number; sender: string; recipients: string[]; draft: string; error: string | null }
@@ -278,6 +290,14 @@ export interface Settings {
   sigProfiles: SigProfile[];
   /** Which signature each address uses, for new email and for replies; '' for none. */
   sigUse: Record<string, { fresh: string; reply: string }>;
+  /** Encrypted email: put "..." as the outer subject (docs/features/43-encrypted-email.md). */
+  pgpHideSubject: boolean;
+  /** Send your public key along (Autocrypt) when you have one. */
+  pgpAutocrypt: boolean;
+  /** Sign email by default when you have a key. */
+  pgpSign: boolean;
+  /** Encrypt by default when every recipient has a key. */
+  pgpAuto: boolean;
   /** Remind me if no reply: the days a new email starts with; 0 for off. */
   followUpDays: number;
   /** World clocks on Today (docs/features/42-world-clock.md). */
@@ -315,7 +335,7 @@ export function defaultSettings(): Settings {
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', focusMin: 25,
     mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, senderNames: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,
     progress: true, records: true, restDays: 2, dayClose: '18:00', mosaic: true, celebrate: true, milestonesSeen: null, companion: 'off', companionBar: true,
-    templates: [], sigProfiles: [], sigUse: {}, followUpDays: 0, clocks: [], travelDefault: 0, bufferMin: 0,
+    templates: [], sigProfiles: [], sigUse: {}, pgpHideSubject: true, pgpAutocrypt: true, pgpSign: false, pgpAuto: false, followUpDays: 0, clocks: [], travelDefault: 0, bufferMin: 0,
   };
 }
 

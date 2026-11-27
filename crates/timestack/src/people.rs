@@ -18,7 +18,9 @@ pub fn to_downloads(name: &str, text: &str) -> Result<std::path::PathBuf, String
         .map(|h| std::path::PathBuf::from(h).join("Downloads"))
         .filter(|d| d.is_dir())
         .unwrap_or_else(std::env::temp_dir);
-    let path = dir.join(name);
+    // One plain file name: no folder separators or other characters Windows treats specially.
+    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || " @._-".contains(c) { c } else { '_' }).collect();
+    let path = dir.join(safe.trim_start_matches(['.', ' ']));
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     Ok(path)
 }
@@ -27,6 +29,9 @@ pub fn to_downloads(name: &str, text: &str) -> Result<std::path::PathBuf, String
 pub fn save(app: &AppHandle, mut p: Person) -> Result<Person, String> {
     if p.id.as_str().is_empty() {
         p.id = Id::generate().map_err(|e| e.to_string())?;
+    }
+    if !p.key.trim().is_empty() {
+        timestack_mail::pgp::public_key(&p.key).map_err(|e| e.to_string())?;
     }
     let p = p.checked().map_err(|e| e.to_string())?;
     with_store(app, |s| s.put_person(&p))
@@ -43,8 +48,10 @@ pub fn import(app: &AppHandle, text: &str) -> Result<(usize, usize), String> {
     let mut people = with_store(app, |s| s.people())?;
     let (mut added, mut updated) = (0, 0);
     for mut p in found {
-        // Keys are not read from a file.
-        p.key.clear();
+        // A key from a file is kept only when it holds.
+        if !p.key.is_empty() && timestack_mail::pgp::public_key(&p.key).is_err() {
+            p.key.clear();
+        }
         if let Some(old) = people.iter_mut().find(|o| p.emails.iter().any(|e| o.has_address(e))) {
             let mut merged = old.clone();
             for e in p.emails {

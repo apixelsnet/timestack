@@ -239,6 +239,14 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::people_suggest,
             commands::follow_ups,
             commands::follow_up_done,
+            commands::pgp_keys,
+            commands::pgp_create,
+            commands::pgp_import,
+            commands::pgp_export,
+            commands::pgp_delete,
+            commands::pgp_key_info,
+            commands::pgp_recipients,
+            commands::pgp_autocrypt_key,
         ]))
         .setup(move |app| {
             build_tray(app.handle())?;
