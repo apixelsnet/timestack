@@ -15,6 +15,11 @@ test('inbox, stacks, counts and reading', async ({ app }) => {
   await expect(lunch).not.toHaveClass(/unread/);
   await expect(app.locator('.paper iframe')).toBeVisible();
   await expect(app.locator('.thread-old', { hasText: 'Sam, lunch next week?' })).toBeVisible();
+  // The earlier email is in Sent, not in this list: it still opens, and the thread leads back.
+  await app.locator('.thread-old', { hasText: 'Sam, lunch next week?' }).click();
+  await expect(app.locator('.mread h2')).toHaveText('Lunch next week');
+  await app.locator('.thread-old', { hasText: 'Are you free for lunch' }).click();
+  await expect(app.locator('.mread h2')).toHaveText('Lunch on Friday?');
 });
 
 test('archive with undo, star, pin and mute', async ({ app }) => {

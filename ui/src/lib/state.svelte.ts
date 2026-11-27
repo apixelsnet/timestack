@@ -71,7 +71,7 @@ class AppState {
   dayClosed = $state('');
   /** The companion is celebrating something that just happened. */
   cheering = $state(false);
-  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[] });
+  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[] });
   compose = $state<(DraftIn & { title: string }) | null>(null);
 }
 
@@ -577,9 +577,11 @@ export async function sendOutboxNow(id: string) {
 }
 
 export async function openMail(id: string) {
+  // An email of the thread that is not in this list (one in Sent, say) is kept here to show it.
+  const m = app.mail.list.find((x) => x.id === id) ?? app.mail.body?.thread.find((x) => x.id === id) ?? null;
   app.mail.sel = id;
+  app.mail.open = m;
   app.mail.body = null;
-  const m = app.mail.list.find((x) => x.id === id);
   app.mail.body = await backend.mailBody(id);
   if (m?.unread && app.settings.markRead !== 'Never') {
     const read = async () => { if (app.mail.sel === id) { m.unread = false; await backend.mailAction([id], 'read').catch(fail); void loadMail(); } };

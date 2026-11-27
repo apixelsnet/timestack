@@ -13,7 +13,7 @@
   const CHIPS: [string, string][] = [['unread', 'Unread'], ['starred', 'Starred'], ['att', 'Attachments'], ['plan', 'Has a date']];
   // The list starts over, without row motion, when what it shows changes; rows move only when mail comes or goes.
   const listKey = $derived(`${app.space}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`);
-  const sel = $derived(app.mail.list.find((m) => m.id === app.mail.sel) ?? null);
+  const sel = $derived(app.mail.list.find((m) => m.id === app.mail.sel) ?? (app.mail.open?.id === app.mail.sel ? app.mail.open : null));
   const acct = (id: string) => app.accounts.find((a) => a.id === id);
   const title = $derived.by(() => {
     const f = app.mail.folder;

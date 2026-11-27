@@ -170,3 +170,63 @@ pub struct Message {
     #[serde(default)]
     pub in_reply_to: String,
 }
+
+/// Splits an email's text into what its writer wrote and the earlier email
+/// it quotes, at the first quote line: `> …`, `On … wrote:` (also when
+/// wrapped over two lines), `-----Original Message-----`, or an Outlook
+/// `From:` header followed by `Sent:` or `Date:`. The quote is empty when
+/// there is none, and when nothing comes before it (a reply written between
+/// the quoted lines is kept whole).
+#[must_use]
+pub fn split_quote(text: &str) -> (&str, &str) {
+    match quote_at(text) {
+        Some(at) if !text[..at].trim().is_empty() => (text[..at].trim_end(), text[at..].trim()),
+        _ => (text, ""),
+    }
+}
+
+/// Where the first quote line of [`split_quote`] starts, in bytes.
+#[must_use]
+pub fn quote_at(text: &str) -> Option<usize> {
+    let mut lines = Vec::new();
+    let mut pos = 0;
+    for line in text.split_inclusive('\n') {
+        lines.push((pos, line.trim()));
+        pos += line.len();
+    }
+    lines.iter().enumerate().find_map(|(i, &(start, t))| {
+        let next = lines.get(i + 1).map_or("", |&(_, l)| l);
+        let soon = |head: &str| lines.iter().skip(i + 1).take(4).any(|&(_, l)| l.starts_with(head));
+        let wrapped = next.ends_with("wrote:") && !next.starts_with("On ") && t.len() + next.len() < 240;
+        let quote = t.starts_with('>')
+            || (t.starts_with("On ") && (t.ends_with("wrote:") || wrapped))
+            || (t.starts_with("-----") && t.to_ascii_lowercase().contains("original message"))
+            || (t.len() >= 10 && t.chars().all(|c| c == '_') && next.starts_with("From:"))
+            || (t.starts_with("From:") && (soon("Sent:") || soon("Date:")));
+        quote.then_some(start)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_quote;
+
+    #[test]
+    fn quotes_are_split_off() {
+        let gmail = "Acknowledged.\n\nOn Fri, Nov 27, 2026 at 3:27 PM <a@example.net> wrote:\n\n> Dear Sir,\n> Please test.\n";
+        assert_eq!(
+            split_quote(gmail),
+            ("Acknowledged.", "On Fri, Nov 27, 2026 at 3:27 PM <a@example.net> wrote:\n\n> Dear Sir,\n> Please test.")
+        );
+        let wrapped = "Yes.\n\nOn Fri, Nov 27, 2026 at 3:27 PM Sam Lee <a@example.net>\nwrote:\n> Can you?";
+        assert_eq!(split_quote(wrapped).0, "Yes.");
+        let outlook =
+            "Fine by me.\n\n________________________________\nFrom: Sam <a@example.net>\nSent: Friday\nSubject: Plan\n\nOld";
+        assert_eq!(split_quote(outlook).0, "Fine by me.");
+        let original = "Noted.\n-----Original Message-----\nFrom: Sam";
+        assert_eq!(split_quote(original).0, "Noted.");
+        assert_eq!(split_quote("On Monday we start.\nSee you."), ("On Monday we start.\nSee you.", ""), "no quote");
+        let inline = "> Can you come?\nYes.\n> At ten?\nBetter eleven.";
+        assert_eq!(split_quote(inline), (inline, ""), "a reply between the quoted lines is kept whole");
+    }
+}

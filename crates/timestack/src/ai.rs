@@ -77,16 +77,26 @@ pub fn thread_text(s: &Store, id: &Id, settings: &Value) -> Result<String, Strin
     if !allowed(settings, space.as_deref()) {
         return Err("AI is turned off for this email's space in Settings › AI.".to_owned());
     }
+    let accounts = s.accounts().map_err(|e| e.to_string())?;
+    let mine = |address: &str| accounts.iter().any(|a| a.sends_from(address));
     let mut out = String::new();
-    for t in s.thread(&m.thread).map_err(|e| e.to_string())? {
+    for (i, t) in s.thread(&m.thread).map_err(|e| e.to_string())?.iter().enumerate() {
         let body = s.message_body(&t.id).map_err(|e| e.to_string())?.map(|(_, text)| text).unwrap_or_default();
         let when = jiff::Timestamp::from_millisecond(t.date).map(|d| d.to_string()).unwrap_or_default();
+        let you = if mine(&t.from.address) { " (you)" } else { "" };
+        // What each email adds; the quoted earlier email is kept only on the
+        // first one, as context, since the later ones repeat what is above.
+        let (own, quoted) = timestack_core::mail::split_quote(body.trim());
+        let quoted = if i == 0 && !quoted.is_empty() {
+            format!("\n\n[Quoted in it, an earlier email, for context only:]\n{}", first_chars(quoted, 4_000))
+        } else {
+            String::new()
+        };
         out.push_str(&format!(
-            "From: {} <{}>\nDate: {when}\nSubject: {}\n\n{}\n\n---\n\n",
+            "From: {} <{}>{you}\nDate: {when}\nSubject: {}\n\n{own}{quoted}\n\n---\n\n",
             t.from.label(),
             t.from.address,
             t.subject,
-            body.trim()
         ));
     }
     if out.is_empty() {
@@ -184,6 +194,35 @@ fn first_chars(text: &str, n: usize) -> &str {
     text.char_indices().nth(n).map_or(text, |(i, _)| &text[..i])
 }
 
+/// The text below the cursor as a suggestion sends it: the signature, the
+/// email being answered (its own words, under its `On … wrote:` line), and
+/// the older emails that one quotes, each labeled, at most `max` characters
+/// each. Empty when there is nothing below.
+fn below(after: &str, max: usize) -> String {
+    let after = after.trim();
+    if after.is_empty() {
+        return String::new();
+    }
+    let Some(at) = timestack_core::mail::quote_at(after) else {
+        return format!("\n\nBelow it, for context only:\n{}", first_chars(after, max));
+    };
+    let mut out = String::new();
+    let sign = after[..at].trim();
+    if !sign.is_empty() {
+        out.push_str(&format!("\n\nBelow it, the signature:\n{}", first_chars(sign, 500)));
+    }
+    // Leave out the quote's own `On … wrote:` line, so the next one found is the answered email's quote.
+    let quoted = &after[at..];
+    let header = quoted.find("wrote:").filter(|&w| w < 300 && quoted.starts_with("On "));
+    let quoted = header.map_or(quoted, |w| &quoted[w + "wrote:".len()..]).trim();
+    let (answered, older) = timestack_core::mail::split_quote(quoted);
+    out.push_str(&format!("\n\nThe email it answers:\n{}", first_chars(answered, max)));
+    if !older.is_empty() {
+        out.push_str(&format!("\n\nOlder emails quoted in that one, for context only:\n{}", first_chars(older, max)));
+    }
+    out
+}
+
 /// What a draft request of `kind` (`write`, `suggest` or `rewrite`) sends.
 pub fn draft_text(s: &Store, settings: &Value, kind: &str, d: &Draft) -> Result<String, String> {
     let space = s.accounts().map_err(|e| e.to_string())?.into_iter().find(|a| a.id == d.account).and_then(|a| a.space);
@@ -213,22 +252,9 @@ pub fn draft_text(s: &Store, settings: &Value, kind: &str, d: &Draft) -> Result<
             if d.subject.trim().is_empty() && d.after.trim().is_empty() {
                 return Err("Nothing to suggest yet.".to_owned());
             }
-            let mut out = format!("{head}The email is empty so far.");
-            if !d.after.trim().is_empty() {
-                out.push_str(&format!(
-                    "\n\nBelow it (the signature, and the email it answers):\n{}",
-                    first_chars(d.after.trim(), 4_000)
-                ));
-            }
-            Ok(out)
+            Ok(format!("{head}The email is empty so far.{}", below(&d.after, 4_000)))
         }
-        "suggest" => {
-            let mut out = format!("{head}Text so far:\n{}", last_chars(&d.before, 3_000));
-            if !d.after.trim().is_empty() {
-                out.push_str(&format!("\n\nBelow it, for context only:\n{}", first_chars(d.after.trim(), 2_000)));
-            }
-            Ok(out)
-        }
+        "suggest" => Ok(format!("{head}Text so far:\n{}{}", last_chars(&d.before, 3_000), below(&d.after, 2_000))),
         _ => Err("Nothing to show.".to_owned()),
     }
 }
@@ -381,7 +407,16 @@ mod tests {
         );
         let o = draft_text(&s, &st, "suggest", &Draft { before: "\n".into(), after: "> Lunch on Friday?".into(), ..d.clone() })
             .unwrap();
-        assert!(o.contains("The email is empty so far.") && o.contains("the email it answers):\n> Lunch on Friday?"), "{o}");
+        assert!(o.contains("The email is empty so far.") && o.contains("The email it answers:\n> Lunch on Friday?"), "{o}");
+        // A reply to a reply: the answered email's own words apart from the older email it quotes.
+        let after = "\n--\nAna\nOn Nov 27, 2026, 3:27 PM, Sam wrote:\nAcknowledged.\nOn Fri, Nov 27, 2026 at 3:27 PM <home@example.com> wrote:\nPlease test the feature.";
+        let o = draft_text(&s, &st, "suggest", &Draft { before: String::new(), after: after.into(), ..d.clone() }).unwrap();
+        assert!(
+            o.contains("the signature:\n--\nAna")
+                && o.contains("The email it answers:\nAcknowledged.\n\nOlder emails")
+                && o.contains("for context only:\nOn Fri, Nov 27, 2026 at 3:27 PM <home@example.com> wrote:\nPlease test"),
+            "{o}"
+        );
         assert!(
             draft_text(
                 &s,
