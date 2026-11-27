@@ -8,10 +8,13 @@
 pub mod account;
 pub mod channel;
 pub mod color;
+pub mod contact;
 pub mod day;
+pub mod followup;
 pub mod id;
 pub mod item;
 pub mod mail;
+pub mod meeting;
 pub mod mirror;
 pub mod net;
 pub mod progress;
@@ -25,8 +28,9 @@ pub mod update;
 
 pub use account::{Account, AccountKind};
 pub use color::Color;
+pub use contact::{Birthday, Person};
 pub use id::Id;
-pub use item::{Calendar, CalendarId, Countdown, Habit, Icon, Item, ItemKind, Remote, Source};
+pub use item::{Calendar, CalendarId, Countdown, Habit, Icon, Item, ItemKind, MeetingKind, Remote, Source};
 pub use progress::{DoneTask, FocusSession};
 pub use space::{HourRange, Preset, Schedule, Space, SpaceId};
 

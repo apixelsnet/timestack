@@ -1,0 +1,210 @@
+<script lang="ts">
+  import Icon from '../components/Icon.svelte';
+  import { app, loadPeople, newMail, fail, toast, openItem, ensureRange } from '../lib/state.svelte';
+  import { backend } from '../lib/backend';
+  import type { Person } from '../lib/types';
+  import { rise } from '../lib/motion';
+  import { addKey } from '../lib/time';
+
+  // Feature doc: docs/features/38-contacts.md
+  let q = $state('');
+  let edit = $state<Person | null>(null);
+  let err = $state('');
+  let saving = $state(false);
+  let fileInput = $state<HTMLInputElement>();
+  let nameInput = $state<HTMLInputElement>();
+
+  const shown = $derived(app.people.filter((p) => !q.trim() || [p.name, p.company, ...p.emails, ...p.phones].some((x) => x.toLowerCase().includes(q.trim().toLowerCase()))));
+  const sel = $derived(app.people.find((p) => p.id === app.personOpen) ?? null);
+  const initials = (n: string) => n.split(/[\s,@.]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  const blank = (): Person => ({ id: '', name: '', emails: [''], phones: [''], company: '', title: '', birthday: null, address: '', links: [''], notes: '', favorite: false, key: '', updated: 0 });
+
+  $effect(() => {
+    if (!app.peopleRead) void loadPeople();
+  });
+  // Opened from an email (Add to Contacts): a new person with the name and address filled in.
+  $effect(() => {
+    const o = app.personOpen;
+    if (o?.startsWith('new:')) {
+      const [name, address] = o.slice(4).split('\n');
+      app.personOpen = null;
+      startEdit({ ...blank(), name, emails: [address] });
+    }
+  });
+
+  function startEdit(p: Person) {
+    edit = { ...p, emails: p.emails.length ? [...p.emails] : [''], phones: p.phones.length ? [...p.phones] : [''], links: p.links.length ? [...p.links] : [''] };
+    err = '';
+    requestAnimationFrame(() => nameInput?.focus());
+  }
+  async function save() {
+    if (!edit || saving) return;
+    saving = true;
+    err = '';
+    try {
+      const out = await backend.personSave($state.snapshot({ ...edit, emails: edit.emails.filter((x) => x.trim()), phones: edit.phones.filter((x) => x.trim()), links: edit.links.filter((x) => x.trim()) }) as Person);
+      await loadPeople();
+      app.personOpen = out.id;
+      edit = null;
+      toast(`Saved ${out.name}.`);
+    } catch (e) { err = e instanceof Error ? e.message : String(e); } finally { saving = false; }
+  }
+  async function remove(p: Person) {
+    try {
+      await backend.personDelete(p.id);
+      await loadPeople();
+      app.personOpen = null;
+      toast(`Deleted ${p.name}.`, { action: 'Undo', fn: () => { void backend.personSave(p).then(loadPeople).then(() => { app.personOpen = p.id; }); } });
+    } catch (e) { fail(e); }
+  }
+  async function star(p: Person) {
+    try { await backend.personSave({ ...($state.snapshot(p) as Person), favorite: !p.favorite }); await loadPeople(); } catch (e) { fail(e); }
+  }
+  async function importFile(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    if (!f) return;
+    if (f.size > 8 * 1048576) { toast('The file is larger than 8 MB.'); return; }
+    try {
+      const [added, updated] = await backend.peopleImport(await f.text());
+      await loadPeople();
+      toast(`Added ${added === 1 ? '1 person' : `${added} people`}${updated ? `, filled in ${updated}` : ''}.`);
+    } catch (x) { fail(x); }
+    input.value = '';
+  }
+  async function exportAll() {
+    try { const p = await backend.peopleExport(); toast(`Saved ${p.split(/[\\/]/).pop()} to your Downloads folder.`); } catch (e) { fail(e); }
+  }
+  // The birthday: a date, with "Year unknown" keeping only the day and month.
+  const bdayDate = (b: string | null) => (b ? (b.startsWith('--') ? `2000-${b.slice(2)}` : b) : '');
+  const noYear = (b: string | null) => !!b?.startsWith('--');
+  function setBday(v: string, unknownYear: boolean) {
+    if (!edit) return;
+    edit.birthday = v ? (unknownYear ? `--${v.slice(5)}` : v) : null;
+  }
+  function bdayText(b: string) {
+    const [y, m, d] = b.startsWith('--') ? ['', b.slice(2, 4), b.slice(5, 7)] : b.split('-');
+    const date = new Date(2000, Number(m) - 1, Number(d)).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+    return y ? `${date}, ${y}` : date;
+  }
+  function nextBirthday(b: string): string {
+    const md = b.startsWith('--') ? b.slice(2) : b.slice(5);
+    const y = Number(app.today.slice(0, 4));
+    const k = `${y}-${md}`;
+    return k >= app.today ? k : `${y + 1}-${md}`;
+  }
+  async function showBirthday(p: Person) {
+    const k = nextBirthday(p.birthday ?? '');
+    app.cal.cursor = k;
+    await ensureRange();
+    openItem(`birthday:${p.id}@${k}`);
+  }
+  const upcoming = $derived(app.people.filter((p) => p.birthday).map((p) => ({ p, k: nextBirthday(p.birthday ?? '') })).sort((a, b) => a.k.localeCompare(b.k))[0]);
+</script>
+
+<div class="cside">
+  <div class="mlist-h">
+    <div class="ttl"><h2>Contacts</h2><span class="grow"></span>
+      <button class="btn sm" onclick={() => startEdit(blank())}><Icon name="add" size={13} />New</button>
+    </div>
+    <label class="search"><Icon name="search" size={14} /><span class="sr">Search contacts</span><input bind:value={q} placeholder="Search" autocomplete="off" /></label>
+    <div class="ctools">
+      <button class="btn ghost sm" onclick={() => fileInput?.click()}><Icon name="import" size={13} />Import .vcf</button>
+      <button class="btn ghost sm" onclick={exportAll}><Icon name="export" size={13} />Export .vcf</button>
+      <input type="file" accept=".vcf,text/vcard,text/x-vcard" hidden bind:this={fileInput} onchange={importFile} />
+    </div>
+  </div>
+  <div class="plist" role="list" aria-label="People">
+    {#each shown as p (p.id)}
+      <div role="listitem"><button class="prow" aria-current={app.personOpen === p.id && !edit} onclick={() => { edit = null; app.personOpen = p.id; }}>
+        <span class="av" style="--c:var(--accent)">{initials(p.name)}</span>
+        <span class="pt"><b>{p.name}</b><small>{p.emails[0] ?? p.phones[0] ?? p.company}</small></span>
+        {#if p.favorite}<Icon name="star" size={13} />{/if}
+      </button></div>
+    {:else}
+      <p class="empty" style="padding:16px">{app.people.length ? 'No one matches.' : 'No one yet. Add people with New, import a .vcf file, or choose Add to Contacts on an email.'}</p>
+    {/each}
+  </div>
+</div>
+
+<div class="cmain">
+  {#if edit}
+    <form class="pcard" in:rise={{ y: 8 }} onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={edit.id ? `Edit ${edit.name}` : 'New person'}>
+      <h3>{edit.id ? `Edit ${edit.name}` : 'New person'}</h3>
+      <div class="form">
+        <label for="pName">Name</label><input id="pName" class="sinput" bind:this={nameInput} bind:value={edit.name} />
+        <label for="pEmail0">Email</label>
+        <div class="multi">{#each edit.emails as _, i (i)}<div class="line"><input id={`pEmail${i}`} class="sinput" type="email" aria-label="Email {i + 1}" bind:value={edit.emails[i]} />{#if edit.emails.length > 1}<button type="button" class="btn ghost sm" aria-label="Remove email {i + 1}" onclick={() => { if (edit) edit.emails = edit.emails.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.emails.push('')}>Add an email</button></div>
+        <label for="pPhone0">Phone</label>
+        <div class="multi">{#each edit.phones as _, i (i)}<div class="line"><input id={`pPhone${i}`} class="sinput" type="tel" aria-label="Phone {i + 1}" bind:value={edit.phones[i]} />{#if edit.phones.length > 1}<button type="button" class="btn ghost sm" aria-label="Remove phone {i + 1}" onclick={() => { if (edit) edit.phones = edit.phones.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.phones.push('')}>Add a phone</button></div>
+        <label for="pCompany">Company</label><input id="pCompany" class="sinput" bind:value={edit.company} />
+        <label for="pTitle">Job title</label><input id="pTitle" class="sinput" bind:value={edit.title} />
+        <label for="pBday">Birthday</label>
+        <div class="line"><input id="pBday" class="sinput" type="date" value={bdayDate(edit.birthday)} onchange={(e) => setBday(e.currentTarget.value, noYear(edit?.birthday ?? null))} />
+          <label class="chk"><input type="checkbox" checked={noYear(edit.birthday)} disabled={!edit.birthday} onchange={(e) => setBday(bdayDate(edit?.birthday ?? null), e.currentTarget.checked)} />Year unknown</label></div>
+        <label for="pAddr">Address</label><textarea id="pAddr" class="sinput" rows="2" bind:value={edit.address}></textarea>
+        <label for="pLink0">Web pages</label>
+        <div class="multi">{#each edit.links as _, i (i)}<div class="line"><input id={`pLink${i}`} class="sinput" type="url" placeholder="https://" aria-label="Web page {i + 1}" bind:value={edit.links[i]} />{#if edit.links.length > 1}<button type="button" class="btn ghost sm" aria-label="Remove web page {i + 1}" onclick={() => { if (edit) edit.links = edit.links.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.links.push('')}>Add a web page</button></div>
+        <label for="pNotes">Notes</label><textarea id="pNotes" class="sinput" rows="3" bind:value={edit.notes}></textarea>
+      </div>
+      <div class="pfoot"><span class="grow err-text" role="alert">{err}</span><button type="button" class="btn" onclick={() => (edit = null)}>Cancel</button><button class="btn primary" disabled={saving}>Save</button></div>
+    </form>
+  {:else if sel}
+    {@const p = sel}
+    <div class="pcard" in:rise={{ y: 8 }}>
+      <div class="phead"><span class="av big" style="--c:var(--accent)">{initials(p.name)}</span><div><h3>{p.name}</h3>{#if p.title || p.company}<span class="sub">{[p.title, p.company].filter(Boolean).join(' · ')}</span>{/if}</div>
+        <span class="grow"></span><button class="btn ghost icon" aria-label={p.favorite ? 'Remove from favorites' : 'Add to favorites'} aria-pressed={p.favorite} onclick={() => star(p)}><Icon name={p.favorite ? 'star' : 'starO'} size={16} /></button></div>
+      <div class="rows">
+        {#each p.emails as e (e)}<div class="row"><span>Email</span><span><button class="linkish" onclick={() => newMail({ to: `${p.name} <${e}>` })}>{e}</button></span></div>{/each}
+        {#each p.phones as t (t)}<div class="row"><span>Phone</span><span>{t}</span></div>{/each}
+        {#if p.birthday}<div class="row"><span>Birthday</span><span>{bdayText(p.birthday)} · <button class="linkish" onclick={() => showBirthday(p)}>Show in calendar</button></span></div>{/if}
+        {#if p.address}<div class="row"><span>Address</span><span style="white-space:pre-wrap">{p.address}</span></div>{/if}
+        {#each p.links as l (l)}<div class="row"><span>Web</span><span><button class="linkish" onclick={() => backend.openUrl(l).catch(fail)}>{l.replace(/^https:\/\//, '')}</button></span></div>{/each}
+        {#if p.notes}<div class="row"><span>Notes</span><span style="white-space:pre-wrap">{p.notes}</span></div>{/if}
+      </div>
+      <div class="pfoot">
+        {#if p.emails[0]}<button class="btn primary" onclick={() => newMail({ to: `${p.name} <${p.emails[0]}>` })}><Icon name="mail" size={14} />Write</button>{/if}
+        <button class="btn" onclick={() => startEdit(p)}>Edit</button>
+        <span class="grow"></span>
+        <button class="btn ghost" style="color:var(--danger)" onclick={() => remove(p)}>Delete</button>
+      </div>
+    </div>
+  {:else}
+    <div class="pempty"><Icon name="people" size={28} /><p>{app.people.length ? 'Choose someone to see their details.' : 'Contacts keeps the people you write to: their addresses, numbers and birthdays. It stays on this PC.'}</p>
+      {#if upcoming}<small>Birthdays show on the Birthdays calendar. Next: {upcoming.p.name}, {upcoming.k === app.today ? 'today' : upcoming.k === addKey(app.today, 1) ? 'tomorrow' : bdayText(`--${upcoming.k.slice(5)}`)}.</small>{/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .cside{width:340px; flex:none; border-right:1px solid var(--line); display:flex; flex-direction:column; min-width:0; background:var(--surface)}
+  .ctools{display:flex; gap:4px; flex-wrap:wrap}
+  .plist{flex:1; overflow:auto}
+  .prow{display:flex; gap:10px; align-items:center; width:100%; padding:9px 14px; border:0; border-bottom:1px solid var(--line); background:var(--surface); text-align:left; color:var(--fg); cursor:pointer}
+  .prow:hover{background:var(--raised)}
+  .prow[aria-current="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
+  .prow :global(svg){color:var(--faint); flex:none}
+  .pt{flex:1; min-width:0; display:flex; flex-direction:column}
+  .pt b{font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .pt small{font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .cmain{flex:1; min-width:0; overflow:auto; background:var(--raised); padding:20px}
+  .pcard{max-width:640px; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:18px; display:flex; flex-direction:column; gap:14px}
+  .pcard h3{margin:0; font-size:20px; font-weight:600}
+  .phead{display:flex; gap:12px; align-items:center}
+  .phead .sub{font-size:13px; color:var(--muted)}
+  .av.big{width:48px; height:48px; font-size:16px}
+  .rows{display:flex; flex-direction:column; gap:8px}
+  .row{display:grid; grid-template-columns:110px 1fr; gap:10px; font-size:13.5px}
+  .row > span:first-child{color:var(--muted)}
+  .pfoot{display:flex; gap:8px; align-items:center}
+  .multi{display:flex; flex-direction:column; gap:6px; align-items:flex-start}
+  .multi .line{width:100%}
+  .multi .line .sinput{flex:1}
+  .line{display:flex; gap:6px; align-items:center}
+  .chk{display:flex; gap:6px; align-items:center; font-weight:400; color:var(--fg); font-size:13px}
+  .linkish{border:0; background:none; padding:0; color:var(--accent); cursor:pointer; font:inherit; text-align:left}
+  .linkish:hover{text-decoration:underline}
+  .pempty{display:flex; flex-direction:column; align-items:center; gap:8px; color:var(--muted); text-align:center; margin-top:15vh; padding:0 20px}
+  .pempty p{max-width:420px; margin:0}
+  .pempty small{color:var(--faint)}
+</style>

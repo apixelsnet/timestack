@@ -261,6 +261,7 @@ pub async fn push(app: &AppHandle, item: &Item) -> Result<Option<Item>, String> 
         times: item.start.zip(item.end),
         rrule: item.repeat.as_deref(),
         exdates: &item.skip,
+        url: &item.meeting,
     };
     let text = ics::write(&[out], &TimeZone::system(), jiff::ZonedDateTime::now().datetime());
     let etag = client

@@ -149,3 +149,11 @@ Code: "Selecting emails" in `ui/src/styles/app.css`; the list in `ui/src/views/M
 - The selection bar takes the place of the chips: an 18 px Select all box, "N selected" in 13/600, then 32 px ghost icon buttons (check, unread, star, archive, trash, each with a tooltip and a label for screen readers) and a small ghost Cancel. Mark all as read is a small ghost button with a check at the end of the chips.
 
 Verified: e2e on the sample.
+
+## Result (2026-11-28) — contacts and mail tools
+Code: `ui/src/views/Contacts.svelte`, `ui/src/components/SigProfiles.svelte`, `ui/src/components/MailTemplates.svelte`, the suggestions and Templates menu in `ui/src/components/Compose.svelte`, `.travelblk` in `ui/src/styles/app.css`, the World clock card in `ui/src/views/Today.svelte`.
+- **Contacts** follows Mail's layout: a 340 px list (search, Import .vcf, Export .vcf) beside a raised area with one 8 px card (640 px at most); avatars are the accent circle with initials, the current row has the 3 px accent edge.
+- **Address suggestions**: a listbox under To or Cc (8 px card, shadow), each row the name in semibold and the address with "Contacts" in muted text; the row picked is on `--sunken`.
+- **Signatures**: the editor's fields on the left, a live preview in a sandboxed frame on the right (below them under 1,100 px); the layout is a segmented control (Simple, Line, Card, Custom) and the color one of the 12 space colors as 22 px squares. In email, signatures use Segoe UI 13 px, `#242424` text, `#616161` muted text, a 2 px rule in the chosen color (Line) or a 1 px `#e0e0e0` 8 px card (Card); the footer is 11 px over a 1 px rule.
+- **Travel time**: a dashed `--line-strong` outline with no fill above the event, 10.5 px faint text with the travel icon.
+- **World clock**: a grid of 1 px outlined 8 px tiles with the time at 20 px semibold in tabular figures, the name and Today, Tomorrow or Yesterday.

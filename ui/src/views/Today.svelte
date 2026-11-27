@@ -11,6 +11,21 @@
   import type { AiPlanned, Habit, Item } from '../lib/types';
   import { backend } from '../lib/backend';
   import { flip, rise, fade, check } from '../lib/motion';
+  import { joinLink, joinLabel } from '../lib/mailtools';
+
+  // World clocks (docs/features/42-world-clock.md): the time now in each zone of Settings › Calendar.
+  let clockNow = $state(Date.now());
+  $effect(() => { const id = setInterval(() => (clockNow = Date.now()), 20_000); return () => clearInterval(id); });
+  function clockText(zone: string): { time: string; day: string } {
+    try {
+      const d = new Date(clockNow);
+      const time = d.toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
+      const there = d.toLocaleDateString('en-CA', { timeZone: zone });
+      const here = d.toLocaleDateString('en-CA');
+      const day = there === here ? 'Today' : there > here ? 'Tomorrow' : 'Yesterday';
+      return { time, day };
+    } catch { return { time: '—', day: 'Unknown time zone' }; }
+  }
 
   const h12 = $derived(app.settings.h12);
   const t = (m: number) => fmtT(m, h12);
@@ -185,8 +200,9 @@
         <div style="flex:1;min-width:160px">
           <div class="k">{(next.start ?? 0) <= app.now ? 'Happening now' : mins < 60 ? `Up next · in ${mins} min` : `Up next · at ${t(next.start ?? 0)}`}</div>
           <div class="t">{next.title}</div>
-          <div class="w">{t(next.start ?? 0)}–{t(next.end ?? 0)} · {spaceName(sp)}{next.location ? ' · ' + next.location : ''}</div>
+          <div class="w">{t(next.start ?? 0)}–{t(next.end ?? 0)} · {spaceName(sp)}{next.location ? ' · ' + next.location : ''}{next.travel && (next.start ?? 0) > app.now ? ` · leave at ${t(Math.max(0, (next.start ?? 0) - next.travel))}` : ''}</div>
         </div>
+        {#if joinLink(next)}{@const j = joinLink(next) ?? ''}<button class="btn primary" title={j} onclick={() => backend.openUrl(j).catch(fail)}><Icon name="call" size={14} />{joinLabel(j)}</button>{/if}
         <button class="btn" onclick={() => openItem(next.id)}>Details</button>
       </div>
     {/if}
@@ -243,6 +259,11 @@
       </div>
     </div>
 
+    {#if app.settings.clocks?.length}
+      <div class="card"><h3><Icon name="globe" size={15} />World clock<span class="grow"></span><button class="btn ghost sm" onclick={() => { app.nav = 'settings'; app.section = 'calendar'; }}>Change</button></h3>
+        <div class="clocks">{#each app.settings.clocks as c (c.zone + c.label)}{@const v = clockText(c.zone)}<div class="clock"><b>{v.time}</b><span>{c.label || c.zone.split('/').pop()?.replace(/_/g, ' ')}</span><small>{v.day}</small></div>{/each}</div>
+      </div>
+    {/if}
     {#if countdowns.length || true}
       <div class="card"><h3><Icon name="snooze" size={15} />Countdowns<span class="grow"></span><button class="btn ghost sm" onclick={addCountdown}>Add</button></h3>
         {#each countdowns as c (c.id)}
@@ -316,3 +337,11 @@
     </div>
   </div>
 </div>
+
+<style>
+  .clocks{display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; padding:4px 2px}
+  .clock{display:flex; flex-direction:column; gap:1px; padding:8px 10px; border:1px solid var(--line); border-radius:8px}
+  .clock b{font-size:20px; font-weight:600; font-variant-numeric:tabular-nums}
+  .clock span{font-size:12.5px; color:var(--fg)}
+  .clock small{font-size:11.5px; color:var(--faint)}
+</style>

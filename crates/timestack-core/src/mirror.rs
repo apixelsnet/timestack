@@ -30,10 +30,15 @@ pub fn copy_of(it: &Item, busy: bool) -> Item {
     c.repeat = None;
     c.series = None;
     c.remote = None;
+    // A copy never asks a calendar to make a call, and travel time stays on this PC.
+    c.meeting_new = None;
+    c.travel = None;
     if busy {
         c.title = "Busy".to_owned();
         c.location = String::new();
         c.notes = HOLD_NOTE.to_owned();
+        // A hold shows only that the time is taken: no call link.
+        c.meeting = String::new();
     }
     c
 }

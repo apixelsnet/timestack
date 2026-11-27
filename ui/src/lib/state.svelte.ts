@@ -8,6 +8,8 @@ import { freeGaps } from './day';
 import { applyLook } from './look';
 import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
 import { sproutStage, type Pose } from './companion';
+import { blocks } from './mailtools';
+import type { FollowUp, Person, SigProfile } from './types';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
@@ -74,7 +76,14 @@ class AppState {
   /** The companion is celebrating something that just happened. */
   cheering = $state(false);
   mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[] });
-  compose = $state<(DraftIn & { title: string }) | null>(null);
+  compose = $state<(DraftIn & { title: string; reply?: boolean }) | null>(null);
+  /** Contacts, read when first needed (docs/features/38-contacts.md). */
+  people = $state<Person[]>([]);
+  peopleRead = $state(false);
+  /** A person to open in Contacts. */
+  personOpen = $state<string | null>(null);
+  /** Emails waiting for a reply (docs/features/39-follow-ups.md). */
+  followUps = $state<FollowUp[]>([]);
 }
 
 export const app = new AppState();
@@ -226,6 +235,8 @@ export function runCommand(cmd: string) {
   } else if (cmd === 'new-mail') { app.nav = 'mail'; newMail(); }
   else if (cmd === 'update') { void backend.updateStatus().then((s) => { if (s.offer) app.update = s.offer; else { app.nav = 'settings'; app.section = 'about'; } }); }
   else if (cmd === 'focus') { app.nav = 'today'; if (!app.focus.on) startFocus(app.settings.focusMin, ''); }
+  else if (cmd === 'followups') { app.nav = 'mail'; app.mail.folder = 'followups'; app.mail.sel = null; app.mail.body = null; void loadMail(); }
+  else if (cmd === 'contacts') app.nav = 'contacts';
   else if (cmd.startsWith('open:')) {
     const id = cmd.slice(5);
     const it = app.items.find((i) => i.id === id || i.series === id);
@@ -437,7 +448,14 @@ export async function quickAdd(text: string) {
 /** Free time today from now (or 8:00) until 22:00, at least 45 minutes. */
 export function freeToday(timed: Item[]) {
   const from = Math.max(8 * 60, Math.ceil(app.now / 15) * 15);
-  return freeGaps(timed.map((t) => ({ from: t.start ?? 0, to: t.end ?? 0 })), from, 22 * 60, 45);
+  return freeGaps(busySpans(timed), from, 22 * 60, 45);
+}
+/** The time items take: travel before them, and the buffer kept after them (docs/features/41-meeting-links-and-travel.md). */
+export function busySpans(items: Item[]): { from: number; to: number }[] {
+  // Numbers from a settings file or a synced event are clamped, so a bad value cannot hide all free time.
+  const clamp = (v: unknown, max: number) => Math.min(max, Math.max(0, Number(v) || 0));
+  const buffer = clamp(app.settings.bufferMin, 120);
+  return items.filter((t) => t.start !== null).map((t) => ({ from: Math.max(0, (t.start ?? 0) - clamp(t.travel, 600)), to: Math.min(1440, (t.end ?? t.start ?? 0) + (t.kind === 'task' ? 0 : buffer)) }));
 }
 
 /** Plans a task without a time into a free gap. */
@@ -515,7 +533,7 @@ export async function nextSlot(minutes: number): Promise<{ date: string; start: 
   const items = await backend.itemsBetween(app.today, addKey(app.today, 6));
   for (let d = 0; d < 7; d++) {
     const k = addKey(app.today, d);
-    const busy = items.filter((i) => i.date === k && i.start !== null).map((i) => ({ from: i.start ?? 0, to: i.end ?? 0 }));
+    const busy = busySpans(items.filter((i) => i.date === k && i.start !== null));
     const from = d === 0 ? Math.max(8 * 60, Math.ceil(app.now / 30) * 30) : 8 * 60;
     const g = freeGaps(busy, from, 21 * 60, minutes)[0];
     if (g) return { date: k, start: g.from };
@@ -542,11 +560,12 @@ export const mailAccounts = () => app.accounts.filter((a) => a.mail);
 export const spaceMailIds = () => mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space).map((a) => a.id);
 
 export async function loadMail() {
+  void loadFollowUps();
   const accounts = spaceMailIds();
   // An empty account list means every account to the backend, so a space with no mailbox of its own shows no mail here.
   if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; return; }
   const [list, counts, inbox, outbox] = await Promise.all([
-    backend.mailList({ folder: app.mail.folder, accounts, unread: app.mail.chips.includes('unread'), starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), query: app.mail.q, offset: 0 }),
+    backend.mailList({ folder: app.mail.folder === 'followups' ? 'sent' : app.mail.folder, accounts, unread: app.mail.chips.includes('unread'), starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), query: app.mail.q, offset: 0 }),
     backend.mailCounts(accounts),
     backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, query: '', offset: 0 }),
     backend.mailOutbox().catch(() => [] as OutboxItem[]),
@@ -612,13 +631,32 @@ export async function mailDo(ids: string[], action: string, message?: string) {
   } catch (e) { fail(e); await loadMail(); }
 }
 
-export function newMail(init: Partial<DraftIn & { title: string }> = {}) {
+/** The signature profile an address uses for new email or for replies; null for none. */
+export function profileFor(account: string, from: string, reply: boolean): SigProfile | null {
+  const acc = app.accounts.find((a) => a.id === account);
+  const address = (from || acc?.user || '').toLowerCase();
+  const use = app.settings.sigUse?.[address];
+  const pid = use ? (reply ? use.reply : use.fresh) : '';
+  return (app.settings.sigProfiles ?? []).find((p) => p.id === pid) ?? null;
+}
+/** The header, signature and footer of a new email or reply: a profile's, else the plain signature of Settings › Mail. */
+export function edgesFor(account: string, from: string, reply: boolean): { header: string; sig: string; footer: string } {
+  const p = profileFor(account, from, reply);
+  if (p) return blocks(p, reply);
+  const sig = app.settings.sigs?.[account];
+  return { header: '', sig: sig && !reply ? `<div data-ts="sig"><p>--<br>${escHtml(sig).replace(/\n/g, '<br>')}</p></div>` : '', footer: '' };
+}
+
+export function newMail(init: Partial<DraftIn & { title: string; reply?: boolean }> = {}) {
   const accounts = mailAccounts();
   const inSpace = accounts.find((a) => app.space !== 'all' && a.space === app.space) ?? accounts[0];
   if (!inSpace) { toast('Add a mailbox under Settings › Accounts first.'); return; }
   const account = init.account ?? inSpace.id;
-  const sig = (app.settings as unknown as { sigs?: Record<string, string> }).sigs?.[account];
-  app.compose = { account, from: '', to: '', cc: '', subject: '', html: sig ? `<p><br></p><p>--<br>${escHtml(sig).replace(/\n/g, '<br>')}</p>` : '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', ...init };
+  const reply = init.reply ?? false;
+  const e = edgesFor(account, init.from ?? '', reply);
+  const quote = init.html ?? '';
+  const html = `${e.header}<p><br></p>${e.sig}${e.footer}${quote}`;
+  app.compose = { account, from: '', to: '', cc: '', subject: '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', followUp: app.settings.followUpDays || null, ...init, html, reply };
 }
 
 const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -638,7 +676,7 @@ function quotedBody(m: Message, body: MailBody | null): string {
   return `<div style="white-space:pre-wrap">${escHtml(body?.text || m.snippet)}</div>`;
 }
 const quote = (m: Message, body: MailBody | null) =>
-  `<p><br></p><p>On ${new Date(m.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}, ${escHtml(m.from.name || m.from.address)} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:8px;border-left:2px solid #ccc">${quotedBody(m, body)}</blockquote>`;
+  `<div data-ts="quote"><p><br></p><p>On ${new Date(m.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}, ${escHtml(m.from.name || m.from.address)} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:8px;border-left:2px solid #ccc">${quotedBody(m, body)}</blockquote></div>`;
 
 /** Every address an account sends from: its own, then the others. */
 export const addressesOf = (a: Account) => [a.user, ...(a.aliases ?? [])];
@@ -661,7 +699,29 @@ export function replyTo(m: Message, mode: 'reply' | 'replyall' | 'forward', body
     inReplyTo: mode === 'forward' ? '' : m.messageId,
     title: mode === 'forward' ? 'Forward' : 'Reply',
     html: quote(m, body),
+    reply: true,
   });
+}
+
+// ------------------------------------------------------------ contacts and follow-ups (docs/features/38-contacts.md, 39-follow-ups.md)
+export async function loadPeople() {
+  try { app.people = await backend.peopleList(); app.peopleRead = true; } catch (e) { fail(e); }
+}
+export async function loadFollowUps() {
+  try { app.followUps = await backend.followUps(); } catch { /* shown again at the next load */ }
+}
+/** The person in Contacts with this address. */
+export const personOf = (address: string) => app.people.find((p) => p.emails.includes(address.trim().toLowerCase()));
+/** Opens Contacts at a person, or a new one with the name and address filled in. */
+export async function openPerson(name: string, address: string) {
+  if (!app.peopleRead) await loadPeople();
+  const p = personOf(address);
+  app.nav = 'contacts';
+  app.personOpen = p ? p.id : `new:${name.replace(/[\r\n]+/g, ' ')}\n${address.replace(/[\r\n]+/g, '')}`;
+}
+/** Writes a follow-up email: a reply to the one sent. */
+export function writeFollowUp(f: FollowUp) {
+  newMail({ account: f.account, to: f.to.join(', '), subject: f.subject.startsWith('Re:') ? f.subject : `Re: ${f.subject}`, inReplyTo: f.messageId, title: 'Follow up', reply: true });
 }
 
 /** Sends after the Undo time; the toast offers Undo while it waits. */
@@ -683,7 +743,7 @@ export function freeTimesText(): string {
   for (let d = 0; out.length < 3 && d < 10; d++) {
     const k = addKey(app.today, d), wd = parseKey(k).getDay();
     if (wd === 0 || wd === 6) continue;
-    const busy = app.items.filter((i) => i.date === k && i.start !== null).map((i) => ({ from: i.start ?? 0, to: i.end ?? 0 }));
+    const busy = busySpans(app.items.filter((i) => i.date === k && i.start !== null));
     const from = d === 0 ? Math.max(9 * 60, Math.ceil(app.now / 30) * 30) : 9 * 60;
     const gap = freeGaps(busy, from, 17 * 60, 60)[0];
     if (gap) {

@@ -1,19 +1,20 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import type { FollowUp, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
+import { checkedLink } from '../mailtools';
 
 // Raised when the sample mail or events change, so a browser that kept older sample data gets the new one.
-const KEY = 'timestack-sample-v4';
+const KEY = 'timestack-sample-v5';
 const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
+interface Db { people: Person[]; followUps: FollowUp[]; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -63,13 +64,18 @@ function seed(): Db {
       { id: 'work', name: 'Work', color: '#0F6CBD', schedule: weekdays, hold: true, goalHours: 35 },
       { id: 'studio', name: 'Studio', color: '#CA5010', schedule: Array(7).fill(all(0, 1440)), hold: false, goalHours: 8 },
     ],
-    calendars: [{ id: 'local', name: 'On this PC', source: 'local', account: '', color: null, space: null, visible: true, readOnly: false, remote: '' }],
+    calendars: [{ id: 'local', name: 'On this PC', source: 'local', account: '', color: null, space: null, visible: true, readOnly: false, remote: '' }, { id: 'birthdays', name: 'Birthdays', source: 'local', account: '', color: null, space: null, visible: true, readOnly: true, remote: '' }],
     accounts: [
       { id: 'mb-life', kind: 'imap', name: 'Personal', url: 'imaps://imap.example.com', user: 'ana@example.com', space: 'life', synced: Date.now(), error: null, mail: true, smtp: 'smtps://smtp.example.com' },
       { id: 'mb-work', kind: 'imap', name: 'Contoso', url: 'imaps://imap.contoso.com', user: 'ana@contoso.com', space: 'work', synced: Date.now(), error: null, mail: true, smtp: 'smtps://smtp.contoso.com' },
     ],
     mail: sampleMail(),
     outbox: [],
+    people: [
+      { id: 'p-sam', name: 'Sam Lee', emails: ['sam@example.com'], phones: ['+1 555 0100'], company: 'Lee Design', title: 'Designer', birthday: `1990-${today.slice(5, 7)}-${String(Math.min(28, Number(today.slice(8)) + 2)).padStart(2, '0')}`, address: '', links: ['https://sam.example.net'], notes: 'Met at the design meetup.', favorite: true, key: '', updated: 0 },
+      { id: 'p-priya', name: 'Priya Shah', emails: ['priya@contoso.com'], phones: [], company: 'Contoso', title: 'Engineering manager', birthday: null, address: '', links: [], notes: '', favorite: false, key: '', updated: 0 },
+    ],
+    followUps: [],
     items,
     focus,
     doneLog,
@@ -113,7 +119,7 @@ function sampleModel(st: AiSet) { const p = st.aiProvider ?? 'anthropic'; return
 const sampleBackup: { password: string; files: { path: string; name: string; bytes: number; at: number }[]; data: Record<string, string> } = { password: '', files: [], data: {} };
 
 function load(): Db {
-  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], focus: [], doneLog: [], ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
+  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], focus: [], doneLog: [], people: [], followUps: [], ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
   return seed();
 }
 
@@ -190,16 +196,20 @@ export function sampleBackend(): Backend {
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
       settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts, providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false }),
     ready: async () => {},
-    itemsBetween: async (from, to) => expand(db.items, from, to).sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
+    itemsBetween: async (from, to) => [...expand(db.items, from, to), ...birthdays(db.people, from, to)].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
     saveItem: async (item) => {
-      let it: Item = { ...item, updated: Date.now() };
+      if (item.calendar === 'birthdays') throw new Error("Birthdays come from Contacts; change the person's birthday there.");
+      let it: Item = { ...item, updated: Date.now(), meeting: checkedLink(item.meeting ?? ''), travel: item.travel && item.travel > 0 ? Math.min(item.travel, 600) : null };
+      if (it.meetingNew === 'meet' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'google') { it.meeting = 'https://meet.google.com/abc-defg-hij'; it.meetingNew = null; }
+      if (it.meetingNew === 'teams' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'microsoft') { it.meeting = 'https://teams.microsoft.com/l/meetup-join/sample'; it.meetingNew = null; }
       const master = it.series ? db.items.find((x) => x.id === it.series) : undefined;
       if (master) it = { ...it, id: master.id, series: null, date: master.date, endDate: master.endDate, skip: master.skip, repeat: it.repeat ?? master.repeat };
       if (it.remote?.recurring) throw new Error('This event repeats on its server; change it there.');
       const i = db.items.findIndex((x) => x.id === it.id); if (i >= 0) db.items[i] = it; else db.items.push(it); save(); return it;
     },
     deleteItem: async (iid) => {
+      if (iid.startsWith('birthday:')) throw new Error("Birthdays come from Contacts; change the person's birthday there.");
       if (!db.items.some((x) => x.id === iid) && iid.includes('@')) {
         const [sid, day] = iid.split('@'); const m = db.items.find((x) => x.id === sid);
         if (m) { m.skip = [...m.skip, day]; save(); return; }
@@ -375,6 +385,7 @@ export function sampleBackend(): Backend {
       if (!acc) throw new Error('Pick the account to send from.');
       if (!/@/.test(d.to + d.cc)) throw new Error('add at least one recipient');
       const oid = id(), undo = Number(db.settings.undoSecs ?? 10) * 1000;
+      const rcpt = `${d.to},${d.cc}`.split(/[,;]/).map((a) => (/<([^>]+)>/.exec(a)?.[1] ?? a).trim().toLowerCase()).filter(Boolean);
       const at = Math.max(Date.now() + undo, d.sendAt ?? 0);
       const sender = d.from?.trim().toLowerCase() || acc.user;
       if (sender !== acc.user && !(acc.aliases ?? []).includes(sender)) throw new Error(`${acc.name} does not send from ${sender}; add it to the mailbox's addresses in Settings › Accounts.`);
@@ -382,11 +393,12 @@ export function sampleBackend(): Backend {
         cc: [], subject: d.subject || '(No subject)', snippet: d.html.replace(/<[^>]+>/g, ' ').trim().slice(0, 120), date: at, unread: false, starred: false, pinned: false, muted: false, stack: 'people', snoozed: null, tasked: false,
         attachments: d.files.map((f, i) => ({ index: i, name: f.name, mime: f.mime, size: f.data.length })), unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text: '' };
       db.outbox.push({ id: oid, at, draft: JSON.stringify(d), msg });
+      if (d.followUp && d.followUp > 0) db.followUps.push({ id: oid, account: acc.id, messageId: oid, subject: d.subject || '(No subject)', to: rcpt, sent: Date.now(), due: Date.now() + d.followUp * 86_400_000, state: 'waiting', notified: false });
       save();
       deliver(oid);
       return oid;
     },
-    mailUnsend: async (oid) => { const i = db.outbox.findIndex((o) => o.id === oid); if (i < 0) return null; const [o] = db.outbox.splice(i, 1); delete sendErrors[oid]; save(); return o.draft; },
+    mailUnsend: async (oid) => { const i = db.outbox.findIndex((o) => o.id === oid); if (i < 0) return null; const [o] = db.outbox.splice(i, 1); delete sendErrors[oid]; const f = db.followUps.find((x) => x.id === oid); if (f) f.state = 'done'; save(); return o.draft; },
     mailOutbox: async () => db.outbox.slice().sort((a, b) => a.at - b.at).map((o) => {
       const d = JSON.parse(o.draft) as DraftIn;
       return { id: o.id, account: o.msg.account, sendAt: o.at, sender: o.msg.from.address, recipients: `${d.to},${d.cc}`.split(/[,;]/).map((a) => a.trim()).filter(Boolean), draft: o.draft, error: sendErrors[o.id] ?? null };
@@ -586,13 +598,109 @@ export function sampleBackend(): Backend {
     onDataChanged: () => {},
     onAccountsChanged: () => {},
     startCommand: () => new URLSearchParams(location.search).get('cmd'),
+    // Contacts and follow-ups in the browser sample: the same rules as the app.
+    peopleList: async () => [...db.people].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name)),
+    personSave: async (p) => {
+      const out = checkPerson({ ...p, id: p.id || id(), updated: Date.now() });
+      if (out.key && !out.key.startsWith('-----BEGIN PGP PUBLIC KEY BLOCK-----')) throw new Error('This is not an OpenPGP public key.');
+      const i = db.people.findIndex((x) => x.id === out.id); if (i >= 0) db.people[i] = out; else db.people.push(out);
+      if (out.birthday && !db.calendars.some((c) => c.id === 'birthdays')) db.calendars.push({ id: 'birthdays', name: 'Birthdays', source: 'local', account: '', color: null, space: null, visible: true, readOnly: true, remote: '' });
+      save(); return out;
+    },
+    personDelete: async (pid) => { db.people = db.people.filter((p) => p.id !== pid); save(); },
+    peopleImport: async (text) => {
+      const found = readVcards(text);
+      if (!found.length) throw new Error('No contacts were found in the file.');
+      let added = 0, updated = 0;
+      for (const p of found) {
+        const old = db.people.find((o) => p.emails.some((e) => o.emails.includes(e)));
+        if (old) { for (const e of p.emails) if (!old.emails.includes(e)) old.emails.push(e); old.company ||= p.company; old.birthday ||= p.birthday; updated++; }
+        else { db.people.push({ ...p, id: id() }); added++; }
+      }
+      if (db.people.some((p) => p.birthday) && !db.calendars.some((c) => c.id === 'birthdays')) db.calendars.push({ id: 'birthdays', name: 'Birthdays', source: 'local', account: '', color: null, space: null, visible: true, readOnly: true, remote: '' });
+      save(); return [added, updated];
+    },
+    peopleExport: async () => {
+      if (!db.people.length) throw new Error('There is no one in Contacts yet.');
+      return `C:\\Users\\you\\Downloads\\TimeStack contacts ${todayKey()}.vcf`;
+    },
+    peopleSuggest: async (query) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+      const mine = (a: string) => db.accounts.some((acc) => acc.user === a || (acc.aliases ?? []).includes(a));
+      const out: { name: string; address: string; person: string | null }[] = [];
+      for (const p of [...db.people].sort((a, b) => Number(b.favorite) - Number(a.favorite))) {
+        if (![p.name, p.company, ...p.emails].some((x) => x.toLowerCase().includes(q))) continue;
+        for (const e of p.emails) if (out.length < 8 && !mine(e)) out.push({ name: p.name, address: e, person: p.id });
+      }
+      for (const m of db.mail) for (const c of [m.from, ...m.to, ...m.cc]) {
+        if (out.length >= 8 || mine(c.address) || out.some((s) => s.address === c.address)) continue;
+        if (`${c.name} ${c.address}`.toLowerCase().includes(q)) out.push({ name: c.name, address: c.address, person: null });
+      }
+      return out;
+    },
+    followUps: async () => {
+      const now = Date.now(), week = now - 7 * 86_400_000;
+      for (const f of db.followUps) {
+        if (f.state !== 'waiting' && f.state !== 'due') continue;
+        const replied = db.mail.some((m) => m.account === f.account && m.folder !== 'sent' && (m.inReplyTo === f.messageId || m.thread === f.messageId) && m.date >= f.sent);
+        if (replied) f.state = 'replied'; else if (now >= f.due) f.state = 'due';
+      }
+      save();
+      return db.followUps.filter((f) => f.state === 'waiting' || f.state === 'due' || (f.state === 'replied' && f.due >= week)).sort((a, b) => a.due - b.due);
+    },
+    followUpDone: async (fid) => { const f = db.followUps.find((x) => x.id === fid); if (f) f.state = 'done'; save(); },
   };
+}
+
+/** As Person::checked in crates/timestack-core/src/contact.rs. */
+function checkPerson(p: Person): Person {
+  const one = (s: string) => s.replace(/[\u0000-\u001f]/g, '').trim();
+  const emails: string[] = [];
+  for (const e of p.emails.map((x) => one(x).toLowerCase()).filter(Boolean)) {
+    if (!/^[^\s@<>()[\]\\,;:"']+@[^\s@<>()[\]\\,;:"']+\.[^\s@<>()[\]\\,;:"'.]+$/.test(e)) throw new Error(`${e} is not an email address.`);
+    if (!emails.includes(e)) emails.push(e);
+  }
+  const links = p.links.map(one).filter(Boolean);
+  for (const l of links) if (!/^https:\/\/\S+$/.test(l)) throw new Error(`${l} is not a web address starting with https://.`);
+  const name = one(p.name) || emails[0] || '';
+  if (!name) throw new Error('Add a name or an email address.');
+  return { ...p, name, emails, links, phones: p.phones.map(one).filter(Boolean), company: one(p.company), title: one(p.title) };
+}
+/** The address book's birthdays as all-day events, as the store makes them. */
+function birthdays(people: Person[], from: string, to: string): Item[] {
+  const out: Item[] = [];
+  for (const p of people) {
+    if (!p.birthday) continue;
+    const m = /^(\d{4}|-)-?(\d{2})-(\d{2})$/.exec(p.birthday);
+    if (!m) continue;
+    for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) {
+      const day = `${y}-${m[2]}-${m[3]}`;
+      if (day < from || day > to) continue;
+      const age = m[1] !== '-' ? y - Number(m[1]) : 0;
+      out.push({ id: `birthday:${p.id}@${day}`, kind: 'event', title: age > 0 ? `${p.name} turns ${age}` : `${p.name}'s birthday`, calendar: 'birthdays', space: null, date: day, endDate: null, start: null, end: null, icon: 'star', location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: 0, repeat: null, skip: [], series: `birthday:${p.id}`, remote: null });
+    }
+  }
+  return out;
+}
+/** A small vCard reader for the browser sample (the app reads them in Rust). */
+function readVcards(text: string): Person[] {
+  const out: Person[] = [];
+  for (const card of text.replace(/\r?\n[ \t]/g, '').split(/BEGIN:VCARD/i).slice(1)) {
+    const get = (k: string) => [...card.matchAll(new RegExp(`^(?:item\\d+\\.)?${k}[^:\\n]*:(.*)$`, 'gim'))].map((x) => x[1].trim().replace(/\\,/g, ',').replace(/\\n/g, '\n'));
+    const emails = get('EMAIL').map((e) => e.toLowerCase());
+    const name = get('FN')[0] ?? '';
+    if (!name && !emails.length) continue;
+    const b = get('BDAY')[0]?.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3') ?? null;
+    out.push({ id: '', name: name || emails[0], emails, phones: get('TEL'), company: (get('ORG')[0] ?? '').split(';')[0], title: get('TITLE')[0] ?? '', birthday: b, address: '', links: get('URL').filter((u) => u.startsWith('https://')), notes: get('NOTE')[0] ?? '', favorite: false, key: '', updated: Date.now() });
+  }
+  return out;
 }
 
 /** Starts the sample over (Settings › About › Reset in the browser). */
 const LOCK = 'timestack-sample-locked';
 /** Settings that belong to one PC (as in crates/timestack-core/src/settings_file.rs). */
-const DEVICE_KEYS = ['autostart', 'startMode', 'onClose', 'keepReady', 'backupDir', 'backupAuto', 'backupEvery', 'backupKeep', 'mirrors', 'updates', 'beta', 'jumplist', 'mcpOn', 'sigs', 'welcomed', 'appLock', 'lockAfter'];
+const DEVICE_KEYS = ['autostart', 'startMode', 'onClose', 'keepReady', 'backupDir', 'backupAuto', 'backupEvery', 'backupKeep', 'mirrors', 'updates', 'beta', 'jumplist', 'mcpOn', 'sigs', 'sigProfiles', 'sigUse', 'welcomed', 'appLock', 'lockAfter'];
 const lockedHandlers: (() => void)[] = [];
 
 /** As `parse_addresses` in timestack-core: any separator, lowercase, each once, without the mailbox's own. */

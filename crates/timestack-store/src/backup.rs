@@ -13,7 +13,7 @@ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use timestack_core::{Calendar, CalendarId, Countdown, FocusSession, Habit, Item, Space};
+use timestack_core::{Calendar, CalendarId, Countdown, FocusSession, Habit, Item, Person, Space};
 
 use crate::{Result, Store, StoreError, read_all};
 
@@ -43,6 +43,9 @@ pub struct Backup {
     /// Focus sessions; backups made before they were kept have none.
     #[serde(default)]
     pub focus: Vec<FocusSession>,
+    /// Contacts (docs/features/38-contacts.md); backups made before them have none.
+    #[serde(default)]
+    pub people: Vec<Person>,
 }
 
 /// What a restore brought back.
@@ -129,6 +132,7 @@ impl Store {
             countdowns: self.countdowns()?,
             items: self.own_items()?,
             focus: self.focus_sessions()?,
+            people: self.people()?,
         })
     }
 
@@ -157,7 +161,14 @@ impl Store {
         for f in &b.focus {
             self.put_focus(f)?;
         }
-        Ok(Restored { spaces: b.spaces.len(), items: b.items.len(), others: b.habits.len() + b.countdowns.len() + b.focus.len() })
+        for p in &b.people {
+            self.put_person(p)?;
+        }
+        Ok(Restored {
+            spaces: b.spaces.len(),
+            items: b.items.len(),
+            others: b.habits.len() + b.countdowns.len() + b.focus.len() + b.people.len(),
+        })
     }
 }
 
@@ -175,6 +186,14 @@ mod tests {
         let mut it = Item::new(Id::generate().unwrap(), "Pottery class", CalendarId::local(), date(2026, 11, 26));
         it.repeat = Some("FREQ=WEEKLY".to_owned());
         s.put_item(&it).unwrap();
+        s.put_person(&Person {
+            id: Id::generate().unwrap(),
+            name: "Sam Lee".into(),
+            emails: vec!["sam@example.com".into()],
+            birthday: timestack_core::Birthday::parse("1990-11-27"),
+            ..Person::default()
+        })
+        .unwrap();
         let mut other = Item::new(Id::generate().unwrap(), "From Google", CalendarId::new("acct:cal"), date(2026, 11, 26));
         other.start = Some(600);
         s.put_item(&other).unwrap();
@@ -200,5 +219,11 @@ mod tests {
         let week = fresh.items_between(date(2026, 11, 23), date(2026, 12, 6)).unwrap();
         assert_eq!(week.iter().filter(|i| i.title == "Pottery class").count(), 2, "the series repeats again");
         assert_eq!(fresh.spaces().unwrap().len(), s.spaces().unwrap().len(), "spaces");
+        assert_eq!(fresh.people().unwrap().len(), 1, "contacts");
+        assert!(week.iter().any(|i| i.title == "Sam Lee turns 36"), "the birthday is back on the calendar");
+        assert!(
+            fresh.calendars().unwrap().iter().any(|c| c.id.as_str() == crate::BIRTHDAYS && c.read_only),
+            "the Birthdays calendar"
+        );
     }
 }

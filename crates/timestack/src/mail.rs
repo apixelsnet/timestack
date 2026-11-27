@@ -317,6 +317,7 @@ fn auto_reply(app: &AppHandle, account: &Account, m: &Message, p: &Parsed) {
         send_at: None,
         files: Vec::new(),
         calendar: None,
+        follow_up: None,
     };
     if queue(app, &draft).is_ok() {
         let _ = with_store(app, |st| st.set_meta(&key, Some("1")));
@@ -763,6 +764,10 @@ pub struct DraftIn {
     /// An invitation answer to attach.
     #[serde(default)]
     pub calendar: Option<String>,
+    /// Remind after this many days if no reply came; `None` or 0 for no
+    /// reminder (docs/features/39-follow-ups.md).
+    #[serde(default)]
+    pub follow_up: Option<u16>,
 }
 
 /// A file attached in the window.
@@ -810,7 +815,9 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
     };
     let id = Id::generate().map_err(|e| e.to_string())?.to_string();
     let domain = sender.split('@').nth(1).unwrap_or("timestack.local");
-    let raw = compose::build(&draft, &format!("{}@{domain}", id.to_lowercase())).map_err(|e| e.to_string())?;
+    let message_id = format!("{}@{domain}", id.to_lowercase());
+    let raw = compose::build(&draft, &message_id).map_err(|e| e.to_string())?;
+    let recipients = compose::recipients(&draft);
     let undo = settings(app).get("undoSecs").and_then(serde_json::Value::as_i64).unwrap_or(10);
     let send_at = d.send_at.unwrap_or(0).max(now_ms() + undo * 1000);
     let mut stored = d.clone();
@@ -820,11 +827,16 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
         account: account.id.to_string(),
         send_at,
         sender,
-        recipients: compose::recipients(&draft),
+        recipients: recipients.clone(),
         draft: serde_json::to_string(&stored).map_err(|e| e.to_string())?,
         raw,
     };
     with_store(app, |s| s.queue_mail(&o))?;
+    if let Some(f) =
+        crate::people::follow_up_for(&id, &account.id, &message_id, &d.subject, &recipients, d.follow_up.unwrap_or(0))
+    {
+        crate::people::follow(app, &f)?;
+    }
     WAKE.notify_one();
     Ok(id)
 }
@@ -989,6 +1001,7 @@ pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<ti
         send_at: None,
         files: Vec::new(),
         calendar: Some(extract::invite_reply(&s, &me, answer)),
+        follow_up: None,
     };
     queue(app, &draft)?;
     if answer == "no" {
@@ -1036,6 +1049,7 @@ pub async fn unsubscribe(app: &AppHandle, id: &Id) -> Result<String, String> {
                 send_at: None,
                 files: Vec::new(),
                 calendar: None,
+                follow_up: None,
             },
         )?;
         "Sent the unsubscribe email.".to_owned()

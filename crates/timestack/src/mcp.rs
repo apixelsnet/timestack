@@ -62,6 +62,7 @@ fn call(store: &Store, name: &str, args: &Value) -> Result<Value, String> {
                 .filter(|i| {
                     i.kind != timestack_core::ItemKind::Task
                         && i.notes != timestack_core::mirror::HOLD_NOTE
+                        && i.calendar.as_str() != timestack_store::BIRTHDAYS
                         && ok(space_of(i).as_ref().map(|s| s.as_str()))
                 })
                 .map(line)

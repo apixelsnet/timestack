@@ -939,3 +939,6 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .bulk{display:flex; align-items:center; gap:4px; min-height:32px}
 .bulk .mpick-all{width:18px; height:18px; margin:0 6px 0 2px; accent-color:var(--accent)}
 .bulk-n{font-size:13px; font-weight:600}
+
+/* Travel time before an event (docs/features/41-meeting-links-and-travel.md): a dashed block, no fill. */
+.travelblk{position:absolute; display:flex; align-items:flex-start; gap:4px; padding:1px 6px; font-size:10.5px; color:var(--faint); border:1px dashed var(--line-strong); border-bottom:0; border-radius:4px 4px 0 0; overflow:hidden; pointer-events:none}

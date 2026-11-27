@@ -227,6 +227,27 @@ pub struct Item {
     /// Where the item lives on a calendar server, for items that sync.
     #[serde(default)]
     pub remote: Option<Remote>,
+    /// The online meeting's join link (https); empty when none
+    /// (docs/features/41-meeting-links-and-travel.md).
+    #[serde(default)]
+    pub meeting: String,
+    /// A meeting link to have the calendar make when the event is saved
+    /// there: Google Meet on a Google calendar, Teams on a Microsoft one.
+    #[serde(default)]
+    pub meeting_new: Option<MeetingKind>,
+    /// Minutes to get there, kept free before the start; `None` for none.
+    #[serde(default)]
+    pub travel: Option<u16>,
+}
+
+/// An online meeting a calendar can make for an event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MeetingKind {
+    /// Google Meet, made by Google Calendar.
+    Meet,
+    /// Microsoft Teams, made by Outlook.
+    Teams,
 }
 
 /// An item's place on a calendar server.
@@ -272,6 +293,9 @@ impl Item {
             skip: Vec::new(),
             series: None,
             remote: None,
+            meeting: String::new(),
+            meeting_new: None,
+            travel: None,
         }
     }
 
@@ -282,6 +306,21 @@ impl Item {
             (Some(s), Some(e)) if e > s => e - s,
             _ => 0,
         }
+    }
+
+    /// The link to join the item's online meeting: its own, else one found
+    /// in its place or notes.
+    #[must_use]
+    pub fn join_link(&self) -> Option<String> {
+        crate::meeting::checked(&self.meeting)
+            .or_else(|| crate::meeting::find(&self.location))
+            .or_else(|| crate::meeting::find(&self.notes))
+    }
+
+    /// Minutes kept free before the start to get there.
+    #[must_use]
+    pub fn travel_minutes(&self) -> u16 {
+        self.travel.unwrap_or(0).min(24 * 60)
     }
 
     /// Whether the item is on the given day.

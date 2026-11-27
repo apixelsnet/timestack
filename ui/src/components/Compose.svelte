@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf, aiRun, toast } from '../lib/state.svelte';
+  import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf, aiRun, toast, profileFor, edgesFor, settingsChanged } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import type { AiDraft } from '../lib/types';
+  import type { AiDraft, PersonSuggestion, SigProfile } from '../lib/types';
+  import { blocks, fillTemplate } from '../lib/mailtools';
   import { rise, pop, fade, MS } from '../lib/motion';
   import Icon from './Icon.svelte';
   import { keyOf, pad } from '../lib/time';
@@ -30,10 +31,117 @@
     const [account, address] = v.split(' ');
     c.account = account;
     c.from = address === ownOf(account) ? '' : address;
+    // Each address can have its own signature (Settings › Mail › Signatures).
+    // The new address's own header, signature and footer, or none: never the last address's details.
+    profileId = profileFor(c.account, c.from, !!c.reply)?.id ?? '';
+    swapBlocks(edgesFor(c.account, c.from, !!c.reply));
   }
 
-  /** The message as it is sent: without a suggestion still showing. */
-  function html() { hideGhost(); return body?.innerHTML ?? ''; }
+  /** The message as it is sent: without a suggestion still showing, and without the marks on its signature blocks. */
+  function html() { hideGhost(); return (body?.innerHTML ?? '').replace(/\sdata-ts="(header|sig|footer|quote)"/g, ''); }
+
+  // ---------------------------------------------------------------- signatures, header and footer (docs/features/40-templates-and-signatures.md)
+  const profiles = $derived(app.settings.sigProfiles ?? []);
+  let profileId = $state(profileFor(c.account, c.from ?? '', !!c.reply)?.id ?? '');
+  /** Puts a profile's header, signature and footer in place of the ones in the email. */
+  function swapProfile(p: SigProfile | null) { swapBlocks(blocks(p, !!c.reply)); }
+  function swapBlocks(b: { header: string; sig: string; footer: string }) {
+    if (!body) return;
+    const quote = body.querySelector('[data-ts="quote"]');
+    for (const part of ['header', 'sig', 'footer'] as const) {
+      const old = body.querySelector(`[data-ts="${part}"]`);
+      const tmp = document.createElement('div');
+      tmp.innerHTML = b[part];
+      const next = tmp.firstElementChild;
+      if (old && next) old.replaceWith(next);
+      else if (old) old.remove();
+      else if (next) {
+        if (part === 'header') body.prepend(next);
+        else if (part === 'sig') { const f = body.querySelector('[data-ts="footer"]'); if (f) f.before(next); else if (quote) quote.before(next); else body.append(next); }
+        else { const s = body.querySelector('[data-ts="sig"]'); if (s) s.after(next); else if (quote) quote.before(next); else body.append(next); }
+      }
+    }
+  }
+  function pickProfile(id: string) { profileId = id; swapProfile(profiles.find((x) => x.id === id) ?? null); }
+
+  // ---------------------------------------------------------------- templates
+  let tplOpen = $state(false);
+  let tplName = $state<string | null>(null);
+  /** The first recipient, for {first name} and {name}. */
+  function firstTo(): { name: string; address: string } | null {
+    const first = c.to.split(/[,;]/)[0]?.trim();
+    if (!first) return null;
+    const m = /^(.*)<([^>]+)>$/.exec(first);
+    return m ? { name: m[1].trim().replace(/^"|"$/g, ''), address: m[2].trim() } : { name: '', address: first };
+  }
+  let caretAt: Range | null = null;
+  function useTemplate(id: string) {
+    tplOpen = false;
+    const t = (app.settings.templates ?? []).find((x) => x.id === id);
+    if (!t || !body) return;
+    const myName = app.settings.senderNames?.[c.account] || profiles.find((x) => x.id === profileId)?.fullName || '';
+    const out = fillTemplate(t, firstTo(), myName, c.subject);
+    if (!c.subject.trim() && out.subject) c.subject = out.subject;
+    body.focus();
+    if (caretAt && body.contains(caretAt.startContainer)) place(caretAt);
+    else { const r = document.createRange(); const first = body.querySelector('[data-ts="header"]')?.nextSibling ?? body.firstChild; if (first) r.setStart(first, 0); else r.setStart(body, 0); r.collapse(true); place(r); }
+    document.execCommand('insertHTML', false, out.html);
+    toast(`Added “${t.name}”.`);
+  }
+  /** The email's own text, for a template: without the signature blocks and the quote. */
+  function ownText(): string {
+    if (!body) return '';
+    const copy = body.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('[data-ts], .ghost').forEach((e) => e.remove());
+    copy.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+    copy.querySelectorAll('p,div,li').forEach((e) => e.append('\n'));
+    return (copy.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  async function saveTemplate() {
+    const name = (tplName ?? '').trim();
+    if (!name) return;
+    const text = ownText();
+    if (!text) { toast('Write the text of the template first.'); return; }
+    app.settings.templates = [...(app.settings.templates ?? []), { id: await backend.newId(), name, subject: c.subject.trim(), body: text }];
+    settingsChanged();
+    tplName = null;
+    tplOpen = false;
+    toast(`Saved “${name}” as a template.`);
+  }
+
+  // ---------------------------------------------------------------- address suggestions (docs/features/38-contacts.md)
+  let sug = $state<{ field: 'to' | 'cc'; list: PersonSuggestion[]; i: number } | null>(null);
+  let sugTimer: ReturnType<typeof setTimeout> | undefined;
+  const lastPart = (v: string) => v.split(/[,;]/).pop()?.trim() ?? '';
+  function suggestFor(field: 'to' | 'cc') {
+    clearTimeout(sugTimer);
+    const part = lastPart(field === 'to' ? c.to : c.cc);
+    if (part.length < 1 || /<.*>/.test(part)) { sug = null; return; }
+    sugTimer = setTimeout(async () => {
+      const list = await backend.peopleSuggest(part).catch(() => []);
+      sug = list.length ? { field, list, i: 0 } : null;
+    }, 120);
+  }
+  function takeSuggestion(s: PersonSuggestion) {
+    if (!sug) return;
+    const field = sug.field;
+    const v = field === 'to' ? c.to : c.cc;
+    const keep = v.includes(',') || v.includes(';') ? v.slice(0, Math.max(v.lastIndexOf(','), v.lastIndexOf(';')) + 1) + ' ' : '';
+    const entry = s.name && s.name !== s.address ? `${s.name.replace(/[<>",;]/g, '')} <${s.address}>` : s.address;
+    const next = `${keep}${entry}, `.replace(/^\s+/, '');
+    if (field === 'to') c.to = next; else c.cc = next;
+    sug = null;
+  }
+  function sugKeys(e: KeyboardEvent) {
+    if (!sug) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); sug.i = (sug.i + 1) % sug.list.length; }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sug.i = (sug.i - 1 + sug.list.length) % sug.list.length; }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); takeSuggestion(sug.list[sug.i]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sug = null; }
+  }
+
+  // ---------------------------------------------------------------- follow-up (docs/features/39-follow-ups.md)
+  const FOLLOW: [number, string][] = [[0, 'Off'], [1, 'In 1 day'], [2, 'In 2 days'], [3, 'In 3 days'], [7, 'In 1 week'], [14, 'In 2 weeks']];
   const cmd = (name: string, value?: string) => { document.execCommand(name, false, value); body?.focus(); };
   function link() { const url = prompt('Link address'); if (url && /^(https?:|mailto:)/.test(url)) cmd('createLink', url); }
   function insertFree() { body?.focus(); document.execCommand('insertText', false, freeTimesText()); }
@@ -46,6 +154,7 @@
     }
   }
   async function send(at: number | null) {
+    sug = null;
     c.html = html();
     if (!/@/.test(c.to + c.cc)) { err = 'Add at least one recipient.'; return; }
     c.sendAt = at;
@@ -110,6 +219,8 @@
         return;
       }
       if (!(n instanceof HTMLElement) || n.dataset.ghost !== undefined) return;
+      // Your details (header, signature, footer) are not sent to AI.
+      if (n.dataset.ts && n.dataset.ts !== 'quote') return;
       if (n.tagName === 'BR') { put('\n'); return; }
       const block = n !== body && BLOCK.test(n.tagName);
       if (block) line();
@@ -333,6 +444,7 @@
       rwBusy = false;
     }
   }
+  function rememberCaret() { const r = caret(); if (r) caretAt = r.cloneRange(); }
   function rwKeys(e: KeyboardEvent) {
     if (e.key === 'Enter') { e.preventDefault(); if (rwText.trim()) void rewrite(rwText.trim()); }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rw = null; if (rwAt) { body?.focus(); place(rwAt); } }
@@ -349,10 +461,26 @@
 <form class="compose" autocomplete="off" bind:this={form} in:rise={{ y: 24, duration: MS.slow }} out:rise={{ y: 16, out: true }} onsubmit={(e) => { e.preventDefault(); void send(null); }}>
   <div class="compose-h"><b>{c.title}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> send</span><button type="button" class="btn ghost icon" aria-label="Close" onclick={() => { c.html = html(); app.compose = null; }}>✕</button></div>
   <div class="cf"><label for="cFrom">From</label><select id="cFrom" value={fromValue} onchange={(e) => pickFrom(e.currentTarget.value)}>{#each mailAccounts() as a (a.id)}{#each addressesOf(a) as addr (addr)}<option value={`${a.id} ${addr}`}>{a.name} · {addr}</option>{/each}{/each}</select></div>
-  <div class="cf"><label for="cTo">To</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder="Name or address" /></div>
-  <div class="cf"><label for="cCc">Cc</label><input id="cCc" bind:value={c.cc} /></div>
+  <div class="cf ac"><label for="cTo">To</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder="Name or address" role="combobox" aria-autocomplete="list" aria-expanded={sug?.field === 'to'} aria-controls="cSug" aria-activedescendant={sug?.field === 'to' ? `cSug${sug.i}` : undefined} oninput={() => suggestFor('to')} onkeydown={sugKeys} onblur={() => setTimeout(() => { if (sug?.field === 'to') sug = null; }, 150)} />
+    {#if sug?.field === 'to'}{@render sugList()}{/if}</div>
+  <div class="cf ac"><label for="cCc">Cc</label><input id="cCc" bind:value={c.cc} role="combobox" aria-autocomplete="list" aria-expanded={sug?.field === 'cc'} aria-controls="cSug" aria-activedescendant={sug?.field === 'cc' ? `cSug${sug.i}` : undefined} oninput={() => suggestFor('cc')} onkeydown={sugKeys} onblur={() => setTimeout(() => { if (sug?.field === 'cc') sug = null; }, 150)} />
+    {#if sug?.field === 'cc'}{@render sugList()}{/if}</div>
+  {#snippet sugList()}
+    <div class="sugs" id="cSug" role="listbox" aria-label="Suggestions" in:pop>
+      {#each sug?.list ?? [] as s, i (s.address)}<div id="cSug{i}" role="option" tabindex="-1" aria-selected={sug?.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takeSuggestion(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · Contacts' : ''}</small></div>{/each}
+    </div>
+  {/snippet}
   <div class="cf"><label for="cSubj">Subject</label><input id="cSubj" bind:value={c.subject} /></div>
-  <div class="ctools"><button type="button" aria-label="Bold" onclick={() => cmd('bold')}><b>B</b></button><button type="button" aria-label="Italic" onclick={() => cmd('italic')}><i>I</i></button><button type="button" onclick={() => cmd('insertUnorderedList')}>• List</button><button type="button" onclick={link}>Link</button><span class="grow"></span>{#if app.settings.aiOn}<button type="button" class="aiwrite" onmousedown={(e) => e.preventDefault()} onclick={() => openAsk(false)}><Icon name="spark" size={13} />Write with AI</button>{/if}<button type="button" onclick={insertFree}>Insert free times</button></div>
+  <div class="ctools"><button type="button" aria-label="Bold" onclick={() => cmd('bold')}><b>B</b></button><button type="button" aria-label="Italic" onclick={() => cmd('italic')}><i>I</i></button><button type="button" onclick={() => cmd('insertUnorderedList')}>• List</button><button type="button" onclick={link}>Link</button>
+    <span class="tplwrap"><button type="button" aria-expanded={tplOpen} onmousedown={rememberCaret} onclick={() => { tplOpen = !tplOpen; tplName = null; }}>Templates</button>
+      {#if tplOpen}<div class="menu" role="menu" style="position:absolute;top:30px;left:0;min-width:220px" in:pop out:fade={{ out: true }}>
+        {#each app.settings.templates ?? [] as t (t.id)}<button type="button" role="menuitem" onclick={() => useTemplate(t.id)}>{t.name}</button>{:else}<span class="tplnone">No templates yet.</span>{/each}
+        <div class="msep" role="separator"></div>
+        {#if tplName === null}<button type="button" role="menuitem" onclick={() => (tplName = c.subject)}>Save this email as a template…</button>
+        {:else}<div class="tplsave"><input class="sinput" aria-label="Template name" placeholder="Template name" bind:value={tplName} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void saveTemplate(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); tplName = null; } }} /><button type="button" class="btn primary sm" onclick={saveTemplate}>Save</button></div>{/if}
+      </div>{/if}</span>
+    {#if profiles.length}<select class="sigsel" aria-label="Signature" value={profileId} onchange={(e) => pickProfile(e.currentTarget.value)}><option value="">No signature</option>{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>{/if}
+    <span class="grow"></span>{#if app.settings.aiOn}<button type="button" class="aiwrite" onmousedown={(e) => e.preventDefault()} onclick={() => openAsk(false)}><Icon name="spark" size={13} />Write with AI</button>{/if}<button type="button" onclick={insertFree}>Insert free times</button></div>
   <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label="Message" data-ph={app.settings.aiOn ? 'Write your message, or type / to have AI write it' : 'Write your message'} onkeydown={bodyKeys} oninput={bodyInput} onmousedown={drop} onfocus={schedule} onblur={drop}></div>
   <span class="sr" aria-live="polite">{ghost ? `Suggestion: ${ghost.trim()} Press Tab to accept it.` : ''}</span>
   {#if rw}
@@ -389,6 +517,7 @@
         <div class="lrow end"><button type="button" class="btn sm" onclick={() => { pick = null; pickErr = ''; }}>Back</button><button type="button" class="btn primary sm" onclick={sendAtPicked}>Schedule</button></div>
       </div>{/if}</span>
     <label class="btn ghost" style="cursor:pointer">Attach<input type="file" multiple hidden onchange={attach} /></label>
+    <select class="ssel fsel" aria-label="Remind me if no reply" value={c.followUp ?? 0} onchange={(e) => (c.followUp = Number(e.currentTarget.value) || null)} title="Remind me if no reply">{#each FOLLOW as [d, l] (d)}<option value={d}>{d ? `Remind if no reply: ${l.toLowerCase()}` : 'No reminder'}</option>{/each}</select>
     <span class="grow err-text" role="alert">{err}</span>
     <button type="button" class="btn ghost" onclick={() => (app.compose = null)}>Discard</button>
   </div>
@@ -396,6 +525,19 @@
 
 <style>
   .msep{height:1px; background:var(--line); margin:4px 2px}
+  .ac{position:relative}
+  .sugs{position:absolute; top:100%; left:56px; right:12px; z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:4px; max-height:260px; overflow:auto}
+  .sug{display:flex; flex-direction:column; padding:6px 9px; border-radius:4px; cursor:pointer}
+  .sug[aria-selected="true"],.sug:hover{background:var(--sunken)}
+  .sug b{font-size:13px; font-weight:600}
+  .sug small{font-size:12px; color:var(--muted)}
+  .tplwrap{position:relative}
+  .tplnone{display:block; padding:6px 10px; font-size:12.5px; color:var(--faint)}
+  .tplsave{display:flex; gap:6px; padding:4px}
+  .tplsave .sinput{flex:1; min-width:0}
+  .sigsel{border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--fg); font-size:12.5px; padding:2px 6px; max-width:160px}
+  .fsel{max-width:210px; font-size:12.5px}
+
   .lpick{position:absolute; bottom:36px; left:0; z-index:25; transform-origin:bottom left; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:12px; display:flex; flex-direction:column; gap:8px; min-width:260px}
   .lpick b{font-size:13px}
   .lrow{display:flex; gap:6px}

@@ -7,7 +7,7 @@
 // Feature docs: 03-window-shell, 06-caldav-and-ics, 20-event-editing-and-quick-add.
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { connect as tcp } from 'node:net';
@@ -15,11 +15,11 @@ import { connect as tcp } from 'node:net';
 // A test mail server (GreenMail, auth off) for the mail checks: TIMESTACK_E2E_MAIL_HOST,
 // with IMAP on 3143 and SMTP on 3025. Without it the mail checks are skipped.
 const mailHost = process.env.TIMESTACK_E2E_MAIL_HOST;
-function smtpSend(from, to, subject, text) {
+function smtpSend(from, to, subject, text, extra = '') {
   return new Promise((resolve, reject) => {
     const s = tcp(3025, mailHost);
     const lines = [`HELO e2e`, `MAIL FROM:<${from}>`, `RCPT TO:<${to}>`, 'DATA',
-      `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nMessage-ID: <${Date.now()}.${Math.random()}@e2e>\r\nDate: ${new Date().toUTCString()}\r\n\r\n${text}\r\n.`, 'QUIT'];
+      `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nMessage-ID: <${Date.now()}.${Math.random()}@e2e>\r\nDate: ${new Date().toUTCString()}\r\n${extra}\r\n${text}\r\n.`, 'QUIT'];
     let i = 0;
     s.on('data', () => { if (i < lines.length) s.write(lines[i++] + '\r\n'); else s.end(); });
     s.on('end', resolve); s.on('error', reject);
@@ -100,12 +100,18 @@ let settingsFile = '';
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
 
 let browser;
+/** The window's page, for a screenshot when a step fails. */
+let shown = null;
 try {
   for (let i = 0; i < 40 && !browser; i++) {
     try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch { await new Promise((r) => setTimeout(r, 500)); }
   }
   if (!browser) throw new Error('the window did not open with remote debugging');
   const page = browser.contexts()[0].pages()[0];
+  shown = page;
+  // Errors in the window are printed, so a failed step shows its cause.
+  page.on('pageerror', (e) => console.log(`PAGE ERROR ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') console.log(`CONSOLE ${m.text().slice(0, 300)}`); });
   await page.waitForSelector('.app', { timeout: 15000 });
   check('window draws from the database', true);
 
@@ -355,6 +361,9 @@ try {
   if (quick) await page.keyboard.press('Escape');
 
   if (mailHost) {
+    // The mail checks read every inbox: All in the title bar.
+    console.log(`space before the mail checks: ${await page.locator('.spaces .spc[aria-pressed=true]').textContent().catch(() => '?')}`);
+    await page.locator('.spaces .spc', { hasText: 'All' }).click();
     const me = `e2e${Date.now()}@example.test`;
     await smtpSend('seed@example.test', me, 'Seed message', 'Hello from before the account existed.');
     await page.locator('.rail .nav', { hasText: 'Settings' }).click();
@@ -406,6 +415,68 @@ try {
     const starRow = (await page.locator('.msg', { hasText: 'Seed message' }).textContent()) ?? '';
     const toasts = (await page.locator('.toast').allTextContents()).join(' | ');
     check('star is set on the server', starRow.includes('Starred') && !toasts.includes('said'), `${starRow.slice(0, 60)} | ${toasts}`);
+
+    // Contacts, birthdays and meeting links (docs/features/38, 41).
+    {
+      const blank = { id: '', name: 'E2E Person', emails: ['E2E.Person@example.test'], phones: [], company: '', title: '', birthday: '--12-31', address: '', links: [], notes: '', favorite: false, key: '', updated: 0 };
+      const p = await call(page, 'person_save', { person: blank });
+      const year = new Date().getFullYear();
+      const bdays = await call(page, 'items_between', { from: `${year}-12-31`, to: `${year}-12-31` });
+      const bday = bdays.find((i) => i.calendar === 'birthdays');
+      check('a person is saved and their birthday is on the calendar', p.emails[0] === 'e2e.person@example.test' && bday?.title === "E2E Person's birthday", bday?.title ?? 'none');
+      const refused = await call(page, 'save_item', { item: { ...bday, title: 'Changed' } }).then(() => 'saved', (e) => String(e));
+      check('a birthday cannot be changed in the calendar', refused.includes('Contacts'), refused);
+      const bad = await call(page, 'person_save', { person: { ...p, links: ['javascript:alert(1)'] } }).then(() => 'saved', (e) => String(e));
+      check('a person with a script link is refused', bad.includes('https://'), bad);
+      const sug = await call(page, 'people_suggest', { query: 'seed@' });
+      check('address suggestions come from mail, never your own address', sug.some((s) => s.address === 'seed@example.test') && !sug.some((s) => s.address === me), sug.map((s) => s.address).join(', '));
+      const vcf = await call(page, 'people_export');
+      check('Contacts export to a .vcf file', existsSync(vcf) && readFileSync(vcf, 'utf8').includes('EMAIL;TYPE=INTERNET:e2e.person@example.test'), vcf);
+      try { unlinkSync(vcf); } catch { /* already gone */ }
+      await call(page, 'person_delete', { id: p.id });
+      const item = { id: await call(page, 'new_id'), kind: 'event', title: 'E2E call', calendar: 'local', space: null, date: tomorrow, endDate: null, start: 600, end: 630, icon: 'call', location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: 0, repeat: null, skip: [], series: null, remote: null, meeting: 'javascript:alert(1)', meetingNew: null, travel: 9999 };
+      const s1 = await call(page, 'save_item', { item });
+      const s2 = await call(page, 'save_item', { item: { ...s1, meeting: 'https://meet.jit.si/TimeStack-e2e' } });
+      check('only an https meeting link is kept, and travel time is capped', s1.meeting === '' && s1.travel === 600 && s2.meeting === 'https://meet.jit.si/TimeStack-e2e', `${s1.meeting}|${s1.travel}|${s2.meeting}`);
+      await call(page, 'delete_item', { id: s2.id });
+    }
+
+    // A signature, and Remind me if no reply answered by a real reply (docs/features/39, 40).
+    {
+      const other = `e2e-other${Date.now()}@example.test`;
+      const st = (await call(page, 'bootstrap')).settings;
+      const sig = { id: 'e2esig', name: 'E2E', fullName: 'E2E Signer', pronouns: '', title: 'Tester', department: '', company: '', phone: '', mobile: '', email: '', website: '', address: '', links: [], layout: 'line', custom: '', color: '#0F6CBD', logo: '', dashes: false, header: '', footer: 'E2E footer', inReplies: true, edgesInReplies: false };
+      await call(page, 'save_settings', { settings: { ...st, sigProfiles: [sig], sigUse: { [me]: { fresh: 'e2esig', reply: 'e2esig' } } } });
+      await page.reload();
+      await page.locator('.app').waitFor({ timeout: 20000 });
+      await page.locator('.rail .nav', { hasText: 'Mail' }).click();
+      await page.getByRole('button', { name: 'New mail' }).click();
+      await page.locator('#cFrom').selectOption({ label: `Test mail · ${me}` });
+      await page.locator('#cTo').fill(other);
+      await page.locator('#cCc').fill(me);
+      await page.locator('#cSubj').fill('Follow me');
+      await page.locator('#cBody').click();
+      await page.keyboard.type('Waiting for your answer.');
+      await page.getByLabel('Remind me if no reply').selectOption('1');
+      await page.locator('form.compose').getByRole('button', { name: 'Send', exact: true }).click();
+      let f = null;
+      for (let i = 0; i < 10 && !f; i++) { await page.waitForTimeout(1000); f = (await call(page, 'follow_ups')).find((x) => x.subject === 'Follow me'); }
+      check('a reminder waits for a reply', f?.state === 'waiting' && f?.to.includes(other), JSON.stringify(f ?? {}));
+      // The copy sent to yourself arrives with the signature, without the app's marks, and is not a reply.
+      let copy = null;
+      for (let i = 0; i < 30 && !copy; i++) {
+        await page.waitForTimeout(1500);
+        copy = (await call(page, 'mail_list', { folder: 'inbox', accounts: [], unread: false, starred: false, files: false, query: '', offset: 0 })).find((m) => m.subject === 'Follow me');
+      }
+      const body = copy ? await call(page, 'mail_body', { id: copy.id }) : { html: '' };
+      check('the signature and footer are sent, without marks', body.html.includes('E2E Signer') && body.html.includes('E2E footer') && !body.html.includes('data-ts'), body.html.slice(0, 120));
+      if (f) {
+        await smtpSend(other, me, 'Re: Follow me', 'Here is my answer.', `In-Reply-To: <${f.messageId}>\r\nReferences: <${f.messageId}>\r\n`);
+        let state = f.state;
+        for (let i = 0; i < 60 && state !== 'replied'; i++) { await page.waitForTimeout(2500); state = (await call(page, 'follow_ups')).find((x) => x.id === f.id)?.state; }
+        check('a real reply closes the reminder (and the copy to yourself did not)', state === 'replied', String(state));
+      }
+    }
   }
 
   // App lock (36): with it on and locked, the app refuses data to the page. Nobody answers
@@ -424,6 +495,11 @@ try {
   }
 } catch (e) {
   check('run', false, String(e?.message ?? e));
+  try {
+    const shot = join(tmpdir(), 'timestack-e2e-fail.png');
+    await shown?.screenshot({ path: shot });
+    console.log(`screenshot ${shot}; section ${await shown?.locator('.rail .nav[aria-current=page]').textContent().catch(() => '?')}`);
+  } catch { /* the window is gone */ }
 } finally {
   await browser?.close().catch(() => {});
   app.kill();

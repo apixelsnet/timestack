@@ -6,13 +6,18 @@
   import { fmtT } from '../lib/time';
   import { ICONS, type Item } from '../lib/types';
   import { repeatChoices, describeRule } from '../lib/recur';
+  import { checkedLink, jitsiLink } from '../lib/mailtools';
 
   // Feature doc: docs/features/20-event-editing-and-quick-add.md
   const start = app.editor as Item;
   const isNew = !app.items.some((i) => i.id === start.id);
   const writable = app.calendars.filter((c) => !c.readOnly && (c.source === 'local' || c.source === 'caldav'));
   const repeatsOn = start.remote?.recurring ?? false;
-  let it = $state<Item>({ ...start, tags: [...start.tags] });
+  let it = $state<Item>({ ...start, tags: [...start.tags], meeting: start.meeting ?? '', meetingNew: start.meetingNew ?? null, travel: start.travel ?? null });
+  // Meeting links (docs/features/41-meeting-links-and-travel.md): a Google calendar makes Meet links, a Microsoft one Teams links.
+  const source = $derived(app.calendars.find((c) => c.id === it.calendar)?.source ?? 'local');
+  let linkOpen = $state(false);
+  const TRAVEL = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
   let allDay = $state(start.start === null);
   let err = $state('');
   let title = $state<HTMLInputElement>();
@@ -31,6 +36,13 @@
       if ((out.end ?? 0) <= (out.start ?? 0)) { err = 'It must end after it starts.'; return; }
     }
     if (out.endDate && out.endDate <= out.date) out.endDate = null;
+    if ((out.meeting ?? '').trim() && !checkedLink(out.meeting ?? '')) { err = 'The meeting link must be one web address starting with https://.'; return; }
+    out.meeting = checkedLink(out.meeting ?? '');
+    if (out.meeting) out.meetingNew = null;
+    // A new event with a place starts with the travel time of Settings › Calendar.
+    const td = Math.min(600, Math.max(0, Number(app.settings.travelDefault) || 0));
+    if (isNew && out.travel == null && out.location.trim() && td > 0) out.travel = td;
+    if (allDay || out.kind === 'task') out.travel = null;
     if (out.kind === 'task') out.icon = 'task'; else if (out.kind === 'focus' && out.icon === 'meet') out.icon = 'focus';
     app.editor = null;
     await saveItem(out, isNew ? `Added “${out.title}”.` : undefined);
@@ -78,6 +90,23 @@
           <select id="ed-est" class="ssel" value={it.estimate ?? 0} onchange={(e) => (it.estimate = Number((e.target as HTMLSelectElement).value) || null)}>{#each [0, 10, 15, 30, 45, 60, 90, 120] as m (m)}<option value={m}>{m ? `${m} minutes` : 'None'}</option>{/each}</select>
         {/if}
         <label for="ed-where">Where</label><input id="ed-where" class="sinput" bind:value={it.location} />
+        {#if it.kind !== 'task'}
+          <label for="ed-link">Online meeting</label>
+          <div class="line" style="position:relative">
+            <input id="ed-link" class="sinput" style="flex:1" type="url" placeholder={it.meetingNew === 'meet' ? 'Google Meet makes the link when you save' : it.meetingNew === 'teams' ? 'Teams makes the link when you save' : 'Paste a Zoom, Teams, Meet or other link'} bind:value={it.meeting} oninput={() => (it.meetingNew = null)} />
+            <button type="button" class="btn sm" aria-expanded={linkOpen} onclick={() => (linkOpen = !linkOpen)}>Add a link</button>
+            {#if linkOpen}<div class="menu" role="menu" style="position:absolute;top:34px;right:0;z-index:5">
+              {#if source === 'google'}<button type="button" role="menuitem" onclick={() => { it.meeting = ''; it.meetingNew = 'meet'; linkOpen = false; }}>Google Meet</button>{/if}
+              {#if source === 'microsoft'}<button type="button" role="menuitem" onclick={() => { it.meeting = ''; it.meetingNew = 'teams'; linkOpen = false; }}>Microsoft Teams</button>{/if}
+              <button type="button" role="menuitem" onclick={() => { it.meeting = jitsiLink(); it.meetingNew = null; linkOpen = false; }}>Jitsi Meet<span>free, no account</span></button>
+              {#if it.meeting || it.meetingNew}<button type="button" role="menuitem" onclick={() => { it.meeting = ''; it.meetingNew = null; linkOpen = false; }}>Remove the link</button>{/if}
+            </div>{/if}
+          </div>
+          {#if !allDay}
+            <label for="ed-travel">Travel time</label>
+            <select id="ed-travel" class="ssel" value={it.travel ?? 0} onchange={(e) => (it.travel = Number((e.target as HTMLSelectElement).value) || null)}>{#each TRAVEL as m (m)}<option value={m}>{m ? `${m} minutes before` : 'None'}</option>{/each}</select>
+          {/if}
+        {/if}
         <label for="ed-notes">Notes</label><textarea id="ed-notes" class="sinput ssig" bind:value={it.notes}></textarea>
       </div>
       {#if conflicts.length}<p class="callout" style="margin:0">Overlaps {conflicts.map((c) => `“${c.title}” (${t(c.start ?? 0)})`).join(', ')}{conflicts.some((c) => spaceOf(c) !== (it.space ?? '')) ? ', in another space' : ''}.</p>{/if}

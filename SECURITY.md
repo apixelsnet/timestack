@@ -32,3 +32,11 @@
 - Every build checks the Rust dependencies against the RustSec advisory database (`cargo deny`): a known vulnerability in any crate fails the build; crates that are no longer maintained fail it when TimeStack uses them directly (today `chrono` and `pin-utils` come in through `async-imap` and are reported).
 
 Report a vulnerability privately through GitHub's **Report a vulnerability** on the repository's Security tab.
+
+## Contacts, signatures, templates and meeting links
+
+- Contacts, templates and signatures are plain text until an email is written: every value is escaped, links must be `https:`, `mailto:` or `tel:`, colors must be hex colors, and a signature picture must be a PNG, JPEG, GIF or WebP data image of at most 48 KB. A template or signature, including one in an imported settings file, cannot carry markup or script into the window or into email.
+- Signatures are settings of this PC and are not written to the settings file.
+- vCard import reads at most 8 MB and 10,000 people, skips photos and sounds, drops links that are not https, and checks every address.
+- A meeting link is kept only when it is one `https://` address; Join opens it in the browser. A call is recognized by the link's host (and its subdomains), never by text elsewhere in the link, and a link with a user name before the host is not offered as a call.
+- The Birthdays calendar is read-only: its events cannot be saved, moved or deleted, and they are not exported, copied to other calendars or sent to AI.

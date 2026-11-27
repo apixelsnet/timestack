@@ -96,6 +96,8 @@ pub struct VEvent {
     pub recurrence_id: Option<When>,
     /// STATUS:CANCELLED.
     pub cancelled: bool,
+    /// URL, or a call link a server adds (X-GOOGLE-CONFERENCE, Teams).
+    pub url: String,
 }
 
 /// Joins folded lines (a line starting with a space or tab continues the one before).
@@ -238,6 +240,14 @@ pub fn parse(text: &str) -> Vec<VEvent> {
                     "EXDATE" => ev.exdates.extend(value.split(',').filter_map(|v| when(v, &params))),
                     "RECURRENCE-ID" => ev.recurrence_id = when(&value, &params),
                     "STATUS" => ev.cancelled = value.trim().eq_ignore_ascii_case("CANCELLED"),
+                    "URL"
+                    | "X-GOOGLE-CONFERENCE"
+                    | "X-MICROSOFT-SKYPETEAMSMEETINGURL"
+                    | "X-MICROSOFT-ONLINEMEETINGEXTERNALLINK"
+                        if ev.url.is_empty() =>
+                    {
+                        ev.url = value.trim().to_owned();
+                    }
                     _ => {}
                 }
             }
@@ -273,6 +283,8 @@ pub struct Out<'a> {
     pub rrule: Option<&'a str>,
     /// Days removed from a repeating event.
     pub exdates: &'a [Date],
+    /// The meeting link (URL); empty for none.
+    pub url: &'a str,
 }
 
 /// Writes events as one calendar file. Times are written in UTC from `tz`.
@@ -309,6 +321,9 @@ pub fn write(events: &[Out<'_>], tz: &TimeZone, stamp: DateTime) -> String {
         }
         if !e.description.is_empty() {
             s.push_str(&format!("DESCRIPTION:{}\r\n", escape(e.description)));
+        }
+        if let Some(url) = timestack_core::meeting::checked(e.url) {
+            s.push_str(&format!("URL:{url}\r\n"));
         }
         s.push_str("END:VEVENT\r\n");
     }
@@ -358,10 +373,12 @@ mod tests {
             times: Some((750, 810)),
             rrule: Some("FREQ=WEEKLY"),
             exdates: &[],
+            url: "https://meet.jit.si/TimeStack-test",
         };
         let text = write(&[out], &TimeZone::UTC, date(2026, 11, 24).at(10, 0, 0, 0));
         let back = parse(&text);
         assert_eq!(back[0].summary, "Lunch; with Sam, Ana", "summary round trip");
+        assert_eq!(back[0].url, "https://meet.jit.si/TimeStack-test", "meeting link round trip");
         assert_eq!(back[0].start, Some(When::Utc(date(2026, 11, 27).at(12, 30, 0, 0))), "start in UTC");
         assert_eq!(back[0].rrule.as_deref(), Some("FREQ=WEEKLY"), "rule kept");
     }

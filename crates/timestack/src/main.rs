@@ -19,6 +19,7 @@ mod mcp;
 mod mirror;
 mod net;
 mod paths;
+mod people;
 mod providers;
 mod quick;
 mod reminders;

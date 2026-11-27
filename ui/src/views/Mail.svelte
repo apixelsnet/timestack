@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceMailIds, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
@@ -21,9 +21,14 @@
     if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
     if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
     if (f === '') return 'All mail';
-    return { files: 'Attachments', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
+    return { files: 'Attachments', followups: 'Waiting for reply', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
   });
   let snoozeOpen = $state(false);
+  // Contacts for Add to Contacts, and follow-ups (docs/features/38-contacts.md, 39-follow-ups.md).
+  $effect(() => { if (!app.peopleRead) void loadPeople(); });
+  const followShown = $derived(app.followUps.filter((f) => spaceMailIds().includes(f.account)));
+  const dueCount = $derived(followShown.filter((f) => f.state === 'due').length);
+  async function followDone(id: string) { try { await backend.followUpDone(id); await loadFollowUps(); toast('Put away.'); } catch (e) { fail(e); } }
   let quick = $state('');
 
   function go(folder: string) { app.mail.folder = folder; app.mail.sel = null; app.mail.body = null; void loadMail(); }
@@ -324,6 +329,7 @@
     <div>
       <button class="fold" aria-pressed={app.mail.folder === 'files'} onclick={() => go('files')}><Icon name="clip" size={15} />Attachments<small></small></button>
       {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small class={id === 'sent' && failing ? 'unread' : ''} title={id === 'sent' && app.mail.outbox.length ? 'Waiting to send' : undefined}>{id === 'drafts' && app.mail.counts.drafts ? app.mail.counts.drafts : id === 'sent' && app.mail.outbox.length ? app.mail.outbox.length : ''}</small></button>{/each}
+      <button class="fold" aria-pressed={app.mail.folder === 'followups'} onclick={() => go('followups')}><Icon name="bell" size={15} />Waiting for reply<small class={dueCount ? 'unread' : ''} title={dueCount ? 'No reply yet' : undefined}>{dueCount || (followShown.length || '')}</small></button>
     </div>
     <div><h4>Accounts</h4>
       {#each mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space) as a (a.id)}
@@ -355,7 +361,22 @@
     </div>
     <div class="mlist" role="list" aria-label="Messages">
       {#key listKey}<div class="mpage">
-      {#if app.mail.folder === 'files'}
+      {#if app.mail.folder === 'followups'}
+        {#each followShown as f (f.id)}
+          <div class="orow frow" role="listitem" in:rise={{ y: -8 }}>
+            <span class="av" style="--c:{f.state === 'due' ? 'var(--warn)' : f.state === 'replied' ? 'var(--free)' : 'var(--accent)'}">{initials(f.to[0] ?? '?')}</span>
+            <span style="min-width:0">
+              <span class="l1"><span class="from">To: {f.to.join(', ')}</span><span class="tm">{rel(f.sent)}</span></span>
+              <span class="subj">{f.subject}</span>
+              <span class="ost" class:bad={f.state === 'due'}>{f.state === 'due' ? `No reply yet. The reminder was for ${when(f.due)}.` : f.state === 'replied' ? 'They replied.' : `Reminds you on ${when(f.due)} if no reply comes.`}</span>
+              <span class="oact">
+                {#if f.state !== 'replied'}<button class="btn sm" onclick={() => writeFollowUp(f)}>Write a follow-up</button>{/if}
+                <button class="btn ghost sm" onclick={() => followDone(f.id)}>{f.state === 'replied' ? 'Remove' : 'Done'}</button>
+              </span>
+            </span>
+          </div>
+        {:else}<p class="empty">Nothing waiting. In a new email, choose a reminder next to Send, and the email shows here until someone replies.</p>{/each}
+      {:else if app.mail.folder === 'files'}
         {#each app.mail.list.flatMap((m) => m.attachments.map((a) => ({ m, a }))) as { m, a } (m.id + a.index)}
           {@const sp = acct(m.account)?.space}
           <button class="msg file {sp ? 'sp-' + sp : ''}" aria-current={app.mail.sel === m.id} onclick={() => backend.mailAttachment(m.id, a.index).then(() => openMail(m.id)).catch(fail)}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{size(a.size)} · from {m.from.name || m.from.address} · {m.subject}</span></span></button>
@@ -431,6 +452,7 @@
         <button class="btn ghost sm" title={m.tasked ? 'Task added' : 'Make a task from this email'} disabled={m.tasked} onclick={() => toTask(m)}><Icon name={m.tasked ? 'check' : 'task'} size={15} />Task</button>
         <span class="grow"></span>
         {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>Unsubscribe</button>{/if}
+        {#if !out && m.from.address}<button class="btn ghost sm" title={personOf(m.from.address) ? 'Open in Contacts' : 'Add the sender to Contacts'} onclick={() => openPerson(m.from.name, m.from.address)}><Icon name="person" size={15} />{personOf(m.from.address) ? 'Contact' : 'Add to Contacts'}</button>{/if}
         {#if app.settings.aiOn}<button class="btn ghost sm" disabled={aiBusy} onclick={() => aiSummary(m)}><Icon name="spark" size={14} />Summarize</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiReply(m)}>Draft reply</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiDates(m)}>Find dates</button>{/if}
         <button class="btn sm" title="Reply (R)" onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} />Reply</button>
         <button class="btn ghost sm" title="Reply all (A)" aria-label="Reply all" onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
@@ -464,7 +486,8 @@
           <button type="button" class="btn ghost icon" title="Forward" aria-label="Forward" onclick={() => replyTo(t, 'forward', b)}><Icon name="forward" size={16} /></button>
         {/snippet}
         {#snippet atts(t: Message)}
-          {#if t.attachments.length}<div class="atts">{#each t.attachments as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(t.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
+          {@const list = t.attachments}
+          {#if list.length}<div class="atts">{#each list as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(t.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
         {/snippet}
         {#snippet who(t: Message, cur: boolean)}
           {@const name = mine(t) ? 'You' : (t.from.name || t.from.address)}

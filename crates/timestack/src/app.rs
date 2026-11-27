@@ -231,6 +231,14 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::program_path,
             commands::export_settings,
             commands::import_settings,
+            commands::people_list,
+            commands::person_save,
+            commands::person_delete,
+            commands::people_import,
+            commands::people_export,
+            commands::people_suggest,
+            commands::follow_ups,
+            commands::follow_up_done,
         ]))
         .setup(move |app| {
             build_tray(app.handle())?;
@@ -406,7 +414,7 @@ pub fn handle_uri(app: &AppHandle, uri: &str) {
     } else if let Some(id) = rest.strip_prefix("open/") {
         let command = format!("open:{id}");
         show_window(app, Some(command.as_str()));
-    } else if matches!(rest, "new-event" | "new-mail" | "focus" | "update") {
+    } else if matches!(rest, "new-event" | "new-mail" | "focus" | "update" | "followups") {
         show_window(app, Some(rest));
     } else {
         show_window(app, Some("today"));

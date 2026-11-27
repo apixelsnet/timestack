@@ -46,6 +46,7 @@ fn base_item(ev: &VEvent, id: String, cal: &CalendarId, tz: &TimeZone) -> Option
     it.icon = guess_icon(&ev.summary);
     it.location.clone_from(&ev.location);
     it.notes = ev.description.chars().take(4000).collect();
+    it.meeting = timestack_core::meeting::checked(&ev.url).unwrap_or_default();
     match start_min {
         Some(s) => {
             let minutes = match (&ev.end, ev.duration) {

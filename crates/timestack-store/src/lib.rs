@@ -20,11 +20,15 @@ use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use timestack_core::contact::Person;
+use timestack_core::followup::FollowUp;
 use timestack_core::id::RandomError;
 use timestack_core::item::local_calendar;
 use timestack_core::recur::Rule;
 use timestack_core::space::default_spaces;
-use timestack_core::{Account, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Id, Item, Space, SpaceId, now_ms};
+use timestack_core::{
+    Account, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Icon, Id, Item, Source, Space, SpaceId, now_ms,
+};
 
 /// What can go wrong with the database.
 #[derive(Debug, thiserror::Error)]
@@ -64,6 +68,8 @@ enum Kind {
     Countdown,
     Account,
     Focus,
+    Person,
+    FollowUp,
 }
 
 impl Kind {
@@ -75,6 +81,8 @@ impl Kind {
             Self::Countdown => "countdown",
             Self::Account => "account",
             Self::Focus => "focus",
+            Self::Person => "person",
+            Self::FollowUp => "followup",
         }
     }
 }
@@ -152,6 +160,25 @@ fn expand(series: &Item, from: Date, to: Date) -> Vec<Item> {
             it
         })
         .collect()
+}
+
+/// The ID of the Birthdays calendar (docs/features/38-contacts.md).
+pub const BIRTHDAYS: &str = "birthdays";
+
+/// The Birthdays calendar: the address book's birthdays, read-only.
+#[must_use]
+pub fn birthdays_calendar() -> Calendar {
+    Calendar {
+        id: CalendarId::new(BIRTHDAYS),
+        name: "Birthdays".to_owned(),
+        source: Source::Local,
+        account: String::new(),
+        color: None,
+        space: None,
+        visible: true,
+        read_only: true,
+        remote: String::new(),
+    }
 }
 
 /// The database.
@@ -431,6 +458,129 @@ impl Store {
         self.delete_record(Kind::Countdown, id.as_str())
     }
 
+    // ------------------------------------------------------------ people (docs/features/38-contacts.md)
+
+    /// Everyone in the address book: favorites first, then by name.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn people(&self) -> Result<Vec<Person>> {
+        let mut all: Vec<Person> = self.records(Kind::Person)?;
+        all.sort_by_cached_key(|p| (!p.favorite, p.name.to_lowercase()));
+        Ok(all)
+    }
+
+    /// One person.
+    ///
+    /// # Errors
+    /// When SQLite fails or the record cannot be read.
+    pub fn person(&self, id: &Id) -> Result<Option<Person>> {
+        let row: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT data FROM records WHERE kind=?1 AND id=?2 AND deleted=0",
+                params![Kind::Person.name(), id.as_str()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(row.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+
+    /// Adds or changes a person, stamping the time; the Birthdays calendar is
+    /// made the first time someone has a birthday.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_person(&mut self, person: &Person) -> Result<Person> {
+        let mut p = person.clone();
+        p.updated = now_ms();
+        self.put_record(Kind::Person, p.id.as_str(), &p)?;
+        if p.birthday.is_some() && !self.calendars()?.iter().any(|c| c.id.as_str() == BIRTHDAYS) {
+            self.put_calendar(&birthdays_calendar())?;
+        }
+        Ok(p)
+    }
+
+    /// Deletes a person.
+    ///
+    /// # Errors
+    /// When they do not exist or SQLite fails.
+    pub fn delete_person(&mut self, id: &Id) -> Result<()> {
+        self.delete_record(Kind::Person, id.as_str())
+    }
+
+    /// The birthdays of the address book between two days, as all-day events
+    /// of the Birthdays calendar: "Sam Lee's birthday", or "Sam Lee turns 40"
+    /// when the year of birth is known.
+    fn birthdays_between(&self, from: Date, to: Date) -> Result<Vec<Item>> {
+        let people: Vec<Person> = self.records(Kind::Person)?;
+        let mut out = Vec::new();
+        for p in people {
+            let Some(b) = p.birthday else { continue };
+            for year in from.year()..=to.year() {
+                let Some(day) = b.in_year(year) else { continue };
+                if day < from || day > to {
+                    continue;
+                }
+                let title = match b.age_in(year) {
+                    Some(age) => format!("{} turns {age}", p.name),
+                    None => format!("{}'s birthday", p.name),
+                };
+                let mut it =
+                    Item::new(Id::from_string(format!("birthday:{}@{day}", p.id)), title, CalendarId::new(BIRTHDAYS), day);
+                it.icon = Icon::Star;
+                it.series = Some(Id::from_string(format!("birthday:{}", p.id)));
+                out.push(it);
+            }
+        }
+        Ok(out)
+    }
+
+    // ------------------------------------------------------------ follow-ups (docs/features/39-follow-ups.md)
+
+    /// Every follow-up, soonest due first.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn follow_ups(&self) -> Result<Vec<FollowUp>> {
+        let mut all: Vec<FollowUp> = self.records(Kind::FollowUp)?;
+        all.sort_by_key(|f| f.due);
+        Ok(all)
+    }
+
+    /// Adds or changes a follow-up.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_follow_up(&mut self, f: &FollowUp) -> Result<()> {
+        self.put_record(Kind::FollowUp, f.id.as_str(), f)
+    }
+
+    /// Whether a reply to an email came: a message of the account, not in
+    /// Sent or Drafts, dated after `since`, in its conversation. A reply's
+    /// conversation is the first of its References, else its In-Reply-To:
+    /// the email sent, for a reply to it. A copy of the email itself (sent to
+    /// yourself, or through a list you are on) is not a reply. Read through
+    /// the conversation index.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn has_reply(&self, account: &Id, message_id: &str, since: i64) -> Result<bool> {
+        if message_id.is_empty() {
+            return Ok(false);
+        }
+        let found: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM messages WHERE thread=?2 AND account=?1 AND folder NOT IN ('sent','drafts') AND date>=?3
+                 AND message_id<>?2 LIMIT 1",
+                params![account.as_str(), message_id, since],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
     // ------------------------------------------------------------ accounts
 
     /// Accounts.
@@ -587,6 +737,10 @@ impl Store {
             let mut it = it.clone();
             it.calendar = calendar.clone();
             if let Some((updated, stored)) = held.remove(it.id.as_str()) {
+                // Travel time is kept on this PC only: a provider's copy has none.
+                if it.travel.is_none() {
+                    it.travel = serde_json::from_str::<Item>(&stored).ok().and_then(|old| old.travel);
+                }
                 // Compared with the stored row's own time, so only a real
                 // change counts.
                 it.updated = updated;
@@ -660,6 +814,7 @@ impl Store {
         for s in &series {
             out.extend(expand(s, from, to));
         }
+        out.extend(self.birthdays_between(from, to)?);
         out.sort_by(|a, b| (a.date, a.start.is_some(), a.start, &a.title).cmp(&(b.date, b.start.is_some(), b.start, &b.title)));
         Ok(out)
     }

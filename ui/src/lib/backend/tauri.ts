@@ -99,5 +99,13 @@ export function tauriBackend(): Backend {
     onDataChanged: (handler) => { void listen('data-changed', () => handler()); },
     onAccountsChanged: (handler) => { void listen('accounts-changed', () => handler()); },
     startCommand: () => window.__TIMESTACK_CMD__ ?? null,
+    peopleList: () => invoke('people_list'),
+    personSave: (person) => invoke('person_save', { person }),
+    personDelete: (id) => invoke('person_delete', { id }),
+    peopleImport: (text) => invoke('people_import', { text }),
+    peopleExport: () => invoke('people_export'),
+    peopleSuggest: (query) => invoke('people_suggest', { query }),
+    followUps: () => invoke('follow_ups'),
+    followUpDone: (id) => invoke('follow_up_done', { id }),
   };
 }

@@ -189,7 +189,10 @@ pub(crate) fn spaces_allowed_items(
         .into_iter()
         .filter(|it| {
             let sp = it.space.clone().or_else(|| cals.iter().find(|c| c.id == it.calendar).and_then(|c| c.space.clone()));
-            allowed(settings, sp.as_ref().map(|x| x.as_str())) && it.notes != timestack_core::mirror::HOLD_NOTE
+            // Birthdays come from the address book and are not sent to AI.
+            allowed(settings, sp.as_ref().map(|x| x.as_str()))
+                && it.notes != timestack_core::mirror::HOLD_NOTE
+                && it.calendar.as_str() != timestack_store::BIRTHDAYS
         })
         .collect())
 }

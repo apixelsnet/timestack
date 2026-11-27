@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
+import type { FollowUp, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -104,6 +104,19 @@ export interface Backend {
   /** A sync ended with nothing new; only the accounts' status changed. */
   onAccountsChanged(handler: () => void): void;
   startCommand(): string | null;
+  /** Contacts (docs/features/38-contacts.md). */
+  peopleList(): Promise<Person[]>;
+  personSave(person: Person): Promise<Person>;
+  personDelete(id: string): Promise<void>;
+  /** Reads a vCard file's text: [added, updated]. */
+  peopleImport(text: string): Promise<[number, number]>;
+  /** Writes Contacts to a vCard file in Downloads; returns its path. */
+  peopleExport(): Promise<string>;
+  /** People for an address being typed: Contacts, then people from mail. */
+  peopleSuggest(query: string): Promise<PersonSuggestion[]>;
+  /** Emails waiting for a reply (docs/features/39-follow-ups.md). */
+  followUps(): Promise<FollowUp[]>;
+  followUpDone(id: string): Promise<void>;
 }
 
 const inApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
