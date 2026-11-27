@@ -48,6 +48,11 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Screener**: the first email from someone new now goes straight to the inbox, like any other email. The Screener folder, its Allow and Block, and Settings › Mail › Screen new senders are gone; email it was holding shows in the inbox.
 
 ### Fixed
+- **Security**: an attachment that runs code (a program, script, installer, shortcut or disk image, such as `invoice.pdf.exe`) is no longer opened by a click in an email; TimeStack shows it in its folder instead. Every saved attachment is marked as downloaded from the internet, so Windows SmartScreen and Office's Protected View check it.
+- **Security**: a reply no longer loads the remote images of the email it quotes while images are blocked, and the quoted text and sender name are escaped in the composer.
+- **Security**: one-click unsubscribe no longer posts to a server on this PC or your local network, and an unsubscribe address must be one email address or an `https://` page.
+- **Security**: the AI server address applies only to Ollama, LM Studio and your own server, so a changed setting or an imported settings file cannot send an online provider's key elsewhere; a key is sent only over https (or to this PC), and plain http to a model server only on this PC or your local network.
+- **Security**: colors and space ids from settings or a backup are used only when they are plain colors and ids. The build now checks every Rust dependency against the RustSec advisory database.
 - **Reply ideas and Draft reply answer the right email**: under a short reply such as "Acknowledged.", they no longer answer the letter you sent ("Yes, I can help with the test."). What AI gets now marks the email to answer apart from your own earlier emails.
 - **Importing a settings file** (first-start setup and Settings › Backup and restore) no longer loses the imported settings, such as the theme, to a change that was still waiting to be saved.
 - **Show** after adding a repeating event opens its details.

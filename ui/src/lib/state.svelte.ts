@@ -617,11 +617,27 @@ export function newMail(init: Partial<DraftIn & { title: string }> = {}) {
   if (!inSpace) { toast('Add a mailbox under Settings › Accounts first.'); return; }
   const account = init.account ?? inSpace.id;
   const sig = (app.settings as unknown as { sigs?: Record<string, string> }).sigs?.[account];
-  app.compose = { account, from: '', to: '', cc: '', subject: '', html: sig ? `<p><br></p><p>--<br>${sig.replace(/\n/g, '<br>')}</p>` : '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', ...init };
+  app.compose = { account, from: '', to: '', cc: '', subject: '', html: sig ? `<p><br></p><p>--<br>${escHtml(sig).replace(/\n/g, '<br>')}</p>` : '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', ...init };
 }
 
+const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/**
+ * The email a reply quotes, for the composer in the window itself (not a sandboxed frame): its HTML, cleaned when
+ * it arrived, without remote images and backgrounds unless they were shown for it; or its text, escaped.
+ */
+function quotedBody(m: Message, body: MailBody | null): string {
+  if (body?.html) {
+    const doc = new DOMParser().parseFromString(body.html, 'text/html');
+    if (app.settings.blockImages && !app.mail.images.includes(m.id)) {
+      doc.querySelectorAll('img').forEach((i) => { if (!/^(data|cid):/i.test(i.getAttribute('src') ?? '')) i.remove(); });
+      doc.querySelectorAll('[style]').forEach((e) => e.setAttribute('style', (e.getAttribute('style') ?? '').replace(/url\([^)]*\)/gi, 'none')));
+    }
+    return doc.body.innerHTML;
+  }
+  return `<div style="white-space:pre-wrap">${escHtml(body?.text || m.snippet)}</div>`;
+}
 const quote = (m: Message, body: MailBody | null) =>
-  `<p><br></p><p>On ${new Date(m.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}, ${m.from.name || m.from.address} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:8px;border-left:2px solid #ccc">${body?.html || body?.text || m.snippet}</blockquote>`;
+  `<p><br></p><p>On ${new Date(m.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}, ${escHtml(m.from.name || m.from.address)} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:8px;border-left:2px solid #ccc">${quotedBody(m, body)}</blockquote>`;
 
 /** Every address an account sends from: its own, then the others. */
 export const addressesOf = (a: Account) => [a.user, ...(a.aliases ?? [])];

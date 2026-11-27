@@ -341,6 +341,18 @@ test('an invitation is accepted, then shows as on the calendar', async ({ app })
   await expect(app.locator('.detail h4')).toHaveText('Roadmap review');
 });
 
+test('a reply quotes the email without its blocked remote images', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'This week in Rust' }).click();
+  await expect(app.locator('.imgbar')).toBeVisible();
+  await app.locator('.mread-bar').getByRole('button', { name: 'Reply', exact: true }).click();
+  const body = app.locator('#cBody');
+  await expect(body).toContainText('Ten links you should read this week.');
+  // The quote is in the window itself, so a remote image there would load: it is left out while images are blocked.
+  await expect(body.locator('img')).toHaveCount(0);
+  await expect(body).toContainText('The Weekly Rust wrote:');
+});
+
 test('unsubscribe archives the newsletter', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'This week in Rust' }).click();

@@ -25,7 +25,7 @@ step "clippy (windows)"
 cargo xwin clippy --workspace --all-targets --target "$target" $locked -- -D warnings
 
 step "deny"
-cargo deny --workspace check licenses bans sources
+cargo deny --workspace check advisories licenses bans sources
 
 step "test"
 cargo test "${linux_crates[@]}" $locked

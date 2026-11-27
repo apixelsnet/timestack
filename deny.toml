@@ -4,6 +4,10 @@ targets = ["x86_64-pc-windows-msvc"]
 
 [advisories]
 yanked = "deny"
+# Known vulnerabilities fail the build for every crate. "Unmaintained" notices fail only for
+# crates this workspace depends on directly; transitive ones (today chrono and pin-utils,
+# through async-imap) are reported in the log.
+unmaintained = "workspace"
 ignore = []
 
 [licenses]

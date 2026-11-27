@@ -24,3 +24,11 @@ Not verified: one-click unsubscribe against a real sender.
 
 ## Result (2026-11-25) — known issue
 A star (or read mark) set on an IMAP message while a sync is reading that folder can show the old state until the next sync, because the sync writes what it read from the server. The release exe test waits for it to settle (it does within seconds).
+
+## Result (2026-11-27) — unsubscribe addresses checked
+Code: `unsubscribe` in `crates/timestack/src/mail.rs`.
+- The unsubscribe address comes from the sender: one with control characters is refused, and a `mailto:` must be a single address (no commas, semicolons, spaces or angle brackets).
+- One-click unsubscribe posts only to a server on the internet: an address of this PC or a private network (10.x, 172.16–31.x, 192.168.x, link-local, IPv6 unique-local) opens in the browser instead.
+
+Verified: the remote build; e2e on the sample (Unsubscribe archives the newsletter).
+Not verified: a real newsletter with a private-network unsubscribe address.

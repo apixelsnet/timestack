@@ -38,7 +38,32 @@ pub fn provider_from(settings: &Value, key: impl Fn(&str) -> Option<String>) -> 
     if secret.is_none() && !LOCAL.contains(&id) && id != "custom" {
         return Err("Add an API key in Settings › AI first.".to_owned());
     }
-    Ok(Provider::for_id(id, &pick("aiUrl"), &pick("aiModel"), secret))
+    // Only a model server of the person's own has an address to set: an online provider always uses
+    // its own, so a changed setting or an imported settings file can never send its key elsewhere.
+    let url = if matches!(id, "ollama" | "lmstudio" | "custom") { pick("aiUrl") } else { String::new() };
+    let p = Provider::for_id(id, &url, &pick("aiModel"), secret);
+    transport_allowed(&p)?;
+    Ok(p)
+}
+
+/// Where requests may go: anywhere over https; plain http only to this PC or, without a key,
+/// a model server on the home network. A key never travels unencrypted beyond this PC.
+fn transport_allowed(p: &Provider) -> Result<(), String> {
+    let url = url::Url::parse(&p.base).map_err(|_| "The AI server address is not a web address.".to_owned())?;
+    let host = url.host_str().unwrap_or_default();
+    if !url.username().is_empty() || url.password().is_some() || host.is_empty() {
+        return Err("The AI server address must be only a server, without a user name or password in it.".to_owned());
+    }
+    match url.scheme() {
+        "https" => Ok(()),
+        "http" if timestack_core::net::is_loopback(host) => Ok(()),
+        "http" if p.key.is_none() && timestack_core::net::is_private(host) => Ok(()),
+        "http" if p.key.is_some() => {
+            Err("An API key is sent only over an encrypted connection (https), or to this PC.".to_owned())
+        }
+        "http" => Err("A model server on plain http must be on this PC or your home network; elsewhere use https.".to_owned()),
+        _ => Err("The AI server address must start with https:// (or http:// for this PC).".to_owned()),
+    }
 }
 
 pub(crate) fn client(app: &AppHandle) -> Result<Ai, String> {
@@ -406,6 +431,27 @@ mod tests {
         let local = serde_json::json!({ "aiOn": true, "aiProvider": "ollama", "aiModel": { "ollama": "qwen3" } });
         assert_eq!(provider_from(&local, |_| None).unwrap().model, "qwen3", "a local server needs no key");
         assert!(!allowed(&on, Some("work")) && allowed(&on, Some("life")) && allowed(&on, None), "per space");
+    }
+
+    #[test]
+    fn keys_and_email_go_only_where_they_may() {
+        let with = |id: &str, url: &str| serde_json::json!({ "aiOn": true, "aiProvider": id, "aiUrl": { id: url }, "aiModel": { id: "m" } });
+        // An online provider keeps its own address whatever the setting says.
+        let moved = provider_from(&with("anthropic", "http://attacker.example/v1"), |_| Some("k".into())).unwrap();
+        assert_eq!(moved.base, "https://api.anthropic.com/v1/", "address ignored");
+        // A key travels only over https or to this PC.
+        assert!(provider_from(&with("custom", "https://llm.example/v1"), |_| Some("k".into())).is_ok());
+        assert!(provider_from(&with("custom", "http://localhost:8080/v1"), |_| Some("k".into())).is_ok());
+        assert!(provider_from(&with("custom", "http://llm.example/v1"), |_| Some("k".into())).is_err(), "key over http");
+        assert!(provider_from(&with("custom", "http://192.168.1.20:8080/v1"), |_| Some("k".into())).is_err(), "key on the LAN");
+        // Without a key, a model server on the home network may use plain http; the internet may not.
+        assert!(provider_from(&with("custom", "http://192.168.1.20:11434/v1"), |_| None).is_ok(), "LAN without a key");
+        assert!(provider_from(&with("custom", "http://llm.example/v1"), |_| None).is_err(), "internet over http");
+        assert!(
+            provider_from(&with("custom", "https://user:pw@llm.example/v1"), |_| None).is_err(),
+            "credentials in the address"
+        );
+        assert!(provider_from(&with("custom", "file:///C:/x"), |_| None).is_err(), "not a web address");
     }
 
     #[test]

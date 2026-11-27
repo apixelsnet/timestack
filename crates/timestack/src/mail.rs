@@ -1010,8 +1010,15 @@ pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<ti
 pub async fn unsubscribe(app: &AppHandle, id: &Id) -> Result<String, String> {
     let m = with_store(app, |s| s.message(id))?.ok_or_else(|| "That email is gone.".to_owned())?;
     let target = m.unsubscribe.clone().ok_or_else(|| "This email has no unsubscribe address.".to_owned())?;
+    // The address comes from the sender: one plain address or web page, nothing hidden in it.
+    if target.chars().any(char::is_control) {
+        return Err("This unsubscribe address is not a web or mail address.".to_owned());
+    }
     let said = if let Some(mail) = target.strip_prefix("mailto:") {
         let (addr, query) = mail.split_once('?').unwrap_or((mail, ""));
+        if addr.is_empty() || addr.contains(|c: char| c.is_whitespace() || ",;<>\"'%".contains(c)) {
+            return Err("This unsubscribe address is not one email address.".to_owned());
+        }
         let subject = query.split('&').find_map(|kv| kv.strip_prefix("subject=")).unwrap_or("unsubscribe").replace("%20", " ");
         queue(
             app,
@@ -1031,14 +1038,21 @@ pub async fn unsubscribe(app: &AppHandle, id: &Id) -> Result<String, String> {
         )?;
         "Sent the unsubscribe email.".to_owned()
     } else if target.starts_with("https://") {
+        // One-click goes only to a server on the internet: a sender cannot make the click reach
+        // this PC or a device on the home network; those pages open in the browser instead.
+        let host = url::Url::parse(&target).ok().and_then(|u| u.host_str().map(str::to_owned));
+        let public = host.as_deref().is_some_and(|h| !h.is_empty() && !timestack_core::net::is_private(h));
         let http = reqwest::Client::builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
-        let ok = http
-            .post(&target)
-            .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body("List-Unsubscribe=One-Click")
-            .send()
-            .await
-            .is_ok_and(|r| r.status().is_success());
+        let ok = if public {
+            http.post(&target)
+                .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body("List-Unsubscribe=One-Click")
+                .send()
+                .await
+                .is_ok_and(|r| r.status().is_success())
+        } else {
+            false
+        };
         if ok {
             "Unsubscribed.".to_owned()
         } else {
