@@ -543,14 +543,15 @@ export const spaceMailIds = () => mailAccounts().filter((a) => app.space === 'al
 
 export async function loadMail() {
   const accounts = spaceMailIds();
-  if (!mailAccounts().length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; return; }
+  // An empty account list means every account to the backend, so a space with no mailbox of its own shows no mail here.
+  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; return; }
   const [list, counts, inbox, outbox] = await Promise.all([
     backend.mailList({ folder: app.mail.folder, accounts, unread: app.mail.chips.includes('unread'), starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), query: app.mail.q, offset: 0 }),
     backend.mailCounts(accounts),
     backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, query: '', offset: 0 }),
     backend.mailOutbox().catch(() => [] as OutboxItem[]),
   ]);
-  app.mail.outbox = outbox.filter((o) => accounts.length === 0 || accounts.includes(o.account));
+  app.mail.outbox = outbox.filter((o) => accounts.includes(o.account));
   app.mail.list = app.mail.chips.includes('plan') ? list.filter((m) => m.suggestion) : list;
   app.mail.counts = counts;
   app.mail.needs = inbox.filter((m) => !m.muted && (m.needsReply || (m.suggestion && !m.tasked))).slice(0, 3);
