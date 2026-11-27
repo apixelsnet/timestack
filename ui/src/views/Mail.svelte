@@ -380,7 +380,11 @@
             <input class="sinput" aria-label="What to reply" placeholder="Or tell AI what to reply, such as: say no politely" bind:value={replyNote} disabled={aiBusy} onkeydown={(e) => { if (e.key === 'Enter' && replyNote.trim()) { e.preventDefault(); void aiReply(m, replyNote.trim()); } }} />
           </div>
         {/if}
-        {#if !out}<div class="qreply"><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} placeholder="Reply to {(m.from.name || m.from.address).split(' ')[0]}…"></textarea><button class="btn primary sm" onclick={() => quickSend(m)}>Send</button></div>{/if}
+        {#if !out}
+          <!-- With reply ideas loaded, the first shows in gray in the empty box; Tab puts it in. -->
+          {@const idea = (app.settings.aiOpening ?? true) && ideas?.id === m.id && !quick ? (ideas.q.replies[0] ?? '') : ''}
+          <div class="qreply"><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} aria-describedby={idea ? 'qrTab' : undefined} placeholder={idea || `Reply to ${(m.from.name || m.from.address).split(' ')[0]}…`} onkeydown={(e) => { if (idea && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); quick = idea; } }}></textarea>{#if idea}<span class="kbd qtab" id="qrTab" title="Tab puts in the suggested reply">Tab</span>{/if}<button class="btn primary sm" onclick={() => quickSend(m)}>Send</button></div>
+        {/if}
       </div>{/key}
     {/if}
   </div>

@@ -28,8 +28,8 @@ Code: `start`, `send_due`, `keep_sent_copy`, `sender_name` and `DraftIn::from_na
 - Mail's list of accounts shows every address of a mailbox, not only its own.
 - Whether email lands in the inbox mostly depends on the domain's SPF, DKIM and DMARC records, which the provider signs and the domain owner publishes; docs/SETUP.md (Troubleshooting) says what to add.
 
-Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: your name on a sent email, every address in Mail); Rust test of the built message; the remote build.
-Not verified: delivery to Gmail's inbox after these changes; the time saved, measured.
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: your name on a sent email, every address in Mail); Rust test of the built message; the remote build; the release exe on this PC with a GreenMail test mailbox on the local network: with Undo send Off, 1.6 s from Send to "Sent." and 1.9 s to the email in the inbox (sent to itself), from "Ana Tester".
+Not verified: delivery to Gmail's inbox after these changes; the time saved against an internet mail server.
 
 ## Result (2026-11-27) — send later at any time, and the outbox in Sent
 Code: `Compose.svelte` (Send later), `Mail.svelte` and `showOutbox`, `editOutbox`, `sendOutboxNow` in `ui/src/lib/state.svelte.ts`; `send_due`, `send_now`, `send_error` in `crates/timestack/src/mail.rs`; `mail_outbox`, `mail_send_now` in `crates/timestack/src/commands.rs`.

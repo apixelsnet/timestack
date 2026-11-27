@@ -104,6 +104,7 @@ function sampleAiReady(st: AiSet) {
 function sampleDraftText(kind: string, d: AiDraft) {
   const head = `To: ${d.to.trim()}\nSubject: ${d.subject.trim()}\n\n`;
   if (kind === 'write') return `${head}Draft:\n${d.before}[write here]${d.after}\n\nInstruction: ${d.instruction.trim()}`;
+  if (kind === 'opening') return `${head}The email is empty so far.${d.after.trim() ? `\n\nBelow it (the signature, and the email it answers):\n${d.after.trim()}` : ''}`;
   return `${head}Text so far:\n${d.before}${d.after.trim() ? `\n\nBelow it, for context only:\n${d.after.trim()}` : ''}`;
 }
 function sampleModel(st: AiSet) { const p = st.aiProvider ?? 'anthropic'; return p === 'anthropic' ? 'Claude Opus 5.5' : st.aiModel?.[p] || 'the default model'; }
@@ -503,8 +504,10 @@ export function sampleBackend(): Backend {
     aiDraft: async (kind, draft) => {
       await wait(kind === 'suggest' ? 120 : 250); sampleAiReady(db.settings);
       if (kind === 'suggest') {
-        if (!db.settings.aiSuggest) throw new Error('Turn on Suggest as I write in Settings › AI first.');
         const t = draft.before;
+        if (!t.trim() && db.settings.aiOpening === false) throw new Error('Turn on Suggest how to begin in Settings › AI first.');
+        if (t.trim() && !db.settings.aiSuggest) throw new Error('Turn on Suggest as I write in Settings › AI first.');
+        if (!t.trim()) return /lunch/i.test(draft.subject) ? 'Hi Sam, thanks for asking. Friday works for me.' : draft.subject.trim() ? 'Hi, I hope you are well.' : '';
         return /thank you for\s$/i.test(t) ? 'your quick reply.' : /see you\s$/i.test(t) ? 'on Friday.' : '';
       }
       if (kind === 'rewrite') {

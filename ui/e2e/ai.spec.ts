@@ -125,4 +125,38 @@ test('suggestions while writing: off until switched on, gray after the cursor, T
   await app.keyboard.type('s');
   await expect(app.locator('.cbody .ghost')).toHaveCount(0);
   await expect(app.locator('#cBody')).toHaveText('Thank you for your quick reply. See you s');
+  await app.getByRole('button', { name: 'Discard' }).click();
+  await expect(app.locator('form.compose')).toHaveCount(0);
+
+  // An empty reply offers how to begin, from the email it answers (Suggest how to begin, on at first).
+  // The first time, Tab shows what it sends; after that the opening comes on its own.
+  await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
+  await app.keyboard.press('r');
+  await app.clock.runFor(800);
+  await expect(app.locator('.cbody .ghost')).toContainText('Suggest how to begin');
+  await app.keyboard.press('Tab');
+  const sends = app.getByRole('dialog', { name: 'What “Suggest how to begin” sends' });
+  await expect(sends).toContainText('The email is empty so far.');
+  await expect(sends).toContainText('Lunch on Friday?');
+  await sends.getByRole('button', { name: 'Send' }).click();
+  await expect(app.locator('.cbody .ghost')).toContainText('Hi Sam, thanks for asking. Friday works for me.');
+  await app.keyboard.press('Tab');
+  await expect(app.locator('.cbody .ghost')).toHaveCount(0);
+  await expect(app.locator('#cBody')).toContainText('Hi Sam, thanks for asking. Friday works for me.');
+  await app.getByRole('button', { name: 'Discard' }).click();
+  await expect(app.locator('form.compose')).toHaveCount(0);
+  await app.keyboard.press('r');
+  await app.clock.runFor(800);
+  await expect(app.locator('.cbody .ghost')).toContainText('Hi Sam, thanks for asking.');
+  await app.getByRole('button', { name: 'Discard' }).click();
+  await expect(app.locator('form.compose')).toHaveCount(0);
+
+  // Turned off, an empty reply stays empty.
+  await nav(app, 'Settings');
+  await app.getByLabel('Suggest how to begin').uncheck();
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
+  await app.keyboard.press('r');
+  await app.clock.runFor(800);
+  await expect(app.locator('.cbody .ghost')).toHaveCount(0);
 });

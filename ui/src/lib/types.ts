@@ -179,6 +179,8 @@ export interface Settings {
   aiPreview: boolean;
   /** Suggestions while writing an email (Settings › AI › Suggest as I write). */
   aiSuggest: boolean;
+  /** An opening in gray in an empty email, and the first reply idea in an empty quick reply. */
+  aiOpening: boolean;
   aiSeen: string[];
   mcpOn: boolean;
   updates: 'ask' | 'install' | 'off';
@@ -252,7 +254,7 @@ export function defaultSettings(): Settings {
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
     quietTo: 7, sound: true, mailNotify: {}, blockImages: true, undoSecs: 10, markRead: 'When opened', screener: true,
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
-    aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
+    aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiOpening: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', focusMin: 25,
     mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, senderNames: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,

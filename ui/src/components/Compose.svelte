@@ -17,6 +17,8 @@
   onMount(() => {
     if (body) body.innerHTML = c.html;
     (c.to ? body : to)?.focus();
+    // A reply starts in the body: offer an opening at once.
+    if (c.to) schedule();
     document.addEventListener('selectionchange', selChanged);
     return () => { clearTimeout(timer); document.removeEventListener('selectionchange', selChanged); };
   });
@@ -122,37 +124,57 @@
 
   // Suggestions.
   const suggestOn = $derived(app.settings.aiOn && app.settings.aiSuggest);
+  const openingOn = $derived(app.settings.aiOn && (app.settings.aiOpening ?? true));
+  /** An opening may come without a key press: its text was shown once, or Show what will be sent is off. */
+  const openingAuto = () => !app.settings.aiPreview || (app.settings.aiSeen ?? []).includes('opening');
   let ghost = $state('');
+  /** The gray text is "Suggest how to begin": Tab asks for the opening (and shows what it sends, once). */
+  let ghostAsk = false;
   let ghostEl: HTMLSpanElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let seq = 0;
   let inFlight = false;
   let again = false;
 
-  function hideGhost() { ghostEl?.remove(); ghostEl = null; ghost = ''; }
+  function hideGhost() { ghostEl?.remove(); ghostEl = null; ghost = ''; ghostAsk = false; }
   /** Drops any suggestion, and any answer still on its way. */
   function drop() { seq++; clearTimeout(timer); hideGhost(); }
 
-  /** Where a suggestion may show: a collapsed cursor at the end of a line, after a space or punctuation. */
+  /**
+   * Where a suggestion may show: a collapsed cursor at the end of a line, after a space or
+   * punctuation; or at the start of an empty email that has a subject or answers one, for an opening.
+   */
   function suggestPoint(): [Range, string, string] | null {
     const r = caret();
     if (!r || !r.collapsed || ask) return null;
     const [before, after] = split(r);
-    if (before.trim().length < 2 || !/[\s.,!?;:]$/.test(before) || after.split('\n')[0].trim()) return null;
+    if (after.split('\n')[0].trim()) return null;
+    if (!before.trim()) return openingOn && (c.subject.trim() || after.trim()) ? [r, before, after] : null;
+    if (!suggestOn || before.trim().length < 2 || !/[\s.,!?;:]$/.test(before)) return null;
     return [r, before, after];
   }
   function schedule() {
     clearTimeout(timer);
-    if (suggestOn) timer = setTimeout(() => void suggest(), SUGGEST_AFTER_MS);
+    if (suggestOn || openingOn) timer = setTimeout(() => void suggest(), SUGGEST_AFTER_MS);
   }
-  async function suggest() {
+  async function suggest(asked = false) {
     const at = suggestPoint();
     if (!at) return;
+    const opening = !at[1].trim();
+    if (opening && !asked && !openingAuto()) { showGhost('Suggest how to begin', true); return; }
     if (inFlight) { again = true; return; }
+    const d = draftOf(at[1], at[2]);
+    if (opening && !openingAuto()) {
+      // The first opening shows what it sends; the window takes the focus, so the cursor is put back after.
+      const keep = at[0].cloneRange();
+      if (!(await aiRun('opening', null, async () => true, d))) { body?.focus(); return; }
+      body?.focus();
+      place(keep);
+    }
     const mine = ++seq;
     inFlight = true;
     try {
-      const s = await backend.aiDraft('suggest', draftOf(at[1], at[2]));
+      const s = await backend.aiDraft('suggest', d);
       if (mine === seq && s) showGhost(s);
     } catch {
       // A suggestion that fails stays quiet: writing goes on as without AI.
@@ -161,9 +183,10 @@
       if (again) { again = false; schedule(); }
     }
   }
-  function showGhost(text: string) {
+  function showGhost(text: string, askFirst = false) {
     const r = caret();
     if (!r || !r.collapsed) return;
+    ghostAsk = askFirst;
     const g = document.createElement('span');
     g.className = 'ghost';
     g.dataset.ghost = '';
@@ -188,6 +211,7 @@
     if (e.isComposing) return;
     if (ghostEl && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
+      if (ghostAsk) { drop(); void suggest(true); return; }
       const text = ghost;
       drop();
       body?.focus();
@@ -329,7 +353,7 @@
   <div class="cf"><label for="cCc">Cc</label><input id="cCc" bind:value={c.cc} /></div>
   <div class="cf"><label for="cSubj">Subject</label><input id="cSubj" bind:value={c.subject} /></div>
   <div class="ctools"><button type="button" aria-label="Bold" onclick={() => cmd('bold')}><b>B</b></button><button type="button" aria-label="Italic" onclick={() => cmd('italic')}><i>I</i></button><button type="button" onclick={() => cmd('insertUnorderedList')}>• List</button><button type="button" onclick={link}>Link</button><span class="grow"></span>{#if app.settings.aiOn}<button type="button" class="aiwrite" onmousedown={(e) => e.preventDefault()} onclick={() => openAsk(false)}><Icon name="spark" size={13} />Write with AI</button>{/if}<button type="button" onclick={insertFree}>Insert free times</button></div>
-  <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label="Message" data-ph={app.settings.aiOn ? 'Write your message, or type / to have AI write it' : 'Write your message'} onkeydown={bodyKeys} oninput={bodyInput} onmousedown={drop} onblur={drop}></div>
+  <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label="Message" data-ph={app.settings.aiOn ? 'Write your message, or type / to have AI write it' : 'Write your message'} onkeydown={bodyKeys} oninput={bodyInput} onmousedown={drop} onfocus={schedule} onblur={drop}></div>
   <span class="sr" aria-live="polite">{ghost ? `Suggestion: ${ghost.trim()} Press Tab to accept it.` : ''}</span>
   {#if rw}
     <div class="airewrite" style="top:{rw.top}px" role="group" aria-label="Change the selected text" in:pop out:fade={{ out: true }}>

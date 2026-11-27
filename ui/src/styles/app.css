@@ -346,6 +346,7 @@ button{cursor:pointer}
 .att small{color:var(--faint); font-weight:500}
 .qreply{display:flex; gap:8px; align-items:flex-end; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); padding:8px}
 .qreply textarea{flex:1; border:0; outline:0; resize:none; background:transparent; min-height:38px; font-size:13px}
+.qreply .qtab{align-self:center; font-size:10.5px; color:var(--faint)}
 .menu{position:absolute; z-index:25; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:6px; display:flex; flex-direction:column; min-width:220px}
 .menu button{border:0; background:transparent; text-align:left; padding:7px 10px; border-radius:8px; font-size:13px; display:flex; justify-content:space-between; gap:12px}
 .menu button:hover{background:var(--sunken)}

@@ -674,7 +674,7 @@ export function freeTimesText(): string {
 
 // ------------------------------------------------------------ AI (docs/features/31-ai.md)
 const AI_KIND: Record<string, string> = {
-  summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI', rewrite: 'Rewrite',
+  summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI', rewrite: 'Rewrite', opening: 'Suggest how to begin',
   quick: 'Reply ideas', slots: 'Offer my free times', quickadd: 'Quick add with AI', triage: 'What needs me', askmail: 'Ask your mail', plan: 'Plan my day', prep: 'Prepare', review: 'Weekly review',
 };
 /** Runs an AI request; the first time of each kind (with Show what will be sent on), shows what leaves the PC and asks. */

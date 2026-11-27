@@ -52,6 +52,12 @@ test('with Suggest as I write, reply ideas and what needs you come without a cli
   await row.getByRole('button', { name: 'Reply ideas' }).click();
   await app.getByRole('dialog', { name: 'What “Reply ideas” sends' }).getByRole('button', { name: 'Send' }).click();
   await expect(row.getByRole('button', { name: 'What time suits you?' })).toBeVisible();
+  // The first idea waits in gray in the empty quick reply; Tab puts it in.
+  await expect(app.locator('#qr')).toHaveAttribute('placeholder', 'Friday works for me.');
+  await app.locator('#qr').focus();
+  await app.keyboard.press('Tab');
+  await expect(app.locator('#qr')).toHaveValue('Friday works for me.');
+  await app.locator('#qr').fill('');
   // Shown once: the next email gets its ideas on its own.
   await app.locator('.msg').nth(1).click();
   await expect(row.getByRole('button', { name: 'What time suits you?' })).toBeVisible();
