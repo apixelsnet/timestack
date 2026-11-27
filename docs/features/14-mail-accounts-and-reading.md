@@ -95,3 +95,16 @@ Code: `convo`, `rows`, `toggleCard`, `expandAll` in `ui/src/views/Mail.svelte`; 
 
 Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: an email in Sent opens in place from the inbox; a six-email conversation in Archive shows 2 more emails, folds and shows the quote, expands and collapses all, replies from an earlier email); screenshots in Chromium, light and dark; `npm run check`.
 Not verified: Outlook and Yahoo quote folding with real email; the Windows build.
+
+## Result (2026-11-27) — reading views
+Code: `view`, `dark`, `ownText`, the `convo-*` and `cv-*` markup in `ui/src/views/Mail.svelte`; `designed` and the `plain` mode of `ui/src/components/MailFrame.svelte`; `mailView` in `ui/src/lib/types.ts`; Reading view in `ui/src/views/Settings.svelte`.
+- Settings › Mail › **Reading view**: **Stacked** (the default), **Cards** or **Chat**, for a single email and a conversation alike.
+- Stacked: emails on one page divided by lines, Reply, Reply all and Forward on every open email. In the dark theme a simple email is drawn in the window's own colors (text, links, quotes); the sun button shows it on white. The dark theme is followed live, as Windows switches it.
+- Cards: each email on a card with its text on white and Reply, Reply all and Forward under it.
+- Chat: each email's own words (without the email it quotes) in a bubble, the person's own on the right, with day lines; the bodies of the whole conversation are read as it opens. Open as email shows the whole email.
+- An email laid out by its sender (tables, `bgcolor` or its own backgrounds) always shows on white as it was sent, in every view, theme and appearance, with no sun button.
+- The blank lines before a quote fold with it. The header of an email you sent shows You with the name and address it went from.
+- The sample newsletter is now a designed email, and the browser sample's storage key is `timestack-sample-v3`.
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: Stacked is the default; Cards with its buttons; Chat with 4 bubbles, 2 on the right, the quote left out, Open as email; Stacked in the dark theme in the window's colors and on white with the sun button; the designed newsletter on white with its own colors and no sun button in the dark theme; every email on white in the light theme); full e2e 95 passed; screenshots in light and dark.
+Not verified: the Windows build; real designed email from many senders (the check is a heuristic).

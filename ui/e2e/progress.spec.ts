@@ -60,7 +60,7 @@ test('a focus session is kept in the database and counts after a restart', async
   await expect(app.locator('.win', { hasText: 'focus time' })).toContainText('1 m');
   await app.reload();
   await expect(app.locator('.win', { hasText: 'focus time' })).toContainText('1 m');
-  const kept = await app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v2') ?? '{}').focus as FocusSession[]).filter((f) => f.date === '2026-11-24'));
+  const kept = await app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v3') ?? '{}').focus as FocusSession[]).filter((f) => f.date === '2026-11-24'));
   expect(kept).toEqual([expect.objectContaining({ minutes: 1, start: 640, finished: false })]);
 });
 
@@ -68,13 +68,13 @@ test('focus minutes from the old window storage move into the database once', as
   await app.locator('.task', { hasText: 'Pay rent' }).click(); // saves the sample database
   await expect(app.locator('.task', { hasText: 'Pay rent' })).toHaveClass(/done/);
   await app.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('timestack-sample-v2') ?? '{}');
-    localStorage.setItem('timestack-sample-v2', JSON.stringify({ ...db, focus: [] }));
+    const db = JSON.parse(localStorage.getItem('timestack-sample-v3') ?? '{}');
+    localStorage.setItem('timestack-sample-v3', JSON.stringify({ ...db, focus: [] }));
     localStorage.setItem('timestack-ui', JSON.stringify({ focusLog: { '2026-11-20': 99999, '2026-11-21': 'x', junk: 5, '2026-11-23': 30, '2026-11-24': 15 } }));
   });
   await app.reload();
   await expect(app.locator('.win', { hasText: 'focus time' })).toContainText('45 m');
-  const after = await app.evaluate(() => ({ ui: JSON.parse(localStorage.getItem('timestack-ui') ?? '{}'), focus: JSON.parse(localStorage.getItem('timestack-sample-v2') ?? '{}').focus }));
+  const after = await app.evaluate(() => ({ ui: JSON.parse(localStorage.getItem('timestack-ui') ?? '{}'), focus: JSON.parse(localStorage.getItem('timestack-sample-v3') ?? '{}').focus }));
   expect(after.ui.focusLog).toBeUndefined();
   expect(after.focus.map((f: FocusSession) => [f.date, f.minutes, f.start])).toEqual([['2026-11-20', 1440, null], ['2026-11-23', 30, null], ['2026-11-24', 15, null]]);
 });

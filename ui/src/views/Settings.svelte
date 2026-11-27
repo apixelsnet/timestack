@@ -136,6 +136,12 @@
     } catch (e) { fail(e); }
   }
   const open = (url: string) => { backend.openLink(url).catch(fail); };
+  // Reading view (docs/features/14-mail-accounts-and-reading.md)
+  const VIEW_SAID = {
+    stacked: 'The emails of a conversation on one page, divided by lines; earlier ones fold to a line. Email text takes the colors of TimeStack, and the sun button shows an email on white.',
+    cards: 'Each email on its own card, with its text on white as it was sent.',
+    chat: 'Short emails as bubbles, yours on the right. Open as email shows the whole email.',
+  };
   const RULE_THEN: [string, string][] = [['archive', 'Archive it'], ['read', 'Mark it read'], ['star', 'Star it'], ['mute', 'Mute it'], ['trash', 'Delete it'], ['stack:newsletters', 'Put it in Newsletters'], ['stack:receipts', 'Put it in Receipts'], ['stack:updates', 'Put it in Updates'], ['stack:people', 'Put it in People']];
   let ruleField = $state<'from' | 'subject'>('from');
   let ruleWords = $state('');
@@ -448,6 +454,7 @@
   {:else if app.section === 'mailset'}
     <h2>Mail</h2><p class="sintro">Reading and sending. These apply once a mailbox is connected.</p>
     <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Reading view</b><span>{VIEW_SAID[S.mailView ?? 'stacked']}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.mailView} onchange={changed} aria-label="Reading view"><option value="stacked">Stacked</option><option value="cards">Cards</option><option value="chat">Chat</option></select></div></div>
       <div class="srow"><div class="tx"><b>Block remote images</b><span>Senders can’t tell you opened their email. You can still show images in a single email.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
       <div class="srow"><div class="tx"><b>Undo send</b><span>How long a sent email waits so you can take it back.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [0, 5, 10, 20, 30] as v (v)}<option value={v}>{v ? `${v} seconds` : 'Off (sends at once)'}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Mark as read</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.markRead} onchange={changed} aria-label="Mark as read">{#each ['When opened', 'After 3 seconds', 'Never'] as v (v)}<option value={v}>{v}</option>{/each}</select></div></div>

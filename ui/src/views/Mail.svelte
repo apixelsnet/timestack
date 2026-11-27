@@ -5,7 +5,7 @@
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
   import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem } from '../lib/types';
-  import MailFrame from '../components/MailFrame.svelte';
+  import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
   import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 18-screener, 19-attachments
@@ -59,7 +59,37 @@
   let opened = $state<string[]>([]);
   let showAll = $state(false);
   let bodies = $state<Record<string, MailBody | null>>({});
-  $effect(() => { void app.mail.sel; untrack(() => { opened = []; showAll = false; }); });
+  $effect(() => { void app.mail.sel; untrack(() => { opened = []; showAll = false; lit = []; asEmail = []; }); });
+  // Reading view (Settings › Mail): stacked (the default), cards or chat.
+  const view = $derived(app.settings.mailView ?? 'stacked');
+  // In the dark theme, stacked shows simple email in the window's colors; the sun button shows one on white.
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  let systemDark = $state(darkQuery.matches);
+  $effect(() => { const h = () => (systemDark = darkQuery.matches); darkQuery.addEventListener('change', h); return () => darkQuery.removeEventListener('change', h); });
+  const dark = $derived(app.settings.theme === 'dark' || (app.settings.theme !== 'light' && systemDark));
+  let lit = $state<string[]>([]);
+  let asEmail = $state<string[]>([]);
+  const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const bodyFor = (t: Message, curId: string) => (t.id === curId ? app.mail.body : bodies[t.id] ?? null);
+  const fullDate = (ms: number) => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
+  const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
+  const dayOf = (ms: number) => keyOf(new Date(ms));
+  function dayLabel(ms: number) {
+    const k = dayOf(ms);
+    if (k === app.today) return 'Today';
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    if (k === keyOf(y)) return 'Yesterday';
+    return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+  // A chat bubble holds an email's own words, without the email it quotes.
+  function ownText(b: MailBody): string {
+    const text = b.text.trim() || (new DOMParser().parseFromString(b.html, 'text/html').body.textContent ?? '').trim();
+    const at = quoteAt(text);
+    const own = (at > 0 && text.slice(0, at).trim() ? text.slice(0, at) : text).trim();
+    return own.length > 1200 ? own.slice(0, 1200).trimEnd() + '…' : own;
+  }
+  // Chat shows every email's words, so their bodies are read as the conversation opens.
+  $effect(() => { if (view === 'chat') { const ids = convo.filter((x) => x.id !== sel?.id).map((x) => x.id); untrack(() => { for (const id of ids) void bodyOf(id); }); } });
   type Row = { more: number; m?: undefined } | { m: Message; more?: undefined };
   // A long conversation shows its first email, how many more, and the two before the open one, until expanded.
   const rows = $derived.by((): Row[] => {
@@ -71,7 +101,12 @@
   const allOpen = $derived(convo.length > 1 && convo.every((x) => x.id === sel?.id || opened.includes(x.id)));
   const mine = (t: Message) => { const a = acct(t.account); return t.folder === 'sent' || t.folder === 'drafts' || (!!a && [a.user, ...(a.aliases ?? [])].some((x) => x.toLowerCase() === t.from.address.toLowerCase())); };
   const images = (id: string) => !app.settings.blockImages || app.mail.images.includes(id);
-  async function bodyOf(id: string) { if (!(id in bodies)) bodies[id] = await backend.mailBody(id).catch((e) => { fail(e); return null; }); }
+  const reading = new Set<string>();
+  async function bodyOf(id: string) {
+    if (id in bodies || reading.has(id)) return;
+    reading.add(id);
+    try { bodies[id] = await backend.mailBody(id).catch((e) => { fail(e); return null; }); } finally { reading.delete(id); }
+  }
   function toggleCard(t: Message) {
     if (opened.includes(t.id)) { opened = opened.filter((x) => x !== t.id); return; }
     opened = [...opened, t.id];
@@ -333,7 +368,7 @@
     {#if !sel}
       <div class="empty" style="margin:auto"><Icon name="inbox" size={28} /><p>Pick an email to read it here.</p></div>
     {:else}
-      {@const m = sel}{@const a = acct(m.account)}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
+      {@const m = sel}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
       <div class="mread-bar">
         <button class="btn ghost sm" title="Archive (E)" onclick={() => mailDo([m.id], 'archive', 'Archived.')}><Icon name="archive" size={15} />Archive</button>
         <button class="btn ghost sm" title="Delete (#)" onclick={() => mailDo([m.id], 'trash', 'Moved to Trash.')}><Icon name="trash" size={15} />Delete</button>
@@ -352,23 +387,7 @@
         <button class="btn ghost sm" title="Forward (F)" aria-label="Forward" onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
       </div>
       {#key m.id}<div class="mread-scroll enter">
-        <h2>{m.subject}</h2>
-        {#if convo.length > 1}<div class="convo-bar"><span>{convo.length} emails in this conversation</span><button type="button" class="btn ghost sm" onclick={() => (allOpen ? (opened = []) : expandAll())}>{allOpen ? 'Collapse all' : 'Expand all'}</button></div>{/if}
-        {#each rows as r (r.m?.id ?? 'more')}
-          {#if r.more}<button type="button" class="convo-more" onclick={() => (showAll = true)}>{r.more} more {r.more === 1 ? 'email' : 'emails'}</button>
-          {:else if r.m && r.m.id !== m.id}
-            {@const t = r.m}{@const open = opened.includes(t.id)}{@const tb = bodies[t.id]}{@const who = mine(t) ? 'You' : (t.from.name || t.from.address)}
-            <div class="tcard {acct(t.account)?.space ? 'sp-' + acct(t.account)?.space : ''}" class:open>
-              <button type="button" class="tcard-head" aria-expanded={open} onclick={() => toggleCard(t)}><span class="av">{initials(who)}</span><b>{who}</b><span class="tsnip">{open ? `To ${t.to.map((c) => c.name || c.address).join(', ')}` : t.snippet}</span><small>{rel(t.date)}</small></button>
-              {#if open}
-                {#if tb}<MailFrame html={tb.html} text={tb.text} images={images(t.id)} fold={convo[0]?.id !== t.id} title="Email from {t.from.name || t.from.address}" min={60} />
-                  <div class="tcard-acts"><button type="button" class="btn ghost sm" onclick={() => replyTo(t, 'reply', tb)}><Icon name="reply" size={14} />Reply</button><button type="button" class="btn ghost sm" onclick={() => replyTo(t, 'forward', tb)}><Icon name="forward" size={14} />Forward</button></div>
-                {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i></div>{/if}
-              {/if}
-            </div>
-          {:else}
-            <div class="convo-cur">
-            <div class="mhead {a?.space ? 'sp-' + a.space : ''}"><span class="av">{initials(out ? 'You' : (m.from.name || m.from.address))}</span><div class="who"><b>{m.from.name || m.from.address}</b> <span style="color:var(--faint);font-size:12px">&lt;{m.from.address}&gt;</span><div>To {m.to.map((c) => c.name || c.address).join(', ')}{m.cc.length ? ' · Cc ' + m.cc.map((c) => c.name || c.address).join(', ') : ''} · {a?.name}</div></div><span class="tm">{new Date(m.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div>
+        {#snippet extras()}
             {#if m.screened}
               <div class="banner" style="--c:var(--shared)"><span class="ic"><Icon name="people" size={18} /></span><div class="tx"><b>First email from {m.from.address}</b><span>Allow them and their email goes to your inbox from now on. Block them and it goes to Trash without a notification.</span></div><button class="btn primary sm" onclick={() => screen(m, 'allow')}>Allow</button><button class="btn sm" onclick={() => screen(m, 'block')}>Block</button></div>
             {/if}
@@ -388,16 +407,66 @@
                 {:else if s.kind === 'invite'}<button class="btn primary sm" onclick={() => invite(m, 'yes')}>Accept</button><button class="btn sm" onclick={() => invite(m, 'maybe')}>Maybe</button><button class="btn ghost sm" onclick={() => invite(m, 'no')}>Decline</button>
                 {:else}<button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? 'Add task' : 'Add to calendar'}</button>{/if}</div>
             {/if}
-            {#if app.mail.body}
               {#if m.images && app.settings.blockImages && !app.mail.images.includes(m.id)}
                 <div class="imgbar"><Icon name="shield" size={15} /><span>Images from {m.from.name || m.from.address} are blocked, so the sender can’t tell you opened this.</span><span class="grow"></span><button class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, m.id])}>Show images</button></div>
               {/if}
-              <MailFrame html={app.mail.body.html} text={app.mail.body.text} images={images(m.id)} fold={convo[0]?.id !== m.id} title="Email from {m.from.name || m.from.address}" min={convo.length > 1 ? 120 : 240} />
-            {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i><i></i><i></i></div>{/if}
-            {#if m.attachments.length}<div class="atts">{#each m.attachments as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(m.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
-            </div>
+        {/snippet}
+        {#snippet acts(t: Message, b: MailBody | null)}
+          <button type="button" class="btn ghost icon" title="Reply" aria-label="Reply" onclick={() => replyTo(t, 'reply', b)}><Icon name="reply" size={16} /></button>
+          <button type="button" class="btn ghost icon" title="Reply all" aria-label="Reply all" onclick={() => replyTo(t, 'replyall', b)}><Icon name="replyall" size={16} /></button>
+          <button type="button" class="btn ghost icon" title="Forward" aria-label="Forward" onclick={() => replyTo(t, 'forward', b)}><Icon name="forward" size={16} /></button>
+        {/snippet}
+        {#snippet atts(t: Message)}
+          {#if t.attachments.length}<div class="atts">{#each t.attachments as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(t.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
+        {/snippet}
+        {#snippet who(t: Message, cur: boolean)}
+          {@const name = mine(t) ? 'You' : (t.from.name || t.from.address)}
+          <span class="av">{initials(name)}</span><span class="who"><span class="nm"><b>{name}</b> <small>{mine(t) && t.from.name ? t.from.name + ' ' : ''}&lt;{t.from.address}&gt;</small></span><span class="to">To {t.to.map((c) => c.name || c.address).join(', ')}{t.cc.length ? ' · Cc ' + t.cc.map((c) => c.name || c.address).join(', ') : ''}{cur ? ' · ' + (acct(t.account)?.name ?? '') : ''}</span></span>
+        {/snippet}
+        <h2>{m.subject}</h2>
+        {#if convo.length > 1}<div class="convo-bar"><span>{convo.length} emails in this conversation</span>{#if view !== 'chat'}<button type="button" class="btn ghost sm" onclick={() => (allOpen ? (opened = []) : expandAll())}>{allOpen ? 'Collapse all' : 'Expand all'}</button>{/if}</div>{/if}
+        {#if view === 'chat'}{@render extras()}{/if}
+        <div class="convo convo-{view}">
+        {#each rows as r, i (r.m?.id ?? 'more')}
+          {#if r.more}<button type="button" class="convo-more" onclick={() => (showAll = true)}>{r.more} more {r.more === 1 ? 'email' : 'emails'}</button>
+          {:else if r.m}
+            {@const t = r.m}{@const cur = t.id === m.id}{@const open = cur || opened.includes(t.id)}{@const b = bodyFor(t, m.id)}{@const sp = acct(t.account)?.space}{@const name = mine(t) ? 'You' : (t.from.name || t.from.address)}
+            {#if view === 'chat'}
+              {@const prev = rows[i - 1]?.m}
+              {#if !prev || dayOf(prev.date) !== dayOf(t.date)}<div class="cv-day">{dayLabel(t.date)}</div>{/if}
+              <div class="cv-msg {sp ? 'sp-' + sp : ''}" class:me={mine(t)} class:cur>
+                {#if !mine(t)}<span class="av">{initials(name)}</span>{/if}
+                <div class="cv-col">
+                  <div class="cv-bubble">{b ? ownText(b) : t.snippet}</div>
+                  {@render atts(t)}
+                  <div class="cv-meta"><span>{name} · {timeOf(t.date)}</span>{@render acts(t, b)}<button type="button" class="btn ghost sm" aria-expanded={asEmail.includes(t.id)} onclick={() => (asEmail = toggleIn(asEmail, t.id))}>{asEmail.includes(t.id) ? 'Close the email' : 'Open as email'}</button></div>
+                  {#if asEmail.includes(t.id)}{#if b}<MailFrame html={b.html} text={b.text} images={images(t.id)} fold={convo[0]?.id !== t.id} title="Email from {t.from.name || t.from.address}" min={60} />{:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i></div>{/if}{/if}
+                </div>
+              </div>
+            {:else if !open}
+              <button type="button" class="convo-row {sp ? 'sp-' + sp : ''}" aria-expanded="false" onclick={() => toggleCard(t)}><span class="av">{initials(name)}</span><b>{name}</b><span class="tsnip">{t.snippet}</span><small>{rel(t.date)}</small></button>
+            {:else}
+              {@const plain = view === 'stacked' && dark && !!b && !designed(b.html) && !lit.includes(t.id)}
+              <article class="convo-msg {sp ? 'sp-' + sp : ''}" class:cur>
+                <div class="convo-head">
+                  {#if cur}<div class="convo-who">{@render who(t, true)}</div>
+                  {:else}<button type="button" class="convo-who" aria-expanded="true" title="Fold this email" onclick={() => toggleCard(t)}>{@render who(t, false)}</button>{/if}
+                  <span class="tm">{fullDate(t.date)}</span>
+                  {#if view === 'stacked' && dark && b && !designed(b.html)}<button type="button" class="btn ghost icon" aria-pressed={lit.includes(t.id)} title={lit.includes(t.id) ? 'Show in the colors of TimeStack' : 'Show on white, as sent'} aria-label={lit.includes(t.id) ? 'Show in the colors of TimeStack' : 'Show on white, as sent'} onclick={() => (lit = toggleIn(lit, t.id))}><Icon name="sun" size={16} /></button>{/if}
+                  {#if view === 'stacked'}{@render acts(t, b)}{/if}
+                </div>
+                {#if cur}{@render extras()}{/if}
+                <div class="convo-body">
+                  {#if b}<MailFrame html={b.html} text={b.text} images={images(t.id)} fold={convo[0]?.id !== t.id} {plain} title="Email from {t.from.name || t.from.address}" min={cur && convo.length === 1 && !plain ? 240 : 40} />
+                  {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i><i></i></div>{/if}
+                  {@render atts(t)}
+                </div>
+                {#if view === 'cards'}<div class="convo-foot"><button type="button" class="btn sm" onclick={() => replyTo(t, 'reply', b)}><Icon name="reply" size={14} />Reply</button><button type="button" class="btn sm" onclick={() => replyTo(t, 'replyall', b)}><Icon name="replyall" size={14} />Reply all</button><button type="button" class="btn sm" onclick={() => replyTo(t, 'forward', b)}><Icon name="forward" size={14} />Forward</button></div>{/if}
+              </article>
+            {/if}
           {/if}
         {/each}
+        </div>
         {#if !out && app.settings.aiOn}
           <div class="aireplies" role="group" aria-label="Reply with AI">
             {#if ideas?.id === m.id}

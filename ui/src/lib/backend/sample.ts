@@ -8,7 +8,7 @@ import { addKey, keyOf, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
 
 // Raised when the sample mail or events change, so a browser that kept older sample data gets the new one.
-const KEY = 'timestack-sample-v2';
+const KEY = 'timestack-sample-v3';
 const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
