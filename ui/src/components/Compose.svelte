@@ -1,15 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf } from '../lib/state.svelte';
+  import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf, aiRun, toast } from '../lib/state.svelte';
+  import { backend } from '../lib/backend';
+  import type { AiDraft } from '../lib/types';
   import { rise, pop, fade, MS } from '../lib/motion';
+  import Icon from './Icon.svelte';
 
-  // Feature doc: docs/features/15-mail-writing.md
+  // Feature doc: docs/features/15-mail-writing.md; AI in it: docs/features/31-ai.md
   const c = app.compose!;
   let body = $state<HTMLDivElement>();
   let to = $state<HTMLInputElement>();
+  let form = $state<HTMLFormElement>();
   let laterOpen = $state(false);
   let err = $state('');
-  onMount(() => { if (body) body.innerHTML = c.html; (c.to ? body : to)?.focus(); });
+  onMount(() => {
+    if (body) body.innerHTML = c.html;
+    (c.to ? body : to)?.focus();
+    return () => clearTimeout(timer);
+  });
 
   // From lists every address of every mailbox: "<account id> <address>"; its own address sends as `from: ''`.
   const ownOf = (id: string) => app.accounts.find((a) => a.id === id)?.user ?? '';
@@ -20,6 +28,8 @@
     c.from = address === ownOf(account) ? '' : address;
   }
 
+  /** The message as it is sent: without a suggestion still showing. */
+  function html() { hideGhost(); return body?.innerHTML ?? ''; }
   const cmd = (name: string, value?: string) => { document.execCommand(name, false, value); body?.focus(); };
   function link() { const url = prompt('Link address'); if (url && /^(https?:|mailto:)/.test(url)) cmd('createLink', url); }
   function insertFree() { body?.focus(); document.execCommand('insertText', false, freeTimesText()); }
@@ -32,7 +42,7 @@
     }
   }
   async function send(at: number | null) {
-    c.html = body?.innerHTML ?? '';
+    c.html = html();
     if (!/@/.test(c.to + c.cc)) { err = 'Add at least one recipient.'; return; }
     c.sendAt = at;
     await sendMail({ ...c }).catch(fail);
@@ -43,18 +53,215 @@
     ['Monday at 8:00', () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); return d; }],
   ];
   function keys(e: KeyboardEvent) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(null); } }
+
+  // ---------------------------------------------------------------- AI (docs/features/31-ai.md)
+  // Suggestions: after a pause at the end of a line, the words that may come next show in gray
+  // after the cursor; Tab puts them in, any other key or click drops them. Write with AI: type /
+  // at the start of a line (or use the toolbar button), describe what to write, and the answer
+  // goes where the / was. Both read the text around the cursor and nothing else.
+  const BLOCK = /^(P|DIV|LI|BLOCKQUOTE|UL|OL|H[1-6]|TR|PRE)$/;
+  const SUGGEST_AFTER_MS = 600;
+
+  function caret(): Range | null {
+    const sel = getSelection();
+    if (!body || !sel?.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    return body.contains(r.startContainer) ? r : null;
+  }
+  function place(r: Range) { const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r); }
+
+  /** The message's plain text before and after a point: lines from <br> and blocks, no gray suggestion. */
+  function split(r: Range): [string, string] {
+    let before = '';
+    let after = '';
+    let past = false;
+    const put = (s: string) => { if (past) after += s; else before += s; };
+    const line = () => { if (past) { if (!after.endsWith('\n')) after += '\n'; } else if (before && !before.endsWith('\n')) before += '\n'; };
+    const walk = (n: Node) => {
+      if (n.nodeType === Node.TEXT_NODE) {
+        const d = (n as Text).data.replace(/ /g, ' ');
+        if (n === r.startContainer) { before += d.slice(0, r.startOffset); past = true; after += d.slice(r.startOffset); } else put(d);
+        return;
+      }
+      if (!(n instanceof HTMLElement) || n.dataset.ghost !== undefined) return;
+      if (n.tagName === 'BR') { put('\n'); return; }
+      const block = n !== body && BLOCK.test(n.tagName);
+      if (block) line();
+      n.childNodes.forEach((child, i) => { if (n === r.startContainer && i === r.startOffset) past = true; walk(child); });
+      if (n === r.startContainer && r.startOffset >= n.childNodes.length) past = true;
+      if (block) line();
+    };
+    if (body) walk(body);
+    return [before, after];
+  }
+  const draftOf = (before: string, after: string, instruction = ''): AiDraft => ({ account: c.account, to: c.to, subject: c.subject, before, after, instruction });
+
+  // Suggestions.
+  const suggestOn = $derived(app.settings.aiOn && app.settings.aiSuggest);
+  let ghost = $state('');
+  let ghostEl: HTMLSpanElement | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let seq = 0;
+  let inFlight = false;
+  let again = false;
+
+  function hideGhost() { ghostEl?.remove(); ghostEl = null; ghost = ''; }
+  /** Drops any suggestion, and any answer still on its way. */
+  function drop() { seq++; clearTimeout(timer); hideGhost(); }
+
+  /** Where a suggestion may show: a collapsed cursor at the end of a line, after a space or punctuation. */
+  function suggestPoint(): [Range, string, string] | null {
+    const r = caret();
+    if (!r || !r.collapsed || ask) return null;
+    const [before, after] = split(r);
+    if (before.trim().length < 2 || !/[\s.,!?;:]$/.test(before) || after.split('\n')[0].trim()) return null;
+    return [r, before, after];
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (suggestOn) timer = setTimeout(() => void suggest(), SUGGEST_AFTER_MS);
+  }
+  async function suggest() {
+    const at = suggestPoint();
+    if (!at) return;
+    if (inFlight) { again = true; return; }
+    const mine = ++seq;
+    inFlight = true;
+    try {
+      const s = await backend.aiDraft('suggest', draftOf(at[1], at[2]));
+      if (mine === seq && s) showGhost(s);
+    } catch {
+      // A suggestion that fails stays quiet: writing goes on as without AI.
+    } finally {
+      inFlight = false;
+      if (again) { again = false; schedule(); }
+    }
+  }
+  function showGhost(text: string) {
+    const r = caret();
+    if (!r || !r.collapsed) return;
+    const g = document.createElement('span');
+    g.className = 'ghost';
+    g.dataset.ghost = '';
+    g.contentEditable = 'false';
+    g.setAttribute('aria-hidden', 'true');
+    g.append(text);
+    const k = document.createElement('span');
+    k.className = 'kbd';
+    k.textContent = 'Tab';
+    g.append(k);
+    const n = r.startContainer;
+    if (n.nodeType === Node.TEXT_NODE) {
+      if (r.startOffset < (n as Text).length) return;
+      n.parentNode?.insertBefore(g, n.nextSibling);
+    } else n.insertBefore(g, n.childNodes[r.startOffset] ?? null);
+    place(r);
+    ghostEl = g;
+    ghost = text;
+  }
+
+  function bodyKeys(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    if (ghostEl && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      const text = ghost;
+      drop();
+      body?.focus();
+      document.execCommand('insertText', false, text);
+      return;
+    }
+    if (ghostEl && e.key === 'Escape') { e.preventDefault(); drop(); return; }
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) drop();
+  }
+  function bodyInput(e: Event) {
+    const ie = e as InputEvent;
+    if (ie.isComposing) return;
+    if (ie.inputType === 'insertText' && ie.data === '/' && app.settings.aiOn) {
+      const r = caret();
+      if (r) { const [before] = split(r); if (/(^|\n)\/$/.test(before)) { openAsk(true); return; } }
+    }
+    if (ie.inputType.startsWith('insert')) schedule();
+  }
+
+  // Write with AI.
+  let ask = $state<{ top: number; slash: boolean } | null>(null);
+  let askText = $state('');
+  let asking = $state(false);
+  let askInput = $state<HTMLInputElement>();
+  let askAt: Range | null = null;
+
+  function openAsk(slash: boolean) {
+    drop();
+    let r = caret();
+    if (!r && body) { r = document.createRange(); r.setStart(body, 0); r.collapse(true); }
+    if (!r || !body || !form) return;
+    askAt = r.cloneRange();
+    const box = form.getBoundingClientRect();
+    const area = body.getBoundingClientRect();
+    const rects = r.getClientRects();
+    const at = rects.length ? rects[rects.length - 1] : (r.startContainer instanceof Element ? r.startContainer : r.startContainer.parentElement ?? body).getBoundingClientRect();
+    const below = Math.max(at.bottom, area.top + 24) + 6;
+    const top = below + 48 > area.bottom ? Math.max(area.top, at.top - 54) : below;
+    ask = { top: top - box.top, slash };
+    askText = '';
+    requestAnimationFrame(() => askInput?.focus());
+  }
+  function closeAsk(back: boolean) {
+    ask = null;
+    askText = '';
+    if (back && askAt) { body?.focus(); place(askAt); }
+    askAt = null;
+  }
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  async function write() {
+    const instruction = askText.trim();
+    if (!instruction || !askAt || asking || !ask) return;
+    const slash = ask.slash;
+    let [before, after] = split(askAt);
+    if (slash && before.endsWith('/')) before = before.slice(0, -1);
+    const draft = draftOf(before, after, instruction);
+    asking = true;
+    try {
+      const text = await aiRun('write', null, () => backend.aiDraft('write', draft), draft);
+      if (text === null || !askAt) return;
+      body?.focus();
+      place(askAt);
+      const n = askAt.startContainer;
+      if (slash && n.nodeType === Node.TEXT_NODE && (n as Text).data[askAt.startOffset - 1] === '/') document.execCommand('delete');
+      document.execCommand('insertHTML', false, esc(text).replace(/\n/g, '<br>'));
+      closeAsk(false);
+      toast('The text is in your email. Read it and change it before you send.');
+    } catch (e) {
+      fail(e);
+    } finally {
+      asking = false;
+    }
+  }
+  function askKeys(e: KeyboardEvent) {
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); void write(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAsk(true); }
+  }
 </script>
 
 <svelte:window onkeydown={keys} />
 
-<form class="compose" autocomplete="off" in:rise={{ y: 24, duration: MS.slow }} out:rise={{ y: 16, out: true }} onsubmit={(e) => { e.preventDefault(); void send(null); }}>
-  <div class="compose-h"><b>{c.title}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> send</span><button type="button" class="btn ghost icon" aria-label="Close" onclick={() => { c.html = body?.innerHTML ?? ''; app.compose = null; }}>✕</button></div>
+<form class="compose" autocomplete="off" bind:this={form} in:rise={{ y: 24, duration: MS.slow }} out:rise={{ y: 16, out: true }} onsubmit={(e) => { e.preventDefault(); void send(null); }}>
+  <div class="compose-h"><b>{c.title}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> send</span><button type="button" class="btn ghost icon" aria-label="Close" onclick={() => { c.html = html(); app.compose = null; }}>✕</button></div>
   <div class="cf"><label for="cFrom">From</label><select id="cFrom" value={fromValue} onchange={(e) => pickFrom(e.currentTarget.value)}>{#each mailAccounts() as a (a.id)}{#each addressesOf(a) as addr (addr)}<option value={`${a.id} ${addr}`}>{a.name} · {addr}</option>{/each}{/each}</select></div>
   <div class="cf"><label for="cTo">To</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder="Name or address" /></div>
   <div class="cf"><label for="cCc">Cc</label><input id="cCc" bind:value={c.cc} /></div>
   <div class="cf"><label for="cSubj">Subject</label><input id="cSubj" bind:value={c.subject} /></div>
-  <div class="ctools"><button type="button" aria-label="Bold" onclick={() => cmd('bold')}><b>B</b></button><button type="button" aria-label="Italic" onclick={() => cmd('italic')}><i>I</i></button><button type="button" onclick={() => cmd('insertUnorderedList')}>• List</button><button type="button" onclick={link}>Link</button><span class="grow"></span><button type="button" onclick={insertFree}>Insert free times</button></div>
-  <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label="Message" data-ph="Write your message"></div>
+  <div class="ctools"><button type="button" aria-label="Bold" onclick={() => cmd('bold')}><b>B</b></button><button type="button" aria-label="Italic" onclick={() => cmd('italic')}><i>I</i></button><button type="button" onclick={() => cmd('insertUnorderedList')}>• List</button><button type="button" onclick={link}>Link</button><span class="grow"></span>{#if app.settings.aiOn}<button type="button" class="aiwrite" onmousedown={(e) => e.preventDefault()} onclick={() => openAsk(false)}><Icon name="spark" size={13} />Write with AI</button>{/if}<button type="button" onclick={insertFree}>Insert free times</button></div>
+  <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label="Message" data-ph={app.settings.aiOn ? 'Write your message, or type / to have AI write it' : 'Write your message'} onkeydown={bodyKeys} oninput={bodyInput} onmousedown={drop} onblur={drop}></div>
+  <span class="sr" aria-live="polite">{ghost ? `Suggestion: ${ghost.trim()} Press Tab to accept it.` : ''}</span>
+  {#if ask}
+    <div class="aicompose" style="top:{ask.top}px" role="group" aria-label="Write with AI" in:pop out:fade={{ out: true }}>
+      <Icon name="spark" size={14} />
+      <input bind:this={askInput} bind:value={askText} aria-label="What to write" placeholder="Describe what to write, such as: say Friday works and ask where to meet" disabled={asking} onkeydown={askKeys} />
+      <button type="button" class="btn primary sm" disabled={asking || !askText.trim()} onclick={write}>{asking ? 'Writing…' : 'Write'}</button>
+      <button type="button" class="btn ghost sm" aria-label="Cancel" disabled={asking} onclick={() => closeAsk(true)}>✕</button>
+    </div>
+  {/if}
   {#if c.files.length}<div class="atts" style="padding:0 12px">{#each c.files as f, i (i)}<span class="att">{f.name}<button type="button" class="btn ghost sm" aria-label="Remove {f.name}" onclick={() => (c.files = c.files.filter((_, j) => j !== i))}>✕</button></span>{/each}</div>{/if}
   <div class="cfoot">
     <button type="submit" class="btn primary">Send</button>

@@ -447,7 +447,7 @@
       {:else}<p class="sintro">Add a mailbox under Accounts to set its signature.</p>{/each}
     </div>
   {:else if app.section === 'ai'}
-    <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
+    <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, help writing email, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
     <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>
     <div class="sgroup"><h3>Provider</h3>
       <div class="srow"><div class="tx"><b>Provider<Help about="Provider" text={HELP.aiProvider} /></b><span>Who runs the model.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
@@ -459,6 +459,7 @@
     </div>
     <div class="sgroup"><h3>Where it can help</h3>
       <div class="srow"><div class="tx"><b>Spaces</b><span>AI only sees mail and events from the spaces ticked here.</span></div><div class="ctl"><div class="aispaces">{#each app.spaces as sp (sp.id)}<label><input type="checkbox" checked={S.aiSpaces[sp.id] !== false} onchange={(e) => { app.settings.aiSpaces = { ...S.aiSpaces, [sp.id]: (e.target as HTMLInputElement).checked }; changed(); }} /><span class="dot sp-{sp.id}"></span>{sp.name}</label>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>Suggest as I write<Help about="Suggest as I write" text={HELP.aiSuggest} /></b><span>Shows the next few words in gray while you write an email; press Tab to use them. Write with AI, or / at the start of a line, works either way.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiSuggest} onchange={changed} aria-label="Suggest as I write" /></div></div>
       <div class="srow"><div class="tx"><b>Show what will be sent</b><span>The first time each kind of request runs, see exactly what leaves your PC.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiPreview} onchange={changed} aria-label="Show what will be sent" /></div></div>
     </div>
     <div class="sgroup"><h3>Local MCP server</h3>

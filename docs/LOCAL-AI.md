@@ -54,7 +54,7 @@ Other good open-source choices: `granite3.3:8b` (IBM, written for business text)
 5. Click **Check connection**. It should say "Connected: qwen3:4b answers."
 6. Optional: under **Where it can help**, untick the **Spaces** whose mail and events the AI should not see.
 
-Try it: open an email in Mail and click **Summarize**.
+Try it: open an email in Mail and click **Summarize**. In a new email, type **/** at the start of a line and describe what to write. To get the next words in gray as you write (Tab takes them), turn on **Suggest as I write** in **Settings › AI**; a small model such as `qwen3:4b` or `qwen3:8b` keeps them quick.
 
 ## If something does not work
 
@@ -64,7 +64,7 @@ Try it: open an email in Mail and click **Summarize**.
 | "the server has no model …" | The name in **Model** does not match. Copy it from `ollama list`, including the part after the colon (`qwen3:4b`, not `qwen3`). |
 | Answers take minutes | The model is too big for this PC. Pick one row up in the table, such as `qwen3:1.7b`. Closing games and other heavy apps helps too. |
 | Long email threads lose their beginning | In the Ollama app's **Settings**, raise **Context length** (8k or more), if your PC has the memory for it. |
-| The answer shows the model's thinking | Qwen3 thinks before it answers. On [ollama.com/library/qwen3](https://ollama.com/library/qwen3), pick a tag with `instruct` in its name, pull it, and type that name in **Model**. |
+| Answers are slow to start | TimeStack asks Qwen3 models to answer without thinking first and removes any thinking from answers. Other models that think first are slower; pick one without "thinking" or "reasoning" in its name. |
 
 To remove a model you no longer want: `ollama rm qwen3:4b`.
 

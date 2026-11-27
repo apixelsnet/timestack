@@ -751,8 +751,8 @@ pub async fn ai_check(app: tauri::AppHandle) -> Res<String> {
 
 /// What a request would send.
 #[tauri::command]
-pub fn ai_preview(app: tauri::AppHandle, kind: String, id: Option<Id>) -> Res<String> {
-    crate::ai::preview(&app, &kind, id.as_ref())
+pub fn ai_preview(app: tauri::AppHandle, kind: String, id: Option<Id>, draft: Option<crate::ai::Draft>) -> Res<String> {
+    crate::ai::preview(&app, &kind, id.as_ref(), draft.as_ref())
 }
 
 /// A summary, a reply draft, or dates found, for an email.
@@ -765,6 +765,12 @@ pub async fn ai_email(app: tauri::AppHandle, kind: String, id: Id) -> Res<serde_
 #[tauri::command]
 pub async fn ai_plans(app: tauri::AppHandle, question: String) -> Res<String> {
     crate::ai::plans(&app, &question).await
+}
+
+/// Write with AI (`write`) or a suggestion while writing (`suggest`), for a draft.
+#[tauri::command]
+pub async fn ai_draft(app: tauri::AppHandle, kind: String, draft: crate::ai::Draft) -> Res<String> {
+    crate::ai::on_draft(&app, &kind, &draft).await
 }
 
 /// The program's path, for the MCP client configuration.

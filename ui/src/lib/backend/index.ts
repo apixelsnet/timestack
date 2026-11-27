@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
+import type { AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -77,9 +77,11 @@ export interface Backend {
   aiKey(provider: string, key: string): Promise<void>;
   aiHasKey(provider: string): Promise<boolean>;
   aiCheck(): Promise<string>;
-  aiPreview(kind: string, id: string | null): Promise<string>;
+  aiPreview(kind: string, id: string | null, draft?: AiDraft): Promise<string>;
   aiEmail(kind: 'summary' | 'reply' | 'dates', id: string): Promise<string | AiFound[]>;
   aiPlans(question: string): Promise<string>;
+  /** Write with AI (`write`: the text to put at the cursor) or a suggestion (`suggest`: the next words, or nothing). */
+  aiDraft(kind: 'write' | 'suggest', draft: AiDraft): Promise<string>;
   programPath(): Promise<string>;
   /** Writes the settings file to Downloads; returns its path. */
   exportSettings(): Promise<string>;

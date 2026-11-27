@@ -264,13 +264,15 @@ TimeStack then locks when you close it to the tray, after that time away, or whe
 
 ## 10. AI features (optional)
 
-AI is **off** until you add a key. With it on, TimeStack can summarize email threads, draft replies, find dates in mail, answer questions about your plans and write a daily brief. Nothing is sent, accepted or moved without your click.
+AI is **off** until you add a key. With it on, TimeStack can summarize email threads, draft replies, write parts of an email from your description, suggest the next words as you write, find dates in mail, answer questions about your plans and write a daily brief. Nothing is sent, accepted or moved without your click.
 
 1. Get an API key from a provider, for example [Anthropic (Claude)](https://console.anthropic.com), OpenAI or Google Gemini. Providers charge for use; check their prices. Or install [Ollama](https://ollama.com) or LM Studio to run a model on this PC, with nothing sent away.
 2. Open **Settings › AI** and turn on **AI features**.
 3. Under **Provider**, choose your **Provider** and paste the **API key**. For Ollama or LM Studio, check the **Server address** instead.
 4. Choose **Check connection**. It should say the connection works.
-5. Optional: under **Where it can help**, choose which **Spaces** may use AI, and turn on **Show what will be sent** to review each request first.
+5. Optional: under **Where it can help**, choose which **Spaces** may use AI, turn on **Suggest as I write** for gray suggestions while you write email, and turn on **Show what will be sent** to review each request first.
+
+**Writing email with AI:** in a new email or reply, type **/** at the start of a line (or choose **Write with AI** above the message), describe what to write and press Enter; the text goes where the / was. With **Suggest as I write** on, the next few words show in gray when you pause; press **Tab** to use them.
 
 The key is kept in Windows Credential Manager.
 

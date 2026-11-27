@@ -2,7 +2,7 @@
 // this keeps what is on screen and asks the backend for the rest.
 // Feature doc: docs/features/03-window-shell.md
 import { backend } from './backend';
-import { defaultSettings, type Account, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -644,11 +644,11 @@ export function freeTimesText(): string {
 }
 
 // ------------------------------------------------------------ AI (docs/features/31-ai.md)
-const AI_KIND: Record<string, string> = { summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief' };
+const AI_KIND: Record<string, string> = { summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI' };
 /** Runs an AI request; the first time of each kind (with Show what will be sent on), shows what leaves the PC and asks. */
-export async function aiRun<T>(kind: string, id: string | null, run: () => Promise<T>): Promise<T | null> {
+export async function aiRun<T>(kind: string, id: string | null, run: () => Promise<T>, draft?: AiDraft): Promise<T | null> {
   if (app.settings.aiPreview && !(app.settings.aiSeen ?? []).includes(kind)) {
-    const text = await backend.aiPreview(kind, id);
+    const text = await backend.aiPreview(kind, id, draft);
     const ok = await new Promise<boolean>((resolve) => { app.aiPreview = { kind: AI_KIND[kind] ?? kind, text, resolve }; });
     app.aiPreview = null;
     if (!ok) return null;
