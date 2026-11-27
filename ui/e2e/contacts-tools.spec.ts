@@ -1,0 +1,190 @@
+import { test, expect, nav, settings } from './fixtures';
+import type { Page } from '@playwright/test';
+
+// Contacts, birthdays, follow-ups, templates, signatures, meeting links, travel time and world clocks
+// against the sample backend (docs/features/38-42).
+
+const db = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}'));
+
+test('contacts: list, add, edit, check, delete with undo, import and export', async ({ app }) => {
+  await app.locator('.rail .nav', { hasText: 'Contacts' }).click();
+  await expect(app.locator('.prow')).toHaveCount(2);
+  // Favorites first.
+  await expect(app.locator('.prow').first()).toContainText('Sam Lee');
+
+  await app.getByRole('button', { name: 'New', exact: true }).click();
+  await app.getByLabel('Name', { exact: true }).fill('Jordan Blake');
+  await app.getByLabel('Email 1').fill('Jordan@Contoso.com');
+  await app.getByLabel('Web page 1').fill('javascript:alert(1)');
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(app.locator('.pfoot .err-text')).toContainText('is not a web address starting with https://');
+  await app.getByLabel('Web page 1').fill('https://jordan.example');
+  await app.getByLabel('Birthday').fill('1991-12-02');
+  await app.getByLabel('Year unknown').check();
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Saved Jordan Blake.');
+  await expect(app.locator('.pcard h3')).toHaveText('Jordan Blake');
+  await expect(app.locator('.pcard')).toContainText('jordan@contoso.com');
+  await expect(app.locator('.pcard')).toContainText('December 2');
+  await expect(app.locator('.pcard')).not.toContainText('1991');
+
+  await app.getByRole('button', { name: 'Edit' }).click();
+  await app.getByLabel('Company').fill('Contoso');
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(app.locator('.prow', { hasText: 'Jordan Blake' })).toContainText('jordan@contoso.com');
+
+  await app.getByRole('button', { name: 'Delete' }).click();
+  await expect(app.locator('.prow', { hasText: 'Jordan Blake' })).toHaveCount(0);
+  await app.locator('.toast button', { hasText: 'Undo' }).click();
+  await expect(app.locator('.prow', { hasText: 'Jordan Blake' })).toHaveCount(1);
+
+  const vcf = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Kim Park\r\nEMAIL:kim@contoso.com\r\nBDAY:1985-11-30\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nFN:Sam\r\nEMAIL:sam@example.com\r\nORG:Lee Design\r\nEND:VCARD\r\n';
+  await app.locator('input[type=file][accept*=".vcf"]').setInputFiles({ name: 'people.vcf', mimeType: 'text/vcard', buffer: Buffer.from(vcf) });
+  await expect(app.locator('.toast:not([inert])')).toContainText('Added 1 person, filled in 1.');
+  await expect(app.locator('.prow', { hasText: 'Kim Park' })).toHaveCount(1);
+  await app.getByRole('button', { name: 'Export .vcf' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('to your Downloads folder');
+});
+
+test('birthdays show on the read-only Birthdays calendar and open the person', async ({ app }) => {
+  await nav(app, 'Calendar');
+  // Sam Lee was born in 1990; the sample puts the birthday two days from today.
+  const bday = app.locator('.ev', { hasText: 'Sam Lee turns 36' });
+  await expect(bday).toBeVisible();
+  await bday.click();
+  await expect(app.locator('.detail')).toContainText('Birthdays come from Contacts.');
+  await expect(app.locator('.detail').getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await expect(app.locator('.calside')).toContainText('Birthdays');
+  await app.locator('.detail').getByRole('button', { name: 'Open in Contacts' }).click();
+  await expect(app.locator('.pcard h3')).toHaveText('Sam Lee');
+});
+
+test('new email suggests people, fills in templates and adds the signature, header and footer', async ({ app }) => {
+  // A template and a signature profile with a header and footer.
+  await settings(app, 'Mail');
+  await app.getByRole('button', { name: 'New template' }).last().click();
+  await app.locator('.tedit').getByLabel('Name').fill('Thanks');
+  await app.locator('.tedit').getByLabel('Name').blur();
+  await app.locator('.tedit').getByLabel('Text').fill('Hi {first name},\n\nThank you, {first name}.\n\n{my name}');
+  await app.locator('.tedit').getByLabel('Text').blur();
+  await app.getByRole('button', { name: 'New signature' }).last().click();
+  const ed = app.locator('.sedit');
+  await ed.getByLabel('Name', { exact: true }).fill('Ana Silva');
+  await ed.getByLabel('Name', { exact: true }).blur();
+  await ed.getByLabel('Job title').fill('Product lead');
+  await ed.getByLabel('Job title').blur();
+  await ed.getByLabel('Header, above your message').fill('Confidential');
+  await ed.getByLabel('Header, above your message').blur();
+  await ed.getByLabel('Footer, below the signature').fill('Office hours: 9 to 5');
+  await ed.getByLabel('Footer, below the signature').blur();
+  await expect(ed.locator('.pv iframe').contentFrame().locator('body')).toContainText('Product lead');
+  // With two mailboxes, nothing is chosen for an address until you choose it.
+  await expect(app.getByLabel('Signature for new email from ana@contoso.com')).toHaveValue('');
+  await app.getByLabel('Signature for new email from ana@contoso.com').selectOption({ label: 'Work' });
+
+  await nav(app, 'Mail');
+  await app.getByRole('button', { name: 'New mail' }).click();
+  await app.locator('#cFrom').selectOption({ label: 'Contoso · ana@contoso.com' });
+  const body = app.locator('#cBody');
+  await expect(body).toContainText('Confidential');
+  await expect(body).toContainText('Ana Silva');
+  await expect(body).toContainText('Office hours: 9 to 5');
+  // Suggestions from Contacts and from mail; Enter takes the first.
+  await app.locator('#cTo').fill('pri');
+  await expect(app.locator('.sug').first()).toContainText('Priya Shah');
+  await app.locator('#cTo').press('Enter');
+  await expect(app.locator('#cTo')).toHaveValue('Priya Shah <priya@contoso.com>, ');
+  // The template, with the first name filled in.
+  await body.click();
+  await app.getByRole('button', { name: 'Templates' }).click();
+  await app.getByRole('menuitem', { name: 'Thanks' }).click();
+  await expect(body).toContainText('Thank you, Priya.');
+  // No signature: the header, signature and footer go.
+  await app.getByLabel('Signature', { exact: true }).selectOption({ label: 'No signature' });
+  await expect(body).not.toContainText('Ana Silva');
+  await expect(body).not.toContainText('Confidential');
+  await app.getByLabel('Signature', { exact: true }).selectOption({ label: 'Work' });
+  await expect(body).toContainText('Ana Silva');
+  // Another address without a signature: the work details go, never sent from it.
+  await app.locator('#cFrom').selectOption({ label: 'Personal · ana@example.com' });
+  await expect(body).not.toContainText('Ana Silva');
+  await expect(body).not.toContainText('Office hours');
+  await app.locator('#cFrom').selectOption({ label: 'Contoso · ana@contoso.com' });
+  await expect(body).toContainText('Ana Silva');
+  await app.locator('#cSubj').fill('Thanks');
+  await app.locator('form.compose').getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Sending');
+  // What is sent carries no marks of the app.
+  const out = await db(app);
+  const html = JSON.parse(out.outbox.at(-1).draft).html as string;
+  expect(html).toContain('Ana Silva');
+  expect(html).not.toContain('data-ts');
+});
+
+test('remind me if no reply: the email waits for a reply, then is due', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.getByRole('button', { name: 'New mail' }).click();
+  await app.locator('#cTo').fill('kim@contoso.com');
+  await app.locator('#cSubj').fill('Slide 3');
+  await app.locator('#cBody').click();
+  await app.keyboard.type('Did you get a chance to look?');
+  await app.getByLabel('Remind me if no reply').selectOption('2');
+  await app.locator('form.compose').getByRole('button', { name: 'Send', exact: true }).click();
+  await app.locator('.fold', { hasText: 'Waiting for reply' }).click();
+  await expect(app.locator('.frow', { hasText: 'Slide 3' })).toContainText('Reminds you on');
+  // Two days later with no reply, it is due.
+  await app.clock.fastForward('50:00:00');
+  await app.locator('.fold', { hasText: 'Archive' }).click();
+  await app.locator('.fold', { hasText: 'Waiting for reply' }).click();
+  await expect(app.locator('.frow', { hasText: 'Slide 3' })).toContainText('No reply yet');
+  await expect(app.locator('.fold', { hasText: 'Waiting for reply' }).locator('small')).toHaveText('1');
+  await app.locator('.frow', { hasText: 'Slide 3' }).getByRole('button', { name: 'Write a follow-up' }).click();
+  await expect(app.locator('#cSubj')).toHaveValue('Re: Slide 3');
+  await app.getByRole('button', { name: 'Discard' }).click();
+  await app.locator('.frow', { hasText: 'Slide 3' }).getByRole('button', { name: 'Done' }).click();
+  await expect(app.locator('.frow', { hasText: 'Slide 3' })).toHaveCount(0);
+});
+
+test('meeting links show Join, and travel time is kept free before an event', async ({ app }) => {
+  // 1:1 with Priya is the next event; Details opens it in the calendar.
+  await app.locator('.next').getByRole('button', { name: 'Details' }).click();
+  await app.locator('.detail').getByRole('button', { name: 'Edit' }).click();
+  await app.locator('#ed-link').fill('javascript:alert(1)');
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(app.locator('.modal-f .err-text')).toHaveText('The meeting link must be one web address starting with https://.');
+  await app.getByRole('button', { name: 'Add a link' }).click();
+  await app.getByRole('menuitem', { name: /Jitsi Meet/ }).click();
+  await expect(app.locator('#ed-link')).toHaveValue(/^https:\/\/meet\.jit\.si\/TimeStack-[a-z0-9]{16}$/);
+  await app.locator('#ed-travel').selectOption('30');
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(app.locator('.detail').getByRole('button', { name: 'Join Jitsi Meet' })).toBeVisible();
+  await expect(app.locator('.detail')).toContainText('leave at 10:30');
+  // Today: the next event offers Join and when to leave.
+  await nav(app, 'Today');
+  await expect(app.locator('.next')).toContainText('leave at 10:30');
+  await expect(app.locator('.next').getByRole('button', { name: 'Join Jitsi Meet' })).toBeVisible();
+  // A Zoom link in the place is found too.
+  await nav(app, 'Calendar');
+  await app.locator('.ev', { hasText: 'Lunch with Sam' }).click();
+  await app.locator('.detail').getByRole('button', { name: 'Edit' }).click();
+  await app.locator('#ed-where').fill('Zoom https://us02web.zoom.us/j/123?pwd=x');
+  await app.locator('#ed-travel').selectOption('15');
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(app.locator('.detail').getByRole('button', { name: 'Join Zoom' })).toBeVisible();
+  // The travel time shows as a block before the event in the week.
+  await expect(app.locator('.travelblk', { hasText: '15 min' })).toBeVisible();
+});
+
+test('world clocks on Today and a second time zone from every zone', async ({ app }) => {
+  await settings(app, 'Calendar');
+  await app.getByLabel('Clock time zone').selectOption('Asia/Tokyo');
+  await app.getByLabel('Clock name').fill('Tokyo office');
+  await app.locator('.srow', { hasText: 'Add a clock' }).getByRole('button', { name: 'Add' }).click();
+  await expect(app.locator('.srow', { hasText: 'Tokyo office' })).toBeVisible();
+  expect(await app.getByLabel('Second time zone').locator('option').count()).toBeGreaterThan(100);
+  await app.getByLabel('Second time zone').selectOption('Asia/Tokyo');
+  await nav(app, 'Today');
+  const clock = app.locator('.clock', { hasText: 'Tokyo office' });
+  await expect(clock).toBeVisible();
+  await expect(clock.locator('small')).toHaveText(/Today|Tomorrow/);
+});

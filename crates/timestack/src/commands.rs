@@ -95,7 +95,13 @@ pub fn open_tasks(state: tauri::State<'_, AppState>) -> Res<Vec<Item>> {
 
 /// Saves an item; a CalDAV event also goes to its server.
 #[tauri::command]
-pub async fn save_item(app: tauri::AppHandle, item: Item) -> Res<Item> {
+pub async fn save_item(app: tauri::AppHandle, mut item: Item) -> Res<Item> {
+    if item.calendar.as_str() == timestack_store::BIRTHDAYS {
+        return Err("Birthdays come from Contacts; change the person's birthday there.".to_owned());
+    }
+    // Join opens the link in the browser: only an https link is kept.
+    item.meeting = timestack_core::meeting::checked(&item.meeting).unwrap_or_default();
+    item.travel = item.travel.filter(|t| *t > 0).map(|t| t.min(600));
     let saved = sync::with_store(&app, |s| s.put_item(&item))?;
     let pushed =
         sync::push(&app, &saved).await.map_err(|e| format!("Saved on this PC, but the server did not take the change: {e}"))?;
@@ -105,6 +111,9 @@ pub async fn save_item(app: tauri::AppHandle, item: Item) -> Res<Item> {
 /// Deletes an item, or one time of a repeating item; a CalDAV event also on its server.
 #[tauri::command]
 pub async fn delete_item(app: tauri::AppHandle, id: Id) -> Res<()> {
+    if id.as_str().starts_with("birthday:") {
+        return Err("Birthdays come from Contacts; change the person's birthday there.".to_owned());
+    }
     let item = sync::with_store(&app, |s| s.item(&id))?;
     sync::with_store(&app, |s| s.delete_item(&id))?;
     if let Some(it) = item {
@@ -454,9 +463,14 @@ pub fn mail_send(app: tauri::AppHandle, draft: crate::mail::DraftIn) -> Res<Stri
 
 /// Takes a message out of the outbox; returns its draft for the composer.
 #[tauri::command]
-pub fn mail_unsend(state: tauri::State<'_, AppState>, id: String) -> Res<Option<String>> {
+pub fn mail_unsend(app: tauri::AppHandle, id: String) -> Res<Option<String>> {
     crate::mail::forget_send_error(&id);
-    Ok(store(&state)?.unqueue_mail(&id).map_err(msg)?.map(|o| o.draft))
+    let draft = sync::with_store(&app, |s| s.unqueue_mail(&id))?.map(|o| o.draft);
+    if draft.is_some() {
+        // Not sent: nothing to wait for.
+        crate::people::done(&app, &id)?;
+    }
+    Ok(draft)
 }
 
 /// A message waiting in the outbox, with why its last try failed.
@@ -484,17 +498,16 @@ pub fn mail_send_now(app: tauri::AppHandle, id: String) -> Res<bool> {
 
 /// Saves an attachment to the data folder and opens it.
 #[tauri::command]
-pub fn mail_attachment(state: tauri::State<'_, AppState>, id: Id, index: usize) -> Res<()> {
-    let s = store(&state)?;
-    let m = s.message(&id).map_err(msg)?.ok_or_else(|| "That email is gone.".to_owned())?;
+pub fn mail_attachment(app: tauri::AppHandle, id: Id, index: usize) -> Res<()> {
+    let state = app.state::<AppState>();
+    let (m, raw) = sync::with_store(&app, |s| Ok((s.message(&id)?, s.message_raw(&id)?)))?;
+    let m = m.ok_or_else(|| "That email is gone.".to_owned())?;
+    let raw = raw.ok_or_else(|| "The file is not kept on this PC; it is older than the offline mail setting.".to_owned())?;
     let a = m.attachments.iter().find(|a| a.index == index).ok_or_else(|| "That attachment is gone.".to_owned())?;
-    let raw = s
-        .message_raw(&id)
-        .map_err(msg)?
-        .ok_or_else(|| "The file is not kept on this PC; it is older than the offline mail setting.".to_owned())?;
     let bytes = timestack_mail::parse::attachment(&raw, index).ok_or_else(|| "The file could not be read.".to_owned())?;
+    let name = a.name.clone();
     let safe: String =
-        a.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' }).collect();
+        name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' }).collect();
     let dir = state.data_dir.join("attachments").join(id.as_str());
     std::fs::create_dir_all(&dir).map_err(msg)?;
     let path = dir.join(safe.trim_start_matches('.'));
@@ -875,4 +888,54 @@ mod tests {
             assert!(!runs_code(name), "{name}");
         }
     }
+}
+
+// ------------------------------------------------------------ contacts (docs/features/38-contacts.md)
+
+/// Everyone in Contacts.
+#[tauri::command]
+pub fn people_list(state: tauri::State<'_, AppState>) -> Res<Vec<timestack_core::Person>> {
+    store(&state)?.people().map_err(msg)
+}
+
+/// Adds or changes a person.
+#[tauri::command]
+pub fn person_save(app: tauri::AppHandle, person: timestack_core::Person) -> Res<timestack_core::Person> {
+    crate::people::save(&app, person)
+}
+
+/// Deletes a person.
+#[tauri::command]
+pub fn person_delete(state: tauri::State<'_, AppState>, id: Id) -> Res<()> {
+    store(&state)?.delete_person(&id).map_err(msg)
+}
+
+/// Reads a vCard file's text; returns how many were added and updated.
+#[tauri::command]
+pub fn people_import(app: tauri::AppHandle, text: String) -> Res<(usize, usize)> {
+    crate::people::import(&app, &text)
+}
+
+/// Writes Contacts to a vCard file in Downloads; returns its path.
+#[tauri::command]
+pub fn people_export(app: tauri::AppHandle) -> Res<String> {
+    crate::people::export(&app).map(|p| p.display().to_string())
+}
+
+/// People for an address being typed.
+#[tauri::command]
+pub fn people_suggest(app: tauri::AppHandle, query: String) -> Res<Vec<crate::people::Suggestion>> {
+    crate::people::suggest(&app, &query, 8)
+}
+
+/// Emails waiting for a reply (docs/features/39-follow-ups.md).
+#[tauri::command]
+pub fn follow_ups(app: tauri::AppHandle) -> Res<Vec<timestack_core::followup::FollowUp>> {
+    crate::people::list(&app)
+}
+
+/// Puts a follow-up away.
+#[tauri::command]
+pub fn follow_up_done(app: tauri::AppHandle, id: String) -> Res<()> {
+    crate::people::done(&app, &id)
 }

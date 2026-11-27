@@ -88,6 +88,18 @@ pub struct MsEvent {
     /// Present when the event was removed.
     #[serde(default, rename = "@removed")]
     pub removed: Option<serde_json::Value>,
+    /// The Teams call, when the event has one.
+    #[serde(default)]
+    pub online_meeting: Option<MsOnlineMeeting>,
+}
+
+/// An event's online meeting.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MsOnlineMeeting {
+    /// The link to join.
+    #[serde(default)]
+    pub join_url: String,
 }
 
 #[derive(Deserialize)]
@@ -138,7 +150,10 @@ pub fn to_item(ev: &MsEvent, cal: &CalendarId, tz: &TimeZone) -> Option<Item> {
     let title = if ev.subject.is_empty() { "(No title)" } else { ev.subject.as_str() };
     let mut it = Item::new(Id::from_string(item_id(cal, &ev.id)), title, cal.clone(), date);
     it.location.clone_from(&ev.location.display_name);
-    it.notes = ev.body_preview.chars().take(4000).collect();
+    let (notes, joined) = timestack_core::meeting::split_notes(&ev.body_preview);
+    it.notes = notes.chars().take(4000).collect();
+    it.meeting =
+        ev.online_meeting.as_ref().and_then(|m| timestack_core::meeting::checked(&m.join_url)).or(joined).unwrap_or_default();
     match (start, end) {
         (Some(s), Some((ed, em))) => {
             it.start = Some(s);
@@ -338,14 +353,22 @@ pub fn body(item: &Item, tz: &TimeZone) -> serde_json::Value {
         }
     };
     let zone = if all_day { tz.iana_name().unwrap_or("UTC").to_owned() } else { "UTC".to_owned() };
-    serde_json::json!({
+    // A Teams link Outlook made is the event's own; any other link goes in the notes for the people invited.
+    let teams = timestack_core::meeting::service(&item.meeting) == "Teams";
+    let notes = if teams { item.notes.clone() } else { timestack_core::meeting::notes_with_link(&item.notes, &item.meeting) };
+    let mut b = serde_json::json!({
         "subject": item.title,
-        "body": { "contentType": "text", "content": item.notes },
+        "body": { "contentType": "text", "content": notes },
         "location": { "displayName": item.location },
         "isAllDay": all_day,
         "start": { "dateTime": start, "timeZone": zone },
         "end": { "dateTime": end, "timeZone": zone },
-    })
+    });
+    if item.meeting_new == Some(timestack_core::MeetingKind::Teams) && item.meeting.is_empty() {
+        b["isOnlineMeeting"] = serde_json::json!(true);
+        b["onlineMeetingProvider"] = serde_json::json!("teamsForBusiness");
+    }
+    b
 }
 
 #[cfg(test)]

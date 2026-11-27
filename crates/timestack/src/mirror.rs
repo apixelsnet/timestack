@@ -189,6 +189,7 @@ impl Writer {
                     times: it.start.zip(it.end),
                     rrule: None,
                     exdates: &[],
+                    url: "",
                 };
                 let text = ics::write(&[out], &tz, jiff::ZonedDateTime::now().datetime());
                 // Overwrite our own copy whatever its version (If-None-Match only for new ones).
@@ -218,6 +219,8 @@ pub fn ics_text(app: &AppHandle, space: Option<&str>) -> Result<String, String> 
     let items: Vec<Item> = with_store(app, |s| s.items_between(from, to))?
         .into_iter()
         .filter(|it| it.notes != mirror::HOLD_NOTE)
+        // Birthdays come from the address book and stay on this PC.
+        .filter(|it| it.calendar.as_str() != timestack_store::BIRTHDAYS)
         .filter(|it| {
             let sp = it.space.clone().or_else(|| calendars.iter().find(|c| c.id == it.calendar).and_then(|c| c.space.clone()));
             space.is_none_or(|want| sp.is_some_and(|s| s.as_str() == want))
@@ -235,6 +238,7 @@ pub fn ics_text(app: &AppHandle, space: Option<&str>) -> Result<String, String> 
             times: it.start.zip(it.end),
             rrule: None,
             exdates: &[],
+            url: &it.meeting,
         })
         .collect();
     Ok(ics::write(&outs, &TimeZone::system(), jiff::ZonedDateTime::now().datetime()))

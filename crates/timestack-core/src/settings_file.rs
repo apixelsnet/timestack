@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::Space;
 
 /// Settings that belong to one PC: never exported, never replaced by an import.
-pub const DEVICE_KEYS: [&str; 17] = [
+pub const DEVICE_KEYS: [&str; 19] = [
     "autostart",
     "startMode",
     "onClose",
@@ -32,6 +32,8 @@ pub const DEVICE_KEYS: [&str; 17] = [
     "jumplist",
     "mcpOn",
     "sigs",
+    "sigProfiles",
+    "sigUse",
     "welcomed",
     "appLock",
     "lockAfter",

@@ -4,7 +4,7 @@
   import { HELP } from '../lib/help';
   import {
     app, spaceOf, spaceName, calById, visibility, itemsOn, isPast, LENSES, ensureRange, saveUi, newItem, saveItem, deleteItem,
-    toggleDone, inSpace, saveCountdown, toast, fail, aiRun, openSource,
+    toggleDone, inSpace, saveCountdown, toast, fail, aiRun, openSource, busySpans,
   } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { stacks, freeGaps, loadWord } from '../lib/day';
@@ -13,6 +13,8 @@
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
   import { rise, MS } from '../lib/motion';
+  import { joinLink, joinLabel } from '../lib/mailtools';
+  import { openPerson } from '../lib/state.svelte';
 
   const H0 = 7, H1 = 24;
   const ROW = $derived(app.settings.density === 'compact' ? 36 : 46);
@@ -67,7 +69,7 @@
   }
   function gapsFor(k: string) {
     if (k < app.today) return [];
-    const busy = shown(k).filter((x) => x.it.start !== null).map((x) => ({ from: x.it.start ?? 0, to: x.it.end ?? 0 }));
+    const busy = busySpans(shown(k).filter((x) => x.it.start !== null).map((x) => x.it));
     const from = k === app.today ? Math.max(480, Math.ceil(app.now / 15) * 15) : 480;
     return freeGaps(busy, from, 1260, 60);
   }
@@ -232,6 +234,9 @@
               {:else}
                 {#each cl as p, pi (p.x.it.id)}
                   {@const it = p.x.it}{@const [ds, de] = dragTimes(it)}{@const top = ((Math.max(it.start ?? 0, H0 * 60) - H0 * 60) / 60) * ROW + 1}{@const ht = Math.max((((it.end ?? 0) - Math.max(it.start ?? 0, H0 * 60)) / 60) * ROW - 4, 20)}{@const w = 100 / p.lanes}
+                  {#if p.x.mode === 'full' && it.travel && it.start !== null && it.start - it.travel >= H0 * 60}
+                    <div class="travelblk" aria-hidden="true" style="top:{((it.start - it.travel - H0 * 60) / 60) * ROW + 1}px;height:{Math.max((it.travel / 60) * ROW - 2, 6)}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><Icon name="travel" size={10} />{it.travel} min</div>
+                  {/if}
                   {#if p.x.mode === 'busy'}
                     <div class="ev busy" class:fan={fanned === ck} style="--i:{pi};top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>Busy · {spaceName(spaceOf(it))}</span></span></div>
                   {:else}
@@ -280,7 +285,7 @@
 </div>
 
 {#if sel}
-  {@const it = sel}{@const sp = spaceOf(it)}{@const c = calById(it.calendar)}
+  {@const it = sel}{@const sp = spaceOf(it)}{@const c = calById(it.calendar) ?? (it.calendar === 'birthdays' ? { id: 'birthdays', name: 'Birthdays', source: 'local' as const, account: '', color: null, space: null, visible: true, readOnly: true, remote: '' } : undefined)}
   <aside class="detail" in:rise={{ x: 24, y: 0, duration: MS.slow }} out:rise={{ x: 16, y: 0, out: true }}>
     <div class="det-h"><button class="btn ghost sm" onclick={() => (app.cal.sel = null)}>✕ Close</button><span class="grow"></span><span class="kbd">Esc</span></div>
     {#if !inSpace(sp)}
@@ -294,10 +299,13 @@
           <div class="row"><span>Type</span><span>{it.kind === 'task' ? 'Task' : it.kind === 'focus' ? 'Focus block' : 'Event'}{it.estimate ? ' · ' + fmtDur(it.estimate) : ''}</span></div>
           {#if it.repeat || it.remote?.recurring}<div class="row"><span>Repeats</span><span>{it.repeat ? describeRule(it.repeat) : 'Yes, on its calendar'}</span></div>{/if}
           {#if it.location}<div class="row"><span>Where</span><span>{it.location}</span></div>{/if}
+          {#if it.travel && it.start !== null}<div class="row"><span>Travel</span><span>{it.travel} minutes · leave at {t(Math.max(0, it.start - it.travel))}</span></div>{/if}
+          {#if it.meetingNew && !it.meeting}<div class="row"><span>Meeting</span><span>{it.meetingNew === 'meet' ? 'Google Meet' : 'Teams'} makes the link when the event reaches its calendar.</span></div>{/if}
           {#if it.notes}<div class="row"><span>Notes</span><span>{it.notes}</span></div>{/if}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? 'Mark not done' : 'Mark done'}</button>{/if}
+          {#if joinLink(it)}{@const j = joinLink(it) ?? ''}<button class="btn primary" title={j} onclick={() => backend.openUrl(j).catch(fail)}><Icon name="call" size={14} />{joinLabel(j)}</button>{/if}
           {#if !c?.readOnly && !it.remote?.recurring}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags], skip: [...it.skip] })}>Edit</button>{/if}
           <button class="btn" onclick={() => countdownFor(it)}>Count down</button>
           {#if app.settings.aiOn && it.kind !== 'task'}<button class="btn" disabled={prepBusy} onclick={() => prepare(it)}><Icon name="spark" size={14} />{prepBusy ? 'Preparing…' : 'Prepare'}</button>{/if}
@@ -309,7 +317,8 @@
             {#each prep.a.sources as s (s.id)}<button class="aisrc" onclick={() => openSource(s)}><Icon name="inbox" size={13} /><b>{s.subject}</b><small>{s.from}</small></button>{/each}
             <small>Written by AI from the event and your email. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (prep = null)}>×</button></div>
         {/if}
-        {#if c && c.readOnly}<p class="callout">{c.name} is a subscribed calendar: it can’t be changed here.</p>
+        {#if c && c.id === 'birthdays'}<p class="callout">Birthdays come from Contacts. <button class="btn sm" onclick={() => { const pid = (it.series ?? '').replace(/^birthday:/, ''); const p = app.people.find((x) => x.id === pid); if (p) void openPerson(p.name, p.emails[0] ?? ''); else { app.nav = 'contacts'; app.personOpen = pid; } }}>Open in Contacts</button></p>
+        {:else if c && c.readOnly}<p class="callout">{c.name} is a subscribed calendar: it can’t be changed here.</p>
         {:else if it.remote?.recurring}<p class="callout">This event repeats on {c?.account || c?.name}; change it there.</p>
         {:else if c && c.source !== 'local'}<p class="callout">Edits made here go back to {c.account || c.name}.</p>{/if}
       </div>

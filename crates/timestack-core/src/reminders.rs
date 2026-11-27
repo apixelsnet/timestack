@@ -27,14 +27,11 @@ pub fn in_quiet(minute: u16, from: u8, to: u8) -> bool {
     if f < t { minute >= f && minute < t } else { minute >= f || minute < t }
 }
 
-/// A call link in the text: Teams, Zoom, Google Meet, Webex.
+/// A call link in the text: Teams, Zoom, Google Meet, Webex and the other
+/// services of [`crate::meeting::HOSTS`], matched by the link's host.
 #[must_use]
 pub fn join_link(text: &str) -> Option<String> {
-    const HOSTS: [&str; 5] = ["teams.microsoft.com", "zoom.us", "meet.google.com", "webex.com", "teams.live.com"];
-    text.split(|c: char| c.is_whitespace() || c == '<' || c == '>' || c == '"' || c == '(' || c == ')')
-        .filter(|w| w.starts_with("https://"))
-        .find(|w| HOSTS.iter().any(|h| w.contains(h)))
-        .map(|w| w.trim_end_matches(['.', ',', ';']).to_owned())
+    crate::meeting::find(text)
 }
 
 /// An item to remind about now, and minutes until it starts (negative: it
@@ -43,8 +40,11 @@ pub fn join_link(text: &str) -> Option<String> {
 pub struct Due {
     /// Index into the items given.
     pub index: usize,
-    /// Minutes until the start.
+    /// Minutes until the start, or until it is time to leave when the item
+    /// has travel time.
     pub minutes: i32,
+    /// Travel minutes before the start; 0 when none.
+    pub travel: u16,
 }
 
 /// Items of `today` to remind about at `now` (minutes from midnight): timed
@@ -64,9 +64,11 @@ pub fn due(
         .enumerate()
         .filter(|(_, it)| it.date == today && !it.done && !(it.kind == ItemKind::Task && it.start.is_none()))
         .filter_map(|(index, it)| {
-            let minutes = i32::from(it.start?) - i32::from(now);
+            // With travel time, the reminder is about leaving: it counts down to the start less the travel.
+            let travel = it.travel_minutes();
+            let minutes = i32::from(it.start?) - i32::from(travel) - i32::from(now);
             let window = -CATCH_UP..=i32::from(lead);
-            (window.contains(&minutes) && !done(&key(it)) && !held(it)).then_some(Due { index, minutes })
+            (window.contains(&minutes) && !done(&key(it)) && !held(it)).then_some(Due { index, minutes, travel })
         })
         .collect()
 }
@@ -80,6 +82,18 @@ pub fn when_words(minutes: i32) -> String {
         m if m > 1 => format!("In {m} minutes"),
         -1 => "Started 1 minute ago".to_owned(),
         m => format!("Started {} minutes ago", -m),
+    }
+}
+
+/// "Leave in 10 minutes", "Leave now", "Time to leave: 4 minutes ago".
+#[must_use]
+pub fn leave_words(minutes: i32) -> String {
+    match minutes {
+        0 => "Leave now".to_owned(),
+        1 => "Leave in 1 minute".to_owned(),
+        m if m > 1 => format!("Leave in {m} minutes"),
+        -1 => "Time to leave: 1 minute ago".to_owned(),
+        m => format!("Time to leave: {} minutes ago", -m),
     }
 }
 
@@ -129,6 +143,11 @@ mod tests {
         assert_eq!(names, [("a", 0), ("b", 15)], "c already reminded, d too old, e too far");
         let held = due(&items, date(2026, 11, 24), 600, 15, |_| false, |it| it.title == "a");
         assert!(!held.iter().any(|x| items[x.index].title == "a"), "held items wait");
+        let mut far = at("f", 640);
+        far.travel = Some(30);
+        let d = due(&[far], date(2026, 11, 24), 600, 15, |_| false, |_| false);
+        assert_eq!(d, [Due { index: 0, minutes: 10, travel: 30 }], "a reminder to leave 30 minutes before the start");
+        assert_eq!(leave_words(10), "Leave in 10 minutes", "leave");
     }
 
     #[test]

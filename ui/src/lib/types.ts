@@ -2,7 +2,7 @@
 
 /** A status mark's state: works (green), waiting or needs a look (yellow), does not work (red), not known (gray), something new (accent). */
 export type Tone = 'ok' | 'wait' | 'bad' | 'off' | 'new';
-export type Nav = 'today' | 'calendar' | 'mail' | 'insights' | 'settings';
+export type Nav = 'today' | 'calendar' | 'mail' | 'contacts' | 'insights' | 'settings';
 export type ItemKind = 'event' | 'task' | 'focus';
 export type IconName = 'meet' | 'call' | 'fit' | 'food' | 'travel' | 'focus' | 'build' | 'game' | 'health' | 'home' | 'star' | 'task';
 export const ICONS: IconName[] = ['meet', 'call', 'fit', 'food', 'travel', 'focus', 'build', 'game', 'health', 'home', 'star', 'task'];
@@ -41,6 +41,12 @@ export interface Item {
   skip: string[];
   series: string | null;
   remote: Remote | null;
+  /** The online meeting's join link (docs/features/41-meeting-links-and-travel.md). */
+  meeting?: string;
+  /** A Google Meet or Teams link for the calendar to make when the event is saved there. */
+  meetingNew?: 'meet' | 'teams' | null;
+  /** Minutes to get there, kept free before the start. */
+  travel?: number | null;
 }
 
 export interface Remote { uid: string; href: string; etag: string; recurring: boolean }
@@ -58,6 +64,39 @@ export interface Message {
 }
 export interface MailQuery { folder: string; accounts: string[]; unread: boolean; starred: boolean; files: boolean; query: string; offset: number }
 export interface MailBody { html: string; text: string; thread: Message[] }
+/** A person in Contacts (docs/features/38-contacts.md). `birthday`: YYYY-MM-DD, or --MM-DD without a year. */
+export interface Person { id: string; name: string; emails: string[]; phones: string[]; company: string; title: string; birthday: string | null; address: string; links: string[]; notes: string; favorite: boolean; key: string; updated: number }
+/** Someone to write to, from Contacts or from mail. */
+export interface PersonSuggestion { name: string; address: string; person: string | null }
+/** An email waiting for a reply (docs/features/39-follow-ups.md). */
+export interface FollowUp { id: string; account: string; messageId: string; subject: string; to: string[]; sent: number; due: number; state: 'waiting' | 'due' | 'replied' | 'done'; notified: boolean }
+/** A saved reply (docs/features/40-templates-and-signatures.md): plain text with {placeholders}. */
+export interface Template { id: string; name: string; subject: string; body: string }
+/** A signature with your details, and the header and footer that go with it. */
+export interface SigProfile {
+  id: string; name: string;
+  fullName: string; pronouns: string; title: string; department: string; company: string;
+  phone: string; mobile: string; email: string; website: string; address: string;
+  links: { label: string; url: string }[];
+  layout: 'plain' | 'line' | 'card' | 'custom';
+  /** For the Custom layout: text with {placeholders}. */
+  custom: string;
+  color: string;
+  /** A small picture, as a data: link (PNG, JPEG, GIF or WebP, at most 48 KB). */
+  logo: string;
+  /** "-- " before the signature, as plain-text mail readers expect. */
+  dashes: boolean;
+  /** Text above your message. */
+  header: string;
+  /** Text below the signature, such as a notice. */
+  footer: string;
+  /** Also in replies and forwards. */
+  inReplies: boolean;
+  /** Header and footer also in replies and forwards. */
+  edgesInReplies: boolean;
+}
+/** A clock on Today and in the calendar (docs/features/42-world-clock.md). */
+export interface Clock { zone: string; label: string }
 /** `from`: one of the account's addresses; empty or missing for its own. */
 /** An email being written, for Write with AI and suggestions: the text around the cursor. */
 export interface AiDraft { account: string; to: string; subject: string; before: string; after: string; instruction: string; selection?: string }
@@ -75,7 +114,7 @@ export interface AiMark { id: string; need: 'reply' | 'act' | 'read' | 'skip'; w
 export interface AiPlanned { id: string; title: string; start: number; end: number }
 /** Requests of aiDo and what each returns. */
 export interface AiDoKinds { quick: AiQuick; slots: string; quickadd: AiEvent; triage: AiMark[]; askmail: AiAnswer; plan: AiPlanned[]; prep: AiAnswer; review: string }
-export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null }
+export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null; followUp?: number | null }
 
 /** An email waiting in the outbox: during the Undo time, scheduled, or failed and tried again each minute. */
 export interface OutboxItem { id: string; account: string; sendAt: number; sender: string; recipients: string[]; draft: string; error: string | null }
@@ -233,6 +272,20 @@ export interface Settings {
   companion: 'off' | 'cat' | 'sprout' | 'blob' | 'owl';
   /** Also show the companion beside the focus timer in the title bar. */
   companionBar: boolean;
+  /** Saved replies (docs/features/40-templates-and-signatures.md). */
+  templates: Template[];
+  /** Signatures with your details, header and footer. */
+  sigProfiles: SigProfile[];
+  /** Which signature each address uses, for new email and for replies; '' for none. */
+  sigUse: Record<string, { fresh: string; reply: string }>;
+  /** Remind me if no reply: the days a new email starts with; 0 for off. */
+  followUpDays: number;
+  /** World clocks on Today (docs/features/42-world-clock.md). */
+  clocks: Clock[];
+  /** Travel minutes a new event with a place starts with; 0 for none. */
+  travelDefault: number;
+  /** Minutes kept free after each event when finding free time. */
+  bufferMin: number;
 }
 
 export interface AiFound { title: string; date: string; start: number | null; end: number | null; kind: 'event' | 'due' }
@@ -262,6 +315,7 @@ export function defaultSettings(): Settings {
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', focusMin: 25,
     mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, senderNames: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,
     progress: true, records: true, restDays: 2, dayClose: '18:00', mosaic: true, celebrate: true, milestonesSeen: null, companion: 'off', companionBar: true,
+    templates: [], sigProfiles: [], sigUse: {}, followUpDays: 0, clocks: [], travelDefault: 0, bufferMin: 0,
   };
 }
 

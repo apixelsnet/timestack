@@ -79,6 +79,33 @@ pub struct GEvent {
     /// Set on one time of a repeating event.
     #[serde(default)]
     pub recurring_event_id: Option<String>,
+    /// The Google Meet link, when the event has one.
+    #[serde(default)]
+    pub hangout_link: String,
+    /// Other video calls added to the event (Zoom and others, through add-ons).
+    #[serde(default)]
+    pub conference_data: Option<GConference>,
+}
+
+/// An event's call: its ways in.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GConference {
+    /// Ways to join.
+    #[serde(default)]
+    pub entry_points: Vec<GEntryPoint>,
+}
+
+/// One way to join a call.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GEntryPoint {
+    /// `video`, `phone`, `sip` or `more`.
+    #[serde(default)]
+    pub entry_point_type: String,
+    /// The link.
+    #[serde(default)]
+    pub uri: String,
 }
 
 #[derive(Deserialize)]
@@ -118,7 +145,16 @@ pub fn to_item(ev: &GEvent, cal: &CalendarId, tz: &TimeZone) -> Option<Item> {
     let title = if ev.summary.is_empty() { "(No title)" } else { ev.summary.as_str() };
     let mut it = Item::new(Id::from_string(item_id(cal, &ev.id)), title, cal.clone(), date);
     it.location.clone_from(&ev.location);
-    it.notes = ev.description.chars().take(4000).collect();
+    let (notes, joined) = timestack_core::meeting::split_notes(&ev.description);
+    it.notes = notes.chars().take(4000).collect();
+    let video = ev
+        .conference_data
+        .as_ref()
+        .and_then(|c| c.entry_points.iter().find(|e| e.entry_point_type == "video"))
+        .map(|e| e.uri.as_str())
+        .unwrap_or_default();
+    it.meeting =
+        [ev.hangout_link.as_str(), video].into_iter().find_map(timestack_core::meeting::checked).or(joined).unwrap_or_default();
     match (start, end) {
         (Some(s), Some((ed, em))) => {
             it.start = Some(s);
@@ -230,12 +266,16 @@ impl Client {
     /// [`CalendarError::Conflict`] when the event changed there since `etag`.
     pub async fn put(&self, calendar: &str, event_id: Option<&str>, etag: &str, body: &serde_json::Value) -> Result<GEvent> {
         let base = format!("calendars/{}/events", url_part(calendar));
+        // Version 1 lets a body ask Google to make a Meet link; an event's own call is kept when the body has none.
+        let at = |path: &str| -> Result<url::Url> {
+            let mut u = self.base.join(path)?;
+            u.query_pairs_mut().append_pair("conferenceDataVersion", "1");
+            Ok(u)
+        };
         let req = match event_id {
-            Some(id) if etag.is_empty() => self.http.patch(self.base.join(&format!("{base}/{}", url_part(id)))?),
-            Some(id) => {
-                self.http.patch(self.base.join(&format!("{base}/{}", url_part(id)))?).header(reqwest::header::IF_MATCH, etag)
-            }
-            None => self.http.post(self.base.join(&base)?),
+            Some(id) if etag.is_empty() => self.http.patch(at(&format!("{base}/{}", url_part(id)))?),
+            Some(id) => self.http.patch(at(&format!("{base}/{}", url_part(id)))?).header(reqwest::header::IF_MATCH, etag),
+            None => self.http.post(at(&base)?),
         };
         let resp = req.bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT).json(body).send().await?;
         match resp.status().as_u16() {
@@ -305,9 +345,18 @@ pub fn body(item: &Item, tz: &TimeZone) -> serde_json::Value {
             (serde_json::json!({ "date": item.date.to_string() }), serde_json::json!({ "date": last.to_string() }))
         }
     };
-    let mut b = serde_json::json!({ "summary": item.title, "location": item.location, "description": item.notes, "start": start, "end": end });
+    // A Meet link Google made is the event's own; any other link goes in the notes for the people invited.
+    let own_meet = timestack_core::meeting::host_of(&item.meeting).as_deref() == Some("meet.google.com");
+    let notes = if own_meet { item.notes.clone() } else { timestack_core::meeting::notes_with_link(&item.notes, &item.meeting) };
+    let mut b =
+        serde_json::json!({ "summary": item.title, "location": item.location, "description": notes, "start": start, "end": end });
     if let Some(r) = &item.repeat {
         b["recurrence"] = serde_json::json!([format!("RRULE:{r}")]);
+    }
+    if item.meeting_new == Some(timestack_core::MeetingKind::Meet) && item.meeting.is_empty() {
+        b["conferenceData"] = serde_json::json!({
+            "createRequest": { "requestId": item.id.as_str(), "conferenceSolutionKey": { "type": "hangoutsMeet" } }
+        });
     }
     b
 }

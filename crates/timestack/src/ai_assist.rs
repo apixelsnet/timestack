@@ -163,7 +163,10 @@ fn free_times(s: &Store) -> Result<Vec<(Date, Span)>, String> {
             let busy: Vec<Span> = items
                 .iter()
                 .filter(|it| it.date == d)
-                .filter_map(|it| it.start.map(|a| Span { from: a, to: it.end.unwrap_or(a.saturating_add(30)) }))
+                .filter_map(|it| {
+                    it.start
+                        .map(|a| Span { from: a.saturating_sub(it.travel_minutes()), to: it.end.unwrap_or(a.saturating_add(30)) })
+                })
                 .collect();
             let from = if d == today { (minute.div_ceil(30) * 30).max(9 * 60) } else { 9 * 60 };
             // Slots of an hour (shorter at the end of a stretch), two hours apart, at most
@@ -257,7 +260,10 @@ pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) ->
                 .map_err(err)?
                 .iter()
                 .filter(|it| it.date == today && !(it.kind == ItemKind::Task && it.done))
-                .filter_map(|it| it.start.map(|a| Span { from: a, to: it.end.unwrap_or(a.saturating_add(30)) }))
+                .filter_map(|it| {
+                    it.start
+                        .map(|a| Span { from: a.saturating_sub(it.travel_minutes()), to: it.end.unwrap_or(a.saturating_add(30)) })
+                })
                 .collect();
             let free = free_gaps(&busy, (minute.div_ceil(15) * 15).max(8 * 60), 22 * 60, 15);
             if free.is_empty() {

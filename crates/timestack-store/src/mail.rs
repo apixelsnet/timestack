@@ -307,6 +307,39 @@ impl Store {
         Ok(out)
     }
 
+    /// People in mail whose name or address has `query` in it: who wrote,
+    /// and who was written to, most often first, from the newest 2000
+    /// emails that match. Each address comes once, with the name it had last.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn mail_people(&self, query: &str, limit: usize) -> Result<Vec<(String, String, usize)>> {
+        let q = query.trim().to_lowercase();
+        let like = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT data FROM messages WHERE people LIKE ?1 ESCAPE '\\' ORDER BY date DESC LIMIT 2000")?;
+        let rows = stmt.query_map([like], |r| r.get::<_, String>(0))?;
+        let msgs: Vec<Message> = read_all(rows)?;
+        let mut seen: HashMap<String, (String, usize)> = HashMap::new();
+        for m in &msgs {
+            for c in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
+                if c.address.is_empty() || !(c.address.contains(&q) || c.name.to_lowercase().contains(&q)) {
+                    continue;
+                }
+                let e = seen.entry(c.address.clone()).or_insert_with(|| (c.name.clone(), 0));
+                if e.0.is_empty() {
+                    e.0.clone_from(&c.name);
+                }
+                e.1 += 1;
+            }
+        }
+        let mut out: Vec<(String, String, usize)> = seen.into_iter().map(|(a, (n, c))| (n, a, c)).collect();
+        out.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(&b.1)));
+        out.truncate(limit);
+        Ok(out)
+    }
+
     /// Messages of a conversation, oldest first.
     ///
     /// # Errors
@@ -439,6 +472,41 @@ mod tests {
             needs_reply: false,
             in_reply_to: String::new(),
         }
+    }
+
+    #[test]
+    fn people_in_mail_and_replies() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut a = msg("1", "inbox", "Plans", 10);
+        a.from = Contact { name: "Priya Shah".into(), address: "priya@contoso.com".into() };
+        a.to = vec![Contact { name: String::new(), address: "ana@x.com".into() }];
+        s.put_message(&a, "", "", None).unwrap();
+        let mut b = msg("2", "inbox", "More", 11);
+        b.from = Contact { name: String::new(), address: "priya@contoso.com".into() };
+        s.put_message(&b, "", "", None).unwrap();
+        let found = s.mail_people("pri", 8).unwrap();
+        assert_eq!(found, vec![("Priya Shah".to_owned(), "priya@contoso.com".to_owned(), 2)], "once, with its name, counted");
+        assert!(s.mail_people("100%_", 8).unwrap().is_empty(), "LIKE wildcards are plain text");
+
+        // A follow-up: the email sent is the root of the conversation its replies are in.
+        let mut sent = msg("3", "sent", "Slide 3", 20);
+        sent.thread = "sent-1@x.com".into();
+        sent.message_id = "sent-1@x.com".into();
+        s.put_message(&sent, "", "", None).unwrap();
+        let account = Id::from_string("A");
+        assert!(!s.has_reply(&account, "sent-1@x.com", 15).unwrap(), "the email sent is not a reply");
+        let mut copy = msg("5", "inbox", "Slide 3", 21);
+        copy.thread = "sent-1@x.com".into();
+        copy.message_id = "sent-1@x.com".into();
+        s.put_message(&copy, "", "", None).unwrap();
+        assert!(!s.has_reply(&account, "sent-1@x.com", 15).unwrap(), "a copy of it in the inbox is not a reply");
+        let mut reply = msg("4", "inbox", "Re: Slide 3", 30);
+        reply.thread = "sent-1@x.com".into();
+        s.put_message(&reply, "", "", None).unwrap();
+        assert!(s.has_reply(&account, "sent-1@x.com", 15).unwrap(), "a reply in the conversation");
+        assert!(!s.has_reply(&account, "sent-1@x.com", 40).unwrap(), "not one from before it was sent");
+        assert!(!s.has_reply(&Id::from_string("B"), "sent-1@x.com", 15).unwrap(), "another mailbox");
+        assert!(!s.has_reply(&account, "", 0).unwrap(), "no Message-ID");
     }
 
     #[test]

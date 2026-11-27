@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MailTemplates from '../components/MailTemplates.svelte';
+  import SigProfiles from '../components/SigProfiles.svelte';
   import Icon from '../components/Icon.svelte';
   import SpaceEditor from '../components/SpaceEditor.svelte';
   import Help from '../components/Help.svelte';
@@ -142,6 +144,19 @@
     cards: 'Each email on its own card, with its text on white as it was sent.',
     chat: 'Short emails as bubbles, yours on the right. Open as email shows the whole email.',
   };
+  // World clocks and the second time zone (docs/features/42-world-clock.md): every zone the system knows.
+  const ZONES: string[] = (() => { try { return (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf('timeZone'); } catch { return ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Manila', 'Asia/Tokyo', 'Australia/Sydney']; } })();
+  const zoneName = (z: string) => z.replace(/_/g, ' ').replace('/', ' · ');
+  /** The time now in a zone; a zone the system does not know (from an imported settings file) shows a dash. */
+  const timeIn = (zone: string) => { try { return new Date().toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 }); } catch { return '—'; } };
+  let clockZone = $state('Europe/London');
+  let clockLabel = $state('');
+  function addClock() {
+    if (!ZONES.includes(clockZone) && clockZone !== 'UTC') return;
+    app.settings.clocks = [...(app.settings.clocks ?? []), { zone: clockZone, label: clockLabel.trim().slice(0, 40) }];
+    clockLabel = '';
+    changed();
+  }
   const RULE_THEN: [string, string][] = [['archive', 'Archive it'], ['read', 'Mark it read'], ['star', 'Star it'], ['mute', 'Mute it'], ['trash', 'Delete it'], ['stack:newsletters', 'Put it in Newsletters'], ['stack:receipts', 'Put it in Receipts'], ['stack:updates', 'Put it in Updates'], ['stack:people', 'Put it in People']];
   let ruleField = $state<'from' | 'subject'>('from');
   let ruleWords = $state('');
@@ -449,7 +464,14 @@
       <div class="srow"><div class="tx"><b>Week starts on</b></div><div class="ctl"><div class="seg" role="group" aria-label="Week starts on">{#each [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']] as [v, l] (v)}<button type="button" aria-pressed={S.weekStart === v} onclick={() => { app.settings.weekStart = v as number; changed(); }}>{l}</button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Open the calendar in</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.calView} onchange={changed} aria-label="Calendar view"><option value="last">The view you used last</option><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="agenda">Agenda</option></select></div></div>
       <div class="srow"><div class="tx"><b>Default event length</b><span>For new events, and for quick add when no length is given.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.evLen} onchange={changed} aria-label="Default event length">{#each [[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], [90, '1 hour 30 minutes']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
-      <div class="srow"><div class="tx"><b>Second time zone</b><span>A second clock beside the hours.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.tz2} onchange={changed} aria-label="Second time zone">{#each [['', 'Off'], ['UTC', 'UTC'], ['America/New_York', 'New York'], ['America/Los_Angeles', 'Los Angeles'], ['Europe/London', 'London'], ['Europe/Berlin', 'Berlin'], ['Asia/Manila', 'Manila'], ['Asia/Tokyo', 'Tokyo'], ['Australia/Sydney', 'Sydney']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Second time zone</b><span>A second clock beside the hours of the day and week views.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.tz2} onchange={changed} aria-label="Second time zone"><option value="">Off</option>{#if !ZONES.includes('UTC')}<option value="UTC">UTC</option>{/if}{#each ZONES as z (z)}<option value={z}>{zoneName(z)}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Travel time</b><span>Kept free before a new event that has a place. Each event can change it.</span></div><div class="ctl"><select class="ssel" aria-label="Travel time" value={S.travelDefault ?? 0} onchange={(e) => { app.settings.travelDefault = Number(e.currentTarget.value); changed(); }}>{#each [0, 10, 15, 20, 30, 45, 60] as m (m)}<option value={m}>{m ? `${m} minutes` : 'None'}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Time between events</b><span>Kept free after each event when TimeStack looks for free time, such as for habits, Plan my day and free times in replies.</span></div><div class="ctl"><select class="ssel" aria-label="Time between events" value={S.bufferMin ?? 0} onchange={(e) => { app.settings.bufferMin = Number(e.currentTarget.value); changed(); }}>{#each [0, 5, 10, 15, 30] as m (m)}<option value={m}>{m ? `${m} minutes` : 'None'}</option>{/each}</select></div></div>
+    </div>
+    <div class="sgroup"><h3>World clock</h3>
+      <p class="sintro">Clocks for the places you work with, on Today.</p>
+      {#each S.clocks ?? [] as c, i (i)}<div class="srow"><div class="tx"><b>{c.label || zoneName(c.zone)}</b><span>{zoneName(c.zone)} · {timeIn(c.zone)}</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.clocks = (S.clocks ?? []).filter((_, j) => j !== i); changed(); }}>Remove</button></div></div>{/each}
+      <div class="srow"><div class="tx"><b>Add a clock</b></div><div class="ctl"><select class="ssel" aria-label="Clock time zone" bind:value={clockZone}>{#each ZONES as z (z)}<option value={z}>{zoneName(z)}</option>{/each}</select><input class="sinput" maxlength="40" aria-label="Clock name" placeholder="Name, such as Office" bind:value={clockLabel} /><button class="btn" disabled={(S.clocks ?? []).length >= 12} onclick={addClock}>Add</button></div></div>
     </div>
   {:else if app.section === 'mailset'}
     <h2>Mail</h2><p class="sintro">Reading and sending. These apply once a mailbox is connected.</p>
@@ -458,6 +480,7 @@
       <div class="srow"><div class="tx"><b>Block remote images</b><span>Senders can’t tell you opened their email. You can still show images in a single email.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
       <div class="srow"><div class="tx"><b>Undo send</b><span>How long a sent email waits so you can take it back.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [0, 5, 10, 20, 30] as v (v)}<option value={v}>{v ? `${v} seconds` : 'Off (sends at once)'}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Mark as read</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.markRead} onchange={changed} aria-label="Mark as read">{#each ['When opened', 'After 3 seconds', 'Never'] as v (v)}<option value={v}>{v}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Remind me if no reply</b><span>What a new email starts with. The email waits in Mail › Waiting for reply, and a notification comes if nobody answers in time.</span></div><div class="ctl"><select class="ssel" aria-label="Remind me if no reply" value={S.followUpDays ?? 0} onchange={(e) => { app.settings.followUpDays = Number(e.currentTarget.value); changed(); }}>{#each [[0, 'Off'], [1, 'After 1 day'], [2, 'After 2 days'], [3, 'After 3 days'], [7, 'After 1 week'], [14, 'After 2 weeks']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
     </div>
     <div class="sgroup"><h3>Automatic replies</h3>
       {#if trip && !S.ooo.on}<div class="provnote"><Icon name="travel" size={14} /><span>Away for {trip.title} ({trip.date} to {trip.endDate ?? trip.date})?</span><span class="grow"></span><button class="btn sm" onclick={() => { app.settings.ooo = { ...S.ooo, from: trip.date, to: trip.endDate ?? trip.date }; changed(); }}>Use those dates</button></div>{/if}
@@ -478,10 +501,13 @@
       {#each app.accounts.filter((a) => a.mail) as a (a.id)}<div class="srow"><div class="tx"><b>{a.name}</b><span>{a.user}</span></div><div class="ctl"><input class="sinput" maxlength="80" aria-label="Your name for {a.name}" placeholder="Such as Alex Morgan" value={S.senderNames?.[a.id] ?? ''} onchange={(e) => { app.settings.senderNames = { ...(S.senderNames ?? {}), [a.id]: (e.target as HTMLInputElement).value.trim() }; changed(); }} /></div></div>
       {:else}<p class="sintro">Add a mailbox under Accounts to set your name.</p>{/each}
     </div>
-    <div class="sgroup"><h3>Signatures</h3>
+    <SigProfiles />
+    <div class="sgroup"><h3>Plain-text signature</h3>
+      <p class="sintro">A few lines for new email from an address without a signature above.</p>
       {#each app.accounts.filter((a) => a.mail) as a (a.id)}<div class="srow"><div class="tx"><b>{a.name}</b><span>{a.user}</span></div><div class="ctl"><textarea class="ssig" rows="2" aria-label="Signature for {a.name}" placeholder="No signature" value={S.sigs[a.id] ?? ''} onchange={(e) => { app.settings.sigs = { ...S.sigs, [a.id]: (e.target as HTMLTextAreaElement).value }; changed(); }}></textarea></div></div>
       {:else}<p class="sintro">Add a mailbox under Accounts to set its signature.</p>{/each}
     </div>
+    <MailTemplates />
   {:else if app.section === 'ai'}
     <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, help writing email, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
     <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>

@@ -74,13 +74,15 @@ pub(crate) fn show(app: &AppHandle, xml: String) {
 }
 
 /// A toast for one item.
+/// `minutes` count to the start, or to the time to leave when the item has travel time.
 pub fn item_toast(item: &Item, minutes: i32, sound: bool) -> String {
     let key = reminders::key(item);
     let when = item.start.zip(item.end).map(|(s, e)| format!("{}–{}", hhmm(s), hhmm(e))).unwrap_or_default();
     let place = if item.location.is_empty() { String::new() } else { format!(" · {}", item.location) };
-    let line = format!("{} · {when}{place}", reminders::when_words(minutes));
+    let words = if item.travel_minutes() > 0 { reminders::leave_words(minutes) } else { reminders::when_words(minutes) };
+    let line = format!("{words} · {when}{place}");
     let snooze = format!("timestack://snooze/{key}");
-    let join = reminders::join_link(&format!("{} {}", item.location, item.notes));
+    let join = item.join_link();
     let mut actions: Vec<(&str, &str)> = Vec::new();
     if let Some(j) = &join {
         actions.push(("Join", j.as_str()));
@@ -139,13 +141,14 @@ fn tick(app: &AppHandle) {
         return;
     };
     update_tray(app, &items, minute);
+    crate::people::check(app, s.sound);
     let quiet = s.quiet && reminders::in_quiet(minute, s.quiet_from, s.quiet_to);
     let mut newly: Vec<String> = Vec::new();
     if s.remind {
         let due: Vec<Due> = reminders::due(&items, today, minute, s.lead, |k| fired.contains(k), |_| false);
         for d in due {
             let it = &items[d.index];
-            let is_call = reminders::join_link(&format!("{} {}", it.location, it.notes)).is_some();
+            let is_call = it.join_link().is_some();
             // In quiet hours only a call that is starting comes through.
             if quiet && !(is_call && d.minutes <= 1) {
                 continue;
@@ -156,7 +159,7 @@ fn tick(app: &AppHandle) {
     }
     for key in snoozed_due() {
         if let Some(it) = items.iter().find(|i| reminders::key(i) == key) {
-            let minutes = i32::from(it.start.unwrap_or(minute)) - i32::from(minute);
+            let minutes = i32::from(it.start.unwrap_or(minute)) - i32::from(it.travel_minutes()) - i32::from(minute);
             show(app, item_toast(it, minutes, s.sound));
         }
     }
