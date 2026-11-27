@@ -8,7 +8,7 @@ import { addKey, keyOf, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
 
 // Raised when the sample mail or events change, so a browser that kept older sample data gets the new one.
-const KEY = 'timestack-sample-v3';
+const KEY = 'timestack-sample-v4';
 const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
@@ -149,6 +149,18 @@ const sendErrors: Record<string, string> = {};
 
 export function sampleBackend(): Backend {
   let db = load();
+  /** A later copy of an email delivered more than once (same Message-ID in the mailbox and folder, or anywhere in it with `anyFolder`): hidden, as the store does. */
+  function shadowed(m: SampleMail, anyFolder = false): boolean {
+    if (!m.messageId) return false;
+    const i = db.mail.indexOf(m);
+    return db.mail.some((d, j) => j < i && d.account === m.account && d.messageId === m.messageId && (anyFolder || d.folder === m.folder));
+  }
+  /** The ids with every copy of their emails. */
+  function withCopies(ids: string[]): string[] {
+    const out = new Set(ids);
+    for (const m of db.mail.filter((x) => ids.includes(x.id))) for (const d of db.mail) if (m.messageId && d.messageId === m.messageId && d.account === m.account) out.add(d.id);
+    return [...out];
+  }
   /** Sends an outbox email at its time, like the outbox worker: a refused one waits a minute and is tried again. */
   function deliver(oid: string) {
     const o = db.outbox.find((x) => x.id === oid);
@@ -316,6 +328,7 @@ export function sampleBackend(): Backend {
         if (q.unread && !m.unread) return false;
         if (q.starred && !m.starred) return false;
         if (q.files && !m.attachments.length) return false;
+        if (shadowed(m)) return false;
         const hay = `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date);
@@ -323,7 +336,7 @@ export function sampleBackend(): Backend {
     mailCounts: async (accounts) => {
       const out: Record<string, number> = {}, now = Date.now();
       for (const m of db.mail) {
-        if (!m.unread || m.muted || (m.snoozed && m.snoozed > now) || (accounts.length && !accounts.includes(m.account))) continue;
+        if (!m.unread || m.muted || (m.snoozed && m.snoozed > now) || (accounts.length && !accounts.includes(m.account)) || shadowed(m)) continue;
         const f = m.folder;
         out[f] = (out[f] ?? 0) + 1;
         if (f === 'inbox') out[`stack:${m.stack}`] = (out[`stack:${m.stack}`] ?? 0) + 1;
@@ -332,10 +345,21 @@ export function sampleBackend(): Backend {
     },
     mailBody: async (mid) => {
       const m = db.mail.find((x) => x.id === mid);
-      return { html: m?.html ?? '', text: m?.text ?? '', thread: m ? db.mail.filter((x) => x.thread === m.thread && x.id !== m.id).sort((a, b) => a.date - b.date) : [] };
+      return { html: m?.html ?? '', text: m?.text ?? '', thread: m ? db.mail.filter((x) => x.thread === m.thread && x.id !== m.id && !(x.messageId && x.messageId === m.messageId && x.account === m.account) && !shadowed(x, true)).sort((a, b) => a.date - b.date) : [] };
+    },
+    mailReadAll: async (folder, accounts, query) => {
+      const now = Date.now(), words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const inbox = (m: SampleMail) => m.folder === 'inbox' && !(m.snoozed && m.snoozed > now);
+      const hits = db.mail.filter((m) => m.unread && !shadowed(m) && (!accounts.length || accounts.includes(m.account))
+        && (folder === '' || (folder === 'inbox' ? inbox(m) : folder.startsWith('stack:') ? inbox(m) && m.stack === folder.slice(6) : m.folder === folder))
+        && words.every((w) => `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase().includes(w)));
+      const ids = withCopies(hits.map((m) => m.id));
+      for (const m of db.mail.filter((x) => ids.includes(x.id))) m.unread = false;
+      save();
+      return hits.length;
     },
     mailAction: async (ids, action) => {
-      for (const m of db.mail.filter((x) => ids.includes(x.id))) {
+      for (const m of db.mail.filter((x) => withCopies(ids).includes(x.id))) {
         if (action === 'read') m.unread = false; else if (action === 'unread') m.unread = true;
         else if (action === 'star') m.starred = true; else if (action === 'unstar') m.starred = false;
         else if (['archive', 'trash', 'spam', 'inbox'].includes(action)) { m.folder = action; }
@@ -440,7 +464,7 @@ export function sampleBackend(): Backend {
           const mid = `import-${subject}-${from}`;
           if (db.mail.some((m) => m.id === mid)) { skipped++; continue; }
           const addr = /<([^>]+)>/.exec(from)?.[1] ?? from;
-          db.mail.push({ ...db.mail[0], id: mid, account, folder: 'archive', subject, from: { name: from.replace(/<[^>]+>/, '').trim(), address: addr }, unread: false, starred: false, pinned: false, snippet: raw.split(/\r?\n\r?\n/)[1]?.slice(0, 80) ?? '', date: Date.now(), suggestion: null, unsubscribe: null, attachments: [] } as SampleMail);
+          db.mail.push({ ...db.mail[0], id: mid, messageId: `${mid}@import.example`, thread: mid, account, folder: 'archive', subject, from: { name: from.replace(/<[^>]+>/, '').trim(), address: addr }, unread: false, starred: false, pinned: false, snippet: raw.split(/\r?\n\r?\n/)[1]?.slice(0, 80) ?? '', date: Date.now(), suggestion: null, unsubscribe: null, attachments: [] } as SampleMail);
           added++;
         }
       }

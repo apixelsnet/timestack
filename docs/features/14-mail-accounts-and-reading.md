@@ -116,3 +116,11 @@ Code: `intake` in `crates/timestack/src/mail.rs`; `messages` and `mail_counts` i
 
 Verified: e2e on the sample (a new sender's first email is in the inbox; 94 passed); the store test lists every inbox email.
 Not verified: the Windows build with a mailbox that had screened email.
+
+## Result (2026-11-27) — copies of one email, emails with no text
+Code: schema 5 in `crates/timestack-store/src/schema.rs`; `ONE_COPY`, `with_copies`, `messages`, `thread`, `mail_counts` in `crates/timestack-store/src/mail.rs`; `action` in `crates/timestack/src/mail.rs`; `blank` in `ui/src/views/Mail.svelte`.
+- The Message-ID is a column of its own (schema 5, filled from each message's data, indexed by account). A message is listed, put in a conversation and counted only when no copy with the same Message-ID came before it in its mailbox (and folder, for lists and counts), so an email delivered several times shows once. Every action (read, star, archive, delete, snooze and the rest) applies to every copy, so the copies stay alike.
+- An email with no words of its own and nothing drawn (no text, images or tables) shows no frame: only its header and attachments. A folded row shows its attachment names when it has no text.
+
+Verified: Rust test `copies_of_one_email_are_listed_once`; e2e on the sample (three copies of a report in Archive show as one email with only its attachment); the remote build.
+Not verified: the real copies of a DMARC report on this PC after the upgrade.

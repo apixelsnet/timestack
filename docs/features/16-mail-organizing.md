@@ -32,3 +32,12 @@ Code: `unsubscribe` in `crates/timestack/src/mail.rs`.
 
 Verified: the remote build; e2e on the sample (Unsubscribe archives the newsletter).
 Not verified: a real newsletter with a private-network unsubscribe address.
+
+## Result (2026-11-27) — selecting emails, Mark all as read
+Code: `picked`, `pick`, `bulk`, `readAll` and the `.bulk` bar in `ui/src/views/Mail.svelte`; `mail_read_all` in `crates/timestack/src/commands.rs`; "Selecting emails" in `ui/src/styles/app.css`.
+- Each row of the list has a check box over the sender's picture, shown on hover, on keyboard focus and while any email is picked; Shift-click picks a range. While emails are picked, the chips give way to a bar: N selected, Select all, Mark read, Mark unread, Star, Archive, Delete and Cancel. Esc clears the selection.
+- **Mark all as read** at the end of the chips (when the list has unread email) marks every unread email of the list, its filters and search included, beyond the 200 shown, through `mail_read_all`.
+- Every action on an email applies to all its copies (see docs/features/14).
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: Mark all as read empties the unread count; two picked emails marked unread, then archived; Esc clears; one deleted); `npm run check`.
+Not verified: Mark all as read on a mailbox with thousands of unread emails.

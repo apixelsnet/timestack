@@ -11,6 +11,10 @@ use serde::Serialize;
 use timestack_core::mail::Message;
 use timestack_core::{Id, now_ms};
 
+/// A message is listed and counted only when no copy of it with the same Message-ID came
+/// first in its mailbox and folder (the copies of an email delivered more than once).
+const ONE_COPY: &str = "NOT EXISTS (SELECT 1 FROM messages d WHERE d.account=m.account AND d.folder=m.folder AND m.message_id<>'' AND d.message_id=m.message_id AND d.id<m.id)";
+
 use crate::{Result, Store, read_all};
 
 /// What a mail list shows.
@@ -75,12 +79,12 @@ impl Store {
         }
         let data = serde_json::to_string(&m)?;
         self.conn.execute(
-            "INSERT INTO messages(id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,subject,people,body_text,body_html,raw,data)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+            "INSERT INTO messages(id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,subject,people,body_text,body_html,raw,data,message_id)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)
              ON CONFLICT(id) DO UPDATE SET folder=excluded.folder, date=excluded.date, thread=excluded.thread, unread=excluded.unread,
                starred=excluded.starred, pinned=excluded.pinned, muted=excluded.muted, stack=excluded.stack, screened=excluded.screened,
                snoozed=excluded.snoozed, has_files=excluded.has_files, needs_reply=excluded.needs_reply, subject=excluded.subject,
-               people=excluded.people, body_text=excluded.body_text, body_html=excluded.body_html, raw=COALESCE(excluded.raw, raw), data=excluded.data",
+               people=excluded.people, body_text=excluded.body_text, body_html=excluded.body_html, raw=COALESCE(excluded.raw, raw), data=excluded.data, message_id=excluded.message_id",
             params![
                 m.id.as_str(),
                 m.account.as_str(),
@@ -102,9 +106,35 @@ impl Store {
                 html,
                 raw,
                 data,
+                m.message_id,
             ],
         )?;
         Ok(m)
+    }
+
+    /// The messages with the same Message-ID as these, in the same mailbox: the copies
+    /// of an email delivered more than once. Each id comes back once, its copies after it.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn with_copies(&self, ids: &[Id]) -> Result<Vec<Id>> {
+        let mut out: Vec<Id> = Vec::new();
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT d.id FROM messages m JOIN messages d ON d.account=m.account AND d.message_id=m.message_id
+             WHERE m.id=?1 AND m.message_id<>'' ORDER BY d.id",
+        )?;
+        for id in ids {
+            if !out.contains(id) {
+                out.push(id.clone());
+            }
+            for copy in stmt.query_map([id.as_str()], |r| r.get::<_, String>(0))? {
+                let copy = Id::from_string(copy?);
+                if !out.contains(&copy) {
+                    out.push(copy);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Writes a message's flags and folder (not its body).
@@ -212,7 +242,9 @@ impl Store {
         if q.files {
             w.push("m.has_files=1".into());
         }
-        (if w.is_empty() { "1=1".to_owned() } else { w.join(" AND ") }, p)
+        // One email per Message-ID in a mailbox and folder: the copies of an email delivered more than once.
+        w.push(ONE_COPY.to_owned());
+        (w.join(" AND "), p)
     }
 
     /// Messages for a list, pinned first, newest first.
@@ -258,8 +290,8 @@ impl Store {
         };
         let now = now_ms();
         let sql = format!(
-            "SELECT folder, stack, COUNT(*) FROM messages INDEXED BY messages_unread
-             WHERE unread=1 AND muted=0 AND (snoozed IS NULL OR snoozed<={now}){filter} GROUP BY 1, 2"
+            "SELECT folder, stack, COUNT(*) FROM messages m INDEXED BY messages_unread
+             WHERE unread=1 AND muted=0 AND (snoozed IS NULL OR snoozed<={now}){filter} AND {ONE_COPY} GROUP BY 1, 2"
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map(params_from_iter(accounts.iter()), |r| {
@@ -280,7 +312,7 @@ impl Store {
     /// # Errors
     /// When SQLite fails or a record cannot be read.
     pub fn thread(&self, thread: &str) -> Result<Vec<Message>> {
-        let mut stmt = self.conn.prepare_cached("SELECT data FROM messages WHERE thread=?1 ORDER BY date")?;
+        let mut stmt = self.conn.prepare_cached("SELECT data FROM messages m WHERE thread=?1 AND NOT EXISTS (SELECT 1 FROM messages d WHERE d.thread=m.thread AND d.account=m.account AND m.message_id<>'' AND d.message_id=m.message_id AND d.id<m.id) ORDER BY date")?;
         let rows = stmt.query_map([thread], |r| r.get::<_, String>(0))?;
         read_all(rows)
     }
@@ -453,5 +485,23 @@ mod tests {
         assert!(s.unqueue_mail("o1").unwrap().is_some(), "undo takes it back");
         assert!(s.outbox().unwrap().is_empty(), "outbox empty");
         assert_eq!(s.message_raw(&Id::from_string("4")).unwrap().as_deref(), Some(&b"raw"[..]), "raw kept");
+    }
+
+    #[test]
+    fn copies_of_one_email_are_listed_once() {
+        let mut s = Store::open_in_memory().unwrap();
+        for id in ["a", "b", "c"] {
+            let mut m = msg(id, "inbox", "Report", 5);
+            m.message_id = "report@example.com".into();
+            m.thread = "report@example.com".into();
+            s.put_message(&m, "", "", None).unwrap();
+        }
+        let q = MailQuery { folder: "inbox".into(), limit: 50, ..MailQuery::default() };
+        let listed = s.messages(&q).unwrap();
+        assert_eq!(listed.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a"], "one row, the first copy");
+        assert_eq!(s.thread("report@example.com").unwrap().len(), 1, "one email in the conversation");
+        assert_eq!(s.mail_counts(&[]).unwrap()["inbox"], 1, "counted once");
+        let all = s.with_copies(&[Id::from_string("b")]).unwrap();
+        assert_eq!(all.iter().map(Id::as_str).collect::<Vec<_>>(), ["b", "a", "c"], "every copy");
     }
 }

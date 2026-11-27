@@ -833,8 +833,10 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
 /// `star`, `unstar`, `archive`, `trash`, `spam`, `inbox`, and the ones kept
 /// in TimeStack: `pin`, `unpin`, `mute`, `unmute`, `snooze:<ms>`, `unsnooze`.
 pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String> {
+    // The copies of an email delivered more than once follow the one shown.
+    let ids = with_store(app, |s| s.with_copies(ids))?;
     let mut by_account: HashMap<String, Vec<Message>> = HashMap::new();
-    for id in ids {
+    for id in &ids {
         if let Some(m) = with_store(app, |s| s.message(id))? {
             by_account.entry(m.account.to_string()).or_default().push(m);
         }

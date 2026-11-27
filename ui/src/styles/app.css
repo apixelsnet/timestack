@@ -295,8 +295,8 @@ button{cursor:pointer}
 .mlist{flex:1; overflow:auto}
 .msg{display:grid; grid-template-columns:36px minmax(0,1fr); gap:10px; padding:10px 14px; border:0; border-bottom:1px solid var(--line); cursor:pointer; background:var(--surface); position:relative; width:100%; text-align:left}
 .msg:hover{background:var(--raised)}
-.msg[aria-selected="true"]{background:color-mix(in srgb, var(--c) 8%, var(--surface))}
-.msg[aria-selected="true"]::before{content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--c)}
+.msg[aria-current="true"]{background:color-mix(in srgb, var(--c) 8%, var(--surface))}
+.msg[aria-current="true"]::before{content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--c)}
 .av{width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-size:12.5px; font-weight:600; color:var(--on-color); background:var(--c)}
 .msg .l1{display:flex; gap:8px; align-items:baseline; min-width:0}
 .msg .from{font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -470,8 +470,8 @@ button{cursor:pointer}
 .freeblk{left:auto; right:4px; height:auto !important; background:var(--surface); border:1px dashed var(--free); color:var(--free); opacity:1; padding:1px 6px; z-index:1}
 .freeblk:hover{background:var(--sunken)}
 .ag-it .ic{background:var(--c); color:var(--on-color)}
-.msg[aria-selected="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
-.msg[aria-selected="true"]::before{display:none}
+.msg[aria-current="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
+.msg[aria-current="true"]::before{display:none}
 .banner{background:var(--surface); border:1px solid var(--line)}
 .banner .ic{background:var(--c); color:var(--on-color)}
 .banner.warn{border-color:var(--danger)}
@@ -929,3 +929,13 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .nav .navmark{position:absolute; top:4px; right:10px; margin:0}
 :is(.snav button,.nav) .navmark svg{color:var(--danger); transform:none; animation:none}
 .srow .tx .err-text{color:var(--danger); font-size:12px}
+
+/* Selecting emails (docs/features/16-mail-organizing.md): a check box over the avatar, shown on hover, on focus and while any are picked. */
+.mrow{position:relative}
+.mpick{position:absolute; left:20px; top:16px; width:24px; height:24px; margin:0; z-index:1; opacity:0; accent-color:var(--accent); cursor:pointer}
+.mrow:hover .mpick,.mpick:focus-visible,.mrow.picking .mpick{opacity:1}
+.mrow:hover .msg .av,.mrow.picking .msg .av,.mpick:focus-visible + .msg .av{visibility:hidden}
+.mrow.picked .msg{background:var(--sunken)}
+.bulk{display:flex; align-items:center; gap:4px; min-height:32px}
+.bulk .mpick-all{width:18px; height:18px; margin:0 6px 0 2px; accent-color:var(--accent)}
+.bulk-n{font-size:13px; font-weight:600}
