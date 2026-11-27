@@ -324,3 +324,38 @@ fn an_unencrypted_database_is_converted_with_its_data() {
     assert!(crypt::encrypt_file(&path, &key).is_err(), "an encrypted file is not converted twice");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn focus_sessions_and_done_tasks_for_progress() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mk = |id: &str, d: Date, minutes: u16| timestack_core::FocusSession {
+        id: Id::from_string(id),
+        date: d,
+        start: Some(540),
+        minutes,
+        label: String::new(),
+        space: Some(SpaceId::new("work")),
+        finished: true,
+    };
+    s.put_focus(&mk("b", date(2026, 11, 24), 50)).unwrap();
+    s.put_focus(&mk("a", date(2026, 11, 23), 25)).unwrap();
+    let all = s.focus_sessions().unwrap();
+    assert_eq!(all.iter().map(|f| f.minutes).collect::<Vec<_>>(), [25, 50], "oldest day first");
+    assert!(s.changes_since(0, 100).unwrap().iter().any(|c| c.entity == "focus" && c.op == "put"), "change log row");
+
+    let mut done = item("Send invoice", date(2026, 11, 24), None);
+    done.kind = ItemKind::Task;
+    done.done = true;
+    s.put_item(&done).unwrap();
+    let mut open = item("Book flights", date(2026, 11, 25), None);
+    open.kind = ItemKind::Task;
+    s.put_item(&open).unwrap();
+    s.put_item(&item("Standup", date(2026, 11, 24), Some(540))).unwrap();
+    let tasks = s.done_tasks().unwrap();
+    assert_eq!(tasks.len(), 1, "only checked-off tasks");
+    assert_eq!(
+        (tasks[0].date, tasks[0].space.as_ref().map(SpaceId::as_str)),
+        (date(2026, 11, 24), Some("work")),
+        "day and space"
+    );
+}

@@ -86,3 +86,17 @@ Code: the `Dialogs` mount in `ui/src/App.svelte`. Opening a dialog during the la
 - E2E tests find a toast as `.toast:not([inert])`: a toast that is leaving stays in the page, marked `inert`, for its fade-out, and two toasts at once broke strict locators.
 Verified: e2e 68 pass, and 136 of 136 with each test run twice; `npm run check`.
 Not verified: in the exe on this PC.
+
+## Result (2026-11-26) — progress components
+Code: Insights and Today styles (`ui/src/views/Insights.svelte`, the "progress" block of `ui/src/styles/app.css`).
+- Milestone: an 8 px-corner row with a 40 px medal square; earned medals are solid accent with the on-accent icon, the next one is `--sunken` with a dashed `--line-strong` border and muted icon. No pills.
+- Mosaic tiles: 10 px (week) and 12 px (26 weeks) squares, 2 px corners, solid space colors; empty days `--sunken`, days still to come a dashed `--line` outline.
+- Records: rows of name and value with the day below, in columns of at least 260 px.
+- The ring pulses (scale 1 to 1.06, 600 ms, standard curve) when the day is done; none with Reduce motion.
+Verified: screenshots of Today, Insights and Settings › Progress in light and dark at 1440 × 1000.
+
+## Result (2026-11-27) — companion
+Code: `ui/src/components/Companion.svelte`, `ui/src/lib/companion.ts`.
+- Pixel sprites are the one place with drawn art: solid colors only, whole-pixel scales (never fractional), soft brown outlines, no gradients. They sit beside content and never over it.
+- Motion: frame changes every 120 ms (not a transition), none with Reduce motion.
+Verified: screenshots in light and dark.

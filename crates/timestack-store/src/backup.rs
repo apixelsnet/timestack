@@ -1,5 +1,5 @@
 //! Encrypted backups of what only this PC has: settings, spaces, TimeStack's
-//! own calendars and items, habits and countdowns. Calendars and mail from
+//! own calendars and items, habits, countdowns and focus sessions. Calendars and mail from
 //! accounts come back from the accounts themselves.
 //!
 //! A backup file is `TSBK`, a format byte, a 16-byte salt and a 24-byte
@@ -13,7 +13,7 @@ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use timestack_core::{Calendar, CalendarId, Countdown, Habit, Item, Space};
+use timestack_core::{Calendar, CalendarId, Countdown, FocusSession, Habit, Item, Space};
 
 use crate::{Result, Store, StoreError, read_all};
 
@@ -40,6 +40,9 @@ pub struct Backup {
     pub countdowns: Vec<Countdown>,
     /// TimeStack's own events and tasks (repeating ones once, as the series).
     pub items: Vec<Item>,
+    /// Focus sessions; backups made before they were kept have none.
+    #[serde(default)]
+    pub focus: Vec<FocusSession>,
 }
 
 /// What a restore brought back.
@@ -49,7 +52,7 @@ pub struct Restored {
     pub spaces: usize,
     /// Events and tasks.
     pub items: usize,
-    /// Habits and countdowns.
+    /// Habits, countdowns and focus sessions.
     pub others: usize,
 }
 
@@ -125,6 +128,7 @@ impl Store {
             habits: self.habits()?,
             countdowns: self.countdowns()?,
             items: self.own_items()?,
+            focus: self.focus_sessions()?,
         })
     }
 
@@ -150,7 +154,10 @@ impl Store {
         for it in &b.items {
             self.put_item(it)?;
         }
-        Ok(Restored { spaces: b.spaces.len(), items: b.items.len(), others: b.habits.len() + b.countdowns.len() })
+        for f in &b.focus {
+            self.put_focus(f)?;
+        }
+        Ok(Restored { spaces: b.spaces.len(), items: b.items.len(), others: b.habits.len() + b.countdowns.len() + b.focus.len() })
     }
 }
 

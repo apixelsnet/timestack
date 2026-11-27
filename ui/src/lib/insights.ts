@@ -4,6 +4,7 @@
 // Feature doc: docs/features/27-insights.md
 import type { Habit, Item, Space } from './types';
 import { addKey } from './time';
+import { dailyStreak } from './progress';
 
 /** The note on busy holds TimeStack writes (never counted). */
 export const HOLD_NOTE = 'Held by TimeStack';
@@ -20,6 +21,8 @@ export interface InsightsIn {
   today: string;
   /** Minutes since midnight. */
   now: number;
+  /** Rest days a month that keep the focus streak going (docs/features/37-progress.md). */
+  rest?: number;
 }
 
 export interface SpaceHours { id: string; name: string; planned: number; done: number }
@@ -62,9 +65,7 @@ export function weekInsights(x: InsightsIn): WeekInsights {
   });
 
   const focusByDay = days.map((d) => (d <= x.today ? x.focusLog[d] ?? 0 : 0));
-  let focusStreak = 0, k = x.today;
-  if (!((x.focusLog[k] ?? 0) > 0)) k = addKey(k, -1);
-  while ((x.focusLog[k] ?? 0) > 0) { focusStreak++; k = addKey(k, -1); }
+  const focusStreak = dailyStreak(Object.keys(x.focusLog).filter((k) => x.focusLog[k] > 0), x.today, x.rest ?? 0).current;
 
   const meets = week.filter(isMeeting);
   const byDay = days.map((d) => meets.filter((it) => it.date === d).reduce((a, it) => a + len(it), 0));

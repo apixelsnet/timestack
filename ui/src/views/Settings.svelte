@@ -2,8 +2,10 @@
   import Icon from '../components/Icon.svelte';
   import SpaceEditor from '../components/SpaceEditor.svelte';
   import Help from '../components/Help.svelte';
+  import Companion from '../components/Companion.svelte';
+  import { KINDS } from '../lib/companion';
   import { HELP } from '../lib/help';
-  import { app, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail } from '../lib/state.svelte';
+  import { app, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail, companionStage, companionColor } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
@@ -296,6 +298,29 @@
       <div class="srow"><div class="tx"><b>Accent color</b><span>The main button, the selection, today’s date and the progress ring.</span></div><div class="ctl"><div class="accents"><button type="button" class="def" aria-pressed={!S.accent} onclick={() => { app.settings.accent = ''; changed(); }}>Windows blue</button>{#each PALETTE.filter((c) => c !== '#0F6CBD' && c !== '#7A7574') as c (c)}<button type="button" class="sw" style="background:{c}" aria-label="Accent {c}" aria-pressed={S.accent === c} onclick={() => { app.settings.accent = c; changed(); }}></button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Density</b><span>Compact fits more on screen.</span></div><div class="ctl"><div class="seg" role="group" aria-label="Density">{#each [['comfortable', 'Comfortable'], ['compact', 'Compact']] as [v, l] (v)}<button type="button" aria-pressed={S.density === v} onclick={() => { app.settings.density = v as typeof S.density; changed(); }}>{l}</button>{/each}</div></div></div>
     </div>
+  {:else if app.section === 'progress'}
+    <!-- docs/features/37-progress.md -->
+    <h2>Progress</h2><p class="sintro">Records, milestones, streaks and small moments that show how far you have come. They are worked out on this PC from your own history and never compared with anyone else.</p>
+    <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Progress features</b><span>{S.progress ? 'Turn off to hide records, milestones, the mosaic, closing the day and the short messages. Streaks then count every missed day.' : 'Off: streaks count every missed day, and records, milestones, the mosaic and closing the day are hidden.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.progress} onchange={changed} aria-label="Progress features" /></div></div>
+    </div>
+    {#if S.progress}
+      <div class="sgroup"><h3>Companion</h3>
+        <div class="srow"><div class="tx"><b>Companion</b><span>A pixel friend beside the progress ring. It works with you while the focus timer runs, jumps when something is done, and naps until you start the day or after you close it. Sprout grows from a seed to a bloom with your focus hours.</span></div><div class="ctl">{#if S.companion !== 'off'}<Companion kind={S.companion} pose="idle" scale={2} stage={companionStage()} color={companionColor()} />{/if}<select class="ssel" bind:value={app.settings.companion} onchange={changed} aria-label="Companion"><option value="off">Off</option>{#each KINDS as k (k.id)}<option value={k.id}>{k.name}, {k.what}</option>{/each}</select></div></div>
+        {#if S.companion !== 'off'}<div class="srow"><div class="tx"><b>Show it</b><span>On Today only, or also beside the focus timer at the top of the window while it runs.</span></div><div class="ctl"><select class="ssel" value={S.companionBar ? 'bar' : 'today'} onchange={(e) => { app.settings.companionBar = (e.target as HTMLSelectElement).value === 'bar'; changed(); }} aria-label="Show the companion"><option value="today">On Today</option><option value="bar">On Today and beside the focus timer</option></select></div></div>{/if}
+      </div>
+      <div class="sgroup"><h3>Streaks</h3>
+        <div class="srow"><div class="tx"><b>Rest days</b><span>Missed days each month that keep a daily streak going; they do not add to it. With rest days on, a weekly habit may also miss one week in four.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.restDays} onchange={changed} aria-label="Rest days"><option value={0}>None, every day counts</option><option value={1}>1 a month</option><option value={2}>2 a month</option><option value={3}>3 a month</option></select></div></div>
+      </div>
+      <div class="sgroup"><h3>Insights</h3>
+        <div class="srow"><div class="tx"><b>Records and milestones</b><span>Your bests and the milestones you earned, on Insights, and a short message when you set a new one.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.records} onchange={changed} aria-label="Records and milestones" /></div></div>
+        <div class="srow"><div class="tx"><b>Mosaic</b><span>On Insights, a colored tile for every 25 minutes of focus, every task done and every habit logged.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.mosaic} onchange={changed} aria-label="Mosaic" /></div></div>
+      </div>
+      <div class="sgroup"><h3>Today</h3>
+        <div class="srow"><div class="tx"><b>Close the day</b><span>From this time, Today shows what got done and offers to move open tasks to tomorrow.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.dayClose} onchange={changed} aria-label="Close the day"><option value="">Never</option>{#each Array.from({ length: 13 }, (_, i) => 960 + i * 30) as m (m)}<option value={`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`}>{t(m)}</option>{/each}</select></div></div>
+        <div class="srow"><div class="tx"><b>Celebrations</b><span>A short message when everything for today is done, a habit’s week is met, or the inbox is empty.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.celebrate} onchange={changed} aria-label="Celebrations" /></div></div>
+      </div>
+    {/if}
   {:else if app.section === 'privacy'}
     <h2>Privacy and security</h2><p class="sintro">How TimeStack keeps what is on this PC to you.</p>
     <div class="sgroup"><h3>App lock</h3>

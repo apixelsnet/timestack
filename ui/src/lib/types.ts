@@ -91,6 +91,10 @@ export interface Calendar {
 
 export interface Habit { id: string; title: string; space: string; perWeek: number; minutes: number; done: string[] }
 export interface Countdown { id: string; title: string; date: string; space: string }
+/** One run of the focus timer (docs/features/37-progress.md). `start` is null for minutes carried over from the old day totals. */
+export interface FocusSession { id: string; date: string; start: number | null; minutes: number; label: string; space: string | null; finished: boolean }
+/** A checked-off task, as progress counts it. */
+export interface DoneTask { date: string; space: string | null; calendar: string }
 export interface QuickAdd { title: string; date: string; start: number | null; minutes: number; space: string | null; task: boolean }
 
 export interface Bootstrap {
@@ -103,6 +107,7 @@ export interface Bootstrap {
   calendars: Calendar[];
   habits: Habit[];
   countdowns: Countdown[];
+  focus: FocusSession[];
   accounts: Account[];
   providers: { google: boolean; microsoft: boolean };
   dbBytes: number;
@@ -182,6 +187,24 @@ export interface Settings {
   appLock: boolean;
   /** Lock after this many minutes without input; 0 only when the window opens or is hidden. */
   lockAfter: number;
+  /** Progress features (docs/features/37-progress.md). Off hides all of them and keeps streaks strict. */
+  progress: boolean;
+  /** Records and milestones, on Insights and as a toast when one is set. */
+  records: boolean;
+  /** Missed days a month that keep a daily streak going (also one week off in four for weekly ones); 0 is strict. */
+  restDays: number;
+  /** When Today offers to close the day, as HH:MM; empty for never. */
+  dayClose: string;
+  /** The mosaic on Insights. */
+  mosaic: boolean;
+  /** A short message when the day, a habit's week or the inbox is done. */
+  celebrate: boolean;
+  /** Milestones already announced; null until the first look, which announces none. */
+  milestonesSeen: string[] | null;
+  /** The pixel companion on Today, or off. */
+  companion: 'off' | 'cat' | 'sprout' | 'blob' | 'owl';
+  /** Also show the companion beside the focus timer in the title bar. */
+  companionBar: boolean;
 }
 
 export interface AiFound { title: string; date: string; start: number | null; end: number | null; kind: 'event' | 'due' }
@@ -210,6 +233,7 @@ export function defaultSettings(): Settings {
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', focusMin: 25,
     mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,
+    progress: true, records: true, restDays: 2, dayClose: '18:00', mosaic: true, celebrate: true, milestonesSeen: null, companion: 'off', companionBar: true,
   };
 }
 

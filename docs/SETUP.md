@@ -207,7 +207,7 @@ From a terminal you can also type `timestack add Dentist tue 9am` or `timestack 
 
 ## 8. Turn on backups
 
-Calendars and mail are safe at Google, Microsoft and your other accounts. **Backups keep everything else**: your settings, spaces, habits, countdowns and the events kept only on this PC.
+Calendars and mail are safe at Google, Microsoft and your other accounts. **Backups keep everything else**: your settings, spaces, habits, countdowns, focus sessions and the events kept only on this PC.
 
 1. Open **Settings › Backup and restore**.
 2. Under **Password**, type a **Backup password** and choose **Set password**. Backups are encrypted with it.

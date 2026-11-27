@@ -14,7 +14,8 @@
   import Settings from './views/Settings.svelte';
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
-  import { app, load, openQuick, saveUi, endFocus, loadMail } from './lib/state.svelte';
+  import { app, load, openQuick, saveUi, endFocus, loadMail, companionKind, companionStage, companionColor } from './lib/state.svelte';
+  import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
   import { fmtClock } from './lib/time';
@@ -99,6 +100,7 @@
         <Icon name="search" size={14} /><span>Search or run a command</span><span class="kbds">{#each app.settings.keys.palette.split('+') as k, i}{#if i}+{/if}<span class="kbd">{k}</span>{/each}</span>
       </button>
       <span class="grow"></span>
+      {#if app.focus.on && companionKind() && app.settings.companionBar}<span class="barpal"><Companion kind={companionKind() ?? 'cat'} pose="focus" scale={1} stage={companionStage()} color={companionColor()} /></span>{/if}
       {#if app.focus.on}
         <button class="focuspill" type="button" title="Focus timer" onclick={() => (app.nav = 'today')}><Icon name="focus" size={13} /><span>{app.focus.paused ? 'Paused' : 'Focus'} {fmtClock(app.focus.left)}</span></button>
       {/if}

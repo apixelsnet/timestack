@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { Account, Bootstrap, Calendar, Countdown, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import type { Account, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -12,7 +12,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; senders: Record<string, string>; seq: number }
+interface Db { settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; senders: Record<string, string>; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -45,6 +45,15 @@ function seed(): Db {
   add(addKey(today, 1), H(8), H(9), 'Dentist', 'life', { icon: 'health', location: 'Dr. Lee' });
   add(addKey(today, 9), null, null, 'Tokyo', 'life', { icon: 'travel', endDate: addKey(today, 15), tags: ['travel'] });
   add(addKey(ws, -7), H(19), H(20), 'Piano lesson', 'studio', { icon: 'star', repeat: 'FREQ=WEEKLY;BYDAY=TH' });
+  // Ten weeks of made-up history before this week, for records, milestones and the mosaic.
+  const focus: FocusSession[] = [], doneLog: DoneTask[] = [], gym: string[] = [];
+  for (let d = -70; d < 0; d++) {
+    const k = addKey(ws, d), wd = new Date(k + 'T00:00').getDay(), r = (-d * 7919 + 13) % 11;
+    if (wd >= 1 && wd <= 5 && r % 4 !== 0) focus.push({ id: `f${-d}`, date: k, start: H(10), minutes: [25, 50, 50, 90, 25][r % 5], label: '', space: 'work', finished: r % 3 !== 0 });
+    if (wd === 6 && r % 2 === 0) focus.push({ id: `fs${-d}`, date: k, start: H(10), minutes: 50, label: '', space: 'studio', finished: true });
+    for (let t = 0; t < r % 4; t++) doneLog.push({ date: k, space: wd >= 1 && wd <= 5 ? 'work' : 'life', calendar: 'local' });
+    if ((wd === 1 || wd === 3 || wd === 5) && d > -50) gym.push(k);
+  }
   return {
     // The sample opens on the first-start setup only with ?welcome in the address.
     settings: { welcomed: typeof location === 'undefined' || !new URLSearchParams(location.search).has('welcome') },
@@ -62,8 +71,10 @@ function seed(): Db {
     outbox: [],
     senders: {},
     items,
+    focus,
+    doneLog,
     habits: [
-      { id: 'h1', title: 'Gym', space: 'life', perWeek: 3, minutes: 60, done: [ws] },
+      { id: 'h1', title: 'Gym', space: 'life', perWeek: 3, minutes: 60, done: [...gym, ws] },
       { id: 'h2', title: 'Read', space: 'life', perWeek: 7, minutes: 20, done: [addKey(today, -1), addKey(today, -2)] },
       { id: 'h3', title: 'Practice piano', space: 'studio', perWeek: 4, minutes: 30, done: [] },
     ],
@@ -95,7 +106,7 @@ function sampleModel(st: AiSet) { const p = st.aiProvider ?? 'anthropic'; return
 const sampleBackup: { password: string; files: { path: string; name: string; bytes: number; at: number }[]; data: Record<string, string> } = { password: '', files: [], data: {} };
 
 function load(): Db {
-  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], senders: {}, ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
+  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], senders: {}, focus: [], doneLog: [], ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
   return seed();
 }
 
@@ -136,7 +147,7 @@ export function sampleBackend(): Backend {
   return {
     kind: 'sample',
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
-      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, accounts: db.accounts, providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false }),
+      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts, providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false }),
     ready: async () => {},
     itemsBetween: async (from, to) => expand(db.items, from, to).sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
@@ -175,6 +186,8 @@ export function sampleBackend(): Backend {
     deleteHabit: async (hid) => { db.habits = db.habits.filter((h) => h.id !== hid); await ok(); },
     saveCountdown: async (c) => { const i = db.countdowns.findIndex((x) => x.id === c.id); if (i >= 0) db.countdowns[i] = c; else db.countdowns.push(c); await ok(); },
     deleteCountdown: async (cid) => { db.countdowns = db.countdowns.filter((c) => c.id !== cid); await ok(); },
+    saveFocus: async (f) => { const i = db.focus.findIndex((x) => x.id === f.id); if (i >= 0) db.focus[i] = f; else db.focus.push(f); await ok(); },
+    doneTasks: async () => [...db.doneLog, ...db.items.filter((i) => i.kind === 'task' && i.done).map((i) => ({ date: i.date, space: i.space, calendar: i.calendar }))].sort((a, b) => a.date.localeCompare(b.date)),
     openLink: async (url) => { window.open(url, '_blank', 'noopener'); },
     openUrl: async (url) => { window.open(url, '_blank', 'noopener'); },
     openDataFolder: async () => {},

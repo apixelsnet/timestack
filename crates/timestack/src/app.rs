@@ -172,6 +172,8 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::reset_settings,
             commands::save_habit,
             commands::delete_habit,
+            commands::save_focus,
+            commands::done_tasks,
             commands::save_countdown,
             commands::delete_countdown,
             commands::open_link,
