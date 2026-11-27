@@ -52,3 +52,7 @@ An empty account list means every account to the store (`MailQuery.accounts`, `m
 Code: `loadMail` in `ui/src/lib/state.svelte.ts` clears the list, counts, outbox and AI suggestions when `spaceMailIds()` is empty instead of asking the backend; `readAll` in `ui/src/views/Mail.svelte` does nothing then; the list says "No mailbox belongs to Studio."
 Verified: in Chromium on the sample, Studio (no mailbox) shows no email and no Mail badge, Life shows only its mailbox's 5, All shows 8; `npm run check`.
 Not verified: in the exe with the reported Life and Project accounts.
+
+## Result (2026-11-27) — no active hours in the text
+Code: the Spaces intro in `ui/src/views/Settings.svelte` now reads "Switch space at the top of the window, or with the keys 1 to 9 (0 shows all)." instead of describing active hours; `docs/SETUP.md` describes the current editor (color, drag handle, Delete with Undo); comments in `crates/timestack-core/src/space.rs` and `ui/src/styles/app.css`.
+Verified: `npm run check`; the e2e test "spaces have no active hours to set".

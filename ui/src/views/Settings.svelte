@@ -405,7 +405,7 @@
       <div class="srow"><div class="tx"><b>Try it</b><span>Shows a sample reminder the way Windows will.</span></div><div class="ctl"><button type="button" class="btn" onclick={() => backend.testReminder().then(() => toast('Sent a test reminder.')).catch(fail)}>Send a test reminder</button></div></div>
     </div>
   {:else if app.section === 'spaces'}
-    <h2>Spaces</h2><p class="sintro">Spaces split your calendars, mail and reminders into parts of your life. A space’s color is used for its events, dots and icons. Its <b>active hours</b> are when you are usually in it: TimeStack can switch to it then.</p>
+    <h2>Spaces</h2><p class="sintro">Spaces split your calendars, mail and reminders into parts of your life. A space’s color is used for its events, dots and icons. Switch space at the top of the window, or with the keys 1 to 9 (0 shows all).</p>
     <SpaceEditor />
   {:else if app.section === 'accounts'}
     <h2>Accounts</h2><p class="sintro">Your connected accounts, and the space each calendar belongs to. Calendars sync every 2 minutes; calendar links every hour.</p>

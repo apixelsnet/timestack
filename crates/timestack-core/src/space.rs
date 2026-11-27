@@ -1,4 +1,5 @@
-//! Spaces: profiles over calendars and mailboxes, with active hours.
+//! Spaces: profiles over calendars and mailboxes. The window no longer sets
+//! active hours; `schedule` and `hold` stay in the data so older files load.
 //!
 //! Feature doc: docs/features/09-spaces.md
 
@@ -187,9 +188,9 @@ pub struct Space {
     pub name: String,
     /// The space's color.
     pub color: Color,
-    /// Active hours, used by auto-switch.
+    /// Active hours. Kept so older data loads; nothing reads it now.
     pub schedule: Schedule,
-    /// Hold notifications while another space is active.
+    /// Hold notifications outside the active hours. Kept so older data loads; ignored.
     #[serde(default)]
     pub hold: bool,
     /// Hours a week the space aims for, shown on Today's balance.
