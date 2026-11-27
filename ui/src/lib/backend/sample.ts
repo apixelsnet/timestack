@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { Account, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import type { Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -143,9 +143,31 @@ function readIcs(text: string): { uid: string; title: string; date: string; star
 }
 
 const mailHandlers: ((event: 'sent' | 'error', detail: string) => void)[] = [];
+/** Why a sample email failed its last try: anything to an address at fail.example is refused. */
+const sendErrors: Record<string, string> = {};
 
 export function sampleBackend(): Backend {
   let db = load();
+  /** Sends an outbox email at its time, like the outbox worker: a refused one waits a minute and is tried again. */
+  function deliver(oid: string) {
+    const o = db.outbox.find((x) => x.id === oid);
+    if (!o) return;
+    const wait = o.at - Date.now();
+    if (wait > 0) { setTimeout(() => deliver(oid), Math.min(wait, 2 ** 31 - 1)); return; }
+    if (o.msg.to.some((c) => c.address.endsWith('@fail.example'))) {
+      sendErrors[oid] = 'The server refused the message: 550 mailbox unavailable.';
+      o.at = Date.now() + 60_000;
+      save();
+      mailHandlers.forEach((h) => h('error', sendErrors[oid]));
+      setTimeout(() => deliver(oid), 60_000);
+      return;
+    }
+    delete sendErrors[oid];
+    db.mail.push(o.msg);
+    db.outbox.splice(db.outbox.indexOf(o), 1);
+    save();
+    mailHandlers.forEach((h) => h('sent', oid));
+  }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* private mode */ } };
   const id = () => `x${Date.now().toString(36)}${(++db.seq).toString(36)}`;
   const ok = async () => { save(); };
@@ -323,15 +345,20 @@ export function sampleBackend(): Backend {
       const at = Math.max(Date.now() + undo, d.sendAt ?? 0);
       const sender = d.from?.trim().toLowerCase() || acc.user;
       if (sender !== acc.user && !(acc.aliases ?? []).includes(sender)) throw new Error(`${acc.name} does not send from ${sender}; add it to the mailbox's addresses in Settings › Accounts.`);
-      const msg: SampleMail = { id: `sent-${oid}`, account: acc.id, folder: 'sent', remote: '', thread: d.inReplyTo || oid, messageId: oid, from: { name: 'Ana', address: sender }, to: d.to.split(/[,;]/).map((a) => ({ name: '', address: a.trim() })).filter((c) => c.address),
+      const msg: SampleMail = { id: `sent-${oid}`, account: acc.id, folder: 'sent', remote: '', thread: d.inReplyTo || oid, messageId: oid, from: { name: d.fromName || 'Ana', address: sender }, to: d.to.split(/[,;]/).map((a) => ({ name: '', address: a.trim() })).filter((c) => c.address),
         cc: [], subject: d.subject || '(No subject)', snippet: d.html.replace(/<[^>]+>/g, ' ').trim().slice(0, 120), date: at, unread: false, starred: false, pinned: false, muted: false, stack: 'people', screened: false, snoozed: null, tasked: false,
         attachments: d.files.map((f, i) => ({ index: i, name: f.name, mime: f.mime, size: f.data.length })), unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text: '' };
       db.outbox.push({ id: oid, at, draft: JSON.stringify(d), msg });
       save();
-      setTimeout(() => { const i = db.outbox.findIndex((o) => o.id === oid); if (i >= 0) { db.mail.push(db.outbox[i].msg); db.outbox.splice(i, 1); save(); mailHandlers.forEach((h) => h('sent', oid)); } }, at - Date.now());
+      deliver(oid);
       return oid;
     },
-    mailUnsend: async (oid) => { const i = db.outbox.findIndex((o) => o.id === oid); if (i < 0) return null; const [o] = db.outbox.splice(i, 1); save(); return o.draft; },
+    mailUnsend: async (oid) => { const i = db.outbox.findIndex((o) => o.id === oid); if (i < 0) return null; const [o] = db.outbox.splice(i, 1); delete sendErrors[oid]; save(); return o.draft; },
+    mailOutbox: async () => db.outbox.slice().sort((a, b) => a.at - b.at).map((o) => {
+      const d = JSON.parse(o.draft) as DraftIn;
+      return { id: o.id, account: o.msg.account, sendAt: o.at, sender: o.msg.from.address, recipients: `${d.to},${d.cc}`.split(/[,;]/).map((a) => a.trim()).filter(Boolean), draft: o.draft, error: sendErrors[o.id] ?? null };
+    }),
+    mailSendNow: async (oid) => { const o = db.outbox.find((x) => x.id === oid); if (!o) return false; o.at = Date.now(); save(); deliver(oid); return true; },
     mailScreen: async (mid, verdict) => {
       const m = db.mail.find((x) => x.id === mid); if (!m) return;
       db.senders[m.from.address] = verdict;

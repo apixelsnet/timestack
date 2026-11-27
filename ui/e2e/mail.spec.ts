@@ -90,6 +90,55 @@ test('compose sends after Undo time, and Undo brings it back', async ({ app }) =
   await expect(app.locator('.msg', { hasText: 'Pictures' })).toHaveCount(1);
 });
 
+test('send later at a date and time of your own', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.getByRole('button', { name: 'New mail' }).click();
+  await app.locator('#cTo').fill('sam@example.com');
+  await app.locator('#cSubj').fill('Quarterly figures');
+  await app.getByRole('button', { name: 'Send later' }).click();
+  await app.getByRole('menuitem', { name: 'Choose a date and time…' }).click();
+  const pick = app.getByRole('group', { name: 'Send at a date and time' });
+  // Starts an hour from now, rounded up to 15 minutes.
+  await expect(pick.getByLabel('Send on')).toHaveValue('2026-11-24');
+  await expect(pick.getByLabel('Send at time')).toHaveValue('11:45');
+  await pick.getByLabel('Send at time').fill('09:00');
+  await pick.getByRole('button', { name: 'Schedule' }).click();
+  await expect(pick).toContainText('Choose a time at least a minute from now.');
+  await pick.getByLabel('Send on').fill('2026-12-03');
+  await pick.getByLabel('Send at time').fill('09:30');
+  await pick.getByLabel('Send at time').press('Enter');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Scheduled for Thu, Dec 3, 09:30');
+  // It waits in Sent, with its time, until it goes or Send now sends it.
+  await app.clock.runFor(60_000);
+  await app.locator('.fold', { hasText: 'Sent' }).click();
+  const waiting = app.getByRole('region', { name: 'Waiting to send' });
+  await expect(waiting).toContainText('Quarterly figures');
+  await expect(waiting).toContainText('Scheduled for Thu, Dec 3, 09:30');
+  await expect(app.locator('.msg', { hasText: 'Quarterly figures' })).toHaveCount(0);
+  await waiting.getByRole('button', { name: 'Send now' }).click();
+  await expect(app.locator('.msg', { hasText: 'Quarterly figures' })).toHaveCount(1);
+  await expect(waiting).toHaveCount(0);
+});
+
+test('an email the server refuses stays in Sent as not sent, with the reason, and can be changed', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.getByRole('button', { name: 'New mail' }).click();
+  await app.locator('#cTo').fill('nobody@fail.example');
+  await app.locator('#cSubj').fill('Invoice 42');
+  await app.getByRole('button', { name: 'Send', exact: true }).click();
+  await app.clock.runFor(11_000);
+  await expect(app.locator('.toast:not([inert])')).toContainText('Not sent yet: The server refused the message');
+  const notice = app.getByRole('alert').filter({ hasText: '1 email is not sent yet' });
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Show' }).click();
+  const waiting = app.getByRole('region', { name: 'Waiting to send' });
+  await expect(waiting).toContainText('Not sent: The server refused the message: 550 mailbox unavailable. Tries again at');
+  await waiting.getByRole('button', { name: 'Edit' }).click();
+  await expect(app.locator('#cTo')).toHaveValue('nobody@fail.example');
+  await expect(app.locator('#cSubj')).toHaveValue('Invoice 42');
+  await expect(waiting).toHaveCount(0);
+});
+
 test('reply, keyboard, search and images', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
@@ -177,8 +226,14 @@ test('a mailbox takes other addresses in bulk and sends from them', async ({ app
   await app.getByRole('button', { name: 'Save' }).click();
   await expect(row).toContainText('4 other addresses');
 
+  // A name to send with, and the Mail list names every address of the mailbox.
+  await settings(app, 'Mail');
+  await app.locator('.srow', { hasText: 'pixels@own-domain.example' }).getByLabel(/^Your name for/).fill('Pixel Team');
+  await app.keyboard.press('Tab');
+
   // New mail can send from any of them.
   await nav(app, 'Mail');
+  await expect(app.locator('.mnav')).toContainText('billing@own-domain.example');
   await app.getByRole('button', { name: 'New mail' }).click();
   await expect(app.locator('#cFrom option', { hasText: 'billing@own-domain.example' })).toHaveCount(1);
   await app.locator('#cFrom').selectOption({ label: 'pixels@own-domain.example · support@own-domain.example' });
@@ -190,6 +245,7 @@ test('a mailbox takes other addresses in bulk and sends from them', async ({ app
   await app.locator('.fold', { hasText: 'Sent' }).click();
   await app.locator('.msg', { hasText: 'From the support address' }).click();
   await expect(app.locator('.mread')).toContainText('support@own-domain.example');
+  await expect(app.locator('.mread')).toContainText('Pixel Team');
 });
 
 test('an invitation is accepted, then shows as on the calendar', async ({ app }) => {

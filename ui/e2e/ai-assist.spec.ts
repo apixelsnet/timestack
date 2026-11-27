@@ -112,3 +112,24 @@ test('Prepare sums up an event with the email about it; the weekly review is wri
   await app.getByRole('button', { name: 'Write it with AI' }).click();
   await expect(app.locator('.aireview')).toContainText('Most of your time went to Work');
 });
+
+test('Send AI requests directly skips what is sent from then on, and says where to turn it back on', async ({ app }) => {
+  await aiOn(app, { preview: true });
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
+  const row = app.getByRole('group', { name: 'Reply with AI' });
+  await row.getByRole('button', { name: 'Reply ideas' }).click();
+  const sends = app.getByRole('dialog', { name: 'What “Reply ideas” sends' });
+  await expect(sends).toContainText('Settings › AI › Show what will be sent');
+  await sends.getByLabel('Send AI requests directly from now on').check();
+  await sends.getByRole('button', { name: 'Send' }).click();
+  await expect(row.getByRole('button', { name: 'Friday works for me.' })).toBeVisible();
+  await expect(app.locator('.toast:not([inert])')).toContainText('AI requests now send directly.');
+  // Another kind of request goes straight out.
+  await app.getByRole('button', { name: 'What needs me' }).click();
+  await expect(app.locator('.msg .pill.need').first()).toContainText('Needs a reply');
+  await expect(app.getByRole('dialog')).toHaveCount(0);
+  await nav(app, 'Settings');
+  await app.locator('.snav').getByRole('button', { name: 'AI', exact: true }).click();
+  await expect(app.getByLabel('Show what will be sent')).not.toBeChecked();
+});

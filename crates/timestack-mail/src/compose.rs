@@ -75,6 +75,16 @@ fn address(c: &Contact) -> Address<'_> {
     }
 }
 
+/// The HTML part as a whole document: spam filters score a bare fragment
+/// (no `<html>`) higher.
+fn document(html: &str) -> String {
+    let head = html.trim_start().get(..14).unwrap_or("").to_ascii_lowercase();
+    if head.starts_with("<!doctype") || head.starts_with("<html") {
+        return html.to_owned();
+    }
+    format!("<!DOCTYPE html>\r\n<html><head><meta charset=\"utf-8\"></head><body>{html}</body></html>")
+}
+
 /// Builds the raw message with the given Message-ID.
 ///
 /// # Errors
@@ -90,7 +100,7 @@ pub fn build(d: &Draft, message_id: &str) -> Result<Vec<u8>> {
         .subject(d.subject.as_str())
         .message_id(message_id)
         .text_body(text_of(&d.html))
-        .html_body(d.html.as_str());
+        .html_body(document(&d.html));
     if !d.cc.is_empty() {
         let cc: Vec<Address<'_>> = d.cc.iter().map(address).collect();
         b = b.cc(cc);
@@ -138,5 +148,11 @@ mod tests {
         assert!(p.text.contains("Yes & see you Friday."), "text part: {}", p.text);
         assert_eq!(p.attachments.len(), 1, "attachment");
         assert!(build(&Draft::default(), "x").is_err(), "no recipient");
+        let text = String::from_utf8_lossy(&raw);
+        for header in ["Date: ", "MIME-Version: 1.0", "Message-ID: <new@timestack>", "From: \"Ana\" <ana@example.com>"] {
+            assert!(text.contains(header), "{header} in:\n{text}");
+        }
+        assert!(p.html.contains("<html>") && p.html.contains("<b>Friday</b>"), "a whole document: {}", p.html);
+        assert_eq!(document("<html><body>x</body></html>"), "<html><body>x</body></html>", "kept as it is");
     }
 }

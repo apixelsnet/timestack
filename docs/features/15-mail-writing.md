@@ -14,11 +14,32 @@ Each account type sends, undoes and schedules a message.
 ## Result (2026-11-25) — writing and sending (IMAP accounts)
 Code: `crates/timestack-mail/src/compose.rs` (mail-builder), `smtp.rs` (lettre: `smtps://` 465, `smtp://` 587 with STARTTLS, `smtp+plain://`), outbox in the store, `queue` and the outbox worker in `crates/timestack/src/mail.rs`; UI `ui/src/components/Compose.svelte`.
 - New mail, Reply, Reply all, Forward (quoted, threaded with In-Reply-To and References), quick reply in the reader; From any mailbox; To and Cc; bold, italic, lists, links; signatures per mailbox (settings `sigs`); files up to 20 MB each; Insert free times (the next three working days with an hour free between 9:00 and 17:00).
-- Undo send: the message waits in the outbox for the Undo time (Settings › Mail, 10 seconds by default) and the toast's Undo brings the draft back. Send later: in 1 hour, tomorrow at 8:00, Monday at 8:00. A failed send stays in the outbox and is tried again each minute.
+- Undo send: the message waits in the outbox for the Undo time (Settings › Mail, 10 seconds by default; Off sends at once) and the toast's Undo brings the draft back. Send later: in 1 hour, tomorrow at 8:00, Monday at 8:00, or **Choose a date and time…**. A failed send stays in the outbox and is tried again each minute.
 - A copy goes to the Sent folder by IMAP APPEND, except on servers that keep one themselves (Gmail, Outlook).
 
 Verified: Rust test (built message read back: subject, threading, text part, attachment). e2e (send, Undo, send again; reply prefill). the release exe on this PC (`npm run e2e:app` with `TIMESTACK_E2E_MAIL_HOST` pointing at a GreenMail test server on the build server, IMAP and SMTP without TLS, sign-in off): a message written in the window was sent through SMTP after the Undo time and arrived in the inbox.
 Not verified: STARTTLS and TLS servers.
+
+## Result (2026-11-27) — faster sending, your name, fewer emails taken for spam
+Code: `start`, `send_due`, `keep_sent_copy`, `sender_name` and `DraftIn::from_name` in `crates/timestack/src/mail.rs`; `document` in `crates/timestack-mail/src/compose.rs`; Settings › Mail (`senderNames`, Undo send Off) in `ui/src/views/Settings.svelte`; `sendMail` in `ui/src/lib/state.svelte.ts`; every address under the mailbox in `ui/src/views/Mail.svelte`.
+- Faster: "Sent." comes as soon as the server takes the message. The copy put in an IMAP Sent folder and the sync after it run afterward, instead of first (a second sign-in to the server). The outbox worker wakes at once when an email is queued or sent now, instead of at its next 2-second turn. **Undo send** can be **Off (sends at once)**.
+- **Your name** (Settings › Mail, per mailbox): the From header carries it ("Alex Morgan" <alex@example.com>); one line, at most 80 characters, also on automatic replies and invitation answers. Empty sends the bare address as before.
+- The HTML part is a whole document (`<!DOCTYPE html>`, `<html>`, `<body>`); a bare fragment is scored as spam by some filters. Date, MIME-Version and Message-ID are checked by a test.
+- Mail's list of accounts shows every address of a mailbox, not only its own.
+- Whether email lands in the inbox mostly depends on the domain's SPF, DKIM and DMARC records, which the provider signs and the domain owner publishes; docs/SETUP.md (Troubleshooting) says what to add.
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: your name on a sent email, every address in Mail); Rust test of the built message; the remote build.
+Not verified: delivery to Gmail's inbox after these changes; the time saved, measured.
+
+## Result (2026-11-27) — send later at any time, and the outbox in Sent
+Code: `Compose.svelte` (Send later), `Mail.svelte` and `showOutbox`, `editOutbox`, `sendOutboxNow` in `ui/src/lib/state.svelte.ts`; `send_due`, `send_now`, `send_error` in `crates/timestack/src/mail.rs`; `mail_outbox`, `mail_send_now` in `crates/timestack/src/commands.rs`.
+- Send later › **Choose a date and time…** shows a date and a time, starting an hour from now rounded up to 15 minutes; **Schedule** (or Enter) queues the email, and a time less than a minute away says "Choose a time at least a minute from now." The notice names the day: "Scheduled for Thu, Dec 3, 09:30."
+- Emails still in the outbox are listed first in **Sent** under **Waiting to send**, with the recipients, subject and state: "Sending…" during the Undo time, "Scheduled for …", or "Not sent: <the server's reason> Tries again at …" after a failed try. **Send now** sends a scheduled or failed one at once; **Edit** takes it out and opens it again. Sent's count in the folder list is the number waiting, red while one is failing, and other folders show "1 email is not sent yet" with **Show**. The "Not sent yet" notice has **Show** too.
+- The reason of a failed try is kept in memory by the outbox worker (filled again by the next try after a restart).
+- After a send works, the account syncs at once so the sent copy is in Sent without waiting for the next sync. A copy that cannot be put in an IMAP Sent folder (no Sent folder, or APPEND refused) is logged as `sent copy: …` instead of being dropped silently.
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: the date and time picker, a scheduled email waiting in Sent and Send now; a refused email with its reason, the notice in other folders, Edit); the remote build.
+Not verified: a failing SMTP server with the Windows build.
 
 ## Result (2026-11-25) — sending from Gmail and Outlook
 Gmail accounts send through the Gmail API (`messages/send`, raw MIME in base64url) and Outlook accounts through Graph (`sendMail` with MIME); both keep the sent copy themselves. Verified with mock servers in Rust tests; not with real mailboxes.

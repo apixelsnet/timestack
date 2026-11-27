@@ -73,7 +73,10 @@ export interface AiMark { id: string; need: 'reply' | 'act' | 'read' | 'skip'; w
 export interface AiPlanned { id: string; title: string; start: number; end: number }
 /** Requests of aiDo and what each returns. */
 export interface AiDoKinds { quick: AiQuick; slots: string; quickadd: AiEvent; triage: AiMark[]; askmail: AiAnswer; plan: AiPlanned[]; prep: AiAnswer; review: string }
-export interface DraftIn { account: string; from?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null }
+export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null }
+
+/** An email waiting in the outbox: during the Undo time, scheduled, or failed and tried again each minute. */
+export interface OutboxItem { id: string; account: string; sendAt: number; sender: string; recipients: string[]; draft: string; error: string | null }
 
 export type AccountKind = 'caldav' | 'ics' | 'google' | 'microsoft' | 'imap';
 export interface Account {
@@ -197,6 +200,8 @@ export interface Settings {
   mailRules: MailRule[];
   ooo: { on: boolean; from: string; to: string; msg: string; mbs: Record<string, boolean> };
   sigs: Record<string, string>;
+  /** The name shown with each mailbox's address on email you send, by account ID. */
+  senderNames: Record<string, string>;
   mirrors: Mirror[];
   backupDir: string;
   /** The first-start setup was finished or skipped on this PC. */
@@ -250,7 +255,7 @@ export function defaultSettings(): Settings {
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', focusMin: 25,
-    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,
+    mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, senderNames: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,
     progress: true, records: true, restDays: 2, dayClose: '18:00', mosaic: true, celebrate: true, milestonesSeen: null, companion: 'off', companionBar: true,
   };
 }

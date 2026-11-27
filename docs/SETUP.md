@@ -330,6 +330,19 @@ For iCloud Mail with an address on your own domain, the server answers "did not 
 
 The incoming or outgoing server starts with `imap+plain://` or `smtp+plain://`, which sends the password as readable text. Use `imaps://` and `smtps://` (or `smtp://` on port 587), which every mail provider supports.
 
+#### Email you send lands in the recipient's spam
+
+TimeStack sends through your provider's server, which signs each message (DKIM). Whether it lands in the inbox mostly depends on your domain's DNS records and its reputation:
+
+1. **Your name**: set it in **Settings › Mail › Your name**, so the email comes from "Alex Morgan" rather than a bare address.
+2. **SPF and DKIM**: for an iCloud+ custom domain, iCloud shows the records to add under **Custom Email Domain**. Your provider's setup page lists its own.
+3. **DMARC**: add a TXT record named `_dmarc` on your domain, such as `v=DMARC1; p=none; rua=mailto:you@example.com`. Gmail and Yahoo expect one. Once reports show your mail passing, change `p=none` to `p=quarantine`.
+4. **Train the filter**: a new domain has no reputation yet. Choosing **Not spam** in the recipient's mailbox, and having them add you as a contact, helps the next emails through.
+
+#### An email to one of a mailbox's other addresses does not arrive
+
+Every address under **Settings › Accounts › Addresses** is listed under the mailbox in Mail. TimeStack shows what the provider puts in that mailbox's folders, so check that the provider delivers the address there: for an iCloud+ custom domain, open **iCloud › Custom Email Domain** and make sure the address belongs to you, not to another member of your family group. An email from a sender you have not had mail from before waits in **Screener** (when Screen new senders is on) until you allow it.
+
 #### An account shows "Problem: …"
 
 Open **Settings › Accounts** and read the message next to the account. Most often the password was changed or the sign-in expired: **Remove** the account and add it again. Removing an account from TimeStack deletes nothing on the account's server.

@@ -5,6 +5,7 @@
   import type { AiDraft } from '../lib/types';
   import { rise, pop, fade, MS } from '../lib/motion';
   import Icon from './Icon.svelte';
+  import { keyOf, pad } from '../lib/time';
 
   // Feature doc: docs/features/15-mail-writing.md; AI in it: docs/features/31-ai.md
   const c = app.compose!;
@@ -53,6 +54,28 @@
     ['Tomorrow at 8:00', () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; }],
     ['Monday at 8:00', () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); return d; }],
   ];
+  // Send later at a time of your own: the picker starts an hour from now, rounded up to 15 minutes.
+  let pick = $state<{ date: string; time: string } | null>(null);
+  let pickErr = $state('');
+  function openPick() {
+    const d = new Date(Math.ceil((Date.now() + 3600_000) / 900_000) * 900_000);
+    pick = { date: keyOf(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
+    pickErr = '';
+  }
+  function closeLater() { laterOpen = false; pick = null; pickErr = ''; }
+  function sendAtPicked() {
+    if (!pick?.date || !pick.time) { pickErr = 'Choose a date and a time.'; return; }
+    const at = new Date(`${pick.date}T${pick.time}`).getTime();
+    if (!Number.isFinite(at)) { pickErr = 'Choose a date and a time.'; return; }
+    if (at < Date.now() + 60_000) { pickErr = 'Choose a time at least a minute from now.'; return; }
+    closeLater();
+    void send(at);
+  }
+  /** Enter schedules instead of sending the form now; Escape closes the picker, not Compose. */
+  function pickKeys(e: KeyboardEvent) {
+    if (e.key === 'Enter') { e.preventDefault(); sendAtPicked(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLater(); }
+  }
   function keys(e: KeyboardEvent) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(null); } }
 
   // ---------------------------------------------------------------- AI (docs/features/31-ai.md)
@@ -326,10 +349,32 @@
   {#if c.files.length}<div class="atts" style="padding:0 12px">{#each c.files as f, i (i)}<span class="att">{f.name}<button type="button" class="btn ghost sm" aria-label="Remove {f.name}" onclick={() => (c.files = c.files.filter((_, j) => j !== i))}>✕</button></span>{/each}</div>{/if}
   <div class="cfoot">
     <button type="submit" class="btn primary">Send</button>
-    <span style="position:relative"><button type="button" class="btn" aria-expanded={laterOpen} onclick={() => (laterOpen = !laterOpen)}>Send later</button>
-      {#if laterOpen}<div class="menu up" role="menu" style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>{#each LATER as [label, when] (label)}<button type="button" role="menuitem" onclick={() => { laterOpen = false; void send(when().getTime()); }}>{label}</button>{/each}</div>{/if}</span>
+    <span style="position:relative"><button type="button" class="btn" aria-expanded={laterOpen} onclick={() => (laterOpen ? closeLater() : (laterOpen = true))}>Send later</button>
+      {#if laterOpen && !pick}<div class="menu up" role="menu" style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>
+        {#each LATER as [label, when] (label)}<button type="button" role="menuitem" onclick={() => { closeLater(); void send(when().getTime()); }}>{label}</button>{/each}
+        <div class="msep" role="separator"></div>
+        <button type="button" role="menuitem" onclick={openPick}>Choose a date and time…</button>
+      </div>{/if}
+      {#if laterOpen && pick}<div class="lpick" role="group" aria-label="Send at a date and time" in:pop out:fade={{ out: true }}>
+        <b>Send at</b>
+        <div class="lrow">
+          <input type="date" class="sinput" aria-label="Send on" min={keyOf(new Date())} bind:value={pick.date} onkeydown={pickKeys} oninput={() => (pickErr = '')} />
+          <input type="time" class="sinput" aria-label="Send at time" bind:value={pick.time} onkeydown={pickKeys} oninput={() => (pickErr = '')} />
+        </div>
+        {#if pickErr}<span class="err-text" role="alert">{pickErr}</span>{/if}
+        <div class="lrow end"><button type="button" class="btn sm" onclick={() => { pick = null; pickErr = ''; }}>Back</button><button type="button" class="btn primary sm" onclick={sendAtPicked}>Schedule</button></div>
+      </div>{/if}</span>
     <label class="btn ghost" style="cursor:pointer">Attach<input type="file" multiple hidden onchange={attach} /></label>
     <span class="grow err-text" role="alert">{err}</span>
     <button type="button" class="btn ghost" onclick={() => (app.compose = null)}>Discard</button>
   </div>
 </form>
+
+<style>
+  .msep{height:1px; background:var(--line); margin:4px 2px}
+  .lpick{position:absolute; bottom:36px; left:0; z-index:25; transform-origin:bottom left; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:12px; display:flex; flex-direction:column; gap:8px; min-width:260px}
+  .lpick b{font-size:13px}
+  .lrow{display:flex; gap:6px}
+  .lrow.end{justify-content:flex-end}
+  .lrow .sinput{flex:1; min-width:0}
+</style>

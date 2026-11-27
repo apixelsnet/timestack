@@ -442,12 +442,31 @@ pub fn mail_send(app: tauri::AppHandle, draft: crate::mail::DraftIn) -> Res<Stri
 /// Takes a message out of the outbox; returns its draft for the composer.
 #[tauri::command]
 pub fn mail_unsend(state: tauri::State<'_, AppState>, id: String) -> Res<Option<String>> {
+    crate::mail::forget_send_error(&id);
     Ok(store(&state)?.unqueue_mail(&id).map_err(msg)?.map(|o| o.draft))
 }
 
+/// A message waiting in the outbox, with why its last try failed.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutboxItem {
+    #[serde(flatten)]
+    outgoing: timestack_store::Outgoing,
+    /// Why the last try failed; none before a try or after one that worked.
+    error: Option<String>,
+}
+
+/// Everything waiting to be sent, soonest first.
 #[tauri::command]
-pub fn mail_outbox(state: tauri::State<'_, AppState>) -> Res<Vec<timestack_store::Outgoing>> {
-    store(&state)?.outbox().map_err(msg)
+pub fn mail_outbox(state: tauri::State<'_, AppState>) -> Res<Vec<OutboxItem>> {
+    let list = store(&state)?.outbox().map_err(msg)?;
+    Ok(list.into_iter().map(|o| OutboxItem { error: crate::mail::send_error(&o.id), outgoing: o }).collect())
+}
+
+/// Sends a waiting message now instead of at its time; false when it already went.
+#[tauri::command]
+pub fn mail_send_now(app: tauri::AppHandle, id: String) -> Res<bool> {
+    crate::mail::send_now(&app, &id)
 }
 
 #[tauri::command]

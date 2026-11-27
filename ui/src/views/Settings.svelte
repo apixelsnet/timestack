@@ -425,7 +425,7 @@
     <h2>Mail</h2><p class="sintro">Reading and sending. These apply once a mailbox is connected.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Block remote images</b><span>Senders can’t tell you opened their email. You can still show images in a single email.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
-      <div class="srow"><div class="tx"><b>Undo send</b><span>How long a sent email waits so you can take it back.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [5, 10, 20, 30] as v (v)}<option value={v}>{v} seconds</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Undo send</b><span>How long a sent email waits so you can take it back.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [0, 5, 10, 20, 30] as v (v)}<option value={v}>{v ? `${v} seconds` : 'Off (sends at once)'}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Mark as read</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.markRead} onchange={changed} aria-label="Mark as read">{#each ['When opened', 'After 3 seconds', 'Never'] as v (v)}<option value={v}>{v}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Screen new senders</b><span>The first email from someone new waits in the Screener until you allow or block them.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.screener} onchange={changed} aria-label="Screen new senders" /></div></div>
     </div>
@@ -442,6 +442,11 @@
         <input class="sinput" aria-label="Rule words" placeholder="contains…" bind:value={ruleWords} />
         <select class="ssel" aria-label="Rule action" bind:value={ruleThen}>{#each RULE_THEN as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
         <button class="btn" onclick={addRule}>Add rule</button></div></div>
+    </div>
+    <div class="sgroup"><h3>Your name</h3>
+      <p class="sintro">Shown with your address on email you send. Email with a name is less often taken for spam.</p>
+      {#each app.accounts.filter((a) => a.mail) as a (a.id)}<div class="srow"><div class="tx"><b>{a.name}</b><span>{a.user}</span></div><div class="ctl"><input class="sinput" maxlength="80" aria-label="Your name for {a.name}" placeholder="Such as Alex Morgan" value={S.senderNames?.[a.id] ?? ''} onchange={(e) => { app.settings.senderNames = { ...(S.senderNames ?? {}), [a.id]: (e.target as HTMLInputElement).value.trim() }; changed(); }} /></div></div>
+      {:else}<p class="sintro">Add a mailbox under Accounts to set your name.</p>{/each}
     </div>
     <div class="sgroup"><h3>Signatures</h3>
       {#each app.accounts.filter((a) => a.mail) as a (a.id)}<div class="srow"><div class="tx"><b>{a.name}</b><span>{a.user}</span></div><div class="ctl"><textarea class="ssig" rows="2" aria-label="Signature for {a.name}" placeholder="No signature" value={S.sigs[a.id] ?? ''} onchange={(e) => { app.settings.sigs = { ...S.sigs, [a.id]: (e.target as HTMLTextAreaElement).value }; changed(); }}></textarea></div></div>
@@ -461,7 +466,7 @@
     <div class="sgroup"><h3>Where it can help</h3>
       <div class="srow"><div class="tx"><b>Spaces</b><span>AI only sees mail and events from the spaces ticked here.</span></div><div class="ctl"><div class="aispaces">{#each app.spaces as sp (sp.id)}<label><input type="checkbox" checked={S.aiSpaces[sp.id] !== false} onchange={(e) => { app.settings.aiSpaces = { ...S.aiSpaces, [sp.id]: (e.target as HTMLInputElement).checked }; changed(); }} /><span class="dot sp-{sp.id}"></span>{sp.name}</label>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Suggest as I write<Help about="Suggest as I write" text={HELP.aiSuggest} /></b><span>Without a click: the next few words in gray while you write an email (Tab takes them), reply ideas under an email you open, and what needs you in the inbox. Each kind shows what it sends once first when Show what will be sent is on.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiSuggest} onchange={changed} aria-label="Suggest as I write" /></div></div>
-      <div class="srow"><div class="tx"><b>Show what will be sent</b><span>The first time each kind of request runs, see exactly what leaves your PC.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiPreview} onchange={changed} aria-label="Show what will be sent" /></div></div>
+      <div class="srow"><div class="tx"><b>Show what will be sent</b><span>The first time each kind of request runs, see exactly what leaves your PC. Off sends every AI request directly.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiPreview} onchange={changed} aria-label="Show what will be sent" /></div></div>
     </div>
     <div class="sgroup"><h3>Local MCP server</h3>
       <div class="srow"><div class="tx"><b>Local MCP server<Help about="Local MCP server" text={HELP.mcp} /></b><span>Lets AI apps on this PC, such as Claude Desktop, read your agenda and tasks through <code>timestack mcp</code>. Read-only, and only the spaces ticked above.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.mcpOn} onchange={changed} aria-label="Local MCP server" /></div></div>
