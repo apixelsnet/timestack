@@ -87,6 +87,11 @@ Code: the `Dialogs` mount in `ui/src/App.svelte`. Opening a dialog during the la
 Verified: e2e 68 pass, and 136 of 136 with each test run twice; `npm run check`.
 Not verified: in the exe on this PC.
 
+## Result (2026-11-27) — clicks outside a dialog
+Code: the scrims of `ui/src/components/Dialogs.svelte` and `EventEditor.svelte`. As with a Windows 11 content dialog, a click outside a dialog with fields (Add a mailbox, CalDAV, calendar link, habit, countdown, Addresses, the event editor) does nothing; Cancel or Esc closes it. Dialogs with nothing to lose (the account choices, the repeating-event delete question), the command palette and the update offer still close on a click outside.
+Verified: e2e on the sample.
+Not verified: in the exe on this PC.
+
 ## Result (2026-11-26) — progress components
 Code: Insights and Today styles (`ui/src/views/Insights.svelte`, the "progress" block of `ui/src/styles/app.css`).
 - Milestone: an 8 px-corner row with a 40 px medal square; earned medals are solid accent with the on-accent icon, the next one is `--sunken` with a dashed `--line-strong` border and muted icon. No pills.

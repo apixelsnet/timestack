@@ -129,6 +129,17 @@ test('a mailbox can be added', async ({ app }) => {
   await expect(app.locator('.acct-row', { hasText: 'me@fastmail.example' })).toContainText('Mailbox (IMAP)');
 });
 
+test('a click outside Add a mailbox keeps what was typed', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByRole('button', { name: 'Add account' }).click();
+  await app.getByRole('button', { name: /Any other mailbox/ }).click();
+  await app.locator('#m-addr').fill('me@fastmail.example');
+  await app.locator('.scrim').click({ position: { x: 8, y: 8 } });
+  await expect(app.locator('#m-addr')).toHaveValue('me@fastmail.example');
+  await app.keyboard.press('Escape');
+  await expect(app.locator('.modal')).toHaveCount(0);
+});
+
 test('an address on your own domain signs in with another name', async ({ app }) => {
   await settings(app, 'Accounts');
   await app.getByRole('button', { name: 'Add account' }).click();

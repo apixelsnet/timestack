@@ -100,6 +100,11 @@ async fn login<T: AsyncRead + AsyncWrite + Unpin + Debug + Send>(stream: T, user
     let mut client = async_imap::Client::new(stream);
     let _greeting = client.read_response().await?;
     client.login(user, password).await.map_err(|(e, _)| {
+        // A NO to LOGIN is a refused user name or password (RFC 3501
+        // 6.2.3), whatever words the server uses for it.
+        if matches!(e, async_imap::error::Error::No(_)) {
+            return MailError::Auth;
+        }
         let text = e.to_string();
         let lower = text.to_lowercase();
         if lower.contains("auth") || lower.contains("login") || lower.contains("credentials") {

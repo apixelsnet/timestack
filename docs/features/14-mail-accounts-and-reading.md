@@ -69,3 +69,11 @@ Code: migration 4 in `crates/timestack-store/src/schema.rs`; `sync_folder` in `c
 
 Verified: query plans in the store tests; the remote build.
 Not verified: a real mailbox syncing with the new build on this PC.
+
+## Result (2026-11-27) — refused passwords and clicks outside
+Code: `login` in `crates/timestack-mail/src/imap.rs`; the scrim of `ui/src/components/Dialogs.svelte`.
+- Any NO answer to LOGIN is a refused user name or password (RFC 3501 6.2.3) and shows `MailError::Auth`'s text. Fastmail's "Incorrect username, password or access token." matched none of the words looked for, so the raw `no response: code: None, info: Some(...)` reached the dialog.
+- A click outside Add a mailbox no longer closes it and clears the form; Cancel or Esc does.
+
+Verified: e2e on the sample (a click outside keeps the typed address; Esc closes); the remote build.
+Not verified: a refused password against Fastmail with the new build on this PC.
