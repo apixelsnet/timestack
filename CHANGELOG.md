@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Conversations on one page**: an email opens with the rest of its conversation, oldest first, as in Gmail and Outlook. Earlier and later emails are rows that open in place with Reply and Forward; **Expand all** opens them all, and a long conversation shows its first email, "N more emails" and the latest ones. In replies, the email they quote is hidden behind **Show quoted text**.
 - **See at a glance what works**: Settings shows a status mark, an icon and a word in green, yellow or red, wherever something can work or not. **Check connection** in Settings › AI shows **Connected** in green, **Checking…** in yellow or **Not connected** in red with the reason, and says when the provider, address, model or key changed since the last check. **Accounts** has a Status row and a mark on every account (**Connected**, **Syncing…**, **Problem** with the server's reason in red). **Back up now** shows **Backed up**, **Overdue**, **Not set up** or **Failed**; **Check for updates** shows **Up to date**, **Update available** or **Check failed**; **Encryption** uses the same mark. While an account or the AI connection does not work, a red mark appears beside that page in Settings and on the Settings button.
 - **More AI help, where you already are** (when AI features is on; nothing changes without your click):
   - **Rewrite**: select text in an email and choose **Shorter**, **More formal**, **Friendlier** or **Fix spelling**, or type how to change it. Ctrl+Z puts it back.
@@ -44,6 +45,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Navigation**: the selected section and Settings page get a Windows 11 accent pill that grows in and an accent icon; icons move a little on hover (the gear turns, the bell rings, the Insights bars rise) and not at all with Reduce motion. The Settings gear is redrawn evenly, and the keyboard and sliders icons are centered.
 
 ### Fixed
+- **Reply ideas and Draft reply answer the right email**: under a short reply such as "Acknowledged.", they no longer answer the letter you sent ("Yes, I can help with the test."). What AI gets now marks the email to answer apart from your own earlier emails.
 - **Importing a settings file** (first-start setup and Settings › Backup and restore) no longer loses the imported settings, such as the theme, to a change that was still waiting to be saved.
 - **Show** after adding a repeating event opens its details.
 - **Security**: a calendar link, CalDAV server or AI server that sends an endless answer can no longer fill TimeStack's memory: answers are read up to a limit (32 MB for calendars) and cut off beyond it. An update file is cut off at its limit while downloading instead of after.

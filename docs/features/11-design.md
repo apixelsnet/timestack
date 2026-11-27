@@ -129,3 +129,12 @@ Code: `ui/src/components/Status.svelte`, `ui/src/lib/health.ts`, `stOk`, `stWait
 
 Verified: e2e on the sample (`ui/e2e/status.spec.ts`: every AI state, a check that no longer counts after the key or model changes, an account problem with its reason and the marks on Settings, backup, update and encryption marks); screenshots in Chromium, light and dark; `npm run check`.
 Not verified: the Windows build.
+
+## Result (2026-11-27) — conversation rows
+Code: "Conversations" in `ui/src/styles/app.css`; `ui/src/components/MailFrame.svelte`.
+- A conversation row (`.tcard`) is an 8 px-corner `--surface` card with a 1 px `--line` border: a 26 px avatar in the account's space color, the sender (or You) in 600 weight, the start of the text muted with an ellipsis, and the day in `--faint`. Open, a `--line` rule separates the header from the email; Reply and Forward are small ghost buttons under it.
+- "N more emails" (`.convo-more`) is an 8 px-corner row with a 1 px dashed `--line-strong` border and accent 600 text, centered. "N emails in this conversation" is muted 12.5 px with a ghost Expand all / Collapse all button.
+- Show quoted text (`.quotebtn`) is a 4 px-corner bordered 12 px button with a bold "•••", left-aligned under the email.
+- Rows, "more" and the quote button have the usual hover (`--sunken`) and pressed (`--line`) colors. Solid colors only.
+
+Verified: screenshots in Chromium on the sample, light and dark.

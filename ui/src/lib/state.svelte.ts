@@ -626,7 +626,8 @@ const quote = (m: Message, body: MailBody | null) =>
 /** Every address an account sends from: its own, then the others. */
 export const addressesOf = (a: Account) => [a.user, ...(a.aliases ?? [])];
 
-export function replyTo(m: Message, mode: 'reply' | 'replyall' | 'forward') {
+/** `body` is the email's own, for the quote: by default the open email's. */
+export function replyTo(m: Message, mode: 'reply' | 'replyall' | 'forward', body: MailBody | null = app.mail.body) {
   const acc = app.accounts.find((a) => a.id === m.account);
   const mine = (acc ? addressesOf(acc) : []).map((a) => a.toLowerCase());
   const isMine = (a: string) => mine.includes(a.toLowerCase());
@@ -642,7 +643,7 @@ export function replyTo(m: Message, mode: 'reply' | 'replyall' | 'forward') {
     subject,
     inReplyTo: mode === 'forward' ? '' : m.messageId,
     title: mode === 'forward' ? 'Forward' : 'Reply',
-    html: quote(m, app.mail.body),
+    html: quote(m, body),
   });
 }
 

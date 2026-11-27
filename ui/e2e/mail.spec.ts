@@ -14,12 +14,50 @@ test('inbox, stacks, counts and reading', async ({ app }) => {
   await expect(app.locator('.mread h2')).toHaveText('Lunch on Friday?');
   await expect(lunch).not.toHaveClass(/unread/);
   await expect(app.locator('.paper iframe')).toBeVisible();
-  await expect(app.locator('.thread-old', { hasText: 'Sam, lunch next week?' })).toBeVisible();
-  // The earlier email is in Sent, not in this list: it still opens, and the thread leads back.
-  await app.locator('.thread-old', { hasText: 'Sam, lunch next week?' }).click();
-  await expect(app.locator('.mread h2')).toHaveText('Lunch next week');
-  await app.locator('.thread-old', { hasText: 'Are you free for lunch' }).click();
+  // The earlier email, in Sent and not in this list, is part of the conversation and opens in place.
+  const earlier = app.locator('.tcard');
+  await expect(earlier).toHaveCount(1);
+  await expect(earlier.locator('.tcard-head')).toContainText('YouSam, lunch next week?');
+  await earlier.locator('.tcard-head').click();
+  await expect(earlier.locator('.tcard-head')).toHaveAttribute('aria-expanded', 'true');
+  await expect(earlier.frameLocator('iframe').locator('body')).toContainText('Sam, lunch next week? Ana');
   await expect(app.locator('.mread h2')).toHaveText('Lunch on Friday?');
+  await earlier.locator('.tcard-head').click();
+  await expect(earlier.locator('iframe')).toHaveCount(0);
+});
+
+test('a long conversation shows on one page: the first email, how many more, the latest in full, quotes folded', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'Archive' }).click();
+  await app.locator('.msg', { hasText: 'Booked for March 12' }).click();
+  await expect(app.locator('.convo-bar')).toContainText('6 emails in this conversation');
+  // First email, "2 more emails", then the two before the open one.
+  await expect(app.locator('.tcard')).toHaveCount(3);
+  await expect(app.locator('.tcard').first()).toContainText('can you look for a venue');
+  await expect(app.locator('.convo-more')).toHaveText('2 more emails');
+  // The open email shows its own words; the email it quotes waits behind Show quoted text.
+  const body = app.locator('.convo-cur .paper iframe').contentFrame().locator('body');
+  await expect(body).toContainText('Booked for March 12 and 13.');
+  await expect(body.locator('.gmail_quote_container')).toBeHidden();
+  await app.getByRole('button', { name: 'Show quoted text' }).click();
+  await expect(body.locator('.gmail_quote_container')).toBeVisible();
+  await expect(body).toContainText('Great, please book those days.');
+  await app.getByRole('button', { name: 'Hide quoted text' }).click();
+  await expect(body.locator('.gmail_quote_container')).toBeHidden();
+
+  await app.locator('.convo-more').click();
+  await expect(app.locator('.tcard')).toHaveCount(5);
+  await app.getByRole('button', { name: 'Expand all' }).click();
+  await expect(app.locator('.tcard-head[aria-expanded="true"]')).toHaveCount(5);
+  const second = app.locator('.tcard').nth(1);
+  await expect(second.frameLocator('iframe').locator('body')).toContainText('Lakeside Lodge or the Harbor Center');
+  await expect(second.frameLocator('iframe').locator('.gmail_quote_container')).toBeHidden();
+  // Reply from an earlier email quotes that email.
+  await second.getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(app.locator('.compose')).toBeVisible();
+  await app.locator('.compose').getByRole('button', { name: 'Close' }).click();
+  await app.getByRole('button', { name: 'Collapse all' }).click();
+  await expect(app.locator('.tcard-head[aria-expanded="true"]')).toHaveCount(0);
 });
 
 test('archive with undo, star, pin and mute', async ({ app }) => {

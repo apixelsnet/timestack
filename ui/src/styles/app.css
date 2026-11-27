@@ -333,13 +333,28 @@ button{cursor:pointer}
 .banner.warn{--c:var(--danger)}
 .banner.assist{--c:var(--accent); background:var(--surface)}
 .banner.assist .ic{background:var(--accent)}
-.thread-old{border:1px solid var(--line); border-radius:4px; background:var(--surface); padding:9px 12px; font-size:12.5px; display:flex; gap:10px; align-items:baseline; text-align:left; width:100%}
-.thread-old b{white-space:nowrap}
-.thread-old span{color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1}
-.thread-old.open{flex-direction:column; align-items:stretch}
-.thread-old.open span{white-space:normal}
 .paper{border-radius:8px; overflow:hidden; border:1px solid var(--line); background:#FFFFFF; min-height:320px; display:flex}
 .paper iframe{border:0; width:100%; min-height:420px; flex:1; background:#FFFFFF}
+/* Conversations (docs/features/14-mail-accounts-and-reading.md): every email of the thread, oldest first; the open one in full. */
+.convo-bar{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--muted)}
+.convo-bar span{flex:1}
+.convo-cur{display:contents}
+.tcard{border:1px solid var(--line); border-radius:8px; background:var(--surface); display:flex; flex-direction:column; overflow:hidden; flex:none}
+.convo-bar,.convo-more,.quotebtn,.convo-cur .paper{flex:none}
+.tcard-head{border:0; background:transparent; padding:8px 12px; font-size:12.5px; display:flex; gap:10px; align-items:center; text-align:left; width:100%}
+.tcard-head .av{width:26px; height:26px; font-size:10.5px; flex:none}
+.tcard-head b{white-space:nowrap; font-weight:600}
+.tcard-head .tsnip{color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0}
+.tcard-head small{color:var(--faint); white-space:nowrap; font-size:12px}
+.tcard.open .tcard-head{border-bottom:1px solid var(--line)}
+.tcard .paper{border:0; border-radius:0}
+.paper.short{min-height:0}
+.paper.short iframe{min-height:0}
+.tcard .quotebtn{margin:0 12px 8px}
+.tcard-acts{display:flex; gap:4px; padding:4px 8px 8px}
+.convo-more{border:1px dashed var(--line-strong); border-radius:8px; background:transparent; padding:7px 12px; font-size:12.5px; color:var(--accent); font-weight:600; text-align:center}
+.quotebtn{align-self:flex-start; border:1px solid var(--line); background:var(--surface); border-radius:4px; padding:2px 10px; font-size:12px; color:var(--muted); display:inline-flex; gap:8px; align-items:center}
+.quotebtn span{letter-spacing:1px; font-weight:700}
 .imgbar{display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--muted); background:var(--sunken); border-radius:4px; padding:8px 12px}
 .atts{display:flex; gap:8px; flex-wrap:wrap}
 .att{display:inline-flex; gap:8px; align-items:center; border:1px solid var(--line); border-radius:4px; padding:7px 10px; background:var(--surface); font-size:12.5px; font-weight:600}
@@ -794,7 +809,7 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
   .cal .box svg{transition:opacity var(--t-fast) linear, transform var(--t-normal) var(--ease-in)}
   .cal input:not(:checked)+.box svg{transform:scale(.5)}
   /* hover and press colors change quickly instead of snapping */
-  :is(.btn,.seg button,.chip,.spc,.fold,.lens,.msg,.ci,.tl-card,.task,.menu button,.ag-it,.mc,.dh,.cal,.cal .box,.syncst,.cmdbtn,.ctools button,.thread-old,.att,.freeblk,.collapse-btn,.toast button,.task .box,.hbox,.search,.qreply,.cf,.sinput,.sname,.ssig){transition-property:background-color,border-color,color,box-shadow; transition-duration:var(--t-fast); transition-timing-function:linear}
+  :is(.btn,.seg button,.chip,.spc,.fold,.lens,.msg,.ci,.tl-card,.task,.menu button,.ag-it,.mc,.dh,.cal,.cal .box,.syncst,.cmdbtn,.ctools button,.tcard-head,.convo-more,.quotebtn,.att,.freeblk,.collapse-btn,.toast button,.task .box,.hbox,.search,.qreply,.cf,.sinput,.sname,.ssig){transition-property:background-color,border-color,color,box-shadow; transition-duration:var(--t-fast); transition-timing-function:linear}
 }
 @keyframes view-in{from{opacity:0; transform:translateY(12px)}}
 @keyframes fade-in{from{opacity:0}}
@@ -837,8 +852,8 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .chip:active{background:var(--line)}
 :is(.fold,.lens,.ci,.task,.menu button,.snav button,.ag-it,.mc,.dh,.cal,.syncst,.ctools button,.tl-card,.msg):active{background:var(--line)}
 .nav:active{background:var(--line)}
-.thread-old:hover,.att:hover,.collapse-btn:hover{background:var(--sunken)}
-.thread-old:active,.att:active,.collapse-btn:active{background:var(--line)}
+.att:hover,.collapse-btn:hover,.tcard-head:hover,.convo-more:hover,.quotebtn:hover{background:var(--sunken)}
+.att:active,.collapse-btn:active,.tcard-head:active,.convo-more:active,.quotebtn:active{background:var(--line)}
 .cmdbtn:active{background:var(--sunken)}
 .toast button:hover{background:color-mix(in srgb, var(--on-ink) 12%, transparent)}
 .ev:active:not(.busy){filter:brightness(.94)}

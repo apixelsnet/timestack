@@ -9,6 +9,7 @@
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 use timestack_ai::{Ai, Found, Provider};
+use timestack_core::mail::{Contact, Message, split_quote};
 use timestack_core::{Id, Item};
 use timestack_store::Store;
 
@@ -64,47 +65,90 @@ pub async fn check(app: &AppHandle) -> Result<String, String> {
     client(app)?.check().await.map_err(said)
 }
 
-/// The text of an email's thread that would be sent, oldest first.
+/// The text of an email's thread that would be sent: the earlier emails for
+/// context, oldest first, then the email to answer on its own between
+/// markers, so a model never takes the person's own emails for ones to
+/// answer. The email to answer is the latest one someone else wrote. The
+/// person is the mailbox the email is in, whatever other accounts are added:
+/// an email from another of their own addresses counts as someone else's.
 pub fn thread_text(s: &Store, id: &Id, settings: &Value) -> Result<String, String> {
     let m = s.message(id).map_err(|e| e.to_string())?.ok_or_else(|| "That email is gone.".to_owned())?;
-    let space = s
-        .accounts()
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .find(|a| a.id == m.account)
-        .and_then(|a| a.space)
-        .map(|s| s.as_str().to_owned());
-    if !allowed(settings, space.as_deref()) {
+    let accounts = s.accounts().map_err(|e| e.to_string())?;
+    let account = accounts.iter().find(|a| a.id == m.account);
+    if !allowed(settings, account.and_then(|a| a.space.as_ref()).map(|s| s.as_str())) {
         return Err("AI is turned off for this email's space in Settings › AI.".to_owned());
     }
-    let accounts = s.accounts().map_err(|e| e.to_string())?;
-    let mine = |address: &str| accounts.iter().any(|a| a.sends_from(address));
-    let mut out = String::new();
-    for (i, t) in s.thread(&m.thread).map_err(|e| e.to_string())?.iter().enumerate() {
-        let body = s.message_body(&t.id).map_err(|e| e.to_string())?.map(|(_, text)| text).unwrap_or_default();
-        let when = jiff::Timestamp::from_millisecond(t.date).map(|d| d.to_string()).unwrap_or_default();
-        let you = if mine(&t.from.address) { " (you)" } else { "" };
-        // What each email adds; the quoted earlier email is kept only on the
-        // first one, as context, since the later ones repeat what is above.
-        let (own, quoted) = timestack_core::mail::split_quote(body.trim());
+    let mine = |address: &str| account.is_some_and(|a| a.sends_from(address));
+    let thread = s.thread(&m.thread).map_err(|e| e.to_string())?;
+    if thread.is_empty() {
+        return Ok(format!("Subject: {}\n\n{}", m.subject, m.snippet));
+    }
+    let target = thread.iter().rposition(|t| !mine(&t.from.address)).unwrap_or(thread.len() - 1);
+    let text = |t: &Message| -> Result<String, String> {
+        Ok(s.message_body(&t.id).map_err(|e| e.to_string())?.map(|(_, text)| text).unwrap_or_default())
+    };
+    let when = |t: &Message| jiff::Timestamp::from_millisecond(t.date).map(|d| d.to_string()).unwrap_or_default();
+    let names = |t: &Message| t.to.iter().map(Contact::label).collect::<Vec<_>>().join(", ");
+    let head = |t: &Message| {
+        if mine(&t.from.address) {
+            format!("[Written by the person, to {}, {}]", names(t), when(t))
+        } else {
+            format!("[From {} <{}>, to the person, {}]", t.from.label(), t.from.address, when(t))
+        }
+    };
+    // Each email's own words; the email the first one quotes is kept as
+    // context, since the later ones only repeat what is above them.
+    let mut earlier = Vec::new();
+    for (i, t) in thread[..target].iter().enumerate() {
+        let body = text(t)?;
+        let (own, quoted) = split_quote(body.trim());
         let quoted = if i == 0 && !quoted.is_empty() {
-            format!("\n\n[Quoted in it, an earlier email, for context only:]\n{}", first_chars(quoted, 4_000))
+            format!("\n\n[It quotes an earlier email, for context only:]\n{}", first_chars(quoted, 2_000))
         } else {
             String::new()
         };
+        earlier.push(format!("{}\nSubject: {}\n\n{}{quoted}\n\n---\n\n", head(t), t.subject, first_chars(own, 3_000)));
+    }
+    // At most about 8,000 characters of earlier emails, the newest kept.
+    while earlier.len() > 1 && earlier.iter().map(|e| e.chars().count()).sum::<usize>() > 8_000 {
+        earlier.remove(0);
+    }
+    let mut out = String::new();
+    if let Some(a) = account {
+        out.push_str(&format!("The person: {}.\n\n", a.user));
+    }
+    if !earlier.is_empty() {
+        out.push_str("Earlier emails, oldest first, for context only:\n\n");
+        out.push_str(&earlier.concat());
+    }
+    let t = &thread[target];
+    let body = text(t)?;
+    let (own, quoted) = split_quote(body.trim());
+    let from = if mine(&t.from.address) {
+        format!("From: the person, to {}, {}", names(t), when(t))
+    } else {
+        format!("From: {} <{}>, to the person, {}", t.from.label(), t.from.address, when(t))
+    };
+    out.push_str(&format!(
+        "=== The email to answer ===\n{from}\nSubject: {}\n\n{}\n=== End ===\n",
+        t.subject,
+        first_chars(own, 4_000)
+    ));
+    if target == 0 && !quoted.is_empty() {
         out.push_str(&format!(
-            "From: {} <{}>{you}\nDate: {when}\nSubject: {}\n\n{own}{quoted}\n\n---\n\n",
-            t.from.label(),
-            t.from.address,
-            t.subject,
+            "\nThe email to answer quotes an earlier email, for context only:\n{}\n",
+            first_chars(quoted, 2_000)
         ));
     }
-    if out.is_empty() {
-        out = format!("Subject: {}\n\n{}", m.subject, m.snippet);
+    let later = &thread[target + 1..];
+    if !later.is_empty() {
+        out.push_str("\nThe person's later emails, for context only:\n\n");
+        for t in later {
+            let body = text(t)?;
+            out.push_str(&format!("{}\n\n{}\n\n", head(t), first_chars(split_quote(body.trim()).0, 1_000)));
+        }
     }
-    // At most about 12,000 characters, the newest kept.
-    let chars: Vec<char> = out.chars().collect();
-    Ok(chars[chars.len().saturating_sub(12_000)..].iter().collect())
+    Ok(out)
 }
 
 /// The items between two days of the spaces AI may see, without busy holds.
@@ -438,5 +482,84 @@ mod tests {
             "not for a space AI may not see"
         );
         assert_eq!((last_chars("abcdé", 2), first_chars("éabc", 2), last_chars("ab", 5)), ("dé", "éa", "ab"), "by characters");
+    }
+
+    #[test]
+    fn the_thread_marks_the_email_to_answer_apart_from_the_persons_own() {
+        let mut s = Store::open_in_memory().unwrap();
+        let acct = |id: &str, user: &str| timestack_core::Account {
+            id: Id::from_string(id),
+            kind: timestack_core::AccountKind::Imap,
+            name: id.into(),
+            url: String::new(),
+            user: user.into(),
+            space: None,
+            synced: 0,
+            error: None,
+            mail: true,
+            smtp: String::new(),
+            login: String::new(),
+            aliases: Vec::new(),
+        };
+        s.put_account(&acct("work", "pixels@example.net")).unwrap();
+        // Another of the person's own mailboxes, also in TimeStack: its email counts as someone else's here.
+        s.put_account(&acct("home", "lance@example.com")).unwrap();
+        let contact = |name: &str, address: &str| Contact { name: name.into(), address: address.into() };
+        let msg = |id: &str, folder: &str, from: Contact, to: Contact, subject: &str, date: i64| Message {
+            id: Id::from_string(id),
+            account: Id::from_string("work"),
+            folder: folder.into(),
+            remote: format!("{folder}\n{id}"),
+            thread: "letter".into(),
+            message_id: format!("{id}@example.net"),
+            from,
+            to: vec![to],
+            cc: vec![],
+            subject: subject.into(),
+            snippet: String::new(),
+            date,
+            unread: false,
+            starred: false,
+            pinned: false,
+            muted: false,
+            stack: timestack_core::mail::Stack::People,
+            screened: false,
+            snoozed: None,
+            tasked: false,
+            attachments: vec![],
+            unsubscribe: None,
+            images: false,
+            suggestion: None,
+            needs_reply: false,
+            in_reply_to: String::new(),
+        };
+        let me = contact("", "pixels@example.net");
+        let lance = contact("Lance", "lance@example.com");
+        s.put_message(
+            &msg("1", "sent", me.clone(), lance.clone(), "Test letter", 1_000),
+            "",
+            "Dear Sir, I request your help testing the feature.\n\nRegards,",
+            None,
+        )
+        .unwrap();
+        s.put_message(
+            &msg("2", "inbox", lance, me, "Re: Test letter", 2_000),
+            "",
+            "Acknowledged.\n\nOn Fri, Nov 27, 2026 at 3:27 PM <pixels@example.net> wrote:\n\n> Dear Sir, I request your help testing the feature.",
+            None,
+        )
+        .unwrap();
+        let t = thread_text(&s, &Id::from_string("2"), &serde_json::json!({})).unwrap();
+        assert!(t.starts_with("The person: pixels@example.net.\n\nEarlier emails, oldest first, for context only:"), "{t}");
+        assert!(t.contains("[Written by the person, to Lance, ") && t.contains("Dear Sir, I request your help"), "{t}");
+        assert!(
+            t.contains("=== The email to answer ===\nFrom: Lance <lance@example.com>, to the person, ")
+                && t.contains("Subject: Re: Test letter\n\nAcknowledged.\n=== End ===\n"),
+            "{t}"
+        );
+        assert_eq!(t.matches("Dear Sir").count(), 1, "the quote of the person's letter is left out: {t}");
+        // Opened from the person's own letter, the email to answer is still Lance's.
+        let from_letter = thread_text(&s, &Id::from_string("1"), &serde_json::json!({})).unwrap();
+        assert_eq!(from_letter, t);
     }
 }

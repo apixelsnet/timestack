@@ -84,3 +84,14 @@ Code: `openMail` and `app.mail.open` in `ui/src/lib/state.svelte.ts`; `sel` in `
 
 Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: the sent email opens from the inbox thread and leads back); the remote build.
 Not verified: the release exe on this PC.
+
+## Result (2026-11-27) — conversations on one page
+Code: `convo`, `rows`, `toggleCard`, `expandAll` in `ui/src/views/Mail.svelte`; `ui/src/components/MailFrame.svelte` (the sandboxed frame, `quoteAt`, `quoteNodes`); `replyTo(m, mode, body)` in `ui/src/lib/state.svelte.ts`; the Venue for the team offsite thread in `ui/src/lib/backend/sample-mail.ts`.
+- The reader shows the whole conversation, oldest first, as Gmail and Outlook do: every email of the thread, whichever folder it is in and whether or not the other addresses are accounts in TimeStack. The email opened is shown in full; the others are rows (sender, or You, the start of the text, the day) that open in place with their text, Reply and Forward, and close again. Clicking one no longer moves to it.
+- "N emails in this conversation" with **Expand all** and **Collapse all** sits under the subject. With more than four emails before the open one, the first shows, then "N more emails", then the two before it.
+- In every email after the first, the email it quotes is hidden behind **Show quoted text** (and Hide quoted text): Gmail, Apple Mail, Thunderbird, Outlook and Yahoo quotes, TimeStack's own `On … wrote:` quote, and `>` lines in plain-text email. An email that is only a quote is shown whole.
+- Frames are as tall as their text (measured at zero height, again when images load); in a conversation the open email's frame starts at 120 px instead of 240 px.
+- Reply or Forward from an earlier email quotes that email, not the one open.
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: an email in Sent opens in place from the inbox; a six-email conversation in Archive shows 2 more emails, folds and shows the quote, expands and collapses all, replies from an earlier email); screenshots in Chromium, light and dark; `npm run check`.
+Not verified: Outlook and Yahoo quote folding with real email; the Windows build.

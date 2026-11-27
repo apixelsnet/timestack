@@ -4,7 +4,8 @@
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
-  import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, Message, OutboxItem } from '../lib/types';
+  import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem } from '../lib/types';
+  import MailFrame from '../components/MailFrame.svelte';
   import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 18-screener, 19-attachments
@@ -52,26 +53,35 @@
   const size = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
   const ext = (n: string) => (n.split('.').pop() ?? '').toUpperCase().slice(0, 4);
 
-  // the reader: a sandboxed frame; remote images only when shown
-  const doc = $derived.by(() => {
-    if (!sel || !app.mail.body) return '';
-    const showImages = !app.settings.blockImages || app.mail.images.includes(sel.id);
-    const img = showImages ? 'data: cid: https: http:' : 'data: cid:';
-    const body = app.mail.body.html || `<div style="white-space:pre-wrap">${app.mail.body.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`;
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src ${img}; font-src data:"><base target="_blank"><style>body{font:14px/1.6 "Segoe UI",Arial,sans-serif;color:#24232a;margin:22px;background:#fff;word-wrap:break-word}a{color:#2f5bd8}img{max-width:100%;height:auto}blockquote{color:#555}</style></head><body>${body}</body></html>`;
+  // The reader shows the whole conversation (docs/features/14-mail-accounts-and-reading.md): every email of the
+  // thread on one page, oldest first; the open one in full, the others as rows that open in place, as Gmail does.
+  const convo = $derived(sel ? (app.mail.body ? [...app.mail.body.thread.filter((t) => t.id !== sel.id), sel].sort((x, y) => x.date - y.date) : [sel]) : []);
+  let opened = $state<string[]>([]);
+  let showAll = $state(false);
+  let bodies = $state<Record<string, MailBody | null>>({});
+  $effect(() => { void app.mail.sel; untrack(() => { opened = []; showAll = false; }); });
+  type Row = { more: number; m?: undefined } | { m: Message; more?: undefined };
+  // A long conversation shows its first email, how many more, and the two before the open one, until expanded.
+  const rows = $derived.by((): Row[] => {
+    const i = convo.findIndex((x) => x.id === sel?.id);
+    const all: Row[] = convo.map((m) => ({ m }));
+    if (showAll || i <= 4) return all;
+    return [all[0], { more: i - 3 }, ...all.slice(i - 2)];
   });
-  let frame = $state<HTMLIFrameElement>();
-  function frameLoaded() {
-    const d = frame?.contentDocument;
-    if (!d) return;
-    if (frame) frame.style.height = `${Math.max(240, d.documentElement.scrollHeight + 8)}px`;
-    d.addEventListener('click', (e) => {
-      const a = (e.target as HTMLElement).closest('a');
-      if (!a) return;
-      e.preventDefault();
-      const href = a.getAttribute('href') ?? '';
-      if (/^(https?:|mailto:)/i.test(href)) backend.openUrl(href).catch(fail);
-    });
+  const allOpen = $derived(convo.length > 1 && convo.every((x) => x.id === sel?.id || opened.includes(x.id)));
+  const mine = (t: Message) => { const a = acct(t.account); return t.folder === 'sent' || t.folder === 'drafts' || (!!a && [a.user, ...(a.aliases ?? [])].some((x) => x.toLowerCase() === t.from.address.toLowerCase())); };
+  const images = (id: string) => !app.settings.blockImages || app.mail.images.includes(id);
+  async function bodyOf(id: string) { if (!(id in bodies)) bodies[id] = await backend.mailBody(id).catch((e) => { fail(e); return null; }); }
+  function toggleCard(t: Message) {
+    if (opened.includes(t.id)) { opened = opened.filter((x) => x !== t.id); return; }
+    opened = [...opened, t.id];
+    void bodyOf(t.id);
+  }
+  function expandAll() {
+    showAll = true;
+    const others = convo.filter((x) => x.id !== sel?.id);
+    opened = others.map((x) => x.id);
+    for (const x of others) void bodyOf(x.id);
   }
 
   const SNOOZE: [string, () => Date][] = [
@@ -343,34 +353,51 @@
       </div>
       {#key m.id}<div class="mread-scroll enter">
         <h2>{m.subject}</h2>
-        <div class="mhead {a?.space ? 'sp-' + a.space : ''}"><span class="av">{initials(out ? 'You' : (m.from.name || m.from.address))}</span><div class="who"><b>{m.from.name || m.from.address}</b> <span style="color:var(--faint);font-size:12px">&lt;{m.from.address}&gt;</span><div>To {m.to.map((c) => c.name || c.address).join(', ')}{m.cc.length ? ' · Cc ' + m.cc.map((c) => c.name || c.address).join(', ') : ''} · {a?.name}</div></div><span class="tm">{new Date(m.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div>
-        {#if m.screened}
-          <div class="banner" style="--c:var(--shared)"><span class="ic"><Icon name="people" size={18} /></span><div class="tx"><b>First email from {m.from.address}</b><span>Allow them and their email goes to your inbox from now on. Block them and it goes to Trash without a notification.</span></div><button class="btn primary sm" onclick={() => screen(m, 'allow')}>Allow</button><button class="btn sm" onclick={() => screen(m, 'block')}>Block</button></div>
-        {/if}
-        {#if aiOut && aiOut.id === m.id}
-          <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
-            {#if aiOut.text}<span class="aitext">{aiOut.text}</span>{/if}
-            {#each aiOut.found as f, i (i)}<div class="aifound"><span>{f.title} · {f.date}{f.start !== null ? ', ' + fmtT(f.start, app.settings.h12) : ''}</span><button class="btn sm" onclick={() => addFound(f)}>{f.kind === 'due' ? 'Add task' : 'Add to calendar'}</button></div>
-            {:else}{#if !aiOut.text}<span>No dates found in this email.</span>{/if}{/each}
-            <small>Written by AI. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (aiOut = null)}>×</button></div>
-        {/if}
-        {#if m.suggestion}
-          {@const s = m.suggestion}{@const match = s.uid ? app.items.find((i) => i.remote?.uid === s.uid) : undefined}{@const moved = !!match && (match.date !== s.date || match.start !== s.start)}
-          <div class="banner" style="--c:var(--{s.kind === 'due' ? 'studio' : 'free'})"><span class="ic"><Icon name={s.kind === 'due' ? 'task' : /flight/i.test(s.title) ? 'travel' : 'cal'} size={18} /></span>
-            <div class="tx"><b>{moved ? 'This invitation changed' : s.kind === 'invite' ? 'Invitation' : s.kind === 'due' ? 'Due' : 'Booking'} · {new Date(s.date + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}{match && !moved ? ' · On your calendar' : ''}</span></div>
-            {#if match && moved}<button class="btn primary sm" onclick={() => saveItem({ ...match, date: s.date, start: s.start, end: s.end }, `Moved “${s.title}” to the new time.`)}>Update the event</button>
-            {:else if match}<button class="btn sm" onclick={() => openItem(match.id)}>Show</button>
-            {:else if s.kind === 'invite'}<button class="btn primary sm" onclick={() => invite(m, 'yes')}>Accept</button><button class="btn sm" onclick={() => invite(m, 'maybe')}>Maybe</button><button class="btn ghost sm" onclick={() => invite(m, 'no')}>Decline</button>
-            {:else}<button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? 'Add task' : 'Add to calendar'}</button>{/if}</div>
-        {/if}
-        {#if app.mail.body}
-          {#each app.mail.body.thread as t (t.id)}<button class="thread-old" onclick={() => openMail(t.id)}><b>{t.from.name || t.from.address}</b><span>{t.snippet}</span><small style="color:var(--faint)">{rel(t.date)}</small></button>{/each}
-          {#if m.images && app.settings.blockImages && !app.mail.images.includes(m.id)}
-            <div class="imgbar"><Icon name="shield" size={15} /><span>Images from {m.from.name || m.from.address} are blocked, so the sender can’t tell you opened this.</span><span class="grow"></span><button class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, m.id])}>Show images</button></div>
+        {#if convo.length > 1}<div class="convo-bar"><span>{convo.length} emails in this conversation</span><button type="button" class="btn ghost sm" onclick={() => (allOpen ? (opened = []) : expandAll())}>{allOpen ? 'Collapse all' : 'Expand all'}</button></div>{/if}
+        {#each rows as r (r.m?.id ?? 'more')}
+          {#if r.more}<button type="button" class="convo-more" onclick={() => (showAll = true)}>{r.more} more {r.more === 1 ? 'email' : 'emails'}</button>
+          {:else if r.m && r.m.id !== m.id}
+            {@const t = r.m}{@const open = opened.includes(t.id)}{@const tb = bodies[t.id]}{@const who = mine(t) ? 'You' : (t.from.name || t.from.address)}
+            <div class="tcard {acct(t.account)?.space ? 'sp-' + acct(t.account)?.space : ''}" class:open>
+              <button type="button" class="tcard-head" aria-expanded={open} onclick={() => toggleCard(t)}><span class="av">{initials(who)}</span><b>{who}</b><span class="tsnip">{open ? `To ${t.to.map((c) => c.name || c.address).join(', ')}` : t.snippet}</span><small>{rel(t.date)}</small></button>
+              {#if open}
+                {#if tb}<MailFrame html={tb.html} text={tb.text} images={images(t.id)} fold={convo[0]?.id !== t.id} title="Email from {t.from.name || t.from.address}" min={60} />
+                  <div class="tcard-acts"><button type="button" class="btn ghost sm" onclick={() => replyTo(t, 'reply', tb)}><Icon name="reply" size={14} />Reply</button><button type="button" class="btn ghost sm" onclick={() => replyTo(t, 'forward', tb)}><Icon name="forward" size={14} />Forward</button></div>
+                {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i></div>{/if}
+              {/if}
+            </div>
+          {:else}
+            <div class="convo-cur">
+            <div class="mhead {a?.space ? 'sp-' + a.space : ''}"><span class="av">{initials(out ? 'You' : (m.from.name || m.from.address))}</span><div class="who"><b>{m.from.name || m.from.address}</b> <span style="color:var(--faint);font-size:12px">&lt;{m.from.address}&gt;</span><div>To {m.to.map((c) => c.name || c.address).join(', ')}{m.cc.length ? ' · Cc ' + m.cc.map((c) => c.name || c.address).join(', ') : ''} · {a?.name}</div></div><span class="tm">{new Date(m.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div>
+            {#if m.screened}
+              <div class="banner" style="--c:var(--shared)"><span class="ic"><Icon name="people" size={18} /></span><div class="tx"><b>First email from {m.from.address}</b><span>Allow them and their email goes to your inbox from now on. Block them and it goes to Trash without a notification.</span></div><button class="btn primary sm" onclick={() => screen(m, 'allow')}>Allow</button><button class="btn sm" onclick={() => screen(m, 'block')}>Block</button></div>
+            {/if}
+            {#if aiOut && aiOut.id === m.id}
+              <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
+                {#if aiOut.text}<span class="aitext">{aiOut.text}</span>{/if}
+                {#each aiOut.found as f, i (i)}<div class="aifound"><span>{f.title} · {f.date}{f.start !== null ? ', ' + fmtT(f.start, app.settings.h12) : ''}</span><button class="btn sm" onclick={() => addFound(f)}>{f.kind === 'due' ? 'Add task' : 'Add to calendar'}</button></div>
+                {:else}{#if !aiOut.text}<span>No dates found in this email.</span>{/if}{/each}
+                <small>Written by AI. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (aiOut = null)}>×</button></div>
+            {/if}
+            {#if m.suggestion}
+              {@const s = m.suggestion}{@const match = s.uid ? app.items.find((i) => i.remote?.uid === s.uid) : undefined}{@const moved = !!match && (match.date !== s.date || match.start !== s.start)}
+              <div class="banner" style="--c:var(--{s.kind === 'due' ? 'studio' : 'free'})"><span class="ic"><Icon name={s.kind === 'due' ? 'task' : /flight/i.test(s.title) ? 'travel' : 'cal'} size={18} /></span>
+                <div class="tx"><b>{moved ? 'This invitation changed' : s.kind === 'invite' ? 'Invitation' : s.kind === 'due' ? 'Due' : 'Booking'} · {new Date(s.date + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}{match && !moved ? ' · On your calendar' : ''}</span></div>
+                {#if match && moved}<button class="btn primary sm" onclick={() => saveItem({ ...match, date: s.date, start: s.start, end: s.end }, `Moved “${s.title}” to the new time.`)}>Update the event</button>
+                {:else if match}<button class="btn sm" onclick={() => openItem(match.id)}>Show</button>
+                {:else if s.kind === 'invite'}<button class="btn primary sm" onclick={() => invite(m, 'yes')}>Accept</button><button class="btn sm" onclick={() => invite(m, 'maybe')}>Maybe</button><button class="btn ghost sm" onclick={() => invite(m, 'no')}>Decline</button>
+                {:else}<button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? 'Add task' : 'Add to calendar'}</button>{/if}</div>
+            {/if}
+            {#if app.mail.body}
+              {#if m.images && app.settings.blockImages && !app.mail.images.includes(m.id)}
+                <div class="imgbar"><Icon name="shield" size={15} /><span>Images from {m.from.name || m.from.address} are blocked, so the sender can’t tell you opened this.</span><span class="grow"></span><button class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, m.id])}>Show images</button></div>
+              {/if}
+              <MailFrame html={app.mail.body.html} text={app.mail.body.text} images={images(m.id)} fold={convo[0]?.id !== m.id} title="Email from {m.from.name || m.from.address}" min={convo.length > 1 ? 120 : 240} />
+            {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i><i></i><i></i></div>{/if}
+            {#if m.attachments.length}<div class="atts">{#each m.attachments as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(m.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
+            </div>
           {/if}
-          <div class="paper"><iframe bind:this={frame} title="Email from {m.from.name || m.from.address}" sandbox="allow-same-origin" referrerpolicy="no-referrer" srcdoc={doc} onload={frameLoaded}></iframe></div>
-        {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i><i></i><i></i></div>{/if}
-        {#if m.attachments.length}<div class="atts">{#each m.attachments as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(m.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
+        {/each}
         {#if !out && app.settings.aiOn}
           <div class="aireplies" role="group" aria-label="Reply with AI">
             {#if ideas?.id === m.id}
