@@ -142,3 +142,10 @@ Code: "Conversations and the reading view" in `ui/src/styles/app.css`; the reade
 - Hover `--sunken`, pressed `--line`; the chat actions fade in 83 ms. Solid colors only.
 
 Verified: screenshots in Chromium on the sample, every view in light and dark, single email and conversation, and the designed newsletter in the dark theme.
+
+## Result (2026-11-27) — selecting emails
+Code: "Selecting emails" in `ui/src/styles/app.css`; the list in `ui/src/views/Mail.svelte`.
+- A 24 px check box in the accent color sits over the 36 px avatar; it shows on hover, on keyboard focus and while any email is picked, and the avatar hides under it. A picked row is `--sunken`.
+- The selection bar takes the place of the chips: an 18 px Select all box, "N selected" in 13/600, then 32 px ghost icon buttons (check, unread, star, archive, trash, each with a tooltip and a label for screen readers) and a small ghost Cancel. Mark all as read is a small ghost button with a check at the end of the chips.
+
+Verified: e2e on the sample.

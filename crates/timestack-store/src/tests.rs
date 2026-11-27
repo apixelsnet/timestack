@@ -20,7 +20,7 @@ fn new_database_has_default_spaces_and_local_calendar() {
     let names: Vec<String> = s.spaces().unwrap().into_iter().map(|s| s.name).collect();
     assert_eq!(names, ["Life", "Work", "Studio"], "three default spaces in order");
     assert_eq!(s.calendars().unwrap().len(), 1, "one local calendar");
-    assert_eq!(s.schema_version().unwrap(), 4, "schema 4");
+    assert_eq!(s.schema_version().unwrap(), 5, "schema 5");
     assert_eq!(s.device().len(), 26, "device ID made");
 }
 
@@ -266,7 +266,7 @@ fn hot_queries_use_their_indexes() {
     assert!(list.contains("messages_list") && !list.contains("TEMP B-TREE"), "mail page without a sort: {list}");
     let counts = plan(
         &s,
-        "SELECT folder, stack, COUNT(*) FROM messages INDEXED BY messages_unread
+        "SELECT folder, stack, COUNT(*) FROM messages m INDEXED BY messages_unread
          WHERE unread=1 AND muted=0 AND (snoozed IS NULL OR snoozed<=0) GROUP BY 1, 2",
     );
     assert!(counts.contains("messages_unread"), "unread counts from unread rows: {counts}");

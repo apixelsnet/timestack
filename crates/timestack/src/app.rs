@@ -192,6 +192,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mail_counts,
             commands::mail_body,
             commands::mail_action,
+            commands::mail_read_all,
             commands::mail_send,
             commands::mail_unsend,
             commands::mail_outbox,

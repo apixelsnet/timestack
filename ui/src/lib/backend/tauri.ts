@@ -48,6 +48,7 @@ export function tauriBackend(): Backend {
     mailCounts: (accounts) => invoke('mail_counts', { accounts }),
     mailBody: (id) => invoke('mail_body', { id }),
     mailAction: (ids, action) => invoke('mail_action', { ids, action }),
+    mailReadAll: (folder, accounts, query) => invoke('mail_read_all', { folder, accounts, query }),
     mailSend: (draft) => invoke('mail_send', { draft }),
     mailUnsend: (id) => invoke('mail_unsend', { id }),
     mailOutbox: () => invoke('mail_outbox'),

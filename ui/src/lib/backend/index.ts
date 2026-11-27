@@ -49,6 +49,8 @@ export interface Backend {
   mailCounts(accounts: string[]): Promise<Record<string, number>>;
   mailBody(id: string): Promise<MailBody>;
   mailAction(ids: string[], action: string): Promise<void>;
+  /** Marks every unread email of a list read (Mark all as read); returns how many. */
+  mailReadAll(folder: string, accounts: string[], query: string): Promise<number>;
   mailSend(draft: DraftIn): Promise<string>;
   mailUnsend(id: string): Promise<string | null>;
   mailOutbox(): Promise<OutboxItem[]>;

@@ -429,6 +429,19 @@ pub fn mail_body(state: tauri::State<'_, AppState>, id: Id) -> Res<MailBody> {
     Ok(MailBody { html, text, thread })
 }
 
+/// Marks every unread email of a list read (Mark all as read): the same lists and
+/// filters as `mail_list`, beyond the page shown. Returns how many.
+#[tauri::command]
+pub async fn mail_read_all(app: tauri::AppHandle, folder: String, accounts: Vec<String>, query: String) -> Res<usize> {
+    let q = timestack_store::MailQuery { folder, accounts, unread: true, query, limit: 10_000, ..Default::default() };
+    let ids: Vec<Id> = {
+        let state = app.state::<AppState>();
+        store(&state)?.messages(&q).map_err(msg)?.into_iter().map(|m| m.id).collect()
+    };
+    crate::mail::action(&app, &ids, "read").await?;
+    Ok(ids.len())
+}
+
 #[tauri::command]
 pub async fn mail_action(app: tauri::AppHandle, ids: Vec<Id>, action: String) -> Res<()> {
     crate::mail::action(&app, &ids, &action).await

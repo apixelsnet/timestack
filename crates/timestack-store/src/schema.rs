@@ -137,6 +137,14 @@ DROP INDEX messages_by_folder;
 CREATE INDEX messages_list ON messages(folder, pinned, date);
 CREATE INDEX messages_unread ON messages(account, folder, stack, screened, muted, snoozed) WHERE unread=1;
 ",
+    // The same email delivered more than once (one Message-ID, several copies in one
+    // mailbox) is listed once: the Message-ID gets its own indexed column, filled from
+    // each message's data.
+    r"
+ALTER TABLE messages ADD COLUMN message_id TEXT NOT NULL DEFAULT '';
+UPDATE messages SET message_id = COALESCE(json_extract(data, '$.messageId'), '');
+CREATE INDEX messages_by_mid ON messages(account, message_id) WHERE message_id<>'';
+",
 ];
 
 /// Brings the schema up to date. Returns whether the database was new.

@@ -143,7 +143,7 @@ test('snooze puts the email on the calendar and hides it', async ({ app }) => {
 test('attachments, suggestions and email to task', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.fold', { hasText: 'Attachments' }).click();
-  await expect(app.locator('.msg.file')).toHaveCount(3);
+  await expect(app.locator('.msg.file')).toHaveCount(4);
   await app.locator('.fold', { hasText: 'All inboxes' }).click();
   await app.locator('.msg', { hasText: 'Your flight to Tokyo' }).click();
   await expect(app.locator('.banner')).toContainText('Flight SH123 to Tokyo Haneda');
@@ -351,6 +351,46 @@ test('a reply quotes the email without its blocked remote images', async ({ app 
   // The quote is in the window itself, so a remote image there would load: it is left out while images are blocked.
   await expect(body.locator('img')).toHaveCount(0);
   await expect(body).toContainText('The Weekly Rust wrote:');
+});
+
+test('copies of one email show once, and an email with no text shows only its attachment', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'Archive' }).click();
+  await expect(app.locator('.msg', { hasText: 'Report domain: contoso.com' })).toHaveCount(1);
+  await app.locator('.msg', { hasText: 'Report domain: contoso.com' }).click();
+  await expect(app.locator('.convo-bar')).toHaveCount(0);
+  await expect(app.locator('.convo-msg.cur .paper')).toHaveCount(0);
+  await expect(app.locator('.convo-msg.cur .att')).toContainText('google.com!contoso.com!1795651200!1795737599.zip');
+});
+
+test('Mark all as read, and selecting emails to archive, delete or mark them', async ({ app }) => {
+  await nav(app, 'Mail');
+  await expect(app.locator('.msg.unread').first()).toBeVisible();
+  await app.getByRole('button', { name: 'Mark all as read' }).click();
+  await expect(app.locator('.toast:not([inert])').last()).toContainText(/Marked \d+ emails as read\./);
+  await expect(app.locator('.msg.unread')).toHaveCount(0);
+  await expect(app.locator('.rail .nav .badge')).toHaveCount(0);
+  await expect(app.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
+
+  const row = (text: string) => app.locator('.mrow', { hasText: text });
+  await row('Q4 numbers').locator('.mpick').check();
+  await row('Lunch on Friday?').locator('.mpick').check();
+  await expect(app.locator('.bulk-n')).toHaveText('2 selected');
+  await app.locator('.bulk').getByRole('button', { name: 'Mark unread' }).click();
+  await expect(app.locator('.msg.unread')).toHaveCount(2);
+  await expect(app.locator('.bulk')).toHaveCount(0);
+  await row('Q4 numbers').locator('.mpick').check();
+  await row('Lunch on Friday?').locator('.mpick').check();
+  await app.locator('.bulk').getByRole('button', { name: 'Archive' }).click();
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Archived 2 emails.');
+  await expect(row('Q4 numbers')).toHaveCount(0);
+  await expect(row('Lunch on Friday?')).toHaveCount(0);
+  await row('Your flight to Tokyo').locator('.mpick').check();
+  await app.keyboard.press('Escape');
+  await expect(app.locator('.bulk')).toHaveCount(0);
+  await row('Your flight to Tokyo').locator('.mpick').check();
+  await app.locator('.bulk').getByRole('button', { name: 'Delete' }).click();
+  await expect(row('Your flight to Tokyo')).toHaveCount(0);
 });
 
 test('unsubscribe archives the newsletter', async ({ app }) => {
