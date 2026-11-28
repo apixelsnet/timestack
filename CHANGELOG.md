@@ -42,7 +42,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Your name on email you send**: Settings › Mail › **Your name** sets the name shown with each mailbox's address, so email no longer comes from a bare address. The troubleshooting guide says which DNS records keep your email out of spam.
 - **Undo send can be Off**, so an email goes the moment you press Send.
 - **Every address of a mailbox** is listed under it in Mail.
-- **Black background** for OLED screens: pure black instead of dark gray whenever the dark theme shows, from Dark or from the Windows setting. *(Settings › Appearance)*
+- **Black background** for OLED screens: pure black instead of dark gray whenever the dark theme shows, from Dark or from the Windows setting. The switch is hidden while Light is chosen. *(Settings › Appearance)*
 - **See what is waiting to send**: **Sent** lists emails not sent yet first, under **Waiting to send**: sending (during the Undo time), scheduled, or not sent with the server's reason and when it tries again. **Send now** and **Edit** act on each, and other folders say when an email is not sent yet.
 
 ### Changed
