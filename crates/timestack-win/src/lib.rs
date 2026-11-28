@@ -12,6 +12,8 @@ mod hello;
 #[cfg(windows)]
 pub mod jumplist;
 #[cfg(windows)]
+mod message;
+#[cfg(windows)]
 mod registry;
 #[cfg(windows)]
 pub mod toast;
@@ -49,6 +51,15 @@ pub fn hello_verify(hwnd: isize, message: &str) -> Result<bool, WinError> {
         let _ = (hwnd, message);
         Err(WinError("Windows Hello is only on Windows".into()))
     }
+}
+
+/// Shows `text` in a message box with an error icon and waits until it is
+/// closed. Does nothing on other systems.
+pub fn show_error(title: &str, text: &str) {
+    #[cfg(windows)]
+    message::error(title, text);
+    #[cfg(not(windows))]
+    let _ = (title, text);
 }
 
 /// A Windows call failed.

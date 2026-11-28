@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Runs inside the timestack-build container: the front end, then format,
 # lint, dependency checks, tests and docs, then the Windows release build.
+# With --checks (pull requests, .github/workflows/checks.yml) it stops after
+# the docs.
 set -euo pipefail
+
+checks_only=false
+[ "${1:-}" = --checks ] && checks_only=true
 
 target=x86_64-pc-windows-msvc
 locked=--locked
@@ -32,6 +37,11 @@ cargo test "${linux_crates[@]}" $locked
 
 step "doc"
 RUSTDOCFLAGS="-D warnings" cargo doc "${linux_crates[@]}" --no-deps $locked
+
+if $checks_only; then
+  echo "checks passed"
+  exit 0
+fi
 
 step "build (windows release)"
 cargo xwin build --release --target "$target" $locked -p timestack

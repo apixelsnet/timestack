@@ -286,7 +286,7 @@ TimeStack checks for a new version once a day and **asks before installing** it.
 - Every update is signed. TimeStack refuses one whose signature is not valid.
 - **What's new** under **Settings › About** shows the changes in your version.
 - To try new versions early, turn on **Get preview builds** under **Settings › About**. TimeStack then also offers pre-releases, such as **0.2.0-beta.1**, which come before the release (0.2.0) and can have rough edges. With it off, you get only releases.
-- A pre-release works on its own copy of your data (`%LOCALAPPDATA%\TimeStack Preview`), made from the release's data when it first starts, so a pre-release never changes what the release uses. When the next release arrives, it continues from the pre-release's data. If you go back to an older release by installing it yourself, it opens the data it had before the pre-release.
+- A pre-release works on its own copy of your data (`%LOCALAPPDATA%\TimeStack Preview`), made from the release's data when it first starts, so a pre-release never changes what the release uses. When the next release arrives, it continues from the pre-release's data. If you go back to an older release by installing it yourself, it opens the data it had before the pre-release. Nothing is copied while the other kind is still running, and the last three folders replaced are kept beside the folder as `.previous`, `.previous-2` and `.previous-3`. A version too old to open data a newer one wrote says so and leaves it as it is.
 
 ---
 

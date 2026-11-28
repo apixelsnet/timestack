@@ -131,9 +131,16 @@ pub fn handle(store: &Store, msg: &Value) -> Option<Value> {
 /// Serves until standard input closes.
 pub fn run() -> ExitCode {
     let secrets = crate::app::secrets();
-    let store = match crate::paths::data_dir()
-        .and_then(|d| crate::db::open(&crate::paths::database(&d), secrets.as_ref(), false, !crate::paths::portable()))
-    {
+    let dir = match crate::paths::data_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("timestack mcp: {e:#}");
+            return ExitCode::FAILURE;
+        }
+    };
+    // Held while serving, as the app does: the folder is in use.
+    let _in_use = crate::paths::carry_over(&dir).ok();
+    let store = match crate::db::open(&crate::paths::database(&dir), secrets.as_ref(), false, !crate::paths::portable()) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("timestack mcp: {e:#}");

@@ -83,6 +83,19 @@ writeFileSync(join(tbProfile, 'prefs.js'), ['mail.accountmanager.accounts", "acc
 writeFileSync(join(tbProfile, 'Mail', 'Local Folders', 'Kept'), 'From a@e2e Tue Nov 24 10:00:00 2026\nFrom: A <a@e2e.example>\nSubject: TB kept one\nMessage-ID: <tb1@e2e>\n\nOne.\n\nFrom b@e2e Tue Nov 24 11:00:00 2026\nFrom: B <b@e2e.example>\nSubject: TB kept two\nMessage-ID: <tb2@e2e>\n\nTwo.\n');
 const env = { ...process.env, TIMESTACK_THUNDERBIRD_DIR: tbRoot, TIMESTACK_DATA_DIR: data, TIMESTACK_MOCK_PROVIDER: `http://127.0.0.1:${mock.address().port}/`, TIMESTACK_TEST_PLAIN_LAN: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
 
+// Registry entries the test exe writes are put back as they were afterwards:
+// an installed TimeStack owns the same keys and its own autostart value.
+const regKeys = ['HKCU\\Software\\Classes\\AppUserModelId\\net.apixels.timestack', 'HKCU\\Software\\Classes\\timestack'];
+const regRun = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const regDir = mkdtempSync(join(tmpdir(), 'timestack-reg-'));
+const regSaved = regKeys.map((k, i) => {
+  const file = join(regDir, `${i}.reg`);
+  try { execFileSync('reg', ['export', k, file, '/y'], { stdio: 'ignore' }); return file; } catch { return null; }
+});
+const runBefore = (() => {
+  try { return execFileSync('reg', ['query', regRun, '/v', 'TimeStack']).toString().match(/TimeStack\s+REG_\w+\s+(.*)/)?.[1]?.trim() ?? null; } catch { return null; }
+})();
+
 // Credentials the run adds are removed afterwards; ones already there stay.
 const creds = () => new Set(execFileSync('cmdkey', ['/list']).toString().split(/\r?\n/).map((l) => l.match(/target=(TimeStack\/\S+)/)?.[1]).filter(Boolean));
 const credsBefore = creds();
@@ -261,7 +274,7 @@ try {
     const made = readdirSync(backupDir).filter((f) => f.endsWith('.tsbackup'));
     const body = made[0] ? readFileSync(join(backupDir, made[0])) : Buffer.alloc(0);
     check('backup is written and encrypted', made.length === 1 && body.subarray(0, 4).toString() === 'TSBK' && !body.includes(Buffer.from('E2E lunch')), made.join(', '));
-  }
+  } else console.log('SKIP backup: this PC already has a backup password, which the run leaves alone');
 
   // Import (29): Thunderbird's account and Local Folders, and an .eml file.
   await page.locator('.rail .nav', { hasText: 'Settings' }).click();
@@ -335,7 +348,7 @@ try {
   if (soon.getDate() === new Date().getDate()) {
     await page.locator('.rail .nav', { hasText: 'Settings' }).click();
     await page.locator('.snav button', { hasText: 'Notifications' }).click();
-    const quietHours = page.getByLabel('Quiet hours');
+    const quietHours = page.getByLabel('Do not disturb hours', { exact: true });
     if (await quietHours.isChecked()) await quietHours.uncheck();
     await page.waitForTimeout(600);
     await page.locator('.rail .nav', { hasText: 'Today' }).click();
@@ -459,7 +472,8 @@ try {
       await page.locator('#cSubj').fill('Follow me');
       await page.locator('#cBody').click();
       await page.keyboard.type('Waiting for your answer.');
-      await page.getByLabel('Remind me if no reply').selectOption('1');
+      await page.locator('form.compose').getByRole('button', { name: 'Remind me if no reply' }).click();
+      await page.getByRole('menuitemradio', { name: 'In 1 day' }).click();
       await page.locator('form.compose').getByRole('button', { name: 'Send', exact: true }).click();
       let f = null;
       for (let i = 0; i < 10 && !f; i++) { await page.waitForTimeout(1000); f = (await call(page, 'follow_ups')).find((x) => x.subject === 'Follow me'); }
@@ -595,10 +609,16 @@ rmSync(backupDir, { recursive: true, force: true });
 rmSync(tbRoot, { recursive: true, force: true });
 if (settingsFile) rmSync(settingsFile, { force: true });
 mock.close();
-// Leave no trace of the test exe in the registry.
-for (const k of ['HKCU\\Software\\Classes\\AppUserModelId\\net.apixels.timestack', 'HKCU\\Software\\Classes\\timestack']) {
+// Leave no trace of the test exe in the registry: what was there comes back.
+regKeys.forEach((k, i) => {
   try { execFileSync('reg', ['delete', k, '/f'], { stdio: 'ignore' }); } catch { /* not there */ }
-}
+  if (regSaved[i]) try { execFileSync('reg', ['import', regSaved[i]], { stdio: 'ignore' }); } catch { /* reported below */ }
+});
+try {
+  if (runBefore === null) execFileSync('reg', ['delete', regRun, '/v', 'TimeStack', '/f'], { stdio: 'ignore' });
+  else execFileSync('reg', ['add', regRun, '/v', 'TimeStack', '/t', 'REG_SZ', '/d', runBefore, '/f'], { stdio: 'ignore' });
+} catch { /* no value to remove */ }
+rmSync(regDir, { recursive: true, force: true });
 const agenda = execFileSync(exe, ['agenda', '--days', '7'], { env }).toString();
 check('CLI agenda sees the quick-added event', agenda.includes('E2E lunch'));
 // Last: the database key is among the credentials the run added.

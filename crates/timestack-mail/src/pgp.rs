@@ -138,14 +138,20 @@ pub fn armor_public(cert: &SignedPublicKey) -> Result<String> {
 }
 
 fn can_encrypt(cert: &SignedPublicKey) -> bool {
-    cert.public_subkeys.iter().any(sub_encrypts) || cert.primary_key.algorithm().can_encrypt()
+    cert.public_subkeys.iter().any(sub_encrypts) || encrypts_to(cert.primary_key.algorithm())
+}
+
+/// Whether TimeStack encrypts to keys of this kind: any that encrypts but X448.
+fn encrypts_to(alg: ::pgp::crypto::public_key::PublicKeyAlgorithm) -> bool {
+    alg.can_encrypt() && alg != ::pgp::crypto::public_key::PublicKeyAlgorithm::X448
 }
 
 /// Whether a key part uses Ed25519 or Curve25519, the only kinds whose private
-/// half TimeStack uses. RSA and Curve448 private-key arithmetic has known timing
-/// side channels in the libraries rPGP 0.21 is built on (`rsa` 0.9,
-/// RUSTSEC-2023-0071; `crypto-bigint` 0.5 through `cx448`, RUSTSEC-2026-0387),
-/// so those keys are refused as your own, and X448 is not encrypted to.
+/// half TimeStack uses. RSA, Curve448 and NIST-curve private-key arithmetic has
+/// known timing side channels in the libraries rPGP 0.21 is built on (`rsa` 0.9,
+/// RUSTSEC-2023-0071; `crypto-bigint` 0.5 through `cx448` and `elliptic-curve`,
+/// RUSTSEC-2026-0387), so those keys are refused as your own, and X448 is not
+/// encrypted to.
 fn modern(k: &impl KeyDetails) -> bool {
     matches!(
         k.public_params(),
@@ -161,11 +167,10 @@ fn modern_secret(key: &SignedSecretKey) -> bool {
     modern(&key.primary_key) && key.secret_subkeys.iter().all(|s| modern(&s.key))
 }
 
-const NOT_MODERN: &str = "TimeStack uses Ed25519 and Curve25519 keys, and this key is RSA or Curve448. Make a key here, or one with gpg --quick-gen-key <address> future-default.";
+const NOT_MODERN: &str = "TimeStack uses Ed25519 and Curve25519 keys, and this key is RSA, Curve448 or a NIST curve. Make a key here, or one with gpg --quick-gen-key <address> future-default.";
 
 fn sub_encrypts(s: &SignedPublicSubKey) -> bool {
-    s.key.algorithm().can_encrypt()
-        && s.key.algorithm() != ::pgp::crypto::public_key::PublicKeyAlgorithm::X448
+    encrypts_to(s.key.algorithm())
         && s.signatures.iter().any(|sig| {
             let f = sig.key_flags();
             f.encrypt_comms() || f.encrypt_storage()
@@ -285,7 +290,7 @@ pub fn encrypt(data: &[u8], to: &[SignedPublicKey], sign: Option<&SignedSecretKe
             Some(s) => {
                 b.encrypt_to_key(&mut rng, s).map_err(crypto)?;
             }
-            None if cert.primary_key.algorithm().can_encrypt() => {
+            None if encrypts_to(cert.primary_key.algorithm()) => {
                 b.encrypt_to_key(&mut rng, &cert.primary_key).map_err(crypto)?;
             }
             None => {

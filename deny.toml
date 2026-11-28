@@ -11,11 +11,14 @@ unmaintained = "workspace"
 ignore = [
     # Both come only through `pgp` (rPGP 0.21.1, the newest release; its main branch pins
     # the same), for encrypted email (docs/features/43-encrypted-email.md). They are timing
-    # side channels on private-key arithmetic: RSA (`rsa` 0.9) and Curve448 (`crypto-bigint`
-    # 0.5 through `cx448`). TimeStack refuses RSA and Curve448 private keys (`modern` in
-    # crates/timestack-mail/src/pgp.rs), so it never runs that arithmetic on a secret, and it
-    # does not encrypt to X448. Accepted by the owner on 2026-11-28; remove these when rPGP
-    # moves to `rsa` 0.10 and `crypto-bigint` 0.7.6.
+    # side channels in big-number arithmetic: RSA (`rsa` 0.9) and `crypto-bigint` 0.5 (through
+    # `cx448` for Curve448 and `elliptic-curve` for the NIST curves). TimeStack's own keys are
+    # only Ed25519 and Curve25519 (the dalek crates, not these): RSA, Curve448 and NIST private
+    # keys are refused (`modern` in crates/timestack-mail/src/pgp.rs), so no private key of
+    # yours is ever used in that arithmetic, and X448 is not encrypted to. The one secret it
+    # still touches is the one-time value made when encrypting to a contact's RSA or NIST key,
+    # which only a program measuring that one operation on this PC could learn. Accepted by the
+    # owner on 2026-11-28; remove these when rPGP moves to `rsa` 0.10 and `crypto-bigint` 0.7.6.
     { id = "RUSTSEC-2023-0071", reason = "rsa 0.9 via pgp: RSA private keys are refused, so no RSA private-key operation runs" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via pgp's cx448: Curve448 private keys are refused and X448 is not encrypted to" },
 ]

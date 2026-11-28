@@ -76,21 +76,48 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     };
     // Before the log or the database opens a file in the folder.
+    // Held until the program ends: it tells other starts the folder is in use.
     let carried = paths::carry_over(&dir);
     let _log = init_logging(&dir);
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "start");
-    match carried {
-        Ok(Some(from)) => tracing::info!("data taken over from {}", from.display()),
-        Ok(None) => {}
-        Err(e) => tracing::warn!("data of the other channel not taken over: {e:#}"),
-    }
+    let _in_use = match carried {
+        Ok(begun) => {
+            match &begun.carried {
+                paths::Carried::Took(from) => tracing::info!("data taken over from {}", from.display()),
+                paths::Carried::OtherRunning => {
+                    tracing::info!("the other channel's TimeStack is running; its data is taken over on a later start");
+                }
+                paths::Carried::Own | paths::Carried::Running => {}
+            }
+            Some(begun)
+        }
+        Err(e) => {
+            tracing::warn!("data of the other channel not taken over: {e:#}");
+            None
+        }
+    };
     match start(args, dir) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             tracing::error!("{e:#}");
+            timestack_win::show_error("TimeStack", &start_failed(&e));
             ExitCode::FAILURE
         }
     }
+}
+
+/// What to tell someone when TimeStack cannot start. Data from a newer
+/// TimeStack (after going back to an older version) is left as it is.
+fn start_failed(e: &anyhow::Error) -> String {
+    let too_new = e
+        .chain()
+        .any(|c| matches!(c.downcast_ref::<timestack_store::StoreError>(), Some(timestack_store::StoreError::TooNew(_))));
+    if too_new {
+        return "Your data was last used by a newer version of TimeStack, so this version cannot open it. \
+                Nothing has been changed. Install the newer version again to go on using it."
+            .to_owned();
+    }
+    format!("TimeStack could not start.\n\n{e:#}")
 }
 
 fn init_logging(dir: &Path) -> Option<WorkerGuard> {
