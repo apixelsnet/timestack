@@ -52,3 +52,9 @@ Code: `bkTone`, `backupNow` in `ui/src/views/Settings.svelte`, `backupTone` in `
 
 Verified: e2e on the sample (`ui/e2e/status.spec.ts`); `npm run check`.
 Not verified: the Windows build; Overdue and Failed only by reading the code.
+
+## Result (2026-11-28) — less said about where secrets are kept
+Code: `ui/src/views/Settings.svelte`, `ui/src/components/Dialogs.svelte`, `Welcome.svelte`, `EncryptionKeys.svelte`; the error in `open` in `crates/timestack/src/db.rs`.
+- Text in the window no longer names the cipher, Windows Credential Manager or the data folder's path: data "is encrypted. A copy of them cannot be read on another PC."; passwords and keys "are protected by Windows"; sign-in passwords and AI keys are "kept safe on this PC"; About › Your data says "Kept on this PC." (Open folder stays). The error for a database whose key is missing no longer names the credential store. PRIVACY.md and SECURITY.md still describe the design in full, as the source is public.
+
+Verified: e2e on the sample (`ui/e2e/ai.spec.ts`, `mail.spec.ts` with the new wording); the remote build.

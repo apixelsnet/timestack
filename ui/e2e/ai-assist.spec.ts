@@ -30,13 +30,14 @@ test('reply ideas, a reply that offers free times, and a reply drafted from an i
   await aiOn(app);
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
-  const row = app.getByRole('group', { name: 'Reply with AI' });
+  const row = app.getByRole('group', { name: 'Reply', exact: true });
   await row.getByRole('button', { name: 'Reply ideas' }).click();
   await row.getByRole('button', { name: 'Friday works for me.' }).click();
   await expect(app.locator('#qr')).toHaveValue('Friday works for me.');
   await row.getByRole('button', { name: 'Offer my free times' }).click();
   await expect(app.locator('#cBody')).toContainText('I could do Thursday, November 26, 14:00–15:00');
   await app.getByRole('button', { name: 'Discard' }).click();
+  await row.getByRole('button', { name: 'Tell AI what to reply' }).click();
   await row.getByLabel('What to reply').fill('say no politely');
   await row.getByLabel('What to reply').press('Enter');
   await expect(app.locator('#cSubj')).toHaveValue('Re: Lunch on Friday?');
@@ -47,12 +48,14 @@ test('with Suggest as I write, reply ideas and what needs you come without a cli
   await aiOn(app, { suggest: true, preview: true });
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
-  const row = app.getByRole('group', { name: 'Reply with AI' });
+  const row = app.getByRole('group', { name: 'Reply', exact: true });
   await expect(row.getByRole('button', { name: 'Reply ideas' })).toBeVisible();
   await row.getByRole('button', { name: 'Reply ideas' }).click();
   await app.getByRole('dialog', { name: 'What “Reply ideas” sends' }).getByRole('button', { name: 'Send' }).click();
   await expect(row.getByRole('button', { name: 'What time suits you?' })).toBeVisible();
-  // The first idea waits in gray in the empty quick reply; Tab puts it in.
+  // The quick reply box shows once asked for; the first idea waits in gray in it, and Tab puts it in.
+  await expect(app.locator('#qr')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Quick reply' }).click();
   await expect(app.locator('#qr')).toHaveAttribute('placeholder', 'Friday works for me.');
   await app.locator('#qr').focus();
   await app.keyboard.press('Tab');
@@ -123,7 +126,7 @@ test('Send AI requests directly skips what is sent from then on, and says where 
   await aiOn(app, { preview: true });
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
-  const row = app.getByRole('group', { name: 'Reply with AI' });
+  const row = app.getByRole('group', { name: 'Reply', exact: true });
   await row.getByRole('button', { name: 'Reply ideas' }).click();
   const sends = app.getByRole('dialog', { name: 'What “Reply ideas” sends' });
   await expect(sends).toContainText('Settings › AI › Show what will be sent');

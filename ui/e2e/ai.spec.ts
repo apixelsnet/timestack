@@ -16,7 +16,7 @@ test('AI stays off until turned on and a key is set; Check connection answers', 
   await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Add an API key in Settings › AI first.');
   await app.getByLabel('API key', { exact: true }).fill('sk-ant-sample');
   await app.getByLabel('API key', { exact: true }).press('Tab');
-  await expect(app.locator('.toast:not([inert])')).toContainText('The key is saved in Windows Credential Manager.');
+  await expect(app.locator('.toast:not([inert])')).toContainText('The key is saved.');
   await app.getByRole('button', { name: 'Check connection' }).click();
   await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Claude Opus 5.5 answers.');
 });

@@ -187,7 +187,7 @@
       </div></div>
     {:else}
       <div class="modal-h"><div><h3 id="dlgT">{pick === 'imap' ? 'Add a mailbox' : pick === 'caldav' ? 'Add a CalDAV account' : pick === 'ics' ? 'Subscribe to a calendar link' : pick === 'file' ? 'Import a calendar file' : 'Add an account'}</h3>
-        <p>{pick === 'caldav' || pick === 'imap' ? 'The password is kept in Windows Credential Manager.' : pick === null ? 'Google and Microsoft open their sign-in page in your browser. Passwords and tokens are kept in Windows Credential Manager.' : pick === 'ics' ? 'Holidays, sports, school terms: anything with a .ics or webcal link.' : pick === 'file' ? 'An .ics file exported from another calendar.' : 'Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager.'}</p></div></div>
+        <p>{pick === 'caldav' || pick === 'imap' ? 'The password is kept safe on this PC.' : pick === null ? 'Google and Microsoft open their sign-in page in your browser. Passwords and tokens are kept safe on this PC.' : pick === 'ics' ? 'Holidays, sports, school terms: anything with a .ics or webcal link.' : pick === 'file' ? 'An .ics file exported from another calendar.' : 'Sign-in opens in your browser; passwords and tokens are kept safe on this PC.'}</p></div></div>
       <div class="modal-b">
         {#if pick === null}
           {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => go(k)}><div class="tx"><b>{name}</b><span>{sub}</span></div><div class="ctl">›</div></button>{/each}
@@ -202,7 +202,7 @@
             <span class="flabel"><label for="m-imap">Incoming</label><Help about="Incoming" text={HELP.mailIncoming} /></span><input id="m-imap" class="sinput" bind:value={mImap} />
             <span class="flabel"><label for="m-smtp">Outgoing</label><Help about="Outgoing" text={HELP.mailOutgoing} /></span><input id="m-smtp" class="sinput" bind:value={mSmtp} />
             <span class="flabel"><label for="m-sp">Space</label><Help about="Space" text={HELP.space} /></span><select id="m-sp" class="ssel" bind:value={space}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
-            <span></span><small style="color:var(--muted)">{mailHint} It is kept in Windows Credential Manager and sent only over an encrypted connection.</small>
+            <span></span><small style="color:var(--muted)">{mailHint} It is kept safe on this PC and sent only over an encrypted connection.</small>
           </div>
         {:else if pick === 'google' || pick === 'microsoft'}
           {#if app.providers[pick]}

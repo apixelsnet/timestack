@@ -157,3 +157,10 @@ Code: `ui/src/views/Contacts.svelte`, `ui/src/components/SigProfiles.svelte`, `u
 - **Signatures**: the editor's fields on the left, a live preview in a sandboxed frame on the right (below them under 1,100 px); the layout is a segmented control (Simple, Line, Card, Custom) and the color one of the 12 space colors as 22 px squares. In email, signatures use Segoe UI 13 px, `#242424` text, `#616161` muted text, a 2 px rule in the chosen color (Line) or a 1 px `#e0e0e0` 8 px card (Card); the footer is 11 px over a 1 px rule.
 - **Travel time**: a dashed `--line-strong` outline with no fill above the event, 10.5 px faint text with the travel icon.
 - **World clock**: a grid of 1 px outlined 8 px tiles with the time at 20 px semibold in tabular figures, the name and Today, Tomorrow or Yesterday.
+
+## Result (2026-11-28) — split Send button and icon toolbars
+Code: `ui/src/components/Compose.svelte` (`.sendgrp`, `.remwrap`, `.mhead`, `.dstate`), `ui/src/lib/icons.ts` (`chevron`, `refresh`), `ui/src/styles/app.css` (`.btn.spin`).
+- A split button: the primary button and a narrow primary chevron button joined (outer corners 4 px, a 1 px `--accent-hover` line between); its menu opens upward with a faint heading. Icon-only buttons carry `aria-label` and a title; a toggled one (reminder, Encrypt, Sign) is accent-colored. Status text beside them is 12 px `--faint`.
+- New icons: `chevron` (down) and `refresh` (a turning arrow, which spins while busy unless motion is reduced).
+
+Verified: screenshots on the sample in the dark theme; e2e suite.

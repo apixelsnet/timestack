@@ -480,6 +480,24 @@ pub fn mail_send(app: tauri::AppHandle, draft: crate::mail::DraftIn) -> Res<Stri
     crate::mail::queue(&app, &draft)
 }
 
+/// Keeps an email being written in Drafts (a new draft without `id`); returns its ID.
+#[tauri::command]
+pub fn mail_draft_save(app: tauri::AppHandle, id: Option<Id>, draft: crate::mail::DraftIn) -> Res<Id> {
+    crate::mail::save_draft(&app, id.as_ref(), &draft)
+}
+
+/// The composer's copy of a draft kept on this PC; none for any other email.
+#[tauri::command]
+pub fn mail_draft_open(app: tauri::AppHandle, id: Id) -> Res<Option<String>> {
+    crate::mail::open_draft(&app, &id)
+}
+
+/// Removes a draft kept on this PC.
+#[tauri::command]
+pub fn mail_draft_delete(app: tauri::AppHandle, id: Id) -> Res<()> {
+    crate::mail::delete_draft(&app, &id)
+}
+
 /// Takes a message out of the outbox; returns its draft for the composer.
 #[tauri::command]
 pub fn mail_unsend(app: tauri::AppHandle, id: String) -> Res<Option<String>> {

@@ -18,7 +18,7 @@ export const SET_INDEX: [string, string][] = [
   ['Time format, 12-hour or 24-hour', 'lang'], ['Date format', 'lang'], ['Language', 'lang'],
   ['Keyboard shortcuts', 'keys'], ['Command palette shortcut, Ctrl+K', 'keys'], ['Quick add shortcut', 'keys'],
   ['App lock, Windows Hello, PIN, fingerprint', 'privacy'], ['Lock now', 'privacy'], ['Lock after, away', 'privacy'], ['Encryption, database', 'privacy'],
-  ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Quiet hours, do not disturb', 'notifications'], ['Sound', 'notifications'],
+  ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Do not disturb hours, quiet hours', 'notifications'], ['Sound', 'notifications'],
   ['Progress features, motivation', 'progress'], ['Rest days, streaks', 'progress'], ['Records, personal bests', 'progress'], ['Milestones, badges', 'progress'], ['Mosaic', 'progress'], ['Close the day, end of day', 'progress'], ['Celebrations', 'progress'], ['Companion, pet, cat, flower, owl, blob', 'progress'],
   ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Show other spaces as busy', 'spaces'],
   ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'accounts'],
@@ -27,7 +27,7 @@ export const SET_INDEX: [string, string][] = [
   ['AI features', 'ai'], ['AI provider, Claude, OpenAI, Gemini, Mistral', 'ai'], ['API key', 'ai'], ['AI model', 'ai'], ['Local model, Ollama, LM Studio', 'ai'], ['AI per space', 'ai'], ['Suggest as I write, autocomplete, Write with AI', 'ai'],
   ['Storage, database size', 'storage'], ['Offline mail', 'storage'], ['Attachments download', 'storage'],
   ['Backup, restore', 'backup'], ['Export settings, import settings, new PC, another PC', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],
-  ['Version', 'about'], ['Check for updates', 'about'], ['Automatic updates', 'about'], ['Preview builds, beta', 'about'], ['Star on GitHub', 'about'], ['Donate, buy me a coffee, support', 'about'], ['Report a problem', 'about'], ['License', 'about'], ['Data folder', 'about'], ['Reset settings', 'about'],
+  ['Version', 'about'], ['Check for updates', 'about'], ['Automatic updates', 'about'], ['Preview builds, beta', 'about'], ['Star on GitHub', 'about'], ['Donate, buy me a coffee, support', 'about'], ['Report a problem', 'about'], ['License', 'about'], ['Your data', 'about'], ['Reset settings', 'about'],
 ];
 
 export const PROVIDERS = [

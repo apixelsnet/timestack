@@ -124,3 +124,9 @@ Code: schema 5 in `crates/timestack-store/src/schema.rs`; `ONE_COPY`, `with_copi
 
 Verified: Rust test `copies_of_one_email_are_listed_once`; e2e on the sample (three copies of a report in Archive show as one email with only its attachment); the remote build.
 Not verified: the real copies of a DMARC report on this PC after the upgrade.
+
+## Result (2026-11-28) — Refresh
+Code: `checkMail` in `ui/src/views/Mail.svelte` (the `refresh` icon in `ui/src/lib/icons.ts`, `.btn.spin` in `ui/src/styles/app.css`).
+- **Refresh** (title "Refresh: check for new mail") next to New mail runs `sync_now` for every account, then reloads accounts and the list; the arrow turns meanwhile (not with Reduce motion). Problems a sync reports show as a notice.
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts`). Not verified: with real mailboxes on the Windows build.

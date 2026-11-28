@@ -375,6 +375,7 @@ export function sampleBackend(): Backend {
       return hits.length;
     },
     mailAction: async (ids, action) => {
+      if (action === 'trash') db.mail = db.mail.filter((x) => !(ids.includes(x.id) && x.draft));
       for (const m of db.mail.filter((x) => withCopies(ids).includes(x.id))) {
         if (action === 'read') m.unread = false; else if (action === 'unread') m.unread = true;
         else if (action === 'star') m.starred = true; else if (action === 'unstar') m.starred = false;
@@ -417,6 +418,22 @@ export function sampleBackend(): Backend {
       return oid;
     },
     mailUnsend: async (oid) => { const i = db.outbox.findIndex((o) => o.id === oid); if (i < 0) return null; const [o] = db.outbox.splice(i, 1); delete sendErrors[oid]; const f = db.followUps.find((x) => x.id === oid); if (f) f.state = 'done'; save(); return o.draft; },
+    mailDraftSave: async (did, d) => {
+      const acc = db.accounts.find((a) => a.id === d.account);
+      if (!acc) throw new Error('Pick the account to send from.');
+      const key = did ?? `draft-${id()}`;
+      const text = d.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      const contacts = (v: string) => v.split(/[,;]/).map((a) => ({ name: (/^(.*)</.exec(a)?.[1] ?? '').trim(), address: (/<([^>]+)>/.exec(a)?.[1] ?? a).trim() })).filter((c) => c.address);
+      const msg: SampleMail = { id: key, account: acc.id, folder: 'drafts', remote: '', thread: d.inReplyTo || key, messageId: key, from: { name: d.fromName || 'Ana', address: d.from?.trim().toLowerCase() || acc.user }, to: contacts(d.to), cc: contacts(d.cc),
+        subject: d.subject || '(No subject)', snippet: text.slice(0, 160), date: Date.now(), unread: false, starred: false, pinned: false, muted: false, stack: 'people', snoozed: null, tasked: false,
+        attachments: [], unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text, draft: JSON.stringify({ ...d, files: [], sendAt: null }) };
+      const i = db.mail.findIndex((m) => m.id === key);
+      if (i >= 0) db.mail[i] = msg; else db.mail.push(msg);
+      save();
+      return key;
+    },
+    mailDraftOpen: async (did) => db.mail.find((m) => m.id === did)?.draft ?? null,
+    mailDraftDelete: async (did) => { db.mail = db.mail.filter((m) => !(m.id === did && m.draft)); save(); },
     mailOutbox: async () => db.outbox.slice().sort((a, b) => a.at - b.at).map((o) => {
       const d = JSON.parse(o.draft) as DraftIn;
       return { id: o.id, account: o.msg.account, sendAt: o.at, sender: o.msg.from.address, recipients: `${d.to},${d.cc}`.split(/[,;]/).map((a) => a.trim()).filter(Boolean), draft: o.draft, error: sendErrors[o.id] ?? null };

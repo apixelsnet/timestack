@@ -31,3 +31,9 @@ Not verified: in the exe, that the agent stops reminding after Never (it reads t
 ## Result (2026-11-25) — no holding by active hours
 Code: `crates/timestack/src/reminders.rs`. Spaces no longer have active hours, so reminders are no longer held for a space outside its hours (the `hold` flag on old spaces is ignored). Quiet hours still hold everything except a call that is starting.
 Verified: `build/ci.sh` (clippy, tests). Not verified: a reminder in the exe for a space that had Hold on.
+
+## Result (2026-11-28) — Do not disturb hours
+Code: `ui/src/views/Settings.svelte`, `ui/src/components/Welcome.svelte`, `ui/src/lib/settings-index.ts`.
+- Quiet hours are labeled **Do not disturb hours** under **Do not disturb** in Settings › Notifications and in the first-start setup ("Do not disturb from", "Do not disturb until"). The settings keep their names (`quiet`, `quietFrom`, `quietTo`); nothing else changed.
+
+Verified: e2e suite on the sample; a screenshot of Settings › Notifications.

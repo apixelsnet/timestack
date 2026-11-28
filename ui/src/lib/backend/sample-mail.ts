@@ -3,7 +3,8 @@ import type { Message } from '../types';
 import { addKey, todayKey } from '../time';
 
 /** `secret`: what an encrypted email holds, shown only once a key is added (as the app decrypts it). */
-export type SampleMail = Message & { html: string; text: string; secret?: { subject: string; html: string; text: string } };
+/** `draft`: the composer's copy of a draft kept on this PC. */
+export type SampleMail = Message & { html: string; text: string; secret?: { subject: string; html: string; text: string }; draft?: string };
 
 const at = (daysAgo: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(h, m, 0, 0); return d.getTime(); };
 let n = 0;
