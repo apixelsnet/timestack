@@ -17,7 +17,7 @@ use ::pgp::crypto::ecc_curve::ECCCurve;
 use ::pgp::crypto::hash::HashAlgorithm;
 use ::pgp::crypto::sym::SymmetricKeyAlgorithm;
 use ::pgp::ser::Serialize as _;
-use ::pgp::types::{KeyDetails, Password, SigningKey, VerifyingKey};
+use ::pgp::types::{EcdhPublicParams, KeyDetails, Password, PublicParams, SigningKey, VerifyingKey};
 use rand::thread_rng;
 use serde::Serialize;
 use timestack_core::mail::Protection;
@@ -141,8 +141,31 @@ fn can_encrypt(cert: &SignedPublicKey) -> bool {
     cert.public_subkeys.iter().any(sub_encrypts) || cert.primary_key.algorithm().can_encrypt()
 }
 
+/// Whether a key part uses Ed25519 or Curve25519, the only kinds whose private
+/// half TimeStack uses. RSA and Curve448 private-key arithmetic has known timing
+/// side channels in the libraries rPGP 0.21 is built on (`rsa` 0.9,
+/// RUSTSEC-2023-0071; `crypto-bigint` 0.5 through `cx448`, RUSTSEC-2026-0387),
+/// so those keys are refused as your own, and X448 is not encrypted to.
+fn modern(k: &impl KeyDetails) -> bool {
+    matches!(
+        k.public_params(),
+        PublicParams::EdDSALegacy(_)
+            | PublicParams::Ed25519(_)
+            | PublicParams::X25519(_)
+            | PublicParams::ECDH(EcdhPublicParams::Curve25519Legacy { .. })
+    )
+}
+
+/// Whether a private key is one TimeStack uses: every part [`modern`].
+fn modern_secret(key: &SignedSecretKey) -> bool {
+    modern(&key.primary_key) && key.secret_subkeys.iter().all(|s| modern(&s.key))
+}
+
+const NOT_MODERN: &str = "TimeStack uses Ed25519 and Curve25519 keys, and this key is RSA or Curve448. Make a key here, or one with gpg --quick-gen-key <address> future-default.";
+
 fn sub_encrypts(s: &SignedPublicSubKey) -> bool {
     s.key.algorithm().can_encrypt()
+        && s.key.algorithm() != ::pgp::crypto::public_key::PublicKeyAlgorithm::X448
         && s.signatures.iter().any(|sig| {
             let f = sig.key_flags();
             f.encrypt_comms() || f.encrypt_storage()
@@ -196,6 +219,9 @@ pub fn secret_key(armored: &str, passphrase: &str) -> Result<SignedSecretKey> {
         sub.key.remove_password(&pw).map_err(wrong)?;
     }
     key.verify_bindings().map_err(|_| PgpError::Key("The key's own signatures do not hold.".into()))?;
+    if !modern_secret(&key) {
+        return Err(PgpError::Key(NOT_MODERN.into()));
+    }
     checked(key.to_public_key())?;
     Ok(key)
 }
@@ -230,7 +256,11 @@ pub fn secret_bytes(key: &SignedSecretKey) -> Result<Vec<u8>> {
 /// # Errors
 /// When the bytes are not a private key.
 pub fn secret_from_bytes(bytes: &[u8]) -> Result<SignedSecretKey> {
-    SignedSecretKey::from_bytes(bytes).map_err(|_| PgpError::Key("The stored private key cannot be read.".into()))
+    let key = SignedSecretKey::from_bytes(bytes).map_err(|_| PgpError::Key("The stored private key cannot be read.".into()))?;
+    if !modern_secret(&key) {
+        return Err(PgpError::Key(NOT_MODERN.into()));
+    }
+    Ok(key)
 }
 
 /// The key that signs: a signing subkey, else the primary key.
@@ -694,6 +724,29 @@ mod tests {
         let mut changed = part.clone();
         changed.extend_from_slice(b"!");
         assert_eq!(verify_detached(&changed, &sig, &[ana.to_public_key()]), Signature::Bad, "changed content");
+    }
+
+    #[test]
+    fn only_ed25519_and_curve25519_private_keys() {
+        assert!(modern_secret(&generate("Ana", "ana@example.com").unwrap()), "keys made here");
+        let mut sub = SubkeyParamsBuilder::default();
+        sub.key_type(KeyType::Rsa(2048)).can_sign(false).can_encrypt(EncryptionCaps::All).can_authenticate(false);
+        let mut params = SecretKeyParamsBuilder::default();
+        params
+            .key_type(KeyType::Rsa(2048))
+            .can_certify(true)
+            .can_sign(true)
+            .can_encrypt(EncryptionCaps::None)
+            .primary_user_id("<rsa@example.com>".into())
+            .subkeys(vec![sub.build().unwrap()]);
+        let rsa = params.build().unwrap().generate(thread_rng()).unwrap();
+        assert!(!modern_secret(&rsa), "RSA is refused");
+        let refused = secret_key(&armor_secret(&rsa, "").unwrap(), "").map(|_| ()).unwrap_err();
+        assert!(refused.to_string().contains("Ed25519"), "says why: {refused}");
+        assert!(secret_from_bytes(&secret_bytes(&rsa).unwrap()).is_err(), "not used from storage either");
+        // Encrypting to someone's RSA public key needs no private-key arithmetic and still works.
+        let to = [rsa.to_public_key()];
+        assert!(encrypt(b"hi", &to, None).is_ok(), "encrypt to an RSA key");
     }
 
     #[test]

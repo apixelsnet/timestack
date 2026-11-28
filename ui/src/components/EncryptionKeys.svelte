@@ -95,7 +95,7 @@
     <div class="srow"><div class="tx"><b>Make a key</b><span>A new key for one of your addresses. Then give your public key to the people who write to you.</span></div>
       <div class="ctl"><select class="ssel" aria-label="Address for the new key" bind:value={newFor}>{#each without as a (a)}<option value={a}>{a}</option>{/each}</select><button class="btn" disabled={busy || !newFor} onclick={make}>{busy ? 'Making…' : 'Make a key'}</button></div></div>
   {/if}
-  <div class="srow col"><div class="tx"><b>Add a key you already have<Help about="Add a key you already have" text="A private key exported from GnuPG (gpg --export-secret-keys --armor), Thunderbird, Proton Mail or Mailvelope, for one of your addresses. TimeStack unlocks it with its passphrase once and keeps it sealed." /></b><span>Paste the private key or open its .asc file.</span></div>
+  <div class="srow col"><div class="tx"><b>Add a key you already have<Help about="Add a key you already have" text="A private key exported from GnuPG (gpg --export-secret-keys --armor), Thunderbird, Proton Mail or Mailvelope, for one of your addresses. It must be an Ed25519 and Curve25519 key (GnuPG's future-default); RSA keys are not used. TimeStack unlocks it with its passphrase once and keeps it sealed." /></b><span>Paste the private key or open its .asc file.</span></div>
     <div class="imp">
       <textarea class="sinput mono" rows="3" aria-label="Private key" placeholder="-----BEGIN PGP PRIVATE KEY BLOCK-----" bind:value={importText}></textarea>
       <div class="line"><label class="btn sm" style="cursor:pointer"><Icon name="import" size={13} />Open a file<input type="file" accept=".asc,.gpg,.key,.txt" hidden onchange={openFile} /></label>

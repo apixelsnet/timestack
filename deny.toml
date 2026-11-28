@@ -8,7 +8,17 @@ yanked = "deny"
 # crates this workspace depends on directly; transitive ones (today chrono and pin-utils,
 # through async-imap) are reported in the log.
 unmaintained = "workspace"
-ignore = []
+ignore = [
+    # Both come only through `pgp` (rPGP 0.21.1, the newest release; its main branch pins
+    # the same), for encrypted email (docs/features/43-encrypted-email.md). They are timing
+    # side channels on private-key arithmetic: RSA (`rsa` 0.9) and Curve448 (`crypto-bigint`
+    # 0.5 through `cx448`). TimeStack refuses RSA and Curve448 private keys (`modern` in
+    # crates/timestack-mail/src/pgp.rs), so it never runs that arithmetic on a secret, and it
+    # does not encrypt to X448. Accepted by the owner on 2026-11-28; remove these when rPGP
+    # moves to `rsa` 0.10 and `crypto-bigint` 0.7.6.
+    { id = "RUSTSEC-2023-0071", reason = "rsa 0.9 via pgp: RSA private keys are refused, so no RSA private-key operation runs" },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 via pgp's cx448: Curve448 private keys are refused and X448 is not encrypted to" },
+]
 
 [licenses]
 allow = [
