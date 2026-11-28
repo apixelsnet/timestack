@@ -66,6 +66,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Screener**: the first email from someone new now goes straight to the inbox, like any other email. The Screener folder, its Allow and Block, and Settings › Mail › Screen new senders are gone; email it was holding shows in the inbox.
 
 ### Fixed
+- **Preview data no longer replaced by an older build**: starting an older TimeStack (a build from source, or the last release) after a preview made the next preview start from the older data, so accounts and email seemed gone. Data a newer build wrote is now never replaced by data an older one used. Data replaced before this fix is in `%LOCALAPPDATA%\TimeStack Preview.previous`.
 - **Scroll bars** match the theme: with Light chosen while Windows is dark, they were drawn dark on a dark track. They are now thin, in a gray that suits the theme, on a clear track.
 - **Settings › Spaces** no longer says spaces have active hours that TimeStack switches by; it says how to switch space (the buttons at the top, or the keys 1 to 9 and 0 for all). The setup guide no longer describes active hours, holding notifications, weekly goals or the arrow buttons.
 - **Mail in a space with no mailbox of its own**: a space whose mailboxes all belong to other spaces showed every account's email; it now shows none and says "No mailbox belongs to Life."
