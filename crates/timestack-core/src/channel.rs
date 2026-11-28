@@ -2,7 +2,8 @@
 //! pre-releases in another, so a preview build never changes what a
 //! release reads. Each folder notes the build that last started on it; a
 //! build starts from a copy of the other folder when that one was used more
-//! recently by a build no newer than itself. Updating from a release to a
+//! recently by a build no newer than itself and no older than the one that
+//! last used its own folder. Updating from a release to a
 //! preview, or from a preview to the release after it, so keeps your data,
 //! while an older release never opens data a newer preview wrote.
 //!
@@ -106,7 +107,9 @@ pub enum Folder {
 
 /// Whether a build of version `me` starts from a copy of the other
 /// channel's folder: its own folder has no database or is older, and the
-/// other was not last used by a newer build.
+/// other was not last used by a newer build. Data a newer build wrote is
+/// never replaced by data an older build used last, however recently: a
+/// release started after a preview leaves the preview's data alone.
 #[must_use]
 pub fn take_other(own: Folder, other: Folder, me: Version) -> bool {
     let other_mark = match other {
@@ -118,7 +121,7 @@ pub fn take_other(own: Folder, other: Folder, me: Version) -> bool {
     match (own, other_mark) {
         (Folder::Empty, _) | (Folder::Unmarked, Some(_)) => true,
         (Folder::Unmarked, None) | (Folder::Marked(_), None) => false,
-        (Folder::Marked(o), Some(m)) => m.at_ms > o.at_ms,
+        (Folder::Marked(o), Some(m)) => m.version >= o.version && m.at_ms > o.at_ms,
     }
 }
 
@@ -178,5 +181,14 @@ mod tests {
         assert!(take_other(mark("0.3.0-beta.2", 20), mark("0.3.0", 30), v("0.4.0-beta.1")), "back to preview later");
         assert!(!take_other(mark("0.3.0", 30), Folder::Unmarked, v("0.3.1")), "the other is from before notes");
         assert!(!take_other(Folder::Unmarked, Folder::Unmarked, v("0.3.1")));
+    }
+
+    #[test]
+    fn an_older_release_used_later_never_replaces_preview_data() {
+        // 0.3.0-beta.10 ran, then a 0.2.1 build ran on the release folder,
+        // then 0.3.0-beta.11 started: the preview keeps its own data.
+        assert!(!take_other(mark("0.3.0-beta.10", 20), mark("0.2.1", 30), v("0.3.0-beta.11")));
+        // A preview used later than the release it came before still wins.
+        assert!(take_other(mark("0.2.1", 10), mark("0.3.0-beta.10", 20), v("0.3.0")));
     }
 }

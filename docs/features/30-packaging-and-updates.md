@@ -64,7 +64,7 @@ Not verified: a release run building a pre-release (the next one).
 ## Result (2026-11-26) — release and preview data
 Code: `crates/timestack-core/src/channel.rs` (`Channel`, `DataMark`, `Folder`, `take_other`), `system_dir`, `carry_over` in `crates/timestack/src/paths.rs`, its call in `run` in `crates/timestack/src/app.rs`, the backup names in `crates/timestack/src/backup.rs`, the data section of `build/installer.nsi`, Get preview builds in Settings › About.
 - A release keeps its data in `%LOCALAPPDATA%\TimeStack`, a pre-release in `%LOCALAPPDATA%\TimeStack Preview` (`timestack-preview` on Linux, `TimeStack Preview` on macOS). The build's own version decides; a portable copy and `TIMESTACK_DATA_DIR` are not split.
-- Each folder has `last-start.txt`: the version that last started on it and when. On start, before the log or the database opens, a build takes a copy of the other folder (without its logs) when its own has no database or was used less recently, unless a newer build last used the other. So updating from a release to a pre-release, or from a pre-release to the next release, keeps the data; installing an older release by hand opens the data it had before; the most recently used folder is the one carried on. The folder replaced is kept once as `<folder>.previous`; a failed copy puts it back.
+- Each folder has `last-start.txt`: the version that last started on it and when. On start, before the log or the database opens, a build takes a copy of the other folder (without its logs) when its own has no database or was used less recently, unless a newer build last used the other, or an older build than the one that last used its own. So updating from a release to a pre-release, or from a pre-release to the next release, keeps the data; installing an older release by hand opens the data it had before; the most recently used folder is the one carried on, but never data an older build used over data a newer one wrote (a build from source, or an older release, run after a preview leaves the preview's data alone). The folder replaced is kept once as `<folder>.previous`; a failed copy puts it back.
 - Both channels use the same keys in Credential Manager (the database key and account tokens), so a copied database opens and accounts stay signed in; removing an account in one removes its token for both. The WebView2 profile (the last view and space, focus minutes) is shared.
 - Backups are named `TimeStack backup …` or `TimeStack Preview backup …`; each channel lists, restores and removes only its own, so Keep in one never deletes the other's.
 - Uninstalling with "Also delete my TimeStack data" removes both folders and their `.previous` copies.
@@ -92,3 +92,10 @@ Code: `checkUpdates` and the Check for updates row in `ui/src/views/Settings.sve
 
 Verified: e2e on the sample (`ui/e2e/status.spec.ts`, `ui/e2e/update.spec.ts`).
 Not verified: the Windows build.
+
+## Result (2026-11-28) — older builds no longer replace preview data
+Code: `take_other` in `crates/timestack-core/src/channel.rs`.
+- A folder is taken from the other channel only when the build that last used the other is at least as new as the one that last used its own. Before, the most recent start won: a 0.2.1 build (a build from source, whose version is the last release's) started after 0.3.0-beta.10 made 0.3.0-beta.11 replace the preview data, with its accounts, by the older release folder's. The replaced data was in `TimeStack Preview.previous`.
+- Test: `an_older_release_used_later_never_replaces_preview_data`, beside the existing carry-over tests.
+
+Verified: on this PC, the case above happened and the data came back from `.previous`; the rule's tests in the remote build. Not verified: the released exe starting over those folders.
