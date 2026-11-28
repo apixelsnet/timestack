@@ -118,4 +118,12 @@ Code: `.github/workflows/checks.yml`; `--checks` in `build/ci.sh`.
 - Every pull request and push to main runs two jobs. **Rust**: in the release's container, `build/ci.sh --checks` builds the front end, then runs format, clippy for Linux and Windows with warnings refused, `cargo deny`, the Rust tests and the docs, and stops before the release builds. **Window**: `npm ci`, the Svelte type check, the build, and the end-to-end tests on the sample backend in Chromium; traces of a failure are kept for 3 days.
 - Downloads and build output are cached from runs on main only, so pull requests read a warm cache and never write their own. No secret is read.
 
-Verified: the workflow file parses; `build/ci.sh --checks` in the remote build. Not verified: a run on GitHub (the first pull request with it).
+Verified: the workflow file parses; `build/ci.sh --checks` in the remote build; the first run on GitHub, on the pull request that added it: Rust in 12 minutes, Window in 4.5, both passed.
+
+## Result (2026-11-28) — protected main, release pull request
+Code: the Date the changelog step and `permissions` in `.github/workflows/release.yml`; `.github/workflows/labels.yml`, `changelog.yml`, `triage.yml`; `.github/labels.yml`, `.github/release.yml`, `.github/ISSUE_TEMPLATE/`.
+- The repository is public. Rulesets: **Protect main** (no deletion or force push; changes only through a pull request whose two Checks jobs pass; the admin role can bypass) and **Protect release tags** (`v*` and `update-channel` can't be moved or deleted). Private vulnerability reporting, secret scanning with push protection, Dependabot alerts and CodeQL (default setup) are on; workflows from outside contributors wait for approval.
+- After a release, the workflow pushes `chore/release-<version>` and opens a `chore(release): <version>` pull request (labeled `changelog: skip`) instead of pushing to main, and starts Checks on its branch, since a pull request opened with the workflow's token starts no workflow by itself. A failed step only warns; the release stays published.
+- Issues start from five forms (bug, feature, account or provider, documentation, question); Triage adds the `area:` labels picked, Changelog labels each pull request by its title, Labels keeps the labels in line with `.github/labels.yml`.
+
+Verified: every YAML file parses; each label the forms add is in `.github/labels.yml`; the settings and rulesets read back from GitHub. Not verified: the release pull request (the next release).

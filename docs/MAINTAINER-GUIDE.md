@@ -241,7 +241,7 @@ The workflow then:
 - updates the fixed **update-channel** release, which installed copies check once a day;
 - attaches winget manifests to the run, for a pull request to the winget catalog.
 
-When a release (not a pre-release) is published, the workflow also adds a commit to **main** (`chore(release): <version>`) that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`. If that version was already released, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
+When a release (not a pre-release) is published, the workflow also opens a pull request, `chore(release): <version>`, that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`, and starts **Checks** on it. Merge it once both jobs pass: **main** takes changes only through a pull request whose checks pass (the Protect main ruleset; your admin role can bypass it). If that version was already released, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
 
 > [!TIP]
 > You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`. The tag is checked the same way, so a version smaller than the changes need is refused.

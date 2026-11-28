@@ -1,0 +1,114 @@
+name: Bug report
+description: Something in TimeStack does not work the way it should.
+title: "[Bug]: "
+labels: ["bug", "status: needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. The more of this form is filled
+        in, the sooner the problem can be found.
+
+        An account that does not sign in or sync, or a provider or mail server that
+        behaves differently, goes in an **Account or provider problem** instead.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before opening
+      options:
+        - label: I searched the [open and closed issues](https://github.com/apixelsnet/timestack/issues?q=is%3Aissue) and this has not been reported.
+          required: true
+        - label: I am on the [newest release](https://github.com/apixelsnet/timestack/releases), or this happens on it too.
+          required: true
+        - label: This is not a security problem. Those go through [SECURITY.md](https://github.com/apixelsnet/timestack/blob/main/SECURITY.md).
+          required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: A clear and short description of the bug.
+      placeholder: An event moved in Week view goes back to its old time after a sync.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that shows the problem.
+      placeholder: |
+        1. Open Calendar › Week
+        2. Drag an event from a Google calendar to another time
+        3. Wait for the next sync
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of TimeStack is it in? Pick every one that applies.
+      multiple: true
+      options:
+        - Calendar and events
+        - Mail
+        - Accounts and sync
+        - Spaces
+        - Tasks
+        - Reminders and notifications
+        - AI features
+        - Tray icon, shortcuts and jump list
+        - Settings
+        - Backups, imports and data
+        - Updates
+        - Command line and MCP server
+        - Installing and removing
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: TimeStack version
+      description: Settings › About, or `timestack --version`. Say whether it is a preview build.
+      placeholder: 0.3.0
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R and run `winver`.
+      placeholder: Windows 11 24H2 (build 26100)
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The lines of the newest file in the `logs` folder around the time it
+        happened. It is in `%LOCALAPPDATA%\TimeStack\logs`
+        (`%LOCALAPPDATA%\TimeStack Preview\logs` for a preview build), or in the
+        `data` folder beside `timestack.exe` for a portable copy. Take out email
+        addresses, subjects and anything else you would rather not share. This is
+        formatted as code on its own.
+      render: text
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots and anything else
+      description: Pictures, a screen recording, or whatever else helps. Drag files here. Hide email addresses and private events first.
