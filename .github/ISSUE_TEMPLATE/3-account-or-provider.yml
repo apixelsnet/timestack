@@ -1,0 +1,108 @@
+name: Account or provider problem
+description: An account does not sign in or sync, or a calendar or mail provider behaves differently.
+title: "[Compatibility]: "
+labels: ["compatibility", "status: needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TimeStack is tested with few providers and mail servers, so reports like
+        this one help the most. Please name the provider and, for IMAP or CalDAV,
+        the server. Never paste a password, an app password or a sign-in code.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before opening
+      options:
+        - label: I searched the [open and closed issues](https://github.com/apixelsnet/timestack/issues?q=is%3Aissue) and this has not been reported.
+          required: true
+        - label: I am on the [newest release](https://github.com/apixelsnet/timestack/releases), or this happens on it too.
+          required: true
+        - label: This is not a security problem. Those go through [SECURITY.md](https://github.com/apixelsnet/timestack/blob/main/SECURITY.md).
+          required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What goes wrong
+      options:
+        - Signing in fails
+        - The calendar does not sync, or events are missing
+        - Mail does not sync, or emails are missing
+        - Sending email fails
+        - A change made in TimeStack does not reach the provider
+        - A change made elsewhere does not reach TimeStack
+        - Importing tasks, contacts or mail fails
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider
+      multiple: true
+      options:
+        - Google (Gmail, Google Calendar, Google Tasks)
+        - Microsoft (Outlook.com, Microsoft 365, To Do)
+        - iCloud
+        - Another CalDAV server
+        - Another IMAP and SMTP server
+        - A calendar subscription (.ics)
+        - Todoist
+        - Thunderbird or Outlook import
+    validations:
+      required: true
+
+  - type: input
+    id: server
+    attributes:
+      label: Server
+      description: For IMAP, SMTP or CalDAV, the server name and port, or the service (Fastmail, Proton Mail Bridge, Nextcloud). No passwords.
+      placeholder: imap.fastmail.com:993
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected. Copy any message TimeStack showed.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: TimeStack version
+      description: Settings › About, or `timestack --version`. Say whether it is a preview build.
+      placeholder: 0.3.0
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R and run `winver`.
+      placeholder: Windows 11 24H2 (build 26100)
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The lines of the newest file in the `logs` folder around the time it
+        happened. It is in `%LOCALAPPDATA%\TimeStack\logs`
+        (`%LOCALAPPDATA%\TimeStack Preview\logs` for a preview build), or in the
+        `data` folder beside `timestack.exe` for a portable copy. Take out email
+        addresses, subjects and anything else you would rather not share. This is
+        formatted as code on its own.
+      render: text
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots and anything else
+      description: Pictures of Settings › Accounts, or whatever else helps. Hide email addresses first.

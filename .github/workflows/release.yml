@@ -18,8 +18,9 @@
 #
 # The version is the tag: build/set-version.sh writes it into Cargo.toml and
 # Cargo.lock for the build. The notes are the version's section of
-# CHANGELOG.md, or its Unreleased section. After publishing, a commit on main
-# dates that section and sets the version in Cargo.toml and Cargo.lock.
+# CHANGELOG.md, or its Unreleased section. After publishing a release, a
+# chore(release) pull request dates that section and sets the version in
+# Cargo.toml and Cargo.lock; merge it once Checks pass.
 #
 # Repository settings it reads:
 #   variables TIMESTACK_UPDATE_KEY (minisign public key line),
@@ -59,8 +60,13 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# contents: tags and releases. pull-requests and actions: the chore(release)
+# pull request and the Checks run on it (main takes changes only through a
+# pull request whose checks pass).
 permissions:
   contents: write
+  pull-requests: write
+  actions: write
 
 jobs:
   release:
@@ -263,7 +269,10 @@ jobs:
           gh release upload update-channel "$p/release.toml" "$p/release.toml.minisig" --clobber
 
       # Dates the released section of CHANGELOG.md and sets the version in
-      # Cargo.toml and Cargo.lock on main, so the repository matches the release.
+      # Cargo.toml and Cargo.lock, so the repository matches the release, in a
+      # chore(release) pull request to main (main takes nothing else). A pull
+      # request opened with this token starts no workflow by itself, so Checks
+      # is started on its branch by hand; merge it once both jobs pass.
       # Not for a pre-release: its changes stay under Unreleased until the release.
       - name: Date the changelog
         if: (github.event_name == 'push' || inputs.publish) && !contains(env.VERSION, '-')
@@ -284,8 +293,15 @@ jobs:
           git add CHANGELOG.md Cargo.toml Cargo.lock
           if git diff --cached --quiet; then echo "Nothing to record."; exit 0; fi
           git commit -q -m "chore(release): $VERSION"
-          for i in 1 2 3; do
-            git push -q origin HEAD:main && exit 0
-            git fetch -q origin main && git rebase -q origin/main
-          done
-          echo "::warning::Could not record $VERSION on main; date the changelog by hand."
+          branch="chore/release-$VERSION"
+          if ! git push -q origin "HEAD:refs/heads/$branch"; then
+            echo "::warning::Could not push $branch; date the changelog by hand."
+            exit 0
+          fi
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "chore(release): $VERSION" --label "changelog: skip" \
+            --body "Dates the $VERSION section of CHANGELOG.md and sets the version in Cargo.toml and Cargo.lock, so main matches the release. Opened by the Release workflow; merge it once Checks pass.") \
+            || { echo "::warning::Could not open the pull request for $branch; open it by hand."; exit 0; }
+          gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" \
+            || echo "::warning::Could not start Checks on $branch; run it from the Actions tab."
+          echo "Record $VERSION on main: $url" | tee -a "$GITHUB_STEP_SUMMARY"
