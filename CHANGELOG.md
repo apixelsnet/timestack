@@ -4,6 +4,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+## 0.3.0 (2026-11-28)
+
 ### Added
 - **Drafts**: an email you are writing is kept in Mail › **Drafts** a moment after each change and when you close it, and opens again from there with a click. Sending it or **Discard** removes the draft. Drafts stay on this PC, without their attachments.
 - **Refresh** in Mail checks every account for new mail now, without waiting for the next sync.
