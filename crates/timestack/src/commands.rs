@@ -51,6 +51,8 @@ pub struct Bootstrap {
     encrypted: bool,
     /// A portable copy, whose database is left unencrypted.
     portable: bool,
+    /// The Microsoft Store copy, which the Store updates.
+    store: bool,
 }
 
 #[tauri::command]
@@ -73,6 +75,7 @@ pub fn bootstrap(state: tauri::State<'_, AppState>) -> Res<Bootstrap> {
         encrypted: timestack_store::crypt::file_state(&crate::paths::database(&state.data_dir))
             .is_ok_and(|f| f == timestack_store::FileState::Encrypted),
         portable: crate::paths::portable(),
+        store: crate::paths::store(),
     })
 }
 
@@ -232,7 +235,12 @@ pub fn delete_countdown(state: tauri::State<'_, AppState>, id: Id) -> Res<()> {
 }
 
 /// Pages TimeStack links to; anything else is refused.
-const LINKS: [&str; 2] = ["https://github.com/apixelsnet/timestack", "https://buymeacoffee.com/pixelsthecoder"];
+const LINKS: [&str; 3] = [
+    "https://github.com/apixelsnet/timestack",
+    "https://buymeacoffee.com/pixelsthecoder",
+    // Downloads and updates in the Microsoft Store (the Store copy's About).
+    "ms-windows-store://downloadsandupdates",
+];
 
 #[tauri::command]
 pub fn open_link(url: String) -> Res<()> {

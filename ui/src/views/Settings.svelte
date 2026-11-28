@@ -592,16 +592,19 @@
     </div>
   {:else if app.section === 'about'}
     <h2>About</h2>
-    <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>Version {app.version} · Preview · Windows 11, 64-bit</span><span>All your calendars and mail, sorted into spaces.</span></div><button class="btn" onclick={() => open(REPO + '/blob/main/CHANGELOG.md')}><Icon name="ext" size={14} />What’s new</button></div></div>
+    <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>Version {app.version} · {app.store ? 'Microsoft Store' : app.version.includes('-') ? 'Preview build' : 'Release'} · Windows 11, 64-bit</span><span>All your calendars and mail, sorted into spaces.</span></div><button class="btn" onclick={() => open(REPO + '/blob/main/CHANGELOG.md')}><Icon name="ext" size={14} />What’s new</button></div></div>
+    {#if app.store}<div class="sgroup"><h3>Updates</h3>
+      <div class="srow"><div class="tx"><b>Updates</b><span>The Microsoft Store keeps TimeStack up to date. Updates never touch your settings, mail or calendars.</span></div><div class="ctl"><button class="btn" onclick={() => open('ms-windows-store://downloadsandupdates')}><Icon name="ext" size={14} />Open the Store</button></div></div>
+    </div>{:else}
     <div class="sgroup"><h3>Updates</h3>
       <div class="srow"><div class="tx"><b>Check for updates</b><span role="status" class:err-text={check === 'done' && updateTone[0] === 'bad'}>{check === 'checking' ? 'Checking for updates…' : check === 'done' ? updateSaid : 'Not checked yet.'}</span></div><div class="ctl"><Status tone={check === 'checking' ? 'wait' : updateTone[0]} label={check === 'checking' ? 'Checking…' : updateTone[1]} busy={check === 'checking'} /><button type="button" class="btn" disabled={check === 'checking'} onclick={checkUpdates}>{check === 'checking' ? 'Checking…' : 'Check for updates'}</button></div></div>
       <div class="srow"><div class="tx"><b>Automatic updates</b><span>{{ ask: 'TimeStack checks once a day and asks before installing.', install: 'TimeStack checks once a day and installs when you are not busy.', off: 'No automatic checks. Use Check for updates.' }[S.updates]}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.updates} onchange={changed} aria-label="Automatic updates"><option value="ask">Ask before installing</option><option value="install">Install automatically</option><option value="off">Off</option></select></div></div>
       <div class="srow"><div class="tx"><b>Get preview builds</b><span>Also offer pre-releases, such as 0.2.0-beta.1, before the release. They can have rough edges. A pre-release works on its own copy of your data, so the release you had is not changed; the next release continues from the pre-release’s data.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.beta} onchange={changed} aria-label="Get preview builds" /></div></div>
       <div class="provnote"><Icon name="shield" size={14} /><span>Every update is signed. TimeStack checks the signature and the file before installing, and an update never touches your settings, mail or calendars.</span></div>
-    </div>
+    </div>{/if}
     <div class="sgroup"><h3>Support TimeStack</h3>
       <div class="srow"><div class="tx"><b>Star on GitHub</b><span>Stars help other people find TimeStack.</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO)}><Icon name="starO" size={14} />Star on GitHub</button></div></div>
-      <div class="srow"><div class="tx"><b>Buy me a coffee</b><span>TimeStack is free, with every feature.</span></div><div class="ctl"><button class="btn primary" onclick={() => open(SUPPORT)}><Icon name="heart" size={14} />Support</button></div></div>
+      {#if !app.store}<div class="srow"><div class="tx"><b>Buy me a coffee</b><span>TimeStack is free, with every feature.</span></div><div class="ctl"><button class="btn primary" onclick={() => open(SUPPORT)}><Icon name="heart" size={14} />Support</button></div></div>{/if}
       <div class="srow"><div class="tx"><b>Report a problem or suggest a feature</b><span>Opens a new issue on GitHub. Nothing is sent by itself.</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO + '/issues/new/choose')}><Icon name="ext" size={14} />Open an issue</button></div></div>
     </div>
     <div class="sgroup"><h3>Details</h3>

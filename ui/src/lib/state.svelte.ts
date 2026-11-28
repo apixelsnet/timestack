@@ -26,6 +26,8 @@ class AppState {
   encrypted = $state(false);
   /** A portable copy, whose database is left unencrypted. */
   portable = $state(false);
+  /** The Microsoft Store copy, which the Store updates. */
+  store = $state(false);
   error = $state('');
   version = $state('0.1.0');
   dataDir = $state('');
@@ -149,6 +151,7 @@ export async function load() {
     app.dbBytes = b.dbBytes;
     app.encrypted = b.encrypted;
     app.portable = b.portable;
+    app.store = b.store;
     app.today = b.today;
     app.settings = { ...defaultSettings(), ...b.settings, keys: { ...defaultSettings().keys, ...(b.settings.keys ?? {}) } };
     app.spaces = b.spaces;

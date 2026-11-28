@@ -1,5 +1,6 @@
-//! Windows notifications (toasts) for an app that is not packaged: the app's
-//! ID and name are registered under HKCU, and buttons open `timestack://`
+//! Windows notifications (toasts). For a copy from GitHub, which is not
+//! packaged, the app's ID and name are registered under HKCU; the Microsoft
+//! Store copy has them from its package manifest. Buttons open `timestack://`
 //! links, which Windows passes back to `timestack.exe --uri <link>`.
 //!
 //! Feature doc: docs/features/26-reminders.md
@@ -10,16 +11,30 @@ use windows::core::HSTRING;
 
 use crate::{WinError, registry};
 
-/// TimeStack's application user model ID.
+/// TimeStack's application user model ID, for a copy from GitHub.
 pub const AUMID: &str = "net.apixels.timestack";
 
+/// The application's ID in the package manifest (`Application Id`).
+const PACKAGE_APP: &str = "TimeStack";
+
+/// The app ID notifications, the taskbar and the jump list use: the
+/// package's (`<family>!TimeStack`) for the Microsoft Store copy, else [`AUMID`].
+#[must_use]
+pub fn app_id() -> String {
+    crate::package_family().map_or_else(|| AUMID.to_owned(), |f| format!("{f}!{PACKAGE_APP}"))
+}
+
 /// Registers the app's notification name and icon, and the `timestack:`
-/// link scheme that runs `exe`. Run at every start: it follows the exe if
-/// it moved.
+/// link scheme that runs `exe`. Run at every start of a copy from GitHub: it
+/// follows the exe if it moved. The Microsoft Store copy declares both in its
+/// package manifest instead, so this does nothing there.
 ///
 /// # Errors
 /// When the registry cannot be written.
 pub fn register(exe: &str, icon: &str) -> Result<(), WinError> {
+    if crate::packaged() {
+        return Ok(());
+    }
     let app = format!("Software\\Classes\\AppUserModelId\\{AUMID}");
     registry::set_string(&app, Some("DisplayName"), "TimeStack")?;
     registry::set_string(&app, Some("IconUri"), icon)?;
@@ -80,6 +95,6 @@ pub fn show(toast_xml: &str) -> Result<(), WinError> {
     let doc = XmlDocument::new().map_err(err)?;
     doc.LoadXml(&HSTRING::from(toast_xml)).map_err(err)?;
     let toast = ToastNotification::CreateToastNotification(&doc).map_err(err)?;
-    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID)).map_err(err)?;
+    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id())).map_err(err)?;
     notifier.Show(&toast).map_err(err)
 }

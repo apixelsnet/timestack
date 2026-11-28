@@ -4,6 +4,12 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Added
+- **Microsoft Store package**: each release is also packed for the Microsoft Store (MSIX). The Store copy is updated by the Store, keeps its own data, and starts with Windows through the Store's startup setting. *(Settings › About shows "Microsoft Store")*
+
+### Changed
+- Settings › About says whether TimeStack is a **Release** or a **Preview build**, instead of always "Preview".
+
 ## 0.3.0 (2026-11-28)
 
 ### Added
