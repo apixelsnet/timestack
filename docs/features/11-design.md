@@ -8,7 +8,7 @@ Phase 1.
 ## Notes
 - Type scale: page title 28/600, pane title 20/600, section and card headers 14/600, body 14/400, captions 12.
 - Corners: 4 px controls, 8 px cards. Spacing: side panes 16 px 10 px; content 24 px 32 px 32 px; setting rows at least 64 px tall, 12 px 16 px padding; settings content at most 900 px wide.
-- Solid colors only: no gradients, no tinted surfaces. Accent `#005FB8` light, `#60CDFF` dark, or the user's choice. Space colors are the user's; text on them is chosen by contrast.
+- Solid colors only: no gradients, no tinted surfaces. Accent `#005FB8` light, `#60CDFF` dark, or the user's choice. Black background swaps the dark panes for `#000000`. Space colors are the user's; text on them is chosen by contrast.
 - Motion: Fluent durations (83, 167, 250 ms) and curves (decelerate `cubic-bezier(0,0,0,1)` for arrivals, accelerate for exits, standard `cubic-bezier(.8,0,.2,1)` for moves). Only `transform` and `opacity` animate over time; none with Reduce motion. Helpers in `ui/src/lib/motion.ts`.
 - Tokens live at the top of `ui/src/styles/app.css`.
 
@@ -65,7 +65,7 @@ Code: `ui/src/lib/motion.ts` (Svelte transitions and `flip` on Fluent curves), "
 - Calendar: events lift 1 px on hover (the `translate` property, apart from a drag's `transform`). A dragged event glides from slot to slot, shows the times it will get, and on release takes its new place in the same frame, so it never jumps back while saving. A stack fans its items out one after another (40 ms apart) and settles back when closed.
 - Bars in Today's This week and in Insights grow in; the Today ring eases to its new value; the selected space's bar grows from its middle; switch thumbs grow under the pointer.
 - Loading: the start shows placeholders in the shape of the window (title bar, rail, cards), after 150 ms; an email being opened shows placeholder lines. They pulse in opacity; no gradients.
-- States: buttons and rows change color in 83 ms; every button, chip, segment and list row has a pressed color (`--line`); disabled buttons are at 50 %. Rows inside scrolling lists draw the focus ring inside their edge; text boxes and the search fields show focus as an accent underline. Scrolling panes keep room for the scroll bar (`scrollbar-gutter: stable`).
+- States: buttons and rows change color in 83 ms; every button, chip, segment and list row has a pressed color (`--line`); disabled buttons are at 50 %. Rows inside scrolling lists draw the focus ring inside their edge; text boxes and the search fields show focus as an accent underline. Scrolling panes keep room for the scroll bar (`scrollbar-gutter: stable`); scroll bars are thin, a `--scroll` thumb on a clear track.
 - Solid colors: Today's time line and the Up next card are solid.
 
 Verified: in Chromium on the sample (1440 × 900): every `@keyframes` rule and every Svelte transition animates only `opacity` and `transform` (read from the style sheets and from `Element.animate`); frame times during palette, view, week, detail, month and email changes had no frame over 25 ms (median 2.8 ms, uncapped); with `prefers-reduced-motion` no animation runs and dialogs close at once; the calendar still scrolls sideways at 700 px wide; Today, Calendar and Mail screenshots checked for layout; e2e (68 pass; the drag tests wait for the section's entrance to finish before measuring).
@@ -164,3 +164,11 @@ Code: `ui/src/components/Compose.svelte` (`.sendgrp`, `.remwrap`, `.mhead`, `.ds
 - New icons: `chevron` (down) and `refresh` (a turning arrow, which spins while busy unless motion is reduced).
 
 Verified: screenshots on the sample in the dark theme; e2e suite.
+
+## Result (2026-11-28) — scroll bars and black background
+Code: the token blocks and the `*` rule at the top of `ui/src/styles/app.css`, `applyLook()` in `ui/src/lib/look.ts`, the Black background row in `ui/src/views/Settings.svelte`, `black` in `ui/src/lib/types.ts`.
+- `:root` now declares `color-scheme: light`. The page's `<meta name="color-scheme" content="light dark">` let WebView2 draw dark scroll bars and form controls when Windows was dark and Light was chosen.
+- Scroll bars everywhere are `scrollbar-width: thin` with a `--scroll` thumb on a transparent track: `#B3B3B3` light, `#6E6E6E` dark, `#4A4A4A` black. The title bar's space list keeps none.
+- **Black background** (Settings › Appearance, a switch, off by default) sets `data-black` on `<html>`. While the dark theme shows (Dark, or the Windows setting with Windows dark) it replaces `--bg`, `--surface` and `--raised` with `#000000`, `--sunken` with `#1A1A1A`, `--line` with `#262626`, `--line-strong` with `#3A3A3A` and `--hatch` with 8 % white. Cards, menus and dialogs are told apart by their 1 px lines, as shadows do not show on black. Text, accent and space colors are the dark theme's. Light ignores it.
+
+Verified: in Chromium on the sample (1280 × 800) with the system in dark: Light gives `color-scheme: light` and light thin scroll bars on Settings; Dark with Black background gives `#000000` panes on Settings › Appearance and Mail (list, reading pane, email text); the Windows setting with the switch on is black, Light with it on stays light. `npm run check`, `npm run build`. Not verified: the exe in WebView2 on this PC, e2e.

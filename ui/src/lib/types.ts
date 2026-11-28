@@ -195,6 +195,8 @@ export interface Keys { palette: string; quick: string; global: string }
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark';
+  /** Pure black panes whenever the dark theme shows, for OLED screens. */
+  black: boolean;
   accent: string;
   density: 'comfortable' | 'compact';
   weekStart: number;
@@ -325,7 +327,7 @@ export const KEY_DEFAULTS: Keys = { palette: 'Ctrl+K', quick: 'N', global: 'Ctrl
 
 export function defaultSettings(): Settings {
   return {
-    theme: 'system', accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
+    theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
     quietTo: 7, sound: true, mailNotify: {}, blockImages: true, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
