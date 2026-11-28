@@ -12,6 +12,8 @@ export const textOn = (hex: string) => (lum(hex) > 0.42 ? '#1B1B1B' : '#FFFFFF')
 export function applyLook() {
   const s = app.settings, root = document.documentElement;
   if (s.theme === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', s.theme);
+  // Black background: app.css swaps the dark panes for pure black only while the dark theme shows.
+  root.toggleAttribute('data-black', s.black);
   let light = '', dark = '', cls = '';
   // Colors and ids reach a stylesheet, and can come from an imported settings file or backup:
   // only a six-digit hex color and a plain id are used, so nothing else can be written into CSS.
