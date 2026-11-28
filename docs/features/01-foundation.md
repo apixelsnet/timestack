@@ -11,7 +11,7 @@ Phase 1.
 - Build container on the build server (`build/Dockerfile`, `build/ci.sh`, `build/remote-build.sh`).
 
 ## Notes
-- Data folder: `%LOCALAPPDATA%\TimeStack` (database `timestack.db`, `logs\`, `last-start.txt`); `%LOCALAPPDATA%\TimeStack Preview` for a pre-release (docs/features/30-packaging-and-updates.md).
+- Data folder: `%LOCALAPPDATA%\TimeStack` (database `timestack.db`, `logs\`, `last-start.txt`, `newest-build.txt`); `%LOCALAPPDATA%\TimeStack Preview` for a pre-release (docs/features/30-packaging-and-updates.md).
 - IDs are 128-bit: 48-bit milliseconds then 80 random bits, written as 26 Crockford base32 characters, so they sort by creation time.
 - Device ID: made once on first start, stored in the `meta` table.
 

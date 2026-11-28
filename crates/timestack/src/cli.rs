@@ -58,7 +58,11 @@ fn out(text: &str) -> Result<()> {
 }
 
 fn open() -> Result<Store> {
-    crate::db::open(&paths::database(&paths::data_dir()?), crate::app::secrets().as_ref(), false, !paths::portable())
+    let dir = paths::data_dir()?;
+    // As the app does: a first command after an update starts from the
+    // newer channel's data instead of making an empty database.
+    let _ = paths::carry_over(&dir);
+    crate::db::open(&paths::database(&dir), crate::app::secrets().as_ref(), false, !paths::portable())
 }
 
 fn add(words: &[String]) -> Result<()> {

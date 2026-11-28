@@ -1,0 +1,146 @@
+# Checks every pull request and every push to main, before it is merged or
+# released:
+#   - Rust: format, lint (Linux and Windows, warnings refused), dependency
+#     advisories and licenses, unit tests and docs, in the same container as
+#     the release (build/ci.sh --checks).
+#   - Window: the Svelte type check and the end-to-end tests on the sample
+#     backend (ui/e2e, Playwright).
+# Nothing here reads a secret or publishes anything.
+#
+# Feature doc: docs/features/30-packaging-and-updates.md
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same pull request replaces the run in progress.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (format, lint, unit tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      # Downloads and build output, kept from runs on main (a pull request
+      # reads them; only main writes them, so every pull request starts warm).
+      - name: Restore downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: downloads
+        with:
+          path: |
+            ${{ runner.temp }}/cache/cargo
+            ${{ runner.temp }}/cache/xwin
+            ${{ runner.temp }}/cache/npm
+          key: checks-downloads-${{ hashFiles('build/Dockerfile') }}-${{ hashFiles('Cargo.lock', 'ui/package-lock.json') }}
+          restore-keys: checks-downloads-${{ hashFiles('build/Dockerfile') }}-
+
+      - name: Restore build output
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: target
+        with:
+          path: ${{ runner.temp }}/cache/target
+          key: checks-target-${{ hashFiles('build/Dockerfile') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: checks-target-${{ hashFiles('build/Dockerfile') }}-
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+          DOCKER_BUILD_SUMMARY: false
+        with:
+          context: build
+          tags: timestack-build
+          load: true
+          cache-from: type=gha,scope=timestack-build
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=timestack-build,mode=max' || '' }}
+
+      - name: Format, lint, advisories, unit tests, docs
+        run: |
+          cache="$RUNNER_TEMP/cache"
+          mkdir -p "$cache/cargo" "$cache/xwin" "$cache/npm" "$cache/target"
+          status=0
+          docker run --rm -e CARGO_PROFILE_DEV_DEBUG=0 \
+            -v "$PWD:/src" -w /src \
+            -v "$cache/target:/target" -e CARGO_TARGET_DIR=/target \
+            -v "$cache/cargo:/usr/local/cargo/registry" \
+            -v "$cache/xwin:/xwin-cache" \
+            -v "$cache/npm:/root/.npm" \
+            timestack-build bash build/ci.sh --checks || status=$?
+          # The container runs as root; hand the files back for the cache.
+          sudo chown -R "$(id -u):$(id -g)" "$cache" "$PWD"
+          exit "$status"
+
+      - name: Save downloads
+        if: github.event_name == 'push' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/cache/cargo
+            ${{ runner.temp }}/cache/xwin
+            ${{ runner.temp }}/cache/npm
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+
+      - name: Save build output
+        if: github.event_name == 'push' && steps.target.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cache/target
+          key: ${{ steps.target.outputs.cache-primary-key }}
+
+  window:
+    name: Window (type check, end-to-end on the sample)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Type check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests (sample backend)
+        run: npm run e2e
+
+      - name: Keep the failure traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-traces
+          path: ui/test-results
+          retention-days: 3
+          if-no-files-found: ignore

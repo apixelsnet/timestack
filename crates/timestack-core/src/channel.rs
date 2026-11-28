@@ -78,6 +78,11 @@ impl DataMark {
     /// The note's file name in the data folder.
     pub const FILE: &'static str = "last-start.txt";
 
+    /// The file that notes the newest build that ever started on a folder's
+    /// data. Builds from before it rewrite [`Self::FILE`] even when they cannot
+    /// open the data, but never this one, and it is copied with the data.
+    pub const NEWEST: &'static str = "newest-build.txt";
+
     /// Reads a note: the version on the first line, the time on the second.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
