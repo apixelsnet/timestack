@@ -514,7 +514,7 @@ export function sampleBackend(): Backend {
           const mid = `import-${subject}-${from}`;
           if (db.mail.some((m) => m.id === mid)) { skipped++; continue; }
           const addr = /<([^>]+)>/.exec(from)?.[1] ?? from;
-          db.mail.push({ ...db.mail[0], id: mid, messageId: `${mid}@import.example`, thread: mid, account, folder: 'archive', subject, from: { name: from.replace(/<[^>]+>/, '').trim(), address: addr }, unread: false, starred: false, pinned: false, snippet: raw.split(/\r?\n\r?\n/)[1]?.slice(0, 80) ?? '', date: Date.now(), suggestion: null, unsubscribe: null, attachments: [] } as SampleMail);
+          db.mail.push({ ...db.mail[0], id: mid, messageId: `${mid}@import.example`, thread: mid, account, folder: 'archive', subject, from: { name: from.split('<')[0].trim(), address: addr }, unread: false, starred: false, pinned: false, snippet: raw.split(/\r?\n\r?\n/)[1]?.slice(0, 80) ?? '', date: Date.now(), suggestion: null, unsubscribe: null, attachments: [] } as SampleMail);
           added++;
         }
       }
