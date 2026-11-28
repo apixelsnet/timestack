@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Sign in with Microsoft**: Microsoft 365 and Outlook.com accounts can now be added in official releases, with their calendars, mail and Microsoft To Do tasks. *(Settings › Accounts › Add account › Microsoft 365 or Outlook.com)*
 - **Microsoft Store package**: each release is also packed for the Microsoft Store (MSIX). The Store copy is updated by the Store, keeps its own data, and starts with Windows through the Store's startup setting. *(Settings › About shows "Microsoft Store")*
 
 ### Changed
