@@ -25,6 +25,8 @@
 # Repository settings it reads:
 #   variables TIMESTACK_UPDATE_KEY (minisign public key line),
 #             TIMESTACK_GOOGLE_CLIENT_ID, TIMESTACK_MS_CLIENT_ID
+#             STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_NAME (the
+#             Microsoft Store identity; without them no Store package is made)
 #   secrets   MINISIGN_KEY (the secret key file), MINISIGN_PASSWORD,
 #             TIMESTACK_GOOGLE_CLIENT_SECRET
 #
@@ -72,6 +74,8 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
     env:
       TIMESTACK_UPDATE_URL: https://github.com/${{ github.repository }}/releases/download/update-channel/
       TIMESTACK_UPDATE_KEY: ${{ vars.TIMESTACK_UPDATE_KEY }}
@@ -115,6 +119,7 @@ jobs:
           restore-keys: target-${{ hashFiles('build/Dockerfile') }}-
 
       - name: Pick the version
+        id: pick
         env:
           GH_TOKEN: ${{ github.token }}
           BUMP: ${{ inputs.bump }}
@@ -138,6 +143,7 @@ jobs:
           echo "### Version $version" >> "$GITHUB_STEP_SUMMARY"
           bash build/set-version.sh "$version"
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "TAG=$tag" >> "$GITHUB_ENV"
 
       # Fails in a minute, not after the build, when the key, its password or
@@ -250,6 +256,15 @@ jobs:
             target/package/TimeStack-*-portable.zip
           retention-days: 1
 
+      # The program for the Store job's package (not for a pre-release).
+      - name: Keep the program for the Store package
+        if: ${{ !contains(env.VERSION, '-') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timestack-exe
+          path: target/package/timestack.exe
+          retention-days: 1
+
       - name: Publish
         if: github.event_name == 'push' || inputs.publish
         env:
@@ -305,3 +320,48 @@ jobs:
           gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" \
             || echo "::warning::Could not start Checks on $branch; run it from the Actions tab."
           echo "Record $VERSION on main: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The Microsoft Store package (docs/features/44-microsoft-store.md): the same
+  # program as an unsigned .msix, which Partner Center signs, kept as an
+  # artifact to upload there. Only for a release (the Store takes no
+  # pre-release), and only once the Store identity variables are set
+  # (docs/MAINTAINER-GUIDE.md).
+  store:
+    needs: release
+    if: ${{ !contains(needs.release.outputs.version, '-') }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: timestack-exe
+          path: program
+
+      - name: Pack the Store package
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          STORE_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
+        run: |
+          if (-not $env:STORE_NAME -or -not $env:STORE_PUBLISHER -or -not $env:STORE_PUBLISHER_NAME) {
+            Write-Output "::notice::No Store package: set STORE_IDENTITY_NAME, STORE_PUBLISHER and STORE_PUBLISHER_NAME (docs/MAINTAINER-GUIDE.md)."
+            exit 0
+          }
+          ./build/msix.ps1 -Exe program/timestack.exe -Out store -Version $env:VERSION `
+            -Name $env:STORE_NAME -Publisher $env:STORE_PUBLISHER -PublisherName $env:STORE_PUBLISHER_NAME
+          "Store package: TimeStack-$env:VERSION-store.msix (artifact timestack-$env:VERSION-store)" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timestack-${{ needs.release.outputs.version }}-store
+          path: store/*.msix
+          if-no-files-found: ignore
+          retention-days: 30

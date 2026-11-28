@@ -127,6 +127,9 @@ fn wanted(store: &Store, version: Version) -> bool {
 
 /// Checks for a newer release and records the result. `None`: up to date.
 pub async fn check(store: &std::sync::Mutex<Store>, from: Option<&Path>) -> Result<Option<Offer>, String> {
+    if crate::paths::store() {
+        return Err(STORE_UPDATES.to_owned());
+    }
     let src = source(from)?;
     let r = release(&src).await?;
     let now = jiff::Timestamp::now().as_millisecond().to_string();
@@ -152,13 +155,22 @@ pub async fn check(store: &std::sync::Mutex<Store>, from: Option<&Path>) -> Resu
     Ok(Some(offer_of(r.version, notes.as_deref())))
 }
 
+/// What the Microsoft Store copy says when asked to update itself.
+const STORE_UPDATES: &str = "The Microsoft Store keeps this copy of TimeStack up to date.";
+
+/// Whether this copy updates itself: it has the update key and address, and
+/// is not the Microsoft Store copy, which the Store updates.
+fn self_updating() -> bool {
+    update::is_available() && !crate::paths::store()
+}
+
 /// The recorded state.
 pub fn status(store: &Store) -> Status {
     let version =
         store.meta("update:version").ok().flatten().and_then(|v| v.parse::<Version>().ok()).filter(|v| wanted(store, *v));
     let notes = store.meta("update:notes").ok().flatten();
     Status {
-        available: update::is_available(),
+        available: self_updating(),
         current: Version::current().to_string(),
         offer: version.map(|v| offer_of(v, notes.as_deref())),
         checked: store.meta("update:checked").ok().flatten().and_then(|v| v.parse().ok()),
@@ -175,6 +187,9 @@ fn sibling(exe: &Path, name: &str) -> PathBuf {
 
 /// Downloads, checks and puts the newer release in place. Returns its version.
 pub async fn install(from: Option<&Path>) -> Result<Version, String> {
+    if crate::paths::store() {
+        return Err(STORE_UPDATES.to_owned());
+    }
     let src = source(from)?;
     let r = release(&src).await?;
     if r.version <= Version::current() {
@@ -235,7 +250,7 @@ pub fn remove_previous() {
 /// automatically, installs when no event is going on; with Ask, tells the
 /// window and shows a notification.
 pub fn start(app: AppHandle) {
-    if !update::is_available() {
+    if !self_updating() {
         return;
     }
     tauri::async_runtime::spawn(async move {

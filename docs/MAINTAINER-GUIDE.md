@@ -243,6 +243,8 @@ The workflow then:
 
 When a release (not a pre-release) is published, the workflow also opens a pull request, `chore(release): <version>`, that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`, and starts **Checks** on it. Merge it once both jobs pass: **main** takes changes only through a pull request whose checks pass (the Protect main ruleset; your admin role can bypass it). If that version was already released, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
 
+Once the three `STORE_*` variables are set (section 9), the run also packs the release for the Microsoft Store: the workflow's **store** job keeps `TimeStack-<version>-store.msix` as the artifact `timestack-<version>-store` for 30 days. Upload it in Partner Center (the product › **Update** › **Packages**); the Store signs it and updates every installed Store copy once it passes certification.
+
 > [!TIP]
 > You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`. The tag is checked the same way, so a version smaller than the changes need is refused.
 
@@ -301,3 +303,6 @@ Leave `TIMESTACK_UPDATE_KEY` out of your own builds unless you also sign their r
 | Secret | `TIMESTACK_GOOGLE_CLIENT_SECRET` | Part 4 | Release, macOS |
 | Variable | `TIMESTACK_MS_CLIENT_ID` | Part 5 | Release, macOS |
 | Secrets | `APPLE_*` | Part 8 (optional) | macOS |
+| Variable | `STORE_IDENTITY_NAME` | Partner Center: Product identity, `Package/Identity/Name` | Release (Store package) |
+| Variable | `STORE_PUBLISHER` | Partner Center: Product identity, `Package/Identity/Publisher` | Release (Store package) |
+| Variable | `STORE_PUBLISHER_NAME` | Partner Center: Product identity, `Package/Properties/PublisherDisplayName` | Release (Store package) |

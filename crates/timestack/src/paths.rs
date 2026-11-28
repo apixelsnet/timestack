@@ -29,12 +29,15 @@ use timestack_core::update::Version;
 const KEEP: usize = 3;
 
 /// The data folder: `%LOCALAPPDATA%\TimeStack` (`TimeStack Preview` for a
-/// pre-release); a `data` folder beside the program for a portable copy; or
+/// pre-release); a `data` folder beside the program for a portable copy; the
+/// package's own folder for the Microsoft Store copy ([`store_dir`]); or
 /// `TIMESTACK_DATA_DIR` when set (for tests on a scratch folder). Created
 /// when missing.
 pub fn data_dir() -> Result<PathBuf> {
     let dir = if let Some(dir) = std::env::var_os("TIMESTACK_DATA_DIR") {
         PathBuf::from(dir)
+    } else if let Some(dir) = store_dir()? {
+        dir
     } else if let Some(dir) = portable_dir() {
         dir
     } else {
@@ -44,6 +47,34 @@ pub fn data_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// The Microsoft Store copy's data folder,
+/// `%LOCALAPPDATA%\Packages\<package family>\LocalState`: the package's
+/// own, kept apart from a copy from GitHub on the same PC, kept across Store
+/// updates and removed with the app. `None` when not packaged.
+fn store_dir() -> Result<Option<PathBuf>> {
+    let Some(family) = timestack_win::package_family() else { return Ok(None) };
+    let base = std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is not set")?;
+    Ok(Some(PathBuf::from(base).join("Packages").join(family).join("LocalState")))
+}
+
+/// Whether this is the Microsoft Store copy: it runs from its MSIX package,
+/// and the Store installs its updates.
+pub fn store() -> bool {
+    timestack_win::packaged()
+}
+
+/// The program other programs start to reach TimeStack (the jump list): the
+/// exe itself, or for the Microsoft Store copy its `timestack` alias, which
+/// starts it inside its package.
+#[cfg(windows)]
+pub fn launcher() -> Option<PathBuf> {
+    if store() {
+        let base = std::env::var_os("LOCALAPPDATA")?;
+        return Some(PathBuf::from(base).join("Microsoft").join("WindowsApps").join("timestack.exe"));
+    }
+    std::env::current_exe().ok()
+}
+
 fn portable_dir() -> Option<PathBuf> {
     std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data"))).filter(|d| d.is_dir())
 }
@@ -51,7 +82,7 @@ fn portable_dir() -> Option<PathBuf> {
 /// Whether this is a portable copy: its data folder is beside the program,
 /// to be carried to other PCs.
 pub fn portable() -> bool {
-    std::env::var_os("TIMESTACK_DATA_DIR").is_none() && portable_dir().is_some()
+    std::env::var_os("TIMESTACK_DATA_DIR").is_none() && !store() && portable_dir().is_some()
 }
 
 /// The data folder each system expects for a channel: `%LOCALAPPDATA%\\TimeStack`
@@ -105,13 +136,14 @@ pub struct Start {
 
 /// Before the app opens anything in `dir`: takes over the other channel's
 /// data when it is the newer copy, then notes this build in `dir`. Only for
-/// the system folder (not a portable copy or `TIMESTACK_DATA_DIR`).
+/// the system folder (not a portable copy, the Microsoft Store copy, or
+/// `TIMESTACK_DATA_DIR`).
 ///
 /// # Errors
 /// When the other folder cannot be copied or swapped in; `dir` is then as
 /// it was.
 pub fn carry_over(dir: &Path) -> Result<Start> {
-    if std::env::var_os("TIMESTACK_DATA_DIR").is_some() || portable() {
+    if std::env::var_os("TIMESTACK_DATA_DIR").is_some() || portable() || store() {
         return Ok(Start { carried: Carried::Own, _lock: None });
     }
     let other = system_dir(Channel::current().other())?;

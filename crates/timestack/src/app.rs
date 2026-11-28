@@ -140,7 +140,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
     let store = crate::db::open(&paths::database(&dir), secrets.as_ref(), true, !paths::portable())?;
     let settings = AgentSettings::from_json(&store.settings()?);
     let http = crate::net::Http::new()?;
-    let by_windows = args.iter().any(|a| a == "--autostart");
+    let by_windows = args.iter().any(|a| a == "--autostart") || timestack_win::launched_at_startup();
     let start_uri = args.iter().position(|a| a == "--uri").and_then(|i| args.get(i + 1)).cloned();
     let open_window =
         !args.iter().any(|a| a == "--tray") && start_uri.is_none() && (!by_windows || settings.start_mode == StartMode::Open);
@@ -309,7 +309,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())?;
+        .build(context())?;
 
     app.run(|app, event| match event {
         // Closing the last window keeps TimeStack in the tray; Quit passes a code.
@@ -331,6 +331,18 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
     Ok(())
 }
 
+/// The app's context. The Microsoft Store copy gets its own identifier, so it
+/// and a copy from GitHub on the same PC are separate single instances (each
+/// hands a second start to its own) with separate window storage.
+fn context() -> tauri::Context<tauri::Wry> {
+    let mut context = tauri::generate_context!();
+    if paths::store() {
+        let id = format!("{}.store", context.config().identifier);
+        context.config_mut().identifier = id;
+    }
+    context
+}
+
 /// Refuses every command but the lock's own while the app lock is locked
 /// (docs/features/36-app-lock.md).
 fn guarded(
@@ -346,8 +358,17 @@ fn guarded(
     }
 }
 
-/// Turns start with Windows on or off to match the setting.
+/// Turns start with Windows on or off to match the setting: the Run key for a
+/// copy from GitHub, the package's startup task for the Microsoft Store copy.
 pub fn sync_autostart(app: &AppHandle, on: bool) {
+    if paths::store() {
+        if timestack_win::startup_task_enabled().unwrap_or(!on) != on
+            && let Err(e) = timestack_win::set_startup_task(on)
+        {
+            tracing::warn!("start with Windows: {e}");
+        }
+        return;
+    }
     let launch = app.autolaunch();
     let now = launch.is_enabled().unwrap_or(false);
     let result = match (on, now) {
@@ -471,7 +492,7 @@ pub const JUMP_TASKS: [(&str, &str); 4] = [
 /// Puts the tasks on the taskbar icon's jump list, or clears them.
 pub fn sync_jumplist(on: bool) {
     #[cfg(windows)]
-    if let Ok(exe) = std::env::current_exe() {
+    if let Some(exe) = paths::launcher() {
         let tasks: Vec<timestack_win::jumplist::Task<'_>> = if on {
             JUMP_TASKS.iter().map(|(title, uri)| timestack_win::jumplist::Task { title, uri }).collect()
         } else {

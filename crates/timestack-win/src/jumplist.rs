@@ -19,7 +19,7 @@ use windows::Win32::UI::Shell::{
 use windows::core::{HSTRING, Interface, PWSTR};
 
 use crate::WinError;
-use crate::toast::AUMID;
+use crate::toast::{AUMID, app_id};
 
 fn err(e: windows::core::Error) -> WinError {
     WinError(e.message())
@@ -35,11 +35,15 @@ pub struct Task<'a> {
 }
 
 /// Gives this process TimeStack's app ID, so the taskbar button, the jump
-/// list and notifications belong together.
+/// list and notifications belong together. A packaged process (the Microsoft
+/// Store copy) has its package's ID already and is left as it is.
 ///
 /// # Errors
 /// When Windows refuses the ID.
 pub fn set_app_id() -> Result<(), WinError> {
+    if crate::packaged() {
+        return Ok(());
+    }
     // SAFETY: the argument is a valid, NUL-terminated wide string for the call.
     unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(AUMID)) }.map_err(err)
 }
@@ -76,7 +80,7 @@ pub fn set_tasks(exe: &str, tasks: &[Task<'_>]) -> Result<(), WinError> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let list: ICustomDestinationList = CoCreateInstance(&DestinationList, None, CLSCTX_INPROC_SERVER).map_err(err)?;
-        list.SetAppID(&HSTRING::from(AUMID)).map_err(err)?;
+        list.SetAppID(&HSTRING::from(app_id())).map_err(err)?;
         let mut slots = 0u32;
         let _removed: IObjectArray = list.BeginList(&raw mut slots).map_err(err)?;
         let items: IObjectCollection = CoCreateInstance(&EnumerableObjectCollection, None, CLSCTX_INPROC_SERVER).map_err(err)?;

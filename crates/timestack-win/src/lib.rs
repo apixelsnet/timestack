@@ -14,6 +14,8 @@ pub mod jumplist;
 #[cfg(windows)]
 mod message;
 #[cfg(windows)]
+mod package;
+#[cfg(windows)]
 mod registry;
 #[cfg(windows)]
 pub mod toast;
@@ -60,6 +62,65 @@ pub fn show_error(title: &str, text: &str) {
     message::error(title, text);
     #[cfg(not(windows))]
     let _ = (title, text);
+}
+
+/// The package family name when TimeStack runs from its Microsoft Store
+/// (MSIX) package; `None` for a copy from GitHub, and on other systems.
+#[must_use]
+pub fn package_family() -> Option<&'static str> {
+    #[cfg(windows)]
+    {
+        package::family()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// Whether TimeStack runs from its Microsoft Store (MSIX) package.
+#[must_use]
+pub fn packaged() -> bool {
+    package_family().is_some()
+}
+
+/// Whether Windows started this packaged run through its startup task (at
+/// sign-in). Always false for a copy from GitHub.
+#[must_use]
+pub fn launched_at_startup() -> bool {
+    #[cfg(windows)]
+    {
+        packaged() && package::launched_at_startup()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Whether the packaged copy's startup task (start with Windows) is on.
+///
+/// # Errors
+/// When TimeStack is not packaged, or the task cannot be read.
+pub fn startup_task_enabled() -> Result<bool, WinError> {
+    #[cfg(windows)]
+    if packaged() {
+        return package::startup_enabled();
+    }
+    Err(WinError("only the Microsoft Store copy has a startup task".into()))
+}
+
+/// Turns the packaged copy's startup task (start with Windows) on or off.
+///
+/// # Errors
+/// When TimeStack is not packaged, or Windows keeps the task as it is.
+pub fn set_startup_task(on: bool) -> Result<(), WinError> {
+    #[cfg(windows)]
+    if packaged() {
+        return package::set_startup(on);
+    }
+    let _ = on;
+    Err(WinError("only the Microsoft Store copy has a startup task".into()))
 }
 
 /// A Windows call failed.

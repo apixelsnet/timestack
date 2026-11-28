@@ -187,6 +187,8 @@ export interface Bootstrap {
   encrypted: boolean;
   /** A portable copy, whose database is left unencrypted. */
   portable: boolean;
+  /** The Microsoft Store copy, which the Store updates. */
+  store: boolean;
 }
 
 export interface LockStatus { locked: boolean; available: boolean }
