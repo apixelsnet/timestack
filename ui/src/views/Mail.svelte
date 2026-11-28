@@ -29,6 +29,8 @@
   const followShown = $derived(app.followUps.filter((f) => spaceMailIds().includes(f.account)));
   const dueCount = $derived(followShown.filter((f) => f.state === 'due').length);
   async function followDone(id: string) { try { await backend.followUpDone(id); await loadFollowUps(); toast('Put away.'); } catch (e) { fail(e); } }
+  const subjectOf = (m: Message) => (m.protection === 'encrypted' && m.subject === '...' ? 'Encrypted email' : m.subject);
+  const sigWord = (s: { state: string } | undefined, enc: boolean) => !s || s.state === 'none' ? (enc ? 'Encrypted: only you and the other recipients can read it.' : '') : s.state === 'verified' ? `${enc ? 'Encrypted and signed' : 'Signed'} by the sender; the signature matches their key in Contacts.` : s.state === 'unknown' ? `${enc ? 'Encrypted and signed' : 'Signed'}, but the sender's key is not in Contacts, so the signature was not checked.` : `${enc ? 'Encrypted, but the' : 'The'} signature does not match: the email was changed, or it is not from the sender's key.`;
   let quick = $state('');
 
   function go(folder: string) { app.mail.folder = folder; app.mail.sel = null; app.mail.body = null; void loadMail(); }
@@ -417,8 +419,9 @@
           <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" aria-current={app.mail.sel === m.id} onclick={() => openMail(m.id)}>
             <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || 'You') : (m.from.name || m.from.address))}</span>
             <span style="min-width:0"><span class="l1"><span class="from">{out ? 'To: ' + m.to.map((c) => c.name || c.address).join(', ') : (m.from.name || m.from.address)}</span><span class="tm">{rel(m.date)}</span></span>
-              <span class="subj">{m.subject}</span><span class="snip">{m.snippet}</span>
+              <span class="subj">{subjectOf(m)}</span><span class="snip">{m.snippet}</span>
               <span class="tags">
+                {#if m.protection === 'encrypted'}<span class="pill" style="--c:var(--accent)"><Icon name="lock" size={11} /> Encrypted</span>{:else if m.protection === 'signed'}<span class="pill"><Icon name="shield" size={11} /> Signed</span>{/if}
                 {#if NEED_LABEL[marks[m.id]?.need ?? '']}<span class="pill need" style="--c:var(--accent)" title={marks[m.id].why}><Icon name="spark" size={11} /> {NEED_LABEL[marks[m.id].need]}{marks[m.id].why ? ': ' + marks[m.id].why : ''}</span>{/if}
                 {#if app.space === 'all' && sp}<span class="pill sp-{sp}">{acct(m.account)?.name}</span>{/if}
                 {#if m.suggestion}<span class="pill" style="--c:var(--free)"><Icon name="cal" size={11} /> {m.suggestion.kind === 'invite' ? 'Invitation' : m.suggestion.kind === 'due' ? 'Due ' + m.suggestion.date.slice(5) : m.suggestion.title}</span>{/if}
@@ -453,13 +456,20 @@
         <span class="grow"></span>
         {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>Unsubscribe</button>{/if}
         {#if !out && m.from.address}<button class="btn ghost sm" title={personOf(m.from.address) ? 'Open in Contacts' : 'Add the sender to Contacts'} onclick={() => openPerson(m.from.name, m.from.address)}><Icon name="person" size={15} />{personOf(m.from.address) ? 'Contact' : 'Add to Contacts'}</button>{/if}
-        {#if app.settings.aiOn}<button class="btn ghost sm" disabled={aiBusy} onclick={() => aiSummary(m)}><Icon name="spark" size={14} />Summarize</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiReply(m)}>Draft reply</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiDates(m)}>Find dates</button>{/if}
+        {#if app.settings.aiOn && m.protection !== 'encrypted'}<button class="btn ghost sm" disabled={aiBusy} onclick={() => aiSummary(m)}><Icon name="spark" size={14} />Summarize</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiReply(m)}>Draft reply</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiDates(m)}>Find dates</button>{/if}
         <button class="btn sm" title="Reply (R)" onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} />Reply</button>
         <button class="btn ghost sm" title="Reply all (A)" aria-label="Reply all" onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
         <button class="btn ghost sm" title="Forward (F)" aria-label="Forward" onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
       </div>
       {#key m.id}<div class="mread-scroll enter">
         {#snippet extras()}
+            {#if app.mail.body?.secure && (app.mail.body.secure.encrypted || app.mail.body.secure.signature.state !== 'none' || app.mail.body.secure.error)}
+              {@const s = app.mail.body.secure}
+              <div class="banner secure" role="status" style="--c:var(--{s.error || s.signature.state === 'bad' ? 'danger' : s.signature.state === 'unknown' ? 'warn' : 'free'})"><span class="ic"><Icon name={s.encrypted ? 'lock' : 'shield'} size={18} /></span>
+                <div class="tx"><b>{s.error ? 'This email could not be opened' : s.encrypted ? 'Encrypted' : 'Signed'}</b><span>{s.error ?? sigWord(s.signature, s.encrypted)}</span>
+                  {#if s.signature.state === 'verified'}<small>Key {s.signature.fingerprint.replace(/(.{4})/g, '$1 ').trim()}</small>{/if}</div>
+                {#if s.error && /Settings/.test(s.error)}<button class="btn sm" onclick={() => { app.nav = 'settings'; app.section = 'mail'; }}>Settings</button>{/if}</div>
+            {/if}
             {#if aiOut && aiOut.id === m.id}
               <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
                 {#if aiOut.text}<span class="aitext">{aiOut.text}</span>{/if}
@@ -486,14 +496,14 @@
           <button type="button" class="btn ghost icon" title="Forward" aria-label="Forward" onclick={() => replyTo(t, 'forward', b)}><Icon name="forward" size={16} /></button>
         {/snippet}
         {#snippet atts(t: Message)}
-          {@const list = t.attachments}
+          {@const list = t.id === m.id && app.mail.body?.secure?.encrypted ? app.mail.body.secure.attachments : t.attachments}
           {#if list.length}<div class="atts">{#each list as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(t.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
         {/snippet}
         {#snippet who(t: Message, cur: boolean)}
           {@const name = mine(t) ? 'You' : (t.from.name || t.from.address)}
           <span class="av">{initials(name)}</span><span class="who"><span class="nm"><b>{name}</b> <small>{mine(t) && t.from.name ? t.from.name + ' ' : ''}&lt;{t.from.address}&gt;</small></span><span class="to">To {t.to.map((c) => c.name || c.address).join(', ')}{t.cc.length ? ' · Cc ' + t.cc.map((c) => c.name || c.address).join(', ') : ''}{cur ? ' · ' + (acct(t.account)?.name ?? '') : ''}</span></span>
         {/snippet}
-        <h2>{m.subject}</h2>
+        <h2>{app.mail.body?.secure?.subject ?? subjectOf(m)}</h2>
         {#if convo.length > 1}<div class="convo-bar"><span>{convo.length} emails in this conversation</span>{#if view !== 'chat'}<button type="button" class="btn ghost sm" onclick={() => (allOpen ? (opened = []) : expandAll())}>{allOpen ? 'Collapse all' : 'Expand all'}</button>{/if}</div>{/if}
         {#if view === 'chat'}{@render extras()}{/if}
         <div class="convo convo-{view}">
@@ -537,7 +547,7 @@
           {/if}
         {/each}
         </div>
-        {#if !out && app.settings.aiOn}
+        {#if !out && app.settings.aiOn && m.protection !== 'encrypted'}
           <div class="aireplies" role="group" aria-label="Reply with AI">
             {#if ideas?.id === m.id}
               {#each ideas.q.replies as r (r)}<button class="btn sm" onclick={() => useIdea(r)}>{r}</button>{/each}

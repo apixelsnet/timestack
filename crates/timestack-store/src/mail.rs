@@ -471,6 +471,7 @@ mod tests {
             suggestion: None,
             needs_reply: false,
             in_reply_to: String::new(),
+            protection: timestack_core::mail::Protection::Plain,
         }
     }
 

@@ -656,7 +656,9 @@ export function newMail(init: Partial<DraftIn & { title: string; reply?: boolean
   const e = edgesFor(account, init.from ?? '', reply);
   const quote = init.html ?? '';
   const html = `${e.header}<p><br></p>${e.sig}${e.footer}${quote}`;
-  app.compose = { account, from: '', to: '', cc: '', subject: '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', followUp: app.settings.followUpDays || null, ...init, html, reply };
+  const sender = (init.from || app.accounts.find((a) => a.id === account)?.user || '').toLowerCase();
+  const signable = (app.settings.pgpSign ?? false) && sender !== '';
+  app.compose = { account, from: '', to: '', cc: '', subject: '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', followUp: app.settings.followUpDays || null, sign: signable, encrypt: false, ...init, html, reply };
 }
 
 const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

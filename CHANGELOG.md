@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Encrypted email (OpenPGP)**: make a key for your address or add an Ed25519 key you have (Settings › Mail › Encryption), then **Encrypt** and **Sign** next to Send. Email is encrypted to every recipient's key (from Contacts, or sent along in their email) and to yours, with the subject hidden as "..." by default. Encrypted email opens with your key, showing whether the sender's signature matches; it is never stored readable and never sent to AI. Works with Thunderbird, Proton Mail, GnuPG and Mailvelope.
 - **Contacts**: an address book on your PC, a section of its own: names, email addresses, numbers, company, job title, birthday (with or without the year), address, web pages, notes and favorites. To and Cc suggest people as you type, from Contacts and from your mail. **Add to Contacts** on an email, **Write** on a person, **Import .vcf** and **Export .vcf** for Outlook, Google Contacts and Apple Contacts.
 - **Birthdays calendar**: birthdays from Contacts show as all-day events ("Sam Lee turns 36"), read-only, with **Open in Contacts**.
 - **Remind me if no reply**: choose a reminder next to Send; the email waits in Mail › **Waiting for reply**, and a notification comes if nobody answers in time, with **Write a follow-up** and **Done**. Settings › Mail sets what a new email starts with.

@@ -40,3 +40,13 @@ Report a vulnerability privately through GitHub's **Report a vulnerability** on 
 - vCard import reads at most 8 MB and 10,000 people, skips photos and sounds, drops links that are not https, and checks every address.
 - A meeting link is kept only when it is one `https://` address; Join opens it in the browser. A call is recognized by the link's host (and its subdomains), never by text elsewhere in the link, and a link with a user name before the host is not offered as a call.
 - The Birthdays calendar is read-only: its events cannot be saved, moved or deleted, and they are not exported, copied to other calendars or sent to AI.
+
+## Encrypted email (OpenPGP)
+
+- Private keys never reach the window: they are made, unlocked and used in Rust, and stored sealed (XChaCha20-Poly1305, Argon2) with a random 256-bit key kept in Windows Credential Manager. A key added from elsewhere is unlocked once with its passphrase; the only copy written out is locked with a passphrase of at least 8 characters.
+- Only messages with integrity protection are decrypted (no legacy packets without it), and only an email whose whole body is encrypted (PGP/MIME, or a plain text that is one PGP message): decrypted text is never joined with parts an attacker added around it (EFAIL). The result is cleaned like any email and shown in the sandboxed frame, with remote images blocked.
+- Decrypting reads at most 100 MB, so a small compressed message cannot fill the memory.
+- A signature is "verified" only against a key in Contacts, your own key, or a key the sender's earlier email carried (shown as not checked by you); a contact's key always wins over one that came in email. An Autocrypt key is kept only when its header names the sender's address and the key itself does.
+- Decrypted email is not written to the database or its search index and is not sent to AI; Summarize, Draft reply, Find dates and Reply ideas are not offered on it.
+- Files written to Downloads get one plain file name, without folder separators.
+- Advisories: rPGP 0.21.1 depends on `rsa` 0.9 (RUSTSEC-2023-0071) and `crypto-bigint` 0.5 through `cx448` (RUSTSEC-2026-0387), timing side channels on private-key arithmetic with no fixed version reachable. TimeStack refuses RSA and Curve448 private keys and does not encrypt to X448, so that arithmetic never runs on a secret; the two are accepted in `deny.toml` with that reason until rPGP moves on. Every other advisory still fails the build.

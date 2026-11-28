@@ -90,6 +90,7 @@ mod tests {
             suggestion: None,
             needs_reply: false,
             in_reply_to: String::new(),
+            protection: timestack_core::mail::Protection::Plain,
         };
         let rules = vec![
             Rule { field: "from".into(), contains: "shop.example".into(), then: "stack:newsletters".into() },

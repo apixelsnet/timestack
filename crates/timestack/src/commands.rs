@@ -425,17 +425,36 @@ pub struct MailBody {
     html: String,
     text: String,
     thread: Vec<timestack_core::mail::Message>,
+    /// For an encrypted or signed email: what opening it found (docs/features/43-encrypted-email.md).
+    secure: Option<crate::secure::Opened>,
 }
 
 #[tauri::command]
-pub fn mail_body(state: tauri::State<'_, AppState>, id: Id) -> Res<MailBody> {
-    let s = store(&state)?;
-    let (html, text) = s.message_body(&id).map_err(msg)?.unwrap_or_default();
-    let thread = match s.message(&id).map_err(msg)? {
-        Some(m) => s.thread(&m.thread).map_err(msg)?.into_iter().filter(|x| x.id != m.id).collect(),
-        None => Vec::new(),
-    };
-    Ok(MailBody { html, text, thread })
+pub fn mail_body(app: tauri::AppHandle, id: Id) -> Res<MailBody> {
+    let (mut html, mut text, m, thread, raw) = sync::with_store(&app, |s| {
+        let (html, text) = s.message_body(&id)?.unwrap_or_default();
+        let m = s.message(&id)?;
+        let thread = match &m {
+            Some(m) => s.thread(&m.thread)?.into_iter().filter(|x| x.id != m.id).collect(),
+            None => Vec::new(),
+        };
+        let raw = match &m {
+            Some(m) if m.protection != timestack_core::mail::Protection::Plain => s.message_raw(&m.id)?,
+            _ => None,
+        };
+        Ok((html, text, m, thread, raw))
+    })?;
+    let mut secure = None;
+    if let Some(m) = m.filter(|m| m.protection != timestack_core::mail::Protection::Plain) {
+        // The store is not held while decrypting.
+        let (h, t, opened) = crate::secure::open(&app, &m, raw.as_deref());
+        if m.protection == timestack_core::mail::Protection::Encrypted {
+            html = h;
+            text = t;
+        }
+        secure = Some(opened);
+    }
+    Ok(MailBody { html, text, thread, secure })
 }
 
 /// Marks every unread email of a list read (Mark all as read): the same lists and
@@ -503,9 +522,13 @@ pub fn mail_attachment(app: tauri::AppHandle, id: Id, index: usize) -> Res<()> {
     let (m, raw) = sync::with_store(&app, |s| Ok((s.message(&id)?, s.message_raw(&id)?)))?;
     let m = m.ok_or_else(|| "That email is gone.".to_owned())?;
     let raw = raw.ok_or_else(|| "The file is not kept on this PC; it is older than the offline mail setting.".to_owned())?;
-    let a = m.attachments.iter().find(|a| a.index == index).ok_or_else(|| "That attachment is gone.".to_owned())?;
-    let bytes = timestack_mail::parse::attachment(&raw, index).ok_or_else(|| "The file could not be read.".to_owned())?;
-    let name = a.name.clone();
+    let (name, bytes) = if m.protection == timestack_core::mail::Protection::Encrypted {
+        crate::secure::attachment(&app, &m, &raw, index)?
+    } else {
+        let a = m.attachments.iter().find(|a| a.index == index).ok_or_else(|| "That attachment is gone.".to_owned())?;
+        let bytes = timestack_mail::parse::attachment(&raw, index).ok_or_else(|| "The file could not be read.".to_owned())?;
+        (a.name.clone(), bytes)
+    };
     let safe: String =
         name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' }).collect();
     let dir = state.data_dir.join("attachments").join(id.as_str());
@@ -938,4 +961,61 @@ pub fn follow_ups(app: tauri::AppHandle) -> Res<Vec<timestack_core::followup::Fo
 #[tauri::command]
 pub fn follow_up_done(app: tauri::AppHandle, id: String) -> Res<()> {
     crate::people::done(&app, &id)
+}
+
+// ------------------------------------------------------------ encryption (docs/features/43-encrypted-email.md)
+
+/// Your OpenPGP keys (never the private part).
+#[tauri::command]
+pub fn pgp_keys(app: tauri::AppHandle) -> Res<Vec<crate::secure::KeyView>> {
+    crate::secure::keys(&app)
+}
+
+/// Makes a key for one of your addresses.
+#[tauri::command]
+pub async fn pgp_create(app: tauri::AppHandle, address: String, name: String) -> Res<crate::secure::KeyView> {
+    crate::secure::create(&app, &address, &name)
+}
+
+/// Adds a private key made elsewhere.
+#[tauri::command]
+pub fn pgp_import(app: tauri::AppHandle, armored: String, passphrase: String) -> Res<crate::secure::KeyView> {
+    let armored = zeroize::Zeroizing::new(armored);
+    let passphrase = zeroize::Zeroizing::new(passphrase);
+    crate::secure::import(&app, &armored, &passphrase)
+}
+
+/// Writes your private key, locked with a passphrase, to Downloads; returns its path.
+#[tauri::command]
+pub fn pgp_export(app: tauri::AppHandle, id: String, passphrase: String) -> Res<String> {
+    let passphrase = zeroize::Zeroizing::new(passphrase);
+    crate::secure::export(&app, &id, &passphrase).map(|p| p.display().to_string())
+}
+
+/// Deletes one of your keys.
+#[tauri::command]
+pub fn pgp_delete(app: tauri::AppHandle, id: String) -> Res<()> {
+    crate::secure::delete(&app, &id)
+}
+
+/// What a public key says about itself.
+#[tauri::command]
+pub fn pgp_key_info(armored: String) -> Res<timestack_mail::pgp::KeyInfo> {
+    crate::secure::key_info(&armored)
+}
+
+/// Whether each address has a key, and whether the sender has one.
+#[tauri::command]
+pub fn pgp_recipients(
+    app: tauri::AppHandle,
+    sender: String,
+    addresses: Vec<String>,
+) -> Res<(bool, Vec<(String, crate::secure::KeySource)>)> {
+    Ok((crate::secure::has_own_key(&app, &sender), crate::secure::recipients(&app, &addresses)))
+}
+
+/// The key an address sent along in its email (Autocrypt), armored.
+#[tauri::command]
+pub fn pgp_autocrypt_key(app: tauri::AppHandle, address: String) -> Res<Option<String>> {
+    Ok(crate::secure::autocrypt_key(&app, &address))
 }

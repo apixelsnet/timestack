@@ -580,6 +580,7 @@ mod tests {
             suggestion: None,
             needs_reply: false,
             in_reply_to: String::new(),
+            protection: timestack_core::mail::Protection::Plain,
         };
         let me = contact("", "pixels@example.net");
         let lance = contact("Lance", "lance@example.com");

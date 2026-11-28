@@ -107,5 +107,13 @@ export function tauriBackend(): Backend {
     peopleSuggest: (query) => invoke('people_suggest', { query }),
     followUps: () => invoke('follow_ups'),
     followUpDone: (id) => invoke('follow_up_done', { id }),
+    pgpKeys: () => invoke('pgp_keys'),
+    pgpCreate: (address, name) => invoke('pgp_create', { address, name }),
+    pgpImport: (armored, passphrase) => invoke('pgp_import', { armored, passphrase }),
+    pgpExport: (id, passphrase) => invoke('pgp_export', { id, passphrase }),
+    pgpDelete: (id) => invoke('pgp_delete', { id }),
+    pgpKeyInfo: (armored) => invoke('pgp_key_info', { armored }),
+    pgpRecipients: (sender, addresses) => invoke('pgp_recipients', { sender, addresses }),
+    pgpAutocryptKey: (address) => invoke('pgp_autocrypt_key', { address }),
   };
 }

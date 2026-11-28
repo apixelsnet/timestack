@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { FollowUp, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import type { FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -14,7 +14,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { people: Person[]; followUps: FollowUp[]; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
+interface Db { people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -73,9 +73,11 @@ function seed(): Db {
     outbox: [],
     people: [
       { id: 'p-sam', name: 'Sam Lee', emails: ['sam@example.com'], phones: ['+1 555 0100'], company: 'Lee Design', title: 'Designer', birthday: `1990-${today.slice(5, 7)}-${String(Math.min(28, Number(today.slice(8)) + 2)).padStart(2, '0')}`, address: '', links: ['https://sam.example.net'], notes: 'Met at the design meetup.', favorite: true, key: '', updated: 0 },
-      { id: 'p-priya', name: 'Priya Shah', emails: ['priya@contoso.com'], phones: [], company: 'Contoso', title: 'Engineering manager', birthday: null, address: '', links: [], notes: '', favorite: false, key: '', updated: 0 },
+      { id: 'p-priya', name: 'Priya Shah', emails: ['priya@contoso.com'], phones: [], company: 'Contoso', title: 'Engineering manager', birthday: null, address: '', links: [], notes: '', favorite: false, key: SAMPLE_PRIYA_KEY, updated: 0 },
     ],
     followUps: [],
+    keys: [],
+    autocrypt: {},
     items,
     focus,
     doneLog,
@@ -119,7 +121,7 @@ function sampleModel(st: AiSet) { const p = st.aiProvider ?? 'anthropic'; return
 const sampleBackup: { password: string; files: { path: string; name: string; bytes: number; at: number }[]; data: Record<string, string> } = { password: '', files: [], data: {} };
 
 function load(): Db {
-  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], focus: [], doneLog: [], people: [], followUps: [], ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
+  try { const s = localStorage.getItem(KEY); if (s) return { accounts: [], mail: [], outbox: [], focus: [], doneLog: [], people: [], followUps: [], keys: [], autocrypt: {}, ...JSON.parse(s) } as Db; } catch { /* fall back to new sample data */ }
   return seed();
 }
 
@@ -355,7 +357,11 @@ export function sampleBackend(): Backend {
     },
     mailBody: async (mid) => {
       const m = db.mail.find((x) => x.id === mid);
-      return { html: m?.html ?? '', text: m?.text ?? '', thread: m ? db.mail.filter((x) => x.thread === m.thread && x.id !== m.id && !(x.messageId && x.messageId === m.messageId && x.account === m.account) && !shadowed(x, true)).sort((a, b) => a.date - b.date) : [] };
+      const secure = m?.protection === 'encrypted'
+        ? (db.keys.length ? { encrypted: true, signature: { state: db.people.some((p) => p.key && p.emails.includes(m.from.address)) ? 'verified' as const : 'unknown' as const, fingerprint: SAMPLE_FPR }, subject: m.secret?.subject ?? null, attachments: [], error: null } : { encrypted: true, signature: { state: 'none' as const }, subject: null, attachments: [], error: 'This email is encrypted. Add your private key in Settings › Mail › Encryption to read it.' })
+        : m?.protection === 'signed' ? { encrypted: false, signature: { state: db.people.some((p) => p.key && p.emails.includes(m.from.address)) ? 'verified' as const : 'unknown' as const, fingerprint: SAMPLE_FPR }, subject: null, attachments: [], error: null } : null;
+      if (m?.protection === 'encrypted') return { html: secure?.error ? '' : m.secret?.html ?? '', text: secure?.error ? '' : m.secret?.text ?? '', thread: [], secure };
+      return { secure, html: m?.html ?? '', text: m?.text ?? '', thread: m ? db.mail.filter((x) => x.thread === m.thread && x.id !== m.id && !(x.messageId && x.messageId === m.messageId && x.account === m.account) && !shadowed(x, true)).sort((a, b) => a.date - b.date) : [] };
     },
     mailReadAll: async (folder, accounts, query) => {
       const now = Date.now(), words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -386,12 +392,24 @@ export function sampleBackend(): Backend {
       if (!/@/.test(d.to + d.cc)) throw new Error('add at least one recipient');
       const oid = id(), undo = Number(db.settings.undoSecs ?? 10) * 1000;
       const rcpt = `${d.to},${d.cc}`.split(/[,;]/).map((a) => (/<([^>]+)>/.exec(a)?.[1] ?? a).trim().toLowerCase()).filter(Boolean);
+      if (d.sign && !db.keys.some((k) => k.address === (d.from?.trim().toLowerCase() || acc.user))) throw new Error(`There is no key for ${d.from?.trim().toLowerCase() || acc.user} to sign with. Make one in Settings › Mail › Encryption.`);
+      if (d.encrypt) {
+        const missing = rcpt.filter((a) => sampleKeyOf(db, a) === 'none');
+        if (missing.length) throw new Error(`There is no key for ${missing.join(', ')}. Add it to the person in Contacts, or send without encryption.`);
+      }
       const at = Math.max(Date.now() + undo, d.sendAt ?? 0);
       const sender = d.from?.trim().toLowerCase() || acc.user;
       if (sender !== acc.user && !(acc.aliases ?? []).includes(sender)) throw new Error(`${acc.name} does not send from ${sender}; add it to the mailbox's addresses in Settings › Accounts.`);
       const msg: SampleMail = { id: `sent-${oid}`, account: acc.id, folder: 'sent', remote: '', thread: d.inReplyTo || oid, messageId: oid, from: { name: d.fromName || 'Ana', address: sender }, to: d.to.split(/[,;]/).map((a) => ({ name: '', address: a.trim() })).filter((c) => c.address),
         cc: [], subject: d.subject || '(No subject)', snippet: d.html.replace(/<[^>]+>/g, ' ').trim().slice(0, 120), date: at, unread: false, starred: false, pinned: false, muted: false, stack: 'people', snoozed: null, tasked: false,
         attachments: d.files.map((f, i) => ({ index: i, name: f.name, mime: f.mime, size: f.data.length })), unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text: '' };
+      if (d.encrypt) {
+        msg.protection = 'encrypted';
+        msg.secret = { subject: msg.subject, html: d.html, text: '' };
+        if (db.settings.pgpHideSubject !== false) msg.subject = '...';
+        msg.snippet = 'Encrypted email';
+        msg.html = '';
+      } else if (d.sign) msg.protection = 'signed';
       db.outbox.push({ id: oid, at, draft: JSON.stringify(d), msg });
       if (d.followUp && d.followUp > 0) db.followUps.push({ id: oid, account: acc.id, messageId: oid, subject: d.subject || '(No subject)', to: rcpt, sent: Date.now(), due: Date.now() + d.followUp * 86_400_000, state: 'waiting', notified: false });
       save();
@@ -598,7 +616,7 @@ export function sampleBackend(): Backend {
     onDataChanged: () => {},
     onAccountsChanged: () => {},
     startCommand: () => new URLSearchParams(location.search).get('cmd'),
-    // Contacts and follow-ups in the browser sample: the same rules as the app.
+    // Contacts, follow-ups and encryption in the browser sample: the same rules as the app.
     peopleList: async () => [...db.people].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name)),
     personSave: async (p) => {
       const out = checkPerson({ ...p, id: p.id || id(), updated: Date.now() });
@@ -650,8 +668,54 @@ export function sampleBackend(): Backend {
       return db.followUps.filter((f) => f.state === 'waiting' || f.state === 'due' || (f.state === 'replied' && f.due >= week)).sort((a, b) => a.due - b.due);
     },
     followUpDone: async (fid) => { const f = db.followUps.find((x) => x.id === fid); if (f) f.state = 'done'; save(); },
+    pgpKeys: async () => db.keys.map(({ secret: _s, ...k }) => k),
+    pgpCreate: async (address, _name) => {
+      await wait(200);
+      const a = address.trim().toLowerCase();
+      if (!db.accounts.some((acc) => acc.mail && (acc.user === a || (acc.aliases ?? []).includes(a)))) throw new Error(`${a} is not one of your mailbox addresses.`);
+      db.keys = db.keys.filter((k) => k.address !== a);
+      const k = { id: id(), address: a, fingerprint: SAMPLE_FPR, created: Date.now(), public: SAMPLE_PRIYA_KEY.replace('Priya', 'You'), secret: 'sample' };
+      db.keys.push(k); save();
+      const { secret: _s, ...view } = k;
+      return view;
+    },
+    pgpImport: async (armored, passphrase) => {
+      if (!armored.includes('-----BEGIN PGP PRIVATE KEY BLOCK-----')) throw new Error('This is not an OpenPGP private key.');
+      if (passphrase === 'wrong') throw new Error('The passphrase does not unlock this key.');
+      return (makeKey(db, db.accounts.find((a) => a.mail)?.user ?? ''));
+    },
+    pgpExport: async (kid, passphrase) => {
+      if (passphrase.length < 8) throw new Error('Choose a passphrase of at least 8 characters to protect the copy.');
+      const k = db.keys.find((x) => x.id === kid); if (!k) throw new Error('That key is gone.');
+      return `C:\\Users\\you\\Downloads\\${k.address} private key.asc`;
+    },
+    pgpDelete: async (kid) => { db.keys = db.keys.filter((k) => k.id !== kid); save(); },
+    pgpKeyInfo: async (armored) => {
+      if (!armored.trim().startsWith('-----BEGIN PGP PUBLIC KEY BLOCK-----')) throw new Error('This is not an OpenPGP public key.');
+      return { fingerprint: SAMPLE_FPR, users: ['Sample <sample@example.com>'], addresses: ['sample@example.com'] };
+    },
+    pgpRecipients: async (sender, addresses) => [db.keys.some((k) => k.address === sender.trim().toLowerCase()), addresses.map((a) => [a.trim().toLowerCase(), sampleKeyOf(db, a)] as [string, KeySourceT])],
+    pgpAutocryptKey: async (address) => db.autocrypt[address.trim().toLowerCase()] ?? null,
   };
+  function makeKey(d: Db, address: string) {
+    const a = address.toLowerCase();
+    d.keys = d.keys.filter((k) => k.address !== a);
+    const k = { id: id(), address: a, fingerprint: SAMPLE_FPR, created: Date.now(), public: SAMPLE_PRIYA_KEY.replace('Priya', 'You'), secret: 'imported' };
+    d.keys.push(k); save();
+    const { secret: _s, ...view } = k;
+    return view;
+  }
 }
+
+type KeySourceT = 'contact' | 'own' | 'autocrypt' | 'none';
+function sampleKeyOf(d: Db, address: string): KeySourceT {
+  const a = address.trim().toLowerCase();
+  if (d.people.some((p) => p.key && p.emails.includes(a))) return 'contact';
+  if (d.keys.some((k) => k.address === a)) return 'own';
+  return d.autocrypt[a] ? 'autocrypt' : 'none';
+}
+const SAMPLE_FPR = '3A1F 22C0 9B7E 41D5 0C6A  8E2F 7D10 B4A9 51C3 E806'.replace(/\s/g, '');
+const SAMPLE_PRIYA_KEY = '-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmDMEZ1xAbRYJKwYBBAHaRw8BAQdA0Priya0sample0key0for0the0browser0sample0only\n=SAMP\n-----END PGP PUBLIC KEY BLOCK-----';
 
 /** As Person::checked in crates/timestack-core/src/contact.rs. */
 function checkPerson(p: Person): Person {

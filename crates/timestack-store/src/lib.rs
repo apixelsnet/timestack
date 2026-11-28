@@ -24,6 +24,7 @@ use timestack_core::contact::Person;
 use timestack_core::followup::FollowUp;
 use timestack_core::id::RandomError;
 use timestack_core::item::local_calendar;
+use timestack_core::mail::OwnKey;
 use timestack_core::recur::Rule;
 use timestack_core::space::default_spaces;
 use timestack_core::{
@@ -70,6 +71,7 @@ enum Kind {
     Focus,
     Person,
     FollowUp,
+    OwnKey,
 }
 
 impl Kind {
@@ -83,6 +85,7 @@ impl Kind {
             Self::Focus => "focus",
             Self::Person => "person",
             Self::FollowUp => "followup",
+            Self::OwnKey => "ownkey",
         }
     }
 }
@@ -579,6 +582,32 @@ impl Store {
             )
             .optional()?;
         Ok(found.is_some())
+    }
+
+    // ------------------------------------------------------------ own OpenPGP keys (docs/features/43-encrypted-email.md)
+
+    /// Your own OpenPGP keys.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn own_keys(&self) -> Result<Vec<OwnKey>> {
+        self.records(Kind::OwnKey)
+    }
+
+    /// Adds or changes one of your keys.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn put_own_key(&mut self, key: &OwnKey) -> Result<()> {
+        self.put_record(Kind::OwnKey, key.id.as_str(), key)
+    }
+
+    /// Deletes one of your keys.
+    ///
+    /// # Errors
+    /// When it does not exist or SQLite fails.
+    pub fn delete_own_key(&mut self, id: &Id) -> Result<()> {
+        self.delete_record(Kind::OwnKey, id.as_str())
     }
 
     // ------------------------------------------------------------ accounts

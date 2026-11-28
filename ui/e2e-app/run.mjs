@@ -477,6 +477,28 @@ try {
         check('a real reply closes the reminder (and the copy to yourself did not)', state === 'replied', String(state));
       }
     }
+
+    // Encrypted email (docs/features/43-encrypted-email.md): an email to yourself, encrypted and signed.
+    {
+      const key = await call(page, 'pgp_create', { address: me, name: 'E2E' });
+      check('a key is made for the mailbox', key.address === me && key.fingerprint.length >= 40 && !('sealed' in key), key.fingerprint);
+      const rsa = await call(page, 'pgp_import', { armored: '-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nnot a key\n-----END PGP PRIVATE KEY BLOCK-----', passphrase: '' }).then(() => 'added', (e) => String(e));
+      check('a broken private key is refused', rsa.includes('not an OpenPGP private key'), rsa);
+      const [own, list] = await call(page, 'pgp_recipients', { sender: me, addresses: [me] });
+      check('your own key counts as a recipient key', own === true && list[0]?.[1] === 'own', JSON.stringify(list));
+      await call(page, 'mail_send', { draft: { account: (await call(page, 'accounts')).find((a) => a.user === me).id, to: me, cc: '', subject: 'Secret plans', html: '<p>Meet at the old mill.</p>', inReplyTo: '', sendAt: null, files: [], calendar: null, encrypt: true, sign: true } });
+      let enc = null;
+      for (let i = 0; i < 40 && !enc; i++) {
+        await page.waitForTimeout(1500);
+        enc = (await call(page, 'mail_list', { folder: 'inbox', accounts: [], unread: false, starred: false, files: false, query: '', offset: 0 })).find((m) => m.protection === 'encrypted');
+      }
+      check('the encrypted email arrives with its subject hidden', enc?.subject === '...' && enc?.snippet === 'Encrypted email', JSON.stringify({ s: enc?.subject, n: enc?.snippet }));
+      const found = enc ? await call(page, 'mail_list', { folder: '', accounts: [], unread: false, starred: false, files: false, query: 'mill', offset: 0 }) : [];
+      check('nothing of it is in the search index', found.length === 0, `${found.length} found`);
+      const opened = enc ? await call(page, 'mail_body', { id: enc.id }) : null;
+      check('it opens with the key: subject, text and a verified signature', opened?.secure?.subject === 'Secret plans' && opened?.html.includes('Meet at the old mill.') && opened?.secure?.signature?.state === 'verified', JSON.stringify(opened?.secure ?? {}).slice(0, 160));
+      await call(page, 'pgp_delete', { id: key.id });
+    }
   }
 
   // App lock (36): with it on and locked, the app refuses data to the page. Nobody answers

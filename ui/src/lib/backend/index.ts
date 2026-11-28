@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { FollowUp, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
+import type { FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -117,6 +117,18 @@ export interface Backend {
   /** Emails waiting for a reply (docs/features/39-follow-ups.md). */
   followUps(): Promise<FollowUp[]>;
   followUpDone(id: string): Promise<void>;
+  /** Encryption (docs/features/43-encrypted-email.md): your keys, never the private part. */
+  pgpKeys(): Promise<OwnKey[]>;
+  pgpCreate(address: string, name: string): Promise<OwnKey>;
+  pgpImport(armored: string, passphrase: string): Promise<OwnKey>;
+  /** Writes the private key, locked with the passphrase, to Downloads; returns its path. */
+  pgpExport(id: string, passphrase: string): Promise<string>;
+  pgpDelete(id: string): Promise<void>;
+  pgpKeyInfo(armored: string): Promise<KeyInfo>;
+  /** Whether the sender has a key, and where each recipient's key comes from. */
+  pgpRecipients(sender: string, addresses: string[]): Promise<[boolean, [string, KeySource][]]>;
+  /** The key an address sent along in its email (Autocrypt). */
+  pgpAutocryptKey(address: string): Promise<string | null>;
 }
 
 const inApp = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;

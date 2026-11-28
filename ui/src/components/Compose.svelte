@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf, aiRun, toast, profileFor, edgesFor, settingsChanged } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import type { AiDraft, PersonSuggestion, SigProfile } from '../lib/types';
+  import type { AiDraft, KeySource, PersonSuggestion, SigProfile } from '../lib/types';
   import { blocks, fillTemplate } from '../lib/mailtools';
   import { rise, pop, fade, MS } from '../lib/motion';
   import Icon from './Icon.svelte';
@@ -140,8 +140,28 @@
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sug = null; }
   }
 
-  // ---------------------------------------------------------------- follow-up (docs/features/39-follow-ups.md)
+  // ---------------------------------------------------------------- follow-up and encryption (docs/features/39-follow-ups.md, 43-encrypted-email.md)
   const FOLLOW: [number, string][] = [[0, 'Off'], [1, 'In 1 day'], [2, 'In 2 days'], [3, 'In 3 days'], [7, 'In 1 week'], [14, 'In 2 weeks']];
+  const addressesIn = (v: string) => v.split(/[,;]/).map((x) => (/<([^>]+)>/.exec(x)?.[1] ?? x).trim().toLowerCase()).filter((x) => x.includes('@'));
+  let pgp = $state<{ own: boolean; list: [string, KeySource][] }>({ own: false, list: [] });
+  let encTouched = false;
+  let keyTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const sender = (c.from || ownOf(c.account)).toLowerCase();
+    const list = addressesIn(`${c.to},${c.cc}`);
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(async () => {
+      const [own, found] = await backend.pgpRecipients(sender, list).catch(() => [false, []] as [boolean, [string, KeySource][]]);
+      pgp = { own, list: found };
+      const all = found.length > 0 && found.every(([, s]) => s !== 'none');
+      if (!encTouched && app.settings.pgpAuto) c.encrypt = all;
+      if (c.encrypt && !all) c.encrypt = false;
+      if (c.sign && !own) c.sign = false;
+    }, 250);
+  });
+  const missing = $derived(pgp.list.filter(([, s]) => s === 'none').map(([a]) => a));
+  const fromMail = $derived(pgp.list.filter(([, s]) => s === 'autocrypt').map(([a]) => a));
+  const canEncrypt = $derived(pgp.list.length > 0 && missing.length === 0);
   const cmd = (name: string, value?: string) => { document.execCommand(name, false, value); body?.focus(); };
   function link() { const url = prompt('Link address'); if (url && /^(https?:|mailto:)/.test(url)) cmd('createLink', url); }
   function insertFree() { body?.focus(); document.execCommand('insertText', false, freeTimesText()); }
@@ -498,6 +518,9 @@
       <button type="button" class="btn ghost sm" aria-label="Cancel" disabled={asking} onclick={() => closeAsk(true)}>✕</button>
     </div>
   {/if}
+  {#if c.encrypt || (pgp.list.length && missing.length && missing.length < pgp.list.length)}
+    <div class="encline" role="status">{#if c.encrypt}<Icon name="lock" size={12} />Encrypted to {pgp.list.length === 1 ? pgp.list[0][0] : `${pgp.list.length} people`}{app.settings.pgpHideSubject ?? true ? '; the subject shows as “...”' : '; the subject stays readable'}.{#if fromMail.length} The key of {fromMail.join(', ')} came with their email and was not checked by you.{/if}{:else}No key for {missing.join(', ')}, so this email cannot be encrypted.{/if}</div>
+  {/if}
   {#if c.files.length}<div class="atts" style="padding:0 12px">{#each c.files as f, i (i)}<span class="att">{f.name}<button type="button" class="btn ghost sm" aria-label="Remove {f.name}" onclick={() => (c.files = c.files.filter((_, j) => j !== i))}>✕</button></span>{/each}</div>{/if}
   <div class="cfoot">
     <button type="submit" class="btn primary">Send</button>
@@ -518,6 +541,8 @@
       </div>{/if}</span>
     <label class="btn ghost" style="cursor:pointer">Attach<input type="file" multiple hidden onchange={attach} /></label>
     <select class="ssel fsel" aria-label="Remind me if no reply" value={c.followUp ?? 0} onchange={(e) => (c.followUp = Number(e.currentTarget.value) || null)} title="Remind me if no reply">{#each FOLLOW as [d, l] (d)}<option value={d}>{d ? `Remind if no reply: ${l.toLowerCase()}` : 'No reminder'}</option>{/each}</select>
+    <button type="button" class="btn ghost lockbtn" aria-pressed={!!c.encrypt} disabled={!canEncrypt && !c.encrypt} title={canEncrypt ? 'Encrypt: only the recipients can read it' : missing.length ? `No key for ${missing.join(', ')}` : 'Add recipients first'} onclick={() => { encTouched = true; c.encrypt = !c.encrypt; }}><Icon name="lock" size={13} />Encrypt</button>
+    {#if pgp.own}<button type="button" class="btn ghost lockbtn" aria-pressed={!!c.sign} title="Sign with your key" onclick={() => (c.sign = !c.sign)}><Icon name="shield" size={13} />Sign</button>{/if}
     <span class="grow err-text" role="alert">{err}</span>
     <button type="button" class="btn ghost" onclick={() => (app.compose = null)}>Discard</button>
   </div>
@@ -537,7 +562,8 @@
   .tplsave .sinput{flex:1; min-width:0}
   .sigsel{border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--fg); font-size:12.5px; padding:2px 6px; max-width:160px}
   .fsel{max-width:210px; font-size:12.5px}
-
+  .lockbtn[aria-pressed="true"]{color:var(--accent); border-color:var(--accent)}
+  .encline{display:flex; gap:6px; align-items:center; padding:4px 12px; font-size:12px; color:var(--muted)}
   .lpick{position:absolute; bottom:36px; left:0; z-index:25; transform-origin:bottom left; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:12px; display:flex; flex-direction:column; gap:8px; min-width:260px}
   .lpick b{font-size:13px}
   .lrow{display:flex; gap:6px}

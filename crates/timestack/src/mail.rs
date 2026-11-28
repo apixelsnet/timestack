@@ -207,6 +207,7 @@ fn message_from(
         needs_reply: role == "inbox"
             && stacks::needs_reply(p, stack, &account.addresses().map(str::to_owned).collect::<Vec<_>>()),
         in_reply_to: p.in_reply_to.clone(),
+        protection: p.protection,
     };
     (m, html)
 }
@@ -249,6 +250,13 @@ pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, Stri
 /// store, and the server actions its rules ask for.
 fn intake(app: &AppHandle, account: &Account, mut m: Message, p: &Parsed, role: &str) -> (Box<Message>, Vec<String>) {
     let mut actions = Vec::new();
+    // A public key the sender sent along (Autocrypt), kept for encrypting replies.
+    if let Some(key) = &p.autocrypt
+        && role != "sent"
+        && !account.sends_from(&m.from.address)
+    {
+        crate::secure::remember_autocrypt(app, &m.from.address, key, m.date);
+    }
     if role == "inbox" {
         auto_reply(app, account, &m, p);
         let rules: Vec<rules::Rule> =
@@ -317,6 +325,8 @@ fn auto_reply(app: &AppHandle, account: &Account, m: &Message, p: &Parsed) {
         send_at: None,
         files: Vec::new(),
         calendar: None,
+        encrypt: false,
+        sign: false,
         follow_up: None,
     };
     if queue(app, &draft).is_ok() {
@@ -764,6 +774,12 @@ pub struct DraftIn {
     /// An invitation answer to attach.
     #[serde(default)]
     pub calendar: Option<String>,
+    /// Encrypt with OpenPGP (docs/features/43-encrypted-email.md).
+    #[serde(default)]
+    pub encrypt: bool,
+    /// Sign with your OpenPGP key.
+    #[serde(default)]
+    pub sign: bool,
     /// Remind after this many days if no reply came; `None` or 0 for no
     /// reminder (docs/features/39-follow-ups.md).
     #[serde(default)]
@@ -818,6 +834,9 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
     let message_id = format!("{}@{domain}", id.to_lowercase());
     let raw = compose::build(&draft, &message_id).map_err(|e| e.to_string())?;
     let recipients = compose::recipients(&draft);
+    // Your public key goes along (Autocrypt) inside an encrypted email too, so replies can be encrypted.
+    let raw = crate::secure::with_autocrypt(app, &sender, raw);
+    let raw = if d.encrypt || d.sign { crate::secure::protect(app, &sender, &recipients, &raw, d.encrypt, d.sign)? } else { raw };
     let undo = settings(app).get("undoSecs").and_then(serde_json::Value::as_i64).unwrap_or(10);
     let send_at = d.send_at.unwrap_or(0).max(now_ms() + undo * 1000);
     let mut stored = d.clone();
@@ -1001,6 +1020,8 @@ pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<ti
         send_at: None,
         files: Vec::new(),
         calendar: Some(extract::invite_reply(&s, &me, answer)),
+        encrypt: false,
+        sign: false,
         follow_up: None,
     };
     queue(app, &draft)?;
@@ -1049,6 +1070,8 @@ pub async fn unsubscribe(app: &AppHandle, id: &Id) -> Result<String, String> {
                 send_at: None,
                 files: Vec::new(),
                 calendar: None,
+                encrypt: false,
+                sign: false,
                 follow_up: None,
             },
         )?;

@@ -1,16 +1,17 @@
 import { test, expect, nav, settings } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// Contacts, birthdays, follow-ups, templates, signatures, meeting links, travel time and world clocks
-// against the sample backend (docs/features/38-42).
+// Contacts, birthdays, follow-ups, templates, signatures, meeting links, travel time, world clocks and
+// encrypted email against the sample backend (docs/features/38-43).
 
 const db = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}'));
 
 test('contacts: list, add, edit, check, delete with undo, import and export', async ({ app }) => {
   await app.locator('.rail .nav', { hasText: 'Contacts' }).click();
   await expect(app.locator('.prow')).toHaveCount(2);
-  // Favorites first.
+  // Favorites first; a person with a key shows a lock.
   await expect(app.locator('.prow').first()).toContainText('Sam Lee');
+  await expect(app.locator('.prow', { hasText: 'Priya Shah' }).locator('[title="Has an encryption key"]')).toBeVisible();
 
   await app.getByRole('button', { name: 'New', exact: true }).click();
   await app.getByLabel('Name', { exact: true }).fill('Jordan Blake');
@@ -187,4 +188,51 @@ test('world clocks on Today and a second time zone from every zone', async ({ ap
   const clock = app.locator('.clock', { hasText: 'Tokyo office' });
   await expect(clock).toBeVisible();
   await expect(clock.locator('small')).toHaveText(/Today|Tomorrow/);
+});
+
+test('encrypted email: make a key, encrypt to someone with a key, open encrypted mail', async ({ app }) => {
+  // Before there is a key, an encrypted email says how to read it, and AI is not offered for it.
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'Archive' }).click();
+  const enc = app.locator('.msg', { hasText: 'Encrypted email' }).first();
+  await expect(enc.locator('.pill', { hasText: 'Encrypted' })).toBeVisible();
+  await enc.click();
+  await expect(app.locator('.banner.secure')).toContainText('This email could not be opened');
+
+  await settings(app, 'Mail');
+  await app.getByLabel('Address for the new key').selectOption('ana@contoso.com');
+  await app.getByRole('button', { name: 'Make a key' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Made a key for ana@contoso.com');
+  await expect(app.locator('.srow', { hasText: 'Fingerprint' })).toContainText('ana@contoso.com');
+  // A copy needs a passphrase of 8 characters.
+  await app.getByRole('button', { name: 'Save a copy' }).click();
+  const save = app.locator('.srow', { hasText: 'Passphrase for the copy' }).getByRole('button', { name: 'Save' });
+  await expect(save).toBeDisabled();
+  await app.getByRole('textbox', { name: 'Passphrase for the copy' }).fill('correct horse');
+  await save.click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('locked with your passphrase');
+
+  // Now the encrypted email opens, with its real subject.
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'Archive' }).click();
+  await app.locator('.msg', { hasText: 'Encrypted email' }).first().click();
+  await expect(app.locator('.mread h2')).toHaveText('Salary bands for next year');
+  await expect(app.locator('.banner.secure')).toContainText('Encrypted and signed by the sender');
+
+  // Encrypt: on for someone with a key, not for someone without one.
+  await app.getByRole('button', { name: 'New mail' }).click();
+  await app.locator('#cFrom').selectOption({ label: 'Contoso · ana@contoso.com' });
+  await app.locator('#cTo').fill('alex.rivera@newmail.example');
+  await expect(app.getByRole('button', { name: 'Encrypt', exact: true })).toBeDisabled();
+  await app.locator('#cTo').fill('priya@contoso.com');
+  await expect(app.getByRole('button', { name: 'Encrypt', exact: true })).toBeEnabled();
+  await app.getByRole('button', { name: 'Encrypt', exact: true }).click();
+  await expect(app.locator('.encline')).toContainText('Encrypted to priya@contoso.com');
+  await app.locator('#cSubj').fill('Bands');
+  await app.locator('#cBody').click();
+  await app.keyboard.type('Thanks, keeping them to myself.');
+  await app.locator('form.compose').getByRole('button', { name: 'Send', exact: true }).click();
+  const out = await db(app);
+  expect(JSON.parse(out.outbox.at(-1).draft).encrypt).toBe(true);
+  expect(out.outbox.at(-1).msg.subject).toBe('...');
 });

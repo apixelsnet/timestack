@@ -1,6 +1,7 @@
 <script lang="ts">
   import MailTemplates from '../components/MailTemplates.svelte';
   import SigProfiles from '../components/SigProfiles.svelte';
+  import EncryptionKeys from '../components/EncryptionKeys.svelte';
   import Icon from '../components/Icon.svelte';
   import SpaceEditor from '../components/SpaceEditor.svelte';
   import Help from '../components/Help.svelte';
@@ -508,6 +509,7 @@
       {:else}<p class="sintro">Add a mailbox under Accounts to set its signature.</p>{/each}
     </div>
     <MailTemplates />
+    <EncryptionKeys />
   {:else if app.section === 'ai'}
     <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, help writing email, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
     <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>
