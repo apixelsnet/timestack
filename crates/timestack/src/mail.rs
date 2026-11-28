@@ -447,6 +447,38 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
     Ok(total)
 }
 
+/// When the read and star flags of each message were last changed here
+/// (`touch`), so a sync that read the server's flags before that does not put
+/// the old ones back. Kept in memory for ten minutes.
+#[derive(Default)]
+struct Touched(HashMap<String, i64>);
+
+impl Touched {
+    const KEEP_MS: i64 = 10 * 60_000;
+
+    fn touch(&mut self, id: &str, at: i64) {
+        self.0.retain(|_, t| at - *t < Self::KEEP_MS);
+        self.0.insert(id.to_owned(), at);
+    }
+
+    /// Whether the message was changed here at or after `at`.
+    fn since(&self, id: &str, at: i64) -> bool {
+        self.0.get(id).is_some_and(|t| *t >= at)
+    }
+}
+
+static TOUCHED: std::sync::LazyLock<Mutex<Touched>> = std::sync::LazyLock::new(|| Mutex::new(Touched::default()));
+
+fn touch(id: &Id) {
+    if let Ok(mut t) = TOUCHED.lock() {
+        t.touch(id.as_str(), now_ms());
+    }
+}
+
+fn touched_since(id: &Id, at: i64) -> bool {
+    TOUCHED.lock().is_ok_and(|t| t.since(id.as_str(), at))
+}
+
 async fn sync_folder(
     app: &AppHandle,
     account: &Account,
@@ -507,6 +539,8 @@ async fn sync_folder(
     // refreshes when mail is read or moved on another device.
     let mut changed = uids.len() + rebuilt;
     if let Some(min) = mine.iter().filter(|(_, _, here)| *here).map(|(_, u, _)| *u).min() {
+        // Flags read now are older than a star or read mark you set from here on.
+        let read_at = now_ms();
         let now: HashMap<u32, imap::Fetched> =
             conn.flags_from(min).await.map_err(|e| e.to_string())?.into_iter().map(|f| (f.uid, f)).collect();
         changed += with_store(app, |s| {
@@ -517,6 +551,8 @@ async fn sync_folder(
                         s.delete_message(id)?;
                         n += 1;
                     }
+                    // Changed here while these flags were on their way: the server has the new ones already.
+                    (true, Some(_)) if touched_since(id, read_at) => {}
                     (true, Some(f)) => {
                         if let Some(mut m) = s.message(id)?
                             && (m.unread == f.seen || m.starred != f.flagged)
@@ -937,6 +973,7 @@ pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String
                 }
             }
             with_store(app, |s| s.update_message(&m))?;
+            touch(&m.id);
         }
         if let Some(mut c) = conn {
             c.logout().await;
@@ -991,7 +1028,9 @@ fn apply_local(app: &AppHandle, mut m: Message, act: &str) -> Result<(), String>
         "unstar" => m.starred = false,
         folder => m.folder = folder.to_owned(),
     }
-    with_store(app, |s| s.update_message(&m)).map(|_| ())
+    with_store(app, |s| s.update_message(&m))?;
+    touch(&m.id);
+    Ok(())
 }
 
 /// Answers an invitation by email and, for yes or maybe, adds it to the calendar.
@@ -1229,4 +1268,21 @@ pub fn thunderbird() -> Vec<TbProfile> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Touched;
+
+    #[test]
+    fn a_change_here_wins_over_older_server_flags() {
+        let mut t = Touched::default();
+        t.touch("m1", 1_000);
+        assert!(t.since("m1", 900), "flags read before the change are older");
+        assert!(t.since("m1", 1_000), "read at the same moment");
+        assert!(!t.since("m1", 1_001), "flags read after the change are current");
+        assert!(!t.since("m2", 0), "another message");
+        t.touch("m3", 1_000 + Touched::KEEP_MS);
+        assert!(!t.since("m1", 0), "forgotten after ten minutes");
+    }
 }

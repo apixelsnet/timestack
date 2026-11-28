@@ -414,7 +414,9 @@ try {
     await page.locator('.msg', { hasText: 'Seed message' }).filter({ hasText: 'Starred' }).waitFor({ timeout: 20000 }).catch(() => {});
     const starRow = (await page.locator('.msg', { hasText: 'Seed message' }).textContent()) ?? '';
     const toasts = (await page.locator('.toast').allTextContents()).join(' | ');
-    check('star is set on the server', starRow.includes('Starred') && !toasts.includes('said'), `${starRow.slice(0, 60)} | ${toasts}`);
+    // What the database holds, to tell a list shown late from a star lost.
+    const stored = (await call(page, 'mail_list', { folder: 'inbox', accounts: [], unread: false, starred: false, files: false, query: '', offset: 0 })).find((m) => m.subject === 'Seed message')?.starred;
+    check('star is set on the server', starRow.includes('Starred') && !toasts.includes('said'), `${starRow.slice(0, 60)} | ${toasts} | stored ${stored}`);
 
     // Contacts, birthdays and meeting links (docs/features/38, 41).
     {

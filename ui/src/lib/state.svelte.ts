@@ -559,8 +559,11 @@ export const mailAccounts = () => app.accounts.filter((a) => a.mail);
 /** Mail accounts in the space that is showing. */
 export const spaceMailIds = () => mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space).map((a) => a.id);
 
+/** Counts mail loads, so a slower, older load never replaces what a newer one showed. */
+let mailLoads = 0;
 export async function loadMail() {
   void loadFollowUps();
+  const load = ++mailLoads;
   const accounts = spaceMailIds();
   // An empty account list means every account to the backend, so a space with no mailbox of its own shows no mail here.
   if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; return; }
@@ -570,6 +573,8 @@ export async function loadMail() {
     backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, query: '', offset: 0 }),
     backend.mailOutbox().catch(() => [] as OutboxItem[]),
   ]);
+  // A load started after this one (by a sync, or by a star or move just made) has newer mail.
+  if (load !== mailLoads) return;
   app.mail.outbox = outbox.filter((o) => accounts.includes(o.account));
   app.mail.list = app.mail.chips.includes('plan') ? list.filter((m) => m.suggestion) : list;
   app.mail.counts = counts;
