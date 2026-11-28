@@ -33,7 +33,10 @@ impl Secrets for CredentialManager {
             Err(e) => return Err(SecretError(e.message())),
             Ok(()) => {}
         }
-        // SAFETY: CredReadW succeeded, so `cred` points to a valid CREDENTIALW
+        if cred.is_null() {
+            return Err(SecretError("Credential Manager returned no credential".into()));
+        }
+        // SAFETY: CredReadW succeeded and `cred` is not null, so it points to a valid CREDENTIALW
         // whose blob has CredentialBlobSize writable bytes, ours until
         // CredFree; the blob is copied, then zeroed and freed.
         let text = unsafe {
