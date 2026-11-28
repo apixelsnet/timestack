@@ -129,7 +129,9 @@ test('remind me if no reply: the email waits for a reply, then is due', async ({
   await app.locator('#cSubj').fill('Slide 3');
   await app.locator('#cBody').click();
   await app.keyboard.type('Did you get a chance to look?');
-  await app.getByLabel('Remind me if no reply').selectOption('2');
+  await app.getByRole('button', { name: 'Remind me if no reply' }).click();
+  await app.getByRole('menuitemradio', { name: 'In 2 days' }).click();
+  await expect(app.getByRole('button', { name: 'Remind me if no reply: 2 days' })).toBeVisible();
   await app.locator('form.compose').getByRole('button', { name: 'Send', exact: true }).click();
   await app.locator('.fold', { hasText: 'Waiting for reply' }).click();
   await expect(app.locator('.frow', { hasText: 'Slide 3' })).toContainText('Reminds you on');

@@ -127,7 +127,7 @@
       <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'start')}>Back</button><span class="grow"></span><button class="btn primary" onclick={() => (step = 'accounts')}>Next</button></div>
 
     {:else if step === 'accounts'}
-      <div class="modal-h"><div><h3 id="wT">Calendars and mail</h3><p>Connect the accounts you use. Sign-in opens in your browser; passwords and tokens are kept in Windows Credential Manager. You can add more later in Settings › Accounts.</p></div></div>
+      <div class="modal-h"><div><h3 id="wT">Calendars and mail</h3><p>Connect the accounts you use. Sign-in opens in your browser; passwords and tokens are kept safe on this PC. You can add more later in Settings › Accounts.</p></div></div>
       <div class="modal-b">
         <div class="wchoices">
           {#each CHOICES as [k, l, sub] (k)}
@@ -152,7 +152,7 @@
         {#if S.autostart}<div class="srow"><div class="tx"><b>When Windows starts</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.startMode} onchange={changed} aria-label="When Windows starts"><option value="tray">Start quietly in the tray</option><option value="open">Open the window</option></select></div></div>{/if}
         <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join.</span></div><div class="ctl"><select class="ssel" value={remindValue(S)} onchange={(e) => { setRemind(app.settings, Number((e.target as HTMLSelectElement).value)); changed(); }} aria-label="Event reminders">{#each LEADS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
         <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" value={digestValue(S)} onchange={(e) => { setDigest(app.settings, (e.target as HTMLSelectElement).value); changed(); }} aria-label="Morning digest">{#each DIGESTS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
-        <div class="srow"><div class="tx"><b>Quiet hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}. Change the hours in Settings › Notifications.` : 'Notifications at any hour.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Quiet hours" /></div></div>
+        <div class="srow"><div class="tx"><b>Do not disturb hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}. Change the hours in Settings › Notifications.` : 'Notifications at any hour.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Do not disturb hours" /></div></div>
       </div>
       <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'accounts')}>Back</button><span class="grow"></span><button class="btn primary" onclick={() => (step = 'backup')}>Next</button></div>
 

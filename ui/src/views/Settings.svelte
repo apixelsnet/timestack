@@ -101,7 +101,7 @@
   $effect(() => { if (app.section === 'ai') void backend.programPath().then((p) => (exePath = p)).catch(() => {}); });
   const mcpConfig = $derived(JSON.stringify({ mcpServers: { timestack: { command: exePath, args: ['mcp'] } } }, null, 2));
   async function saveKey() {
-    try { await backend.aiKey(app.settings.aiProvider, keyText); hasKey = !!keyText.trim(); app.aiConn = app.aiConn && { ...app.aiConn, sig: '' }; toast(keyText.trim() ? 'The key is saved in Windows Credential Manager.' : 'The key is removed.'); keyText = ''; } catch (e) { fail(e); }
+    try { await backend.aiKey(app.settings.aiProvider, keyText); hasKey = !!keyText.trim(); app.aiConn = app.aiConn && { ...app.aiConn, sig: '' }; toast(keyText.trim() ? 'The key is saved.' : 'The key is removed.'); keyText = ''; } catch (e) { fail(e); }
   }
   async function aiCheckNow() {
     aiChecking = true;
@@ -375,9 +375,9 @@
       {/if}
     </div>
     <div class="sgroup"><h3>Data on this PC</h3>
-      <div class="srow"><div class="tx"><b>Encryption</b><span>{app.encrypted ? 'Your events, tasks, mail and settings on this PC are encrypted (ChaCha20-Poly1305). The key is kept in Windows Credential Manager, never in a file, so a copy of the data folder cannot be read elsewhere.' : app.portable ? 'Not encrypted: this is a portable copy, made to be carried to other PCs, and the key would stay behind on this one. Install TimeStack to have it encrypted.' : 'Not encrypted yet. TimeStack encrypts the database the next time it starts, when Windows Credential Manager can be used.'}</span></div><div class="ctl"><Status tone={app.encrypted ? 'ok' : 'wait'} label={app.encrypted ? 'Encrypted' : 'Not encrypted'} /></div></div>
-      <div class="srow"><div class="tx"><b>Passwords and keys</b><span>Account passwords, sign-in tokens, AI keys and the backup password are kept in Windows Credential Manager, sent only over encrypted connections, and never written to TimeStack’s files, backups or log.</span></div></div>
-      <div class="provnote"><Icon name="info" size={14} /><span>To move to a new PC, use Export settings and a backup under Backup and restore; a copied data folder cannot be opened without this PC’s key.</span></div>
+      <div class="srow"><div class="tx"><b>Encryption</b><span>{app.encrypted ? 'Your events, tasks, mail and settings on this PC are encrypted. A copy of them cannot be read on another PC.' : app.portable ? 'Not encrypted: this is a portable copy, made to be carried to other PCs, and the key would stay behind on this one. Install TimeStack to have it encrypted.' : 'Not encrypted yet. TimeStack encrypts your data the next time it starts.'}</span></div><div class="ctl"><Status tone={app.encrypted ? 'ok' : 'wait'} label={app.encrypted ? 'Encrypted' : 'Not encrypted'} /></div></div>
+      <div class="srow"><div class="tx"><b>Passwords and keys</b><span>Account passwords, sign-in tokens, AI keys and the backup password are protected by Windows and sent only over encrypted connections.</span></div></div>
+      <div class="provnote"><Icon name="info" size={14} /><span>To move to a new PC, use Export settings and a backup under Backup and restore.</span></div>
     </div>
   {:else if app.section === 'access'}
     <h2>Accessibility</h2><p class="sintro">TimeStack follows Windows contrast themes. These make it easier to read and use.</p>
@@ -408,15 +408,15 @@
     </div>
     <table class="stbl"><thead><tr><th>Key</th><th>What it does</th></tr></thead><tbody>{#each FIXED as [k, d] (k)}<tr><td><span class="kbd">{k}</span></td><td>{d}</td></tr>{/each}</tbody></table>
   {:else if app.section === 'notifications'}
-    <h2>Notifications</h2><p class="sintro">TimeStack uses Windows notifications, so Focus and Do not disturb apply too.</p>
+    <h2>Notifications</h2><p class="sintro">TimeStack uses Windows notifications, so the Windows notification settings apply too.</p>
     <div class="sgroup"><h3>Events</h3>
       <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join. Missed while the PC slept: shown for 10 minutes after.</span></div><div class="ctl"><select class="ssel" value={remindValue(S)} onchange={(e) => { setRemind(app.settings, Number((e.target as HTMLSelectElement).value)); changed(); }} aria-label="Event reminders">{#each LEADS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" value={digestValue(S)} onchange={(e) => { setDigest(app.settings, (e.target as HTMLSelectElement).value); changed(); }} aria-label="Morning digest">{#each DIGESTS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
     </div>
-    <div class="sgroup"><h3>Quiet</h3>
-      <div class="srow"><div class="tx"><b>Quiet hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}.` : 'Turn on to pick the hours.'}</span></div><div class="ctl">
-        {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label="Quiet from">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:12.5px">to</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label="Quiet until">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
-        <input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Quiet hours" /></div></div>
+    <div class="sgroup"><h3>Do not disturb</h3>
+      <div class="srow"><div class="tx"><b>Do not disturb hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}.` : 'Turn on to pick the hours.'}</span></div><div class="ctl">
+        {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label="Do not disturb from">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:12.5px">to</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label="Do not disturb until">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
+        <input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Do not disturb hours" /></div></div>
       <div class="srow"><div class="tx"><b>Sound</b></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.sound} onchange={changed} aria-label="Sound" /></div></div>
       <div class="srow"><div class="tx"><b>Try it</b><span>Shows a sample reminder the way Windows will.</span></div><div class="ctl"><button type="button" class="btn" onclick={() => backend.testReminder().then(() => toast('Sent a test reminder.')).catch(fail)}>Send a test reminder</button></div></div>
     </div>
@@ -515,7 +515,7 @@
     <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>
     <div class="sgroup"><h3>Provider</h3>
       <div class="srow"><div class="tx"><b>Provider<Help about="Provider" text={HELP.aiProvider} /></b><span>Who runs the model.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
-      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}<Help about="API key" text={HELP.aiKey} /></b><span>Kept in Windows Credential Manager, never in TimeStack’s files.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} onchange={saveKey} />{#if hasKey}<span class="muted">A key is set.</span>{/if}</div></div>{/if}
+      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}<Help about="API key" text={HELP.aiKey} /></b><span>Kept safe on this PC.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} onchange={saveKey} />{#if hasKey}<span class="muted">A key is set.</span>{/if}</div></div>{/if}
       <div class="srow aiconn" class:bad={aiTone[0] === 'bad'}><div class="tx"><b>Check connection</b><span role="status" class:err-text={aiTone[0] === 'bad'}><span class="sr">{aiTone[1]}. </span>{aiDetail}</span></div><div class="ctl"><Status tone={aiTone[0]} label={aiTone[1]} busy={aiChecking} /><button class="btn" disabled={aiChecking} onclick={aiCheckNow}>{conn ? 'Check again' : 'Check connection'}</button></div></div>
       {#if prov.url}<div class="srow"><div class="tx"><b>Server address<Help about="Server address" text={prov.local ? HELP.aiUrlLocal : HELP.aiUrlCustom} /></b><span>{prov.local ? 'Where the model server on this PC listens.' : 'The base address of the OpenAI-compatible API.'}</span></div><div class="ctl"><input class="sinput wide" aria-label="Server address" value={S.aiUrl[prov.id] ?? prov.url} onchange={(e) => { app.settings.aiUrl = { ...S.aiUrl, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>{/if}
       <div class="srow"><div class="tx"><b>Model<Help about="Model" text={prov.id === 'ollama' ? HELP.aiModelOllama : prov.id === 'lmstudio' ? HELP.aiModelLmStudio : HELP.aiModelOnline} /></b><span>{prov.id === 'anthropic' ? 'Claude Opus 5.5 is the default.' : prov.id === 'ollama' ? 'As ollama list shows it, such as qwen3:4b.' : 'The model to use.'}</span></div><div class="ctl"><input class="sinput" aria-label="Model" value={S.aiModel[prov.id] ?? ''} placeholder="Model name" onchange={(e) => { app.settings.aiModel = { ...S.aiModel, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>
@@ -547,7 +547,7 @@
       <div class="srow"><div class="tx"><b>Import settings</b><span>From a file exported on another PC. This PC’s own choices, such as start with Windows, the backup folder and the app lock, stay as they are.</span></div><div class="ctl"><label class="btn"><Icon name="import" size={14} />Import settings<input type="file" accept=".json,application/json" aria-label="Settings file" hidden onchange={importSettings} /></label></div></div>
     </div>
     <div class="sgroup"><h3>Password</h3>
-      <div class="srow"><div class="tx"><b>Backup password<Help about="Backup password" text={HELP.backupPassword} /></b><span>{bk?.hasPassword ? 'Set. Backups are encrypted with it; keep it somewhere safe, as a backup cannot be opened without it.' : 'Backups are encrypted with a password of your choice. It is kept in Windows Credential Manager.'}</span></div><div class="ctl">
+      <div class="srow"><div class="tx"><b>Backup password<Help about="Backup password" text={HELP.backupPassword} /></b><span>{bk?.hasPassword ? 'Set. Backups are encrypted with it; keep it somewhere safe, as a backup cannot be opened without it.' : 'Backups are encrypted with a password of your choice.'}</span></div><div class="ctl">
         <input type="password" class="sinput" aria-label="New backup password" placeholder={bk?.hasPassword ? 'New password' : 'Password'} autocomplete="new-password" bind:value={pw1} />
         <button class="btn" onclick={savePassword}>{bk?.hasPassword ? 'Change' : 'Set password'}</button></div></div>
     </div>
@@ -605,7 +605,7 @@
     </div>
     <div class="sgroup"><h3>Details</h3>
       <div class="srow"><div class="tx"><b>License</b><span>Free and open source under the Apache License 2.0.</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO + '/blob/main/LICENSE')}>License</button></div></div>
-      <div class="srow"><div class="tx"><b>Your data</b><span>{app.dataDir}. No telemetry.</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>Open folder</button></div></div>
+      <div class="srow"><div class="tx"><b>Your data</b><span>Kept on this PC. No telemetry.</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>Open folder</button></div></div>
       <div class="srow"><div class="tx"><b>Built with</b><span>Rust, Tauri 2, WebView2 and Svelte.</span></div><div class="ctl"></div></div>
       <div class="srow"><div class="tx"><b>Reset settings</b><span>Put every setting back the way it started. Spaces and events stay.</span></div><div class="ctl"><button type="button" class="btn" onclick={resetAll}>Reset</button></div></div>
     </div>

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf, aiRun, toast, profileFor, edgesFor, settingsChanged } from '../lib/state.svelte';
+  import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf, aiRun, toast, profileFor, edgesFor, settingsChanged, loadMail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import type { AiDraft, KeySource, PersonSuggestion, SigProfile } from '../lib/types';
+  import type { AiDraft, DraftIn, KeySource, PersonSuggestion, SigProfile } from '../lib/types';
   import { blocks, fillTemplate } from '../lib/mailtools';
   import { rise, pop, fade, MS } from '../lib/motion';
   import Icon from './Icon.svelte';
@@ -14,15 +14,90 @@
   let to = $state<HTMLInputElement>();
   let form = $state<HTMLFormElement>();
   let laterOpen = $state(false);
+  let remOpen = $state(false);
   let err = $state('');
+  /** The message box, kept for the last save after Compose closes. */
+  let bodyEl: HTMLDivElement | undefined;
   onMount(() => {
+    bodyEl = body;
     if (body) body.innerHTML = c.html;
     (c.to ? body : to)?.focus();
     // A reply starts in the body: offer an opening at once.
     if (c.to) schedule();
     document.addEventListener('selectionchange', selChanged);
-    return () => { clearTimeout(timer); document.removeEventListener('selectionchange', selChanged); };
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('selectionchange', selChanged);
+      // Closed another way (another email opened in its place): what was written stays in Drafts.
+      if (!done) void saveDraft();
+    };
   });
+
+  // ---------------------------------------------------------------- drafts (docs/features/15-mail-writing.md)
+  // What is written is kept in Drafts on this PC: a moment after each change, and when Compose closes.
+  // Sending or discarding it removes the draft. Attachments are not kept in a draft.
+  const SAVE_AFTER_MS = 2000;
+  let dirty = false;
+  /** Sent or discarded: nothing more to save. */
+  let done = false;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let saveChain: Promise<void> = Promise.resolve();
+  let saved = $state<'' | 'saving' | 'saved'>(c.draftId ? 'saved' : '');
+  function changed() {
+    dirty = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void saveDraft(), SAVE_AFTER_MS);
+  }
+  /** The message as written, with its signature marks (so they can be swapped later) and without a suggestion. */
+  function written(): string {
+    const el = body ?? bodyEl;
+    if (!el) return c.html;
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('.ghost').forEach((e) => e.remove());
+    return copy.innerHTML;
+  }
+  /** One save at a time, so a new draft is made once. */
+  function saveDraft(): Promise<void> {
+    clearTimeout(saveTimer);
+    saveChain = saveChain.then(async () => {
+      if (done || !dirty) return;
+      c.html = written();
+      // Nothing written yet (a reply opened and closed): no draft.
+      if (!c.draftId && !c.to.trim() && !c.cc.trim() && !c.subject.trim() && !ownText(bodyEl)) return;
+      dirty = false;
+      saved = 'saving';
+      try {
+        const snap = $state.snapshot(c) as DraftIn & { draftId?: string };
+        c.draftId = await backend.mailDraftSave(snap.draftId ?? null, { ...snap, files: [], fromName: app.settings.senderNames?.[c.account] ?? '' });
+        saved = 'saved';
+        if (app.mail.folder === 'drafts') void loadMail();
+      } catch {
+        // Tried again at the next change or on closing.
+        saved = '';
+        dirty = true;
+      }
+    });
+    return saveChain;
+  }
+  /** Closes Compose; what was written stays in Drafts. */
+  async function close() {
+    sug = null;
+    await saveDraft();
+    done = true;
+    app.compose = null;
+    if (c.draftId) toast('Saved to Drafts.');
+  }
+  async function discard() {
+    done = true;
+    clearTimeout(saveTimer);
+    app.compose = null;
+    // A save on its way finishes first, so its draft is the one removed.
+    await saveChain;
+    if (!c.draftId) return;
+    await backend.mailDraftDelete(c.draftId).catch(fail);
+    toast('Draft discarded.');
+    void loadMail();
+  }
 
   // From lists every address of every mailbox: "<account id> <address>"; its own address sends as `from: ''`.
   const ownOf = (id: string) => app.accounts.find((a) => a.id === id)?.user ?? '';
@@ -35,6 +110,7 @@
     // The new address's own header, signature and footer, or none: never the last address's details.
     profileId = profileFor(c.account, c.from, !!c.reply)?.id ?? '';
     swapBlocks(edgesFor(c.account, c.from, !!c.reply));
+    changed();
   }
 
   /** The message as it is sent: without a suggestion still showing, and without the marks on its signature blocks. */
@@ -89,9 +165,9 @@
     toast(`Added “${t.name}”.`);
   }
   /** The email's own text, for a template: without the signature blocks and the quote. */
-  function ownText(): string {
-    if (!body) return '';
-    const copy = body.cloneNode(true) as HTMLElement;
+  function ownText(el: HTMLElement | undefined = body): string {
+    if (!el) return '';
+    const copy = el.cloneNode(true) as HTMLElement;
     copy.querySelectorAll('[data-ts], .ghost').forEach((e) => e.remove());
     copy.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
     copy.querySelectorAll('p,div,li').forEach((e) => e.append('\n'));
@@ -131,6 +207,7 @@
     const next = `${keep}${entry}, `.replace(/^\s+/, '');
     if (field === 'to') c.to = next; else c.cc = next;
     sug = null;
+    changed();
   }
   function sugKeys(e: KeyboardEvent) {
     if (!sug) return;
@@ -142,6 +219,8 @@
 
   // ---------------------------------------------------------------- follow-up and encryption (docs/features/39-follow-ups.md, 43-encrypted-email.md)
   const FOLLOW: [number, string][] = [[0, 'Off'], [1, 'In 1 day'], [2, 'In 2 days'], [3, 'In 3 days'], [7, 'In 1 week'], [14, 'In 2 weeks']];
+  /** A reminder's time as the bell shows it: 2 days, 1 week. */
+  const follow = (d: number) => (FOLLOW.find(([n]) => n === d)?.[1] ?? `In ${d} days`).replace(/^In /, '');
   const addressesIn = (v: string) => v.split(/[,;]/).map((x) => (/<([^>]+)>/.exec(x)?.[1] ?? x).trim().toLowerCase()).filter((x) => x.includes('@'));
   let pgp = $state<{ own: boolean; list: [string, KeySource][] }>({ own: false, list: [] });
   let encTouched = false;
@@ -175,10 +254,16 @@
   }
   async function send(at: number | null) {
     sug = null;
-    c.html = html();
     if (!/@/.test(c.to + c.cc)) { err = 'Add at least one recipient.'; return; }
+    // No draft save starts now, and one on its way finishes, so the draft sent is the one removed.
+    done = true;
+    clearTimeout(saveTimer);
+    await saveChain;
+    c.html = html();
     c.sendAt = at;
     await sendMail({ ...c }).catch(fail);
+    // Not sent (an error is showing): Compose stays open, and drafts are kept again.
+    if (app.compose) done = false;
   }
   const LATER: [string, () => Date][] = [
     ['In 1 hour', () => new Date(Date.now() + 3600_000)],
@@ -478,8 +563,8 @@
 
 <svelte:window onkeydown={keys} />
 
-<form class="compose" autocomplete="off" bind:this={form} in:rise={{ y: 24, duration: MS.slow }} out:rise={{ y: 16, out: true }} onsubmit={(e) => { e.preventDefault(); void send(null); }}>
-  <div class="compose-h"><b>{c.title}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> send</span><button type="button" class="btn ghost icon" aria-label="Close" onclick={() => { c.html = html(); app.compose = null; }}>✕</button></div>
+<form class="compose" autocomplete="off" bind:this={form} in:rise={{ y: 24, duration: MS.slow }} out:rise={{ y: 16, out: true }} oninput={changed} onchange={changed} onsubmit={(e) => { e.preventDefault(); void send(null); }}>
+  <div class="compose-h"><b>{c.title}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> send</span><button type="button" class="btn ghost icon" aria-label="Close" title="Close and keep in Drafts" onclick={close}>✕</button></div>
   <div class="cf"><label for="cFrom">From</label><select id="cFrom" value={fromValue} onchange={(e) => pickFrom(e.currentTarget.value)}>{#each mailAccounts() as a (a.id)}{#each addressesOf(a) as addr (addr)}<option value={`${a.id} ${addr}`}>{a.name} · {addr}</option>{/each}{/each}</select></div>
   <div class="cf ac"><label for="cTo">To</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder="Name or address" role="combobox" aria-autocomplete="list" aria-expanded={sug?.field === 'to'} aria-controls="cSug" aria-activedescendant={sug?.field === 'to' ? `cSug${sug.i}` : undefined} oninput={() => suggestFor('to')} onkeydown={sugKeys} onblur={() => setTimeout(() => { if (sug?.field === 'to') sug = null; }, 150)} />
     {#if sug?.field === 'to'}{@render sugList()}{/if}</div>
@@ -523,9 +608,10 @@
   {/if}
   {#if c.files.length}<div class="atts" style="padding:0 12px">{#each c.files as f, i (i)}<span class="att">{f.name}<button type="button" class="btn ghost sm" aria-label="Remove {f.name}" onclick={() => (c.files = c.files.filter((_, j) => j !== i))}>✕</button></span>{/each}</div>{/if}
   <div class="cfoot">
-    <button type="submit" class="btn primary">Send</button>
-    <span style="position:relative"><button type="button" class="btn" aria-expanded={laterOpen} onclick={() => (laterOpen ? closeLater() : (laterOpen = true))}>Send later</button>
-      {#if laterOpen && !pick}<div class="menu up" role="menu" style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>
+    <span class="sendgrp">
+      <button type="submit" class="btn primary">Send</button><button type="button" class="btn primary more" aria-label="Send later" title="Send later" aria-haspopup="menu" aria-expanded={laterOpen} onclick={() => { remOpen = false; if (laterOpen) closeLater(); else laterOpen = true; }}><Icon name="chevron" size={14} /></button>
+      {#if laterOpen && !pick}<div class="menu up" role="menu" aria-label="Send later" style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>
+        <span class="mhead">Send later</span>
         {#each LATER as [label, when] (label)}<button type="button" role="menuitem" onclick={() => { closeLater(); void send(when().getTime()); }}>{label}</button>{/each}
         <div class="msep" role="separator"></div>
         <button type="button" role="menuitem" onclick={openPick}>Choose a date and time…</button>
@@ -538,13 +624,19 @@
         </div>
         {#if pickErr}<span class="err-text" role="alert">{pickErr}</span>{/if}
         <div class="lrow end"><button type="button" class="btn sm" onclick={() => { pick = null; pickErr = ''; }}>Back</button><button type="button" class="btn primary sm" onclick={sendAtPicked}>Schedule</button></div>
+      </div>{/if}
+    </span>
+    <label class="btn ghost icon" title="Attach files" style="cursor:pointer"><Icon name="clip" size={16} /><span class="sr">Attach files</span><input type="file" multiple hidden onchange={attach} /></label>
+    <span class="remwrap"><button type="button" class="btn ghost" class:icon={!c.followUp} aria-pressed={!!c.followUp} aria-haspopup="menu" aria-expanded={remOpen} aria-label={c.followUp ? `Remind me if no reply: ${follow(c.followUp)}` : 'Remind me if no reply'} title="Remind me if no reply" onclick={() => { closeLater(); remOpen = !remOpen; }}><Icon name="bell" size={16} />{#if c.followUp}{follow(c.followUp)}{/if}</button>
+      {#if remOpen}<div class="menu up" role="menu" aria-label="Remind me if no reply" style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>
+        <span class="mhead">Remind me if no reply</span>
+        {#each FOLLOW as [d, l] (d)}<button type="button" role="menuitemradio" aria-checked={(c.followUp ?? 0) === d} onclick={() => { c.followUp = d || null; remOpen = false; changed(); }}>{l}{#if (c.followUp ?? 0) === d}<Icon name="check" size={14} />{/if}</button>{/each}
       </div>{/if}</span>
-    <label class="btn ghost" style="cursor:pointer">Attach<input type="file" multiple hidden onchange={attach} /></label>
-    <select class="ssel fsel" aria-label="Remind me if no reply" value={c.followUp ?? 0} onchange={(e) => (c.followUp = Number(e.currentTarget.value) || null)} title="Remind me if no reply">{#each FOLLOW as [d, l] (d)}<option value={d}>{d ? `Remind if no reply: ${l.toLowerCase()}` : 'No reminder'}</option>{/each}</select>
-    <button type="button" class="btn ghost lockbtn" aria-pressed={!!c.encrypt} disabled={!canEncrypt && !c.encrypt} title={canEncrypt ? 'Encrypt: only the recipients can read it' : missing.length ? `No key for ${missing.join(', ')}` : 'Add recipients first'} onclick={() => { encTouched = true; c.encrypt = !c.encrypt; }}><Icon name="lock" size={13} />Encrypt</button>
-    {#if pgp.own}<button type="button" class="btn ghost lockbtn" aria-pressed={!!c.sign} title="Sign with your key" onclick={() => (c.sign = !c.sign)}><Icon name="shield" size={13} />Sign</button>{/if}
+    <button type="button" class="btn ghost icon lockbtn" aria-pressed={!!c.encrypt} aria-label="Encrypt" disabled={!canEncrypt && !c.encrypt} title={canEncrypt ? 'Encrypt: only the recipients can read it' : missing.length ? `No key for ${missing.join(', ')}` : 'Encrypt: add recipients first'} onclick={() => { encTouched = true; c.encrypt = !c.encrypt; changed(); }}><Icon name="lock" size={16} /></button>
+    {#if pgp.own}<button type="button" class="btn ghost icon lockbtn" aria-pressed={!!c.sign} aria-label="Sign" title="Sign with your key" onclick={() => { c.sign = !c.sign; changed(); }}><Icon name="shield" size={16} /></button>{/if}
     <span class="grow err-text" role="alert">{err}</span>
-    <button type="button" class="btn ghost" onclick={() => (app.compose = null)}>Discard</button>
+    {#if saved}<span class="dstate" role="status">{saved === 'saving' ? 'Saving…' : 'Saved to Drafts'}</span>{/if}
+    <button type="button" class="btn ghost icon" aria-label="Discard" title="Discard" onclick={discard}><Icon name="trash" size={16} /></button>
   </div>
 </form>
 
@@ -561,8 +653,14 @@
   .tplsave{display:flex; gap:6px; padding:4px}
   .tplsave .sinput{flex:1; min-width:0}
   .sigsel{border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--fg); font-size:12.5px; padding:2px 6px; max-width:160px}
-  .fsel{max-width:210px; font-size:12.5px}
+  .sendgrp{position:relative; display:inline-flex}
+  .sendgrp > .btn:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm)}
+  .sendgrp .more{border-radius:0 var(--r-sm) var(--r-sm) 0; border-left-color:var(--accent-hover); padding:6px 6px}
+  .remwrap{position:relative}
+  .mhead{padding:4px 10px 6px; font-size:11.5px; font-weight:600; color:var(--faint)}
+  .dstate{font-size:12px; color:var(--faint)}
   .lockbtn[aria-pressed="true"]{color:var(--accent); border-color:var(--accent)}
+  .remwrap .btn[aria-pressed="true"]{color:var(--accent)}
   .encline{display:flex; gap:6px; align-items:center; padding:4px 12px; font-size:12px; color:var(--muted)}
   .lpick{position:absolute; bottom:36px; left:0; z-index:25; transform-origin:bottom left; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:12px; display:flex; flex-direction:column; gap:8px; min-width:260px}
   .lpick b{font-size:13px}

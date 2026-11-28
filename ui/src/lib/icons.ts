@@ -67,6 +67,8 @@ export const PATHS: Record<string, string> = {
   // Bars as their own paths, so they can rise one after another (app.css).
   chart: '<path d="M2.5 13.5h11"/><path class="bar" d="M4.5 11V8.5"/><path class="bar" d="M8 11V4.5"/><path class="bar" d="M11.5 11V6.5"/>',
   ext: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5V13a.5.5 0 0 1-.5.5h-8A.5.5 0 0 1 3 13V5a.5.5 0 0 1 .5-.5H7"/>',
+  chevron: '<path d="m4 6 4 4 4-4"/>',
+  refresh: '<path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7M13.2 2.6v2.8h-2.8"/>',
   // Status marks (docs/features/11-design.md): a filled circle with a cut-out sign, so each state differs by shape as well as color.
   stOk: '<path fill-rule="evenodd" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm3.03 4.72a.75.75 0 0 1 0 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-1.5-1.5a.75.75 0 1 1 1.06-1.06l.97.97 2.97-2.97a.75.75 0 0 1 1.06 0Z"/>',
   stWait: '<path fill-rule="evenodd" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm.75 3.25a.75.75 0 0 0-1.5 0V8.4c0 .25.13.49.34.63l2 1.3a.75.75 0 1 0 .82-1.26L8.75 8V4.75Z"/>',

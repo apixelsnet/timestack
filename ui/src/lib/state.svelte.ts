@@ -1,6 +1,7 @@
 // The window's state and the actions that change it. Data lives in Rust;
 // this keeps what is on screen and asks the backend for the rest.
 // Feature doc: docs/features/03-window-shell.md
+import { tick as settled } from 'svelte';
 import { backend } from './backend';
 import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type OutboxItem, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
@@ -76,7 +77,8 @@ class AppState {
   /** The companion is celebrating something that just happened. */
   cheering = $state(false);
   mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[] });
-  compose = $state<(DraftIn & { title: string; reply?: boolean }) | null>(null);
+  /** The email being written; `draftId` once it is kept in Drafts (docs/features/15-mail-writing.md). */
+  compose = $state<(DraftIn & { title: string; reply?: boolean; draftId?: string }) | null>(null);
   /** Contacts, read when first needed (docs/features/38-contacts.md). */
   people = $state<Person[]>([]);
   peopleRead = $state(false);
@@ -603,6 +605,20 @@ export async function sendOutboxNow(id: string) {
   void loadMail();
 }
 
+/**
+ * Opens a draft kept on this PC in Compose; false for any other email. An email being written
+ * closes first (it is kept in Drafts as it closes).
+ */
+export async function openDraft(id: string): Promise<boolean> {
+  const d = await backend.mailDraftOpen(id).catch(() => null);
+  if (!d) return false;
+  if (app.compose?.draftId === id) return true;
+  if (app.compose) { app.compose = null; await settled(); }
+  const draft = JSON.parse(d) as DraftIn;
+  app.compose = { ...draft, files: [], sendAt: null, title: 'Draft', reply: !!draft.inReplyTo, draftId: id };
+  return true;
+}
+
 export async function openMail(id: string) {
   // An email of the thread that is not in this list (one in Sent, say) is kept here to show it.
   const m = app.mail.list.find((x) => x.id === id) ?? app.mail.body?.thread.find((x) => x.id === id) ?? null;
@@ -732,10 +748,13 @@ export function writeFollowUp(f: FollowUp) {
 }
 
 /** Sends after the Undo time; the toast offers Undo while it waits. */
-export async function sendMail(d: DraftIn) {
+export async function sendMail(d: DraftIn & { draftId?: string }) {
   try {
-    const id = await backend.mailSend({ ...($state.snapshot(d) as DraftIn), fromName: app.settings.senderNames?.[d.account] ?? '' });
+    const { draftId, ...draft } = $state.snapshot(d) as DraftIn & { draftId?: string; title?: string; reply?: boolean };
+    const id = await backend.mailSend({ ...draft, fromName: app.settings.senderNames?.[d.account] ?? '' });
     app.compose = null;
+    // Sent (or waiting in the outbox, where Undo opens it again): no longer a draft.
+    if (draftId) { await backend.mailDraftDelete(draftId).catch(() => {}); if (app.mail.folder === 'drafts') void loadMail(); }
     const later = d.sendAt && d.sendAt > Date.now() + 60_000;
     toast(later ? `Scheduled for ${new Date(d.sendAt ?? 0).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 })}.` : 'Sending…', {
       action: 'Undo',

@@ -53,6 +53,11 @@ export interface Backend {
   mailReadAll(folder: string, accounts: string[], query: string): Promise<number>;
   mailSend(draft: DraftIn): Promise<string>;
   mailUnsend(id: string): Promise<string | null>;
+  /** Keeps an email being written in Drafts, on this PC (a new draft without `id`); returns its ID. */
+  mailDraftSave(id: string | null, draft: DraftIn): Promise<string>;
+  /** The composer's copy of a draft kept on this PC; null for any other email. */
+  mailDraftOpen(id: string): Promise<string | null>;
+  mailDraftDelete(id: string): Promise<void>;
   mailOutbox(): Promise<OutboxItem[]>;
   mailSendNow(id: string): Promise<boolean>;
   mailAttachment(id: string, index: number): Promise<void>;

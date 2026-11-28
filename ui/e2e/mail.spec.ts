@@ -278,7 +278,7 @@ test('an address on your own domain signs in with another name', async ({ app })
   await app.getByRole('button', { name: /Any other mailbox/ }).click();
   await app.locator('#m-svc').selectOption('icloud');
   await expect(app.locator('.modal')).toContainText('type your @icloud.com address as the sign-in name');
-  await expect(app.locator('.modal-h p')).toHaveText('The password is kept in Windows Credential Manager.');
+  await expect(app.locator('.modal-h p')).toHaveText('The password is kept safe on this PC.');
   await app.locator('#m-addr').fill('me@own-domain.example');
   await app.locator('#m-login').fill('me@icloud.com');
   await app.locator('#m-pw').fill('app-password');
@@ -416,4 +416,27 @@ test('rules and automatic replies are kept in Settings › Mail', async ({ app }
   await settings(app, 'Mail');
   await expect(app.getByLabel('Automatic replies')).toBeChecked();
   await expect(app.locator('.srow', { hasText: 'github.com' })).toBeVisible();
+});
+
+test('an email being written is kept in Drafts, opens again from there, and goes when discarded', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(app.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
+  await app.getByRole('button', { name: 'New mail' }).click();
+  await app.locator('#cTo').fill('sam@example.com');
+  await app.locator('#cSubj').fill('Weekend plans');
+  await app.locator('#cBody').click();
+  await app.keyboard.type('Are you free on Saturday?');
+  await app.locator('.compose').getByRole('button', { name: 'Close' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Saved to Drafts.');
+  await app.locator('.fold', { hasText: 'Drafts' }).click();
+  const row = app.locator('.msg', { hasText: 'Weekend plans' });
+  await expect(row).toContainText('To: sam@example.com');
+  await row.click();
+  await expect(app.locator('#cSubj')).toHaveValue('Weekend plans');
+  await expect(app.locator('#cBody')).toContainText('Are you free on Saturday?');
+  await expect(app.locator('.compose')).toContainText('Saved to Drafts');
+  await app.getByRole('button', { name: 'Discard' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Draft discarded.');
+  await expect(app.locator('.msg', { hasText: 'Weekend plans' })).toHaveCount(0);
 });

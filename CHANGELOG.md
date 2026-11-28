@@ -5,6 +5,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Drafts**: an email you are writing is kept in Mail › **Drafts** a moment after each change and when you close it, and opens again from there with a click. Sending it or **Discard** removes the draft. Drafts stay on this PC, without their attachments.
+- **Refresh** in Mail checks every account for new mail now, without waiting for the next sync.
 - **Encrypted email (OpenPGP)**: make a key for your address or add an Ed25519 key you have (Settings › Mail › Encryption), then **Encrypt** and **Sign** next to Send. Email is encrypted to every recipient's key (from Contacts, or sent along in their email) and to yours, with the subject hidden as "..." by default. Encrypted email opens with your key, showing whether the sender's signature matches; it is never stored readable and never sent to AI. Works with Thunderbird, Proton Mail, GnuPG and Mailvelope.
 - **Contacts**: an address book on your PC, a section of its own: names, email addresses, numbers, company, job title, birthday (with or without the year), address, web pages, notes and favorites. To and Cc suggest people as you type, from Contacts and from your mail. **Add to Contacts** on an email, **Write** on a person, **Import .vcf** and **Export .vcf** for Outlook, Google Contacts and Apple Contacts.
 - **Birthdays calendar**: birthdays from Contacts show as all-day events ("Sam Lee turns 36"), read-only, with **Open in Contacts**.
@@ -43,6 +45,10 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **See what is waiting to send**: **Sent** lists emails not sent yet first, under **Waiting to send**: sending (during the Undo time), scheduled, or not sent with the server's reason and when it tries again. **Send now** and **Edit** act on each, and other folders say when an email is not sent yet.
 
 ### Changed
+- **Compose has one row of controls**: **Send** with an arrow for Send later, then icons for Attach, Remind me if no reply (the bell shows the time you chose), Encrypt, Sign and Discard. Closing Compose keeps the email in Drafts.
+- **Replying under an email**: the quick reply box shows only when you ask for it, with **Quick reply** or by picking a reply idea; **Tell AI what to reply** opens its own box. **Cancel** or Esc closes them.
+- **Quiet hours are now Do not disturb hours** (Settings › Notifications and the first-start setup).
+- **Security text says less about where secrets are kept**: Settings, sign-in and setup no longer name the cipher, Windows Credential Manager or the data folder's path.
 - **Sending is faster**: "Sent." comes as soon as the server takes the email; the copy in Sent and the sync that shows it follow right after, instead of first. Sent mail shows up in Sent right away instead of at the next sync.
 - **Email is built the way spam filters expect**: the HTML part is a whole document rather than a fragment.
 - **AI on your own PC answers in about a second**: TimeStack asks Ollama and LM Studio to answer without thinking first (a thinking model such as Qwen3 took several seconds and could use up its answer on thinking), and removes any thinking a model puts before its answer.

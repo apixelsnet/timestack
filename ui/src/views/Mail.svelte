@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceMailIds, spaceName, loadMail, openMail, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, loadMail, openMail, openDraft, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
@@ -32,7 +32,26 @@
   const subjectOf = (m: Message) => (m.protection === 'encrypted' && m.subject === '...' ? 'Encrypted email' : m.subject);
   const sigWord = (s: { state: string } | undefined, enc: boolean) => !s || s.state === 'none' ? (enc ? 'Encrypted: only you and the other recipients can read it.' : '') : s.state === 'verified' ? `${enc ? 'Encrypted and signed' : 'Signed'} by the sender; the signature matches their key in Contacts.` : s.state === 'unknown' ? `${enc ? 'Encrypted and signed' : 'Signed'}, but the sender's key is not in Contacts, so the signature was not checked.` : `${enc ? 'Encrypted, but the' : 'The'} signature does not match: the email was changed, or it is not from the sender's key.`;
   let quick = $state('');
+  // The quick reply box and the box that tells AI what to reply show only once asked for.
+  let qOpen = $state(false);
+  let noteOpen = $state(false);
 
+  // Check for new mail now, without waiting for the next sync (docs/features/14-mail-accounts-and-reading.md).
+  let checking = $state(false);
+  async function checkMail() {
+    if (checking) return;
+    checking = true;
+    try {
+      const problems = await backend.syncNow();
+      await Promise.all([reloadData(), loadMail()]);
+      if (problems.length) toast(problems.join(' '));
+    } catch (e) { fail(e); } finally { checking = false; }
+  }
+  /** A draft kept on this PC opens in Compose; any other email in the reader. */
+  async function openRow(m: Message) {
+    if (m.folder === 'drafts' && !m.remote && (await openDraft(m.id))) return;
+    await openMail(m.id);
+  }
   function go(folder: string) { app.mail.folder = folder; app.mail.sel = null; app.mail.body = null; void loadMail(); }
   function chip(k: string) { app.mail.chips = app.mail.chips.includes(k) ? app.mail.chips.filter((x) => x !== k) : [...app.mail.chips, k]; void loadMail(); }
   let qTimer: ReturnType<typeof setTimeout> | undefined;
@@ -66,7 +85,7 @@
   let opened = $state<string[]>([]);
   let showAll = $state(false);
   let bodies = $state<Record<string, MailBody | null>>({});
-  $effect(() => { void app.mail.sel; untrack(() => { opened = []; showAll = false; lit = []; asEmail = []; }); });
+  $effect(() => { void app.mail.sel; untrack(() => { opened = []; showAll = false; lit = []; asEmail = []; quick = ''; qOpen = false; noteOpen = false; replyNote = ''; }); });
   // Reading view (Settings › Mail): stacked (the default), cards or chat.
   const view = $derived(app.settings.mailView ?? 'stacked');
   // In the dark theme, stacked shows simple email in the window's colors; the sun button shows one on white.
@@ -157,6 +176,7 @@
     const t = await aiCall<string>('reply', m, note);
     if (!t) return;
     replyNote = '';
+    noteOpen = false;
     replyWith(m, t);
   }
   /** A reply that offers free times from the calendar. */
@@ -184,7 +204,12 @@
     const m = sel;
     if (m && m.folder !== 'sent' && m.folder !== 'drafts' && aiAuto('quick')) untrack(() => void loadIdeas(m, true));
   });
-  function useIdea(r: string) { quick = r; requestAnimationFrame(() => document.getElementById('qr')?.focus()); }
+  function openQuick(text?: string) {
+    if (text !== undefined) quick = text;
+    qOpen = true;
+    requestAnimationFrame(() => document.getElementById('qr')?.focus());
+  }
+  function openNote() { noteOpen = true; requestAnimationFrame(() => document.getElementById('aiNote')?.focus()); }
 
   // What needs me: unread inbox email marked by what it needs; on its own with Suggest as I write.
   let marks = $state<Record<string, AiMark>>({});
@@ -286,6 +311,7 @@
     const { sendMail } = await import('../lib/state.svelte');
     await sendMail({ account: m.account, to: m.from.address, cc: '', subject: m.subject.startsWith('Re:') ? m.subject : `Re: ${m.subject}`, html: `<p>${quick.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`, inReplyTo: m.messageId, sendAt: null, files: [], calendar: null });
     quick = '';
+    qOpen = false;
   }
 
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
@@ -343,7 +369,7 @@
 
   <div class="mlistcol">
     <div class="mlist-h">
-      <div class="ttl"><h2>{title}</h2><span class="grow"></span>{#if app.settings.aiOn && app.mail.folder === 'inbox'}{#if needCount}<button class="btn sm" aria-pressed={needsOnly} onclick={() => (needsOnly = !needsOnly)}><Icon name="spark" size={13} />{needCount} {needCount === 1 ? 'needs' : 'need'} you</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? 'Sorting…' : 'What needs me'}</button>{/if}{/if}<button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
+      <div class="ttl"><h2>{title}</h2><span class="grow"></span>{#if app.settings.aiOn && app.mail.folder === 'inbox'}{#if needCount}<button class="btn sm" aria-pressed={needsOnly} onclick={() => (needsOnly = !needsOnly)}><Icon name="spark" size={13} />{needCount} {needCount === 1 ? 'needs' : 'need'} you</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? 'Sorting…' : 'What needs me'}</button>{/if}{/if}<button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
       <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:value={app.mail.q} oninput={search} onkeydown={(e) => { if (e.key === 'Enter' && question) { e.preventDefault(); void askMail(); } }} placeholder={app.settings.aiOn ? 'Search all mail, or ask a question' : 'Search all mail'} autocomplete="off" /></label>
       {#if question}<button class="aiaskmail" disabled={askBusy} onclick={askMail}><Icon name="spark" size={14} /><span>{askBusy ? 'Reading your email…' : `Ask AI: ${app.mail.q.trim()}`}</span><span class="grow"></span><span class="kbd">Enter</span></button>{/if}
       {#if picked.length}
@@ -416,7 +442,7 @@
           {@const sp = acct(m.account)?.space}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
           <div class="mrow" role="listitem" class:picked={picked.includes(m.id)} class:picking={picked.length > 0} animate:flip in:rise={{ y: -8 }} out:rise={{ x: -24, y: 0, out: true }}>
           <input type="checkbox" class="mpick" aria-label="Select the email from {m.from.name || m.from.address}: {m.subject}" checked={picked.includes(m.id)} onclick={(e) => pick(m.id, e.shiftKey)} />
-          <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" aria-current={app.mail.sel === m.id} onclick={() => openMail(m.id)}>
+          <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" aria-current={app.mail.sel === m.id} onclick={() => openRow(m)}>
             <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || 'You') : (m.from.name || m.from.address))}</span>
             <span style="min-width:0"><span class="l1"><span class="from">{out ? 'To: ' + m.to.map((c) => c.name || c.address).join(', ') : (m.from.name || m.from.address)}</span><span class="tm">{rel(m.date)}</span></span>
               <span class="subj">{subjectOf(m)}</span><span class="snip">{m.snippet}</span>
@@ -547,19 +573,26 @@
           {/if}
         {/each}
         </div>
-        {#if !out && app.settings.aiOn && m.protection !== 'encrypted'}
-          <div class="aireplies" role="group" aria-label="Reply with AI">
-            {#if ideas?.id === m.id}
-              {#each ideas.q.replies as r (r)}<button class="btn sm" onclick={() => useIdea(r)}>{r}</button>{/each}
-              {#if ideas.q.meeting}<button class="btn sm" disabled={aiBusy} onclick={() => aiSlots(m)}><Icon name="cal" size={13} />Offer my free times</button>{/if}
-            {:else}<button class="btn ghost sm" disabled={ideasBusy} onclick={() => loadIdeas(m)}><Icon name="spark" size={13} />{ideasBusy ? 'Thinking…' : 'Reply ideas'}</button>{/if}
-            <input class="sinput" aria-label="What to reply" placeholder="Or tell AI what to reply, such as: say no politely" bind:value={replyNote} disabled={aiBusy} onkeydown={(e) => { if (e.key === 'Enter' && replyNote.trim()) { e.preventDefault(); void aiReply(m, replyNote.trim()); } }} />
-          </div>
-        {/if}
         {#if !out}
-          <!-- With reply ideas loaded, the first shows in gray in the empty box; Tab puts it in. -->
-          {@const idea = (app.settings.aiOpening ?? true) && ideas?.id === m.id && !quick ? (ideas.q.replies[0] ?? '') : ''}
-          <div class="qreply"><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} aria-describedby={idea ? 'qrTab' : undefined} placeholder={idea || `Reply to ${(m.from.name || m.from.address).split(' ')[0]}…`} onkeydown={(e) => { if (idea && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); quick = idea; } }}></textarea>{#if idea}<span class="kbd qtab" id="qrTab" title="Tab puts in the suggested reply">Tab</span>{/if}<button class="btn primary sm" onclick={() => quickSend(m)}>Send</button></div>
+          {@const ai = app.settings.aiOn && m.protection !== 'encrypted'}
+          <div class="aireplies" role="group" aria-label="Reply">
+            {#if ai}
+              {#if ideas?.id === m.id}
+                {#each ideas.q.replies as r (r)}<button class="btn sm" onclick={() => openQuick(r)}>{r}</button>{/each}
+                {#if ideas.q.meeting}<button class="btn sm" disabled={aiBusy} onclick={() => aiSlots(m)}><Icon name="cal" size={13} />Offer my free times</button>{/if}
+              {:else}<button class="btn ghost sm" disabled={ideasBusy} onclick={() => loadIdeas(m)}><Icon name="spark" size={13} />{ideasBusy ? 'Thinking…' : 'Reply ideas'}</button>{/if}
+            {/if}
+            {#if !qOpen}<button class="btn ghost sm" onclick={() => openQuick()}><Icon name="reply" size={13} />Quick reply</button>{/if}
+            {#if ai}
+              {#if noteOpen}<input id="aiNote" class="sinput" aria-label="What to reply" placeholder={aiBusy ? 'Writing…' : 'Tell AI what to reply, such as: say no politely'} bind:value={replyNote} disabled={aiBusy} onblur={() => { if (!replyNote.trim() && !aiBusy) noteOpen = false; }} onkeydown={(e) => { if (e.key === 'Enter' && replyNote.trim()) { e.preventDefault(); void aiReply(m, replyNote.trim()); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); replyNote = ''; noteOpen = false; } }} />
+              {:else}<button class="btn ghost sm" disabled={aiBusy} onclick={openNote}><Icon name="spark" size={13} />Tell AI what to reply</button>{/if}
+            {/if}
+          </div>
+          {#if qOpen}
+            <!-- With reply ideas loaded, the first shows in gray in the empty box; Tab puts it in. -->
+            {@const idea = (app.settings.aiOpening ?? true) && ideas?.id === m.id && !quick ? (ideas.q.replies[0] ?? '') : ''}
+            <div class="qreply" in:rise={{ y: 8 }}><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} aria-describedby={idea ? 'qrTab' : undefined} placeholder={idea || `Reply to ${(m.from.name || m.from.address).split(' ')[0]}…`} onkeydown={(e) => { if (idea && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); quick = idea; } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); qOpen = false; } }}></textarea>{#if idea}<span class="kbd qtab" id="qrTab" title="Tab puts in the suggested reply">Tab</span>{/if}<button class="btn ghost sm" onclick={() => (qOpen = false)}>Cancel</button><button class="btn primary sm" disabled={!quick.trim()} onclick={() => quickSend(m)}>Send</button></div>
+          {/if}
         {/if}
       </div>{/key}
     {/if}
