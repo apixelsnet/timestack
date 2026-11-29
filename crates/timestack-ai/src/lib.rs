@@ -624,6 +624,9 @@ pub struct Facts {
     pub automatic: bool,
     /// Its text names the person.
     pub named: bool,
+    /// An automatic notice that a person wrote to the person elsewhere
+    /// ("… messaged you on Google Chat", "… mentioned you").
+    pub relay: bool,
 }
 
 /// A "reply" the facts rule out becomes "read", with the reason: an
@@ -633,6 +636,10 @@ pub struct Facts {
 /// small local model, telling it made its marks worse than checking after.
 #[must_use]
 pub fn settle(need: Need, why: String, facts: Facts) -> (Need, String) {
+    // Someone waits there, whatever the model made of the notice.
+    if facts.relay {
+        return (Need::Act, "Someone wrote to you there; answer there".to_owned());
+    }
     if need != Need::Reply {
         return (need, why);
     }
@@ -645,6 +652,15 @@ pub fn settle(need: Need, why: String, facts: Facts) -> (Need, String) {
         Addressed::Copy => (Need::Read, "Copied to you; written to someone else".to_owned()),
         Addressed::Other => (Need::Read, "Not written to you by name".to_owned()),
     }
+}
+
+/// Whether a subject says a person wrote to the person somewhere else, as
+/// chat and work tools' notices do.
+#[must_use]
+pub fn relays_a_person(subject: &str) -> bool {
+    const SAYS: [&str; 5] = ["messaged you", "mentioned you", "sent you a message", "replied to you", "replied to your comment"];
+    let s = subject.to_lowercase();
+    SAYS.iter().any(|w| s.contains(w))
 }
 
 /// Whether `text` names the person: the first word of `name` (two letters
@@ -1045,7 +1061,7 @@ Best,"
 
     #[test]
     fn replies_the_facts_rule_out_become_read() {
-        let to = Facts { addressed: Addressed::To, automatic: false, named: false };
+        let to = Facts { addressed: Addressed::To, automatic: false, named: false, relay: false };
         let why = || "Asks about Friday".to_owned();
         assert_eq!(settle(Need::Reply, why(), to), (Need::Reply, why()), "written to the person");
         let cc = Facts { addressed: Addressed::Copy, ..to };
@@ -1055,6 +1071,11 @@ Best,"
         let recap = Facts { automatic: true, named: true, ..to };
         assert_eq!(settle(Need::Reply, why(), recap).0, Need::Read, "an automatic message waits on no one");
         assert_eq!(settle(Need::Act, why(), recap), (Need::Act, why()), "only reply is checked");
+        let chat = Facts { automatic: true, relay: true, ..to };
+        assert_eq!(settle(Need::Read, why(), chat).0, Need::Act, "a person waits in a chat");
+        assert_eq!(settle(Need::Reply, why(), chat).0, Need::Act, "not a reply to the notice itself");
+        assert!(relays_a_person("Sam Cruz <sam@example.com> messaged you on Google Chat while you were away"));
+        assert!(relays_a_person("Kim mentioned you on T1-2770") && !relays_a_person("Your meeting recap is ready"));
         assert!(names_person("Hi Ana, can you check?", "Ana Silva"), "first name, any case");
         assert!(!names_person("Hello Sir John, I would like leave", "Ana Silva"), "someone else");
         assert!(!names_person("Anabel asked", "Ana"), "a whole word only");

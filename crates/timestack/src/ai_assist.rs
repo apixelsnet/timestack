@@ -130,7 +130,8 @@ fn triage_facts(s: &Store, st: &Value, accounts: &[Account], m: &Message) -> Res
             || s.message_body(&m.id)
                 .map_err(err)?
                 .is_some_and(|(_, text)| timestack_ai::names_person(&clip(&text, 3000), &name)));
-    Ok(timestack_ai::Facts { addressed, automatic, named })
+    let relay = automatic && timestack_ai::relays_a_person(&m.subject);
+    Ok(timestack_ai::Facts { addressed, automatic, named, relay })
 }
 
 /// The space an item counts toward: its own, or its calendar's.
@@ -635,7 +636,7 @@ mod tests {
             s.put_message(m, "", text, None).unwrap();
             got.push(triage_facts(&s, &st, std::slice::from_ref(&account), m).unwrap());
         }
-        let fact = |addressed, automatic, named| Facts { addressed, automatic, named };
+        let fact = |addressed, automatic, named| Facts { addressed, automatic, named, relay: false };
         assert_eq!(got[0], fact(Addressed::To, false, false), "written to the person");
         assert_eq!(got[1], fact(Addressed::Copy, false, false), "copied");
         assert_eq!(got[2], fact(Addressed::Copy, false, true), "copied and asked by name");

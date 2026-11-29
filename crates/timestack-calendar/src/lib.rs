@@ -27,6 +27,9 @@ pub enum CalendarError {
     /// The server answered with an error.
     #[error("the server answered {0}")]
     Status(u16),
+    /// A calendar link was refused: the calendar is private. Says what to use instead.
+    #[error("{0}")]
+    NotShared(String),
     /// The address may not be used with a password: unencrypted, it
     /// carries a user name or password itself, or it points away from the
     /// account's server.

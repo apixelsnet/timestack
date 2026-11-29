@@ -52,3 +52,12 @@ Measured with Python's SQLite on the same tables (3,000 emails, 15 % with a 2 MB
 
 Verified: the real exe on this PC, on a portable copy with synthetic mail (2,500 emails in two IMAP mailboxes, one in seven with a 1 MB raw form, 500 MB, made in the 1.0.0 layout). 1.0.0: unread counts 109 s and 145 s, a space's inbox 18 s, Starred 72 s, Archive 53 s, and Windows said the window was not responding during each. This build: every call 3–7 ms with the window responding; first start with the rebuild and compaction 8.8 s; all 2,500 emails the same after it (row ID and every column, the 358 large ones included), integrity check ok, search finds them all, the file the same size and its log 20 KB. Rust tests `the_copy_check_reads_only_indexes`, `large_emails_are_listed_and_kept_whole`, `the_mail_table_rebuild_keeps_every_email_and_its_search`, `the_mail_table_rebuild_leaves_no_large_log_beside_the_file`; the remote build.
 Not verified: the rebuild on this PC's own encrypted 185 MB database (it runs at the first start of the release with this change).
+
+## Result (2026-11-29) — tools that write in a person's name
+Code: `robot_sender`, `ROBOT`, `TOOLS`, `classify` in `crates/timestack-mail/src/stacks.rs`; `Parsed::auto_submitted` in `crates/timestack-mail/src/parse.rs`.
+- Seen on this PC: Jira's weekly update ("<name>, here is your weekly update for 19 Nov", from `jira@<site>.atlassian.net`) had no list headers and no "unsubscribe", so it was sorted as a person, and What needs me asked for a reply. Jira sends every notification from that one address under the acting person's name.
+- A sender is a machine when its address has a no-reply or notification word (now also `no_reply`, `do-not-reply`, `automation@`) or its name before `@` is a tool's (`jira`, `confluence`, `bitbucket`, `gitlab`, `asana`, `trello`, `notion`, `figma`, `linear`, `clickup`). A message with `Auto-Submitted` other than `no` (RFC 3834) is a machine's too. Both sort as Updates.
+- Mail already sorted keeps its stack in the list; What needs me and reply ideas read the sender again (`automatic` in `crates/timestack/src/ai.rs`), so they count it as automatic at once.
+
+Verified: Rust test `stacks_and_replies` (the digest's sender, `chat-noreply@google.com`, a person named Jira, Auto-Submitted); the remote build; the owner's stored mail read on this PC (every Jira email has the same sender).
+Not verified: new mail sorted by the release build on this PC.
