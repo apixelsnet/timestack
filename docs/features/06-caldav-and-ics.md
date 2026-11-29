@@ -55,3 +55,12 @@ Code: the Accounts section in `ui/src/views/Settings.svelte`, `accountTone`, `at
 
 Verified: e2e on the sample (`ui/e2e/status.spec.ts`); `npm run check`.
 Not verified: the Windows build with a failing server.
+
+## Result (2026-11-29) — links to pages for viewing a calendar
+Code: `normalize`, `calendar_file`, `not_shared` in `crates/timestack-calendar/src/feed.rs`; `CalendarError::NotShared` in `crates/timestack-calendar/src/lib.rs`.
+- Seen on this PC: a Google Calendar `…/calendar/embed?src=…` link (the page that shows a calendar) failed with "the server did not accept the user name or password", though a link has neither.
+- `normalize` turns Google's embed (`src=`) and shared (`cid=`, base64) links into `https://calendar.google.com/calendar/ical/<calendar>/public/basic.ics`, and a published Outlook calendar's `…/calendar.html` into `…/calendar.ics`. Other links are kept. It runs on every sync, so a link already added works too.
+- A link that is refused (401 or 403, or 404 from Google, which answers so for a calendar that is not public) says the calendar is private and what to use: for Google, the calendar's Secret address in iCal format (Settings › the calendar › Integrate calendar), or adding the Google account itself; elsewhere, its secret or published address ending in .ics. The link is not repeated in the message.
+
+Verified: Rust tests `pages_for_viewing_become_calendar_files`, `a_refused_link_says_the_calendar_is_private`; the remote build.
+Not verified: the owner's calendar (a work Google calendar, likely not public: its secret iCal address, or adding the Google account, is needed).
