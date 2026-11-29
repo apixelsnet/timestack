@@ -189,6 +189,8 @@ button{cursor:pointer}
 .acct-h{display:flex; justify-content:space-between; padding:2px 8px; font-size:12px; color:var(--muted); font-weight:600}
 .acct-h span:last-child{font-weight:500; color:var(--faint)}
 .acct{margin-bottom:8px}
+.acct-row .acct-ic{flex:none; width:32px; height:32px; border-radius:var(--r-sm); display:grid; place-items:center; background:var(--c,var(--sunken)); color:var(--onc,var(--muted))}
+.sgroup > .stbl{margin:0}
 .cal{display:flex; align-items:center; gap:8px; padding:4px 8px; border-radius:4px; font-size:13px; position:relative; cursor:pointer}
 .cal:hover{background:var(--sunken)}
 .cal input{position:absolute; opacity:0; pointer-events:none}
@@ -731,6 +733,18 @@ html,body{margin:0; overflow:hidden}
 .titlebar{padding-right:8px}
 .boot{height:100vh; display:grid; place-items:center; color:var(--muted)}
 .boot.err{color:var(--danger); padding:24px; text-align:center}
+/* opening the data: a long upgrade's progress (docs/features/03-window-shell.md) */
+.boot.prep{background:var(--surface); padding:24px}
+.prep-card{max-width:440px; display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; color:var(--fg)}
+.prep-card h1{font-size:20px; font-weight:600; margin:0}
+.prep-card p{margin:0; color:var(--muted)}
+.prep-ic{width:40px; height:40px; border-radius:var(--r-md); display:grid; place-items:center; background:var(--sunken); color:var(--accent)}
+.prep-bar{width:100%; height:4px; border-radius:2px; background:var(--sunken); overflow:hidden; margin-top:8px}
+.prep-bar i{display:block; height:100%; background:var(--accent); transition:width var(--t-normal) linear}
+.prep-bar.busy i{width:30%}
+@media (prefers-reduced-motion: no-preference){ .prep-bar.busy i{animation:prep-busy 1.4s cubic-bezier(.4,0,.2,1) infinite} }
+@keyframes prep-busy{from{transform:translateX(-100%)} to{transform:translateX(340%)}}
+.prep-n{font-size:12.5px; font-variant-numeric:tabular-nums}
 .mailempty{flex:1; display:grid; place-items:center; padding:32px}
 .mailempty > div{max-width:520px; text-align:center; display:flex; flex-direction:column; gap:12px; align-items:center}
 .mailempty h2{font-size:20px; font-weight:600; margin:0}
@@ -948,6 +962,7 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .mrow:hover .mpick,.mpick:focus-visible,.mrow.picking .mpick{opacity:1}
 .mrow:hover .msg .av,.mrow.picking .msg .av,.mpick:focus-visible + .msg .av{visibility:hidden}
 .mrow.picked .msg{background:var(--sunken)}
+.mlist .more{display:flex; justify-content:center; padding:8px 0 12px}
 .bulk{display:flex; align-items:center; gap:4px; min-height:32px}
 .bulk .mpick-all{width:18px; height:18px; margin:0 6px 0 2px; accent-color:var(--accent)}
 .bulk-n{font-size:13px; font-weight:600}

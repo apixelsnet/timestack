@@ -16,7 +16,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow};
 use sha2::Digest;
 use timestack_os::Secrets;
-use timestack_store::{DbKey, FileState, Store, crypt};
+use timestack_store::{DbKey, FileState, Store, Upgrade, crypt};
 use zeroize::Zeroizing;
 
 /// The key's name in the secret store. Test runs on a scratch folder
@@ -57,19 +57,33 @@ fn key_or_new(secrets: &dyn Secrets) -> Result<DbKey> {
 /// When an encrypted database has no key on this PC, or the database cannot
 /// be opened.
 pub fn open(path: &Path, secrets: &dyn Secrets, convert: bool, encrypt: bool) -> Result<Store> {
+    open_watched(path, secrets, convert, encrypt, &mut |_| {})
+}
+
+/// [`open`], telling `watch` how a long schema upgrade goes.
+///
+/// # Errors
+/// As for [`open`].
+pub fn open_watched(
+    path: &Path,
+    secrets: &dyn Secrets,
+    convert: bool,
+    encrypt: bool,
+    watch: &mut dyn FnMut(Upgrade),
+) -> Result<Store> {
     match crypt::file_state(path)? {
         FileState::Encrypted => {
             let key = stored_key(secrets).ok().flatten().context(
                 "the database is encrypted and cannot be opened on this PC. On a new PC, restore a backup or import your settings instead of copying the data folder",
             )?;
-            Ok(Store::open_encrypted(path, &key)?)
+            Ok(Store::open_watched(path, Some(&key), watch)?)
         }
-        FileState::Missing | FileState::Plain if !encrypt => Ok(Store::open(path)?),
+        FileState::Missing | FileState::Plain if !encrypt => Ok(Store::open_watched(path, None, watch)?),
         FileState::Missing => match key_or_new(secrets) {
-            Ok(key) => Ok(Store::open_encrypted(path, &key)?),
+            Ok(key) => Ok(Store::open_watched(path, Some(&key), watch)?),
             Err(e) => {
                 tracing::warn!("database not encrypted, the credential store cannot be used: {e:#}");
-                Ok(Store::open(path)?)
+                Ok(Store::open_watched(path, None, watch)?)
             }
         },
         FileState::Plain if convert => {
@@ -78,15 +92,15 @@ pub fn open(path: &Path, secrets: &dyn Secrets, convert: bool, encrypt: bool) ->
             match converted {
                 Ok(key) => {
                     tracing::info!("database encrypted");
-                    Ok(Store::open_encrypted(path, &key)?)
+                    Ok(Store::open_watched(path, Some(&key), watch)?)
                 }
                 Err(e) => {
                     tracing::warn!("database stays unencrypted for now: {e:#}");
-                    Ok(Store::open(path)?)
+                    Ok(Store::open_watched(path, None, watch)?)
                 }
             }
         }
-        FileState::Plain => Ok(Store::open(path)?),
+        FileState::Plain => Ok(Store::open_watched(path, None, watch)?),
     }
 }
 

@@ -4,6 +4,17 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Fixed
+- **TimeStack no longer stops responding in Mail.** Switching spaces, choosing a chip such as Starred, or a sync made the mail list and the unread counts read every email of the folder once per email: minutes in a large mailbox, while the window showed "Not Responding". They now read only indexes and take milliseconds.
+- Large emails no longer slow every list: the first start after updating rearranges the mail table once (the bodies and attachments now come last), then compacts the database. Nothing is removed, and search keeps working.
+- The window keeps drawing while TimeStack works on the database or on mail: those commands now run off the window's thread.
+- **The first start after this update no longer looks stuck.** TimeStack opens its data in the background: the tray icon and the window appear at once, and the window shows **Getting your mail ready** with how many emails are done, then while it builds the indexes and frees disk space, until it opens. The tray icon's tooltip shows the progress too. Opening TimeStack again during it brings up the same window instead of a second copy.
+- Saving settings, Lock now, importing and exporting the settings file, and closing the window no longer wait on the database from the window's thread, so they cannot freeze the window while a sync is writing.
+
+### Changed
+- Mail lists load 50 emails at a time, and more as you scroll to the end (or with **Show more**). **What needs me** and **Ask your mail** still read all your mail.
+- Settings › Accounts is split into **Sync**, **Connected accounts** (each with an icon in its space's color, and its space) and **Calendars and spaces**.
+
 ## 1.0.0 (2026-11-28)
 
 ### Added

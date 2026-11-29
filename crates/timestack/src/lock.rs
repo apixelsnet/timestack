@@ -74,9 +74,10 @@ pub fn lock_status(state: tauri::State<'_, AppState>) -> LockStatus {
 }
 
 /// Lock now (Settings, the command palette, or the page after a time without input).
+/// Off the window's thread: it reads the settings from the database.
 #[tauri::command]
-pub fn lock_now(app: AppHandle) -> bool {
-    lock_if_on(&app)
+pub async fn lock_now(app: AppHandle) -> bool {
+    tauri::async_runtime::spawn_blocking(move || lock_if_on(&app)).await.unwrap_or(false)
 }
 
 /// Asks Windows Hello over `window`; true when the person was confirmed.

@@ -25,6 +25,7 @@ mod quick;
 mod reminders;
 mod secure;
 mod settings_io;
+mod startup;
 mod sync;
 mod update;
 

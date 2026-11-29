@@ -130,3 +130,11 @@ Code: `checkMail` in `ui/src/views/Mail.svelte` (the `refresh` icon in `ui/src/l
 - **Refresh** (title "Refresh: check for new mail") next to New mail runs `sync_now` for every account, then reloads accounts and the list; the arrow turns meanwhile (not with Reduce motion). Problems a sync reports show as a notice.
 
 Verified: e2e on the sample (`ui/e2e/mail.spec.ts`). Not verified: with real mailboxes on the Windows build.
+
+## Result (2026-11-29) — the list a page at a time
+Code: `MAIL_PAGE`, `loadMail`, `loadMoreMail`, `mailRows` in `ui/src/lib/state.svelte.ts`; `nearEnd` and the `.more` row in `ui/src/views/Mail.svelte`; `mail_list` (`limit`, `PAGE_MAX`) in `crates/timestack/src/commands.rs`.
+- A list shows 50 emails, and the next 50 load as its end comes within 600 px (or with **Show more** at the end). A sync or an action reloads as many as were scrolled to; another space, folder, chip or search starts again from 50.
+- One mail load runs at a time: loads asked for while one runs (a sync, a star, spaces switched quickly) become a single load after it, which reads what the window shows by then.
+- **What needs me** and **Ask your mail** read the database, not the list showing: triage takes the newest 30 unread inbox emails and Ask searches all mail. Pages load until every email triage marked is listed (up to 1,000 rows), so "N need you" counts them all.
+
+Verified: e2e on the sample (`ui/e2e/mail-pages.spec.ts`: 50, then 100 on scrolling, 150 with Show more, kept through a star, 50 again after the Starred chip, every email once in the end; What needs me with 60 newer read emails marks and lists two beyond the first page); the full e2e suite (110 pass); the real exe with 2,500 emails (the window lists Mail and switches to the Work space in under 50 ms); `e2e:app` on the release exe (54 pass; the backup and app lock checks skipped on this PC, as before).

@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space } from '../types';
+import type { FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -158,6 +158,19 @@ const mailHandlers: ((event: 'sent' | 'error', detail: string) => void)[] = [];
 /** Why a sample email failed its last try: anything to an address at fail.example is refused. */
 const sendErrors: Record<string, string> = {};
 
+// `?upgrade` in the address plays the first start after an upgrade (e2e): the
+// emails are rearranged over 1.6 s, the indexes built, the file compacted, then it opens.
+const upgradeFrom = typeof location !== 'undefined' && new URLSearchParams(location.search).has('upgrade') ? Date.now() : 0;
+function startupSim(): StartupStatus {
+  if (!upgradeFrom) return { state: 'ready' };
+  const t = Date.now() - upgradeFrom;
+  const total = 2500;
+  if (t < 1600) return { state: 'upgrading', done: Math.round((total * t) / 1600), total };
+  if (t < 2000) return { state: 'indexing' };
+  if (t < 2800) return { state: 'compacting' };
+  return { state: 'ready' };
+}
+
 export function sampleBackend(): Backend {
   let db = load();
   /** A later copy of an email delivered more than once (same Message-ID in the mailbox and folder, or anywhere in it with `anyFolder`): hidden, as the store does. */
@@ -201,6 +214,7 @@ export function sampleBackend(): Backend {
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
       settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts, providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false, store: STORE }),
     ready: async () => {},
+    startupStatus: async () => startupSim(),
     itemsBetween: async (from, to) => [...expand(db.items, from, to), ...birthdays(db.people, from, to)].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
     saveItem: async (item) => {
@@ -346,7 +360,8 @@ export function sampleBackend(): Backend {
         if (shadowed(m)) return false;
         const hay = `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase();
         return words.every((w) => hay.includes(w));
-      }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date);
+      }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date)
+        .slice(q.offset, q.offset + Math.min(Math.max(q.limit ?? 200, 1), 200));
     },
     mailCounts: async (accounts) => {
       const out: Record<string, number> = {}, now = Date.now();

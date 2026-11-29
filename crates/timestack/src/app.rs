@@ -19,7 +19,7 @@ use timestack_core::settings::{AgentSettings, OnClose, StartMode};
 use timestack_store::Store;
 use tracing_appender::non_blocking::WorkerGuard;
 
-use crate::{commands, paths};
+use crate::{commands, paths, startup};
 
 /// Label of the one window.
 pub const MAIN: &str = "main";
@@ -136,14 +136,13 @@ fn init_logging(dir: &Path) -> Option<WorkerGuard> {
 }
 
 fn start(args: &[String], dir: PathBuf) -> Result<()> {
-    let secrets = secrets();
-    let store = crate::db::open(&paths::database(&dir), secrets.as_ref(), true, !paths::portable())?;
-    let settings = AgentSettings::from_json(&store.settings()?);
-    let http = crate::net::Http::new()?;
     let by_windows = args.iter().any(|a| a == "--autostart") || timestack_win::launched_at_startup();
     let start_uri = args.iter().position(|a| a == "--uri").and_then(|i| args.get(i + 1)).cloned();
-    let open_window =
-        !args.iter().any(|a| a == "--tray") && start_uri.is_none() && (!by_windows || settings.start_mode == StartMode::Open);
+    let tray_only = args.iter().any(|a| a == "--tray");
+    // Started by a person (not by Windows, the tray switch or a link): the
+    // window opens at once and shows how opening the data goes.
+    let asked = !tray_only && start_uri.is_none() && !by_windows;
+    let begin = Begin { dir, by_windows, asked, tray_only, start_uri };
 
     #[cfg(windows)]
     if let Err(e) = timestack_win::jumplist::set_app_id() {
@@ -168,15 +167,9 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
                 .build(),
         )
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
-        .manage(AppState {
-            store: Mutex::new(store),
-            data_dir: dir,
-            secrets,
-            tokens: Mutex::new(std::collections::HashMap::new()),
-            lock: crate::lock::Lock::new(settings.app_lock),
-            http,
-        })
+        .manage(startup::Startup::default())
         .invoke_handler(guarded(tauri::generate_handler![
+            startup::startup_status,
             crate::lock::lock_status,
             crate::lock::lock_now,
             crate::lock::unlock,
@@ -280,33 +273,11 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
         ]))
         .setup(move |app| {
             build_tray(app.handle())?;
-            crate::sync::start(app.handle().clone());
-            crate::reminders::start(app.handle().clone());
-            crate::mail::start(app.handle().clone());
-            crate::update::start(app.handle().clone());
-            crate::update::remove_previous();
-            // A sign-in token that 0.1.0 kept is no longer used; remove it.
-            let _ = app.state::<AppState>().secrets.delete("TimeStack/cloud-token");
-            register_shortcut(app.handle(), &settings.global_key);
-            sync_jumplist(settings.jumplist);
-            #[cfg(windows)]
-            if let Ok(exe) = std::env::current_exe() {
-                // Notifications show this icon; it ships inside the exe.
-                let icon = app.state::<AppState>().data_dir.join("timestack.png");
-                if !icon.exists() {
-                    let _ = std::fs::write(&icon, include_bytes!("../icons/icon.png"));
-                }
-                if let Err(e) = timestack_win::toast::register(&exe.display().to_string(), &icon.display().to_string()) {
-                    tracing::warn!("notifications: {e}");
-                }
-            }
-            if let Some(uri) = start_uri.as_deref() {
-                handle_uri(app.handle(), uri);
-            }
-            sync_autostart(app.handle(), settings.autostart);
-            if open_window {
+            if begin.asked {
                 show_window(app.handle(), None);
             }
+            let handle = app.handle().clone();
+            std::thread::Builder::new().name("open-data".into()).spawn(move || open_data(&handle, begin))?;
             Ok(())
         })
         .build(context())?;
@@ -314,21 +285,142 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
     app.run(|app, event| match event {
         // Closing the last window keeps TimeStack in the tray; Quit passes a code.
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
-        RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. } => {
-            crate::lock::lock_if_on(app);
-            let s = app.state::<AppState>().agent_settings();
-            if s.on_close == OnClose::Quit {
-                app.exit(0);
-            } else if s.keep_ready {
-                api.prevent_close();
-                if let Some(w) = app.get_webview_window(&label) {
-                    let _ = w.hide();
-                }
+        // While the data is still opening, the window just closes; TimeStack stays in the tray.
+        RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. }
+            if app.try_state::<AppState>().is_some() =>
+        {
+            // The window goes away at once; what closing does comes from the settings in the
+            // database, which a sync may be using, so they are read off the window's thread.
+            api.prevent_close();
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.hide();
             }
+            let app = app.clone();
+            std::thread::spawn(move || {
+                crate::lock::lock_if_on(&app);
+                let s = app.state::<AppState>().agent_settings();
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if s.on_close == OnClose::Quit {
+                        handle.exit(0);
+                    } else if !s.keep_ready
+                        && let Some(w) = handle.get_webview_window(&label)
+                        && !w.is_visible().unwrap_or(true)
+                    {
+                        // Not kept ready: the web view ends, so the tray alone stays small.
+                        let _ = w.destroy();
+                    }
+                });
+            });
         }
         _ => {}
     });
     Ok(())
+}
+
+/// How this start was asked for.
+struct Begin {
+    dir: PathBuf,
+    by_windows: bool,
+    asked: bool,
+    tray_only: bool,
+    start_uri: Option<String>,
+}
+
+/// Opens the data on its own thread, telling the page and the tray icon how a
+/// long upgrade goes, then starts everything that needs it
+/// (docs/features/03-window-shell.md).
+fn open_data(app: &AppHandle, begin: Begin) {
+    let startup = app.state::<startup::Startup>();
+    let tip = |s: &startup::Status| {
+        if let Some(tray) = app.tray_by_id("main") {
+            let _ = tray.set_tooltip(Some(s.tooltip()));
+        }
+    };
+    let secrets = secrets();
+    let mut shown = String::new();
+    let opened = crate::db::open_watched(&paths::database(&begin.dir), secrets.as_ref(), true, !paths::portable(), &mut |u| {
+        let status = startup::Status::from(u);
+        let text = status.tooltip();
+        if text != shown {
+            if shown.is_empty() {
+                tracing::info!("upgrading the database");
+            }
+            tip(&status);
+            shown = text;
+        }
+        startup.set(status);
+    });
+    let opened = opened.and_then(|store| {
+        let settings = AgentSettings::from_json(&store.settings()?);
+        Ok((store, settings, crate::net::Http::new()?))
+    });
+    tip(&startup::Status::Ready);
+    let (store, settings, http) = match opened {
+        Ok(o) => o,
+        Err(e) => {
+            tracing::error!("{e:#}");
+            let message = start_failed(&e);
+            startup.set(startup::Status::Failed { message: message.clone() });
+            timestack_win::show_error("TimeStack", &message);
+            app.exit(1);
+            return;
+        }
+    };
+    if !shown.is_empty() {
+        tracing::info!("database upgraded");
+    }
+    app.manage(AppState {
+        store: Mutex::new(store),
+        data_dir: begin.dir,
+        secrets,
+        tokens: Mutex::new(std::collections::HashMap::new()),
+        lock: crate::lock::Lock::new(settings.app_lock),
+        http,
+    });
+    startup.set(startup::Status::Ready);
+    let open_window = !begin.asked
+        && !begin.tray_only
+        && begin.start_uri.is_none()
+        && begin.by_windows
+        && settings.start_mode == StartMode::Open;
+    let handle = app.clone();
+    let uri = begin.start_uri;
+    if let Err(e) = app.run_on_main_thread(move || start_services(&handle, &settings, uri.as_deref(), open_window)) {
+        tracing::error!("cannot start: {e}");
+    }
+}
+
+/// Starts what needs the data: syncs, reminders, mail, updates, the shortcut,
+/// the jump list and notifications. On the window's thread.
+fn start_services(app: &AppHandle, settings: &AgentSettings, start_uri: Option<&str>, open_window: bool) {
+    crate::sync::start(app.clone());
+    crate::reminders::start(app.clone());
+    crate::mail::start(app.clone());
+    crate::update::start(app.clone());
+    crate::update::remove_previous();
+    // A sign-in token that 0.1.0 kept is no longer used; remove it.
+    let _ = app.state::<AppState>().secrets.delete("TimeStack/cloud-token");
+    register_shortcut(app, &settings.global_key);
+    sync_jumplist(settings.jumplist);
+    #[cfg(windows)]
+    if let Ok(exe) = std::env::current_exe() {
+        // Notifications show this icon; it ships inside the exe.
+        let icon = app.state::<AppState>().data_dir.join("timestack.png");
+        if !icon.exists() {
+            let _ = std::fs::write(&icon, include_bytes!("../icons/icon.png"));
+        }
+        if let Err(e) = timestack_win::toast::register(&exe.display().to_string(), &icon.display().to_string()) {
+            tracing::warn!("notifications: {e}");
+        }
+    }
+    if let Some(uri) = start_uri {
+        handle_uri(app, uri);
+    }
+    sync_autostart(app, settings.autostart);
+    if open_window {
+        show_window(app, None);
+    }
 }
 
 /// The app's context. The Microsoft Store copy gets its own identifier, so it
@@ -349,8 +441,17 @@ fn guarded(
     inner: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     move |invoke| {
-        let locked = invoke.message.webview().state::<AppState>().lock.is_locked();
-        if locked && !crate::lock::OPEN.contains(&invoke.message.command()) {
+        let command = invoke.message.command();
+        // None while the data is still opening (crate::startup).
+        let locked = invoke.message.webview().try_state::<AppState>().map(|s| s.lock.is_locked());
+        let Some(locked) = locked else {
+            if startup::OPEN.contains(&command) {
+                return inner(invoke);
+            }
+            invoke.resolver.reject("TimeStack is still opening your data.");
+            return true;
+        };
+        if locked && !crate::lock::OPEN.contains(&command) {
             invoke.resolver.reject("TimeStack is locked.");
             return true;
         }

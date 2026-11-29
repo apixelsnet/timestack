@@ -13,7 +13,11 @@ use timestack_core::{Id, now_ms};
 
 /// A message is listed and counted only when no copy of it with the same Message-ID came
 /// first in its mailbox and folder (the copies of an email delivered more than once).
-const ONE_COPY: &str = "NOT EXISTS (SELECT 1 FROM messages d WHERE d.account=m.account AND d.folder=m.folder AND m.message_id<>'' AND d.message_id=m.message_id AND d.id<m.id)";
+///
+/// `d.message_id<>''` lets SQLite use the partial index `messages_by_mid`, which holds
+/// every column the check reads: without it each row read its whole folder, and a list
+/// or a count took minutes in a large mailbox (docs/features/16-mail-organizing.md).
+const ONE_COPY: &str = "NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.folder=m.folder AND d.id<m.id)";
 
 use crate::{Result, Store, read_all};
 
@@ -345,7 +349,7 @@ impl Store {
     /// # Errors
     /// When SQLite fails or a record cannot be read.
     pub fn thread(&self, thread: &str) -> Result<Vec<Message>> {
-        let mut stmt = self.conn.prepare_cached("SELECT data FROM messages m WHERE thread=?1 AND NOT EXISTS (SELECT 1 FROM messages d WHERE d.thread=m.thread AND d.account=m.account AND m.message_id<>'' AND d.message_id=m.message_id AND d.id<m.id) ORDER BY date")?;
+        let mut stmt = self.conn.prepare_cached("SELECT data FROM messages m WHERE thread=?1 AND NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.thread=m.thread AND d.id<m.id) ORDER BY date")?;
         let rows = stmt.query_map([thread], |r| r.get::<_, String>(0))?;
         read_all(rows)
     }
@@ -572,5 +576,81 @@ mod tests {
         assert_eq!(s.mail_counts(&[]).unwrap()["inbox"], 1, "counted once");
         let all = s.with_copies(&[Id::from_string("b")]).unwrap();
         assert_eq!(all.iter().map(Id::as_str).collect::<Vec<_>>(), ["b", "a", "c"], "every copy");
+    }
+
+    fn plan(s: &Store, sql: &str) -> String {
+        let mut stmt = s.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        let rows = stmt.query_map([], |r| r.get::<_, String>(3)).unwrap();
+        rows.collect::<rusqlite::Result<Vec<String>>>().unwrap().join("; ")
+    }
+
+    /// The copy check once read every email of the folder for each row: minutes for a
+    /// list or a count in a large mailbox, on the window's thread.
+    #[test]
+    fn the_copy_check_reads_only_indexes() {
+        let s = Store::open_in_memory().unwrap();
+        let (clause, _) =
+            Store::where_clause(&MailQuery { folder: "inbox".into(), accounts: vec!["A".into()], ..MailQuery::default() }, 0);
+        let list = plan(
+            &s,
+            &format!(
+                "SELECT m.data FROM messages m WHERE {} ORDER BY m.pinned DESC, m.date DESC LIMIT 50",
+                clause.replace('?', "'x'")
+            ),
+        );
+        assert!(
+            list.contains("COVERING INDEX messages_by_mid (account=? AND message_id=? AND folder=? AND id<?)"),
+            "list: {list}"
+        );
+        assert!(!list.contains("messages_by_account (account=? AND folder=?)"), "not the whole folder per row: {list}");
+        let counts = plan(
+            &s,
+            &format!(
+                "SELECT folder, stack, COUNT(*) FROM messages m INDEXED BY messages_unread WHERE unread=1 AND muted=0 AND account IN ('A') AND {ONE_COPY} GROUP BY 1, 2"
+            ),
+        );
+        assert!(counts.contains("COVERING INDEX messages_unread"), "counts from the index alone: {counts}");
+        assert!(counts.contains("COVERING INDEX messages_by_mid"), "copy check from the index alone: {counts}");
+        let thread = plan(
+            &s,
+            "SELECT data FROM messages m WHERE thread='t' AND NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.thread=m.thread AND d.id<m.id)",
+        );
+        assert!(thread.contains("messages_by_mid"), "conversation copy check by index: {thread}");
+    }
+
+    /// Lists read the small columns, which come before the bodies and raw form: an email with
+    /// large attachments costs a list no more than any other.
+    #[test]
+    fn large_emails_are_listed_and_kept_whole() {
+        let mut s = Store::open_in_memory().unwrap();
+        let cols: Vec<String> = s
+            .conn
+            .prepare("SELECT name FROM pragma_table_info('messages')")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let at = |c: &str| cols.iter().position(|x| x == c).unwrap();
+        for small in ["data", "message_id", "folder", "account", "id"] {
+            assert!(
+                at(small) < at("body_text") && at(small) < at("body_html") && at(small) < at("raw"),
+                "{small} before the large columns: {cols:?}"
+            );
+        }
+        let big = vec![7u8; 8 * 1024 * 1024];
+        let html = "<p>quarterly</p>".repeat(100_000);
+        let mut m = msg("big", "inbox", "Scans", 9);
+        m.message_id = "scans@example.com".into();
+        m.attachments = vec![Attachment { index: 0, name: "scan.pdf".into(), mime: "application/pdf".into(), size: big.len() }];
+        s.put_message(&m, &html, "quarterly scans", Some(&big)).unwrap();
+        s.put_message(&msg("small", "inbox", "Lunch", 8), "", "", None).unwrap();
+        let q = MailQuery { folder: "inbox".into(), limit: 50, ..MailQuery::default() };
+        assert_eq!(s.messages(&q).unwrap().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["big", "small"], "both listed");
+        assert_eq!(s.mail_counts(&[]).unwrap()["inbox"], 2, "both counted");
+        assert_eq!(s.message_raw(&Id::from_string("big")).unwrap().map(|r| r.len()), Some(big.len()), "raw form whole");
+        assert_eq!(s.message_body(&Id::from_string("big")).unwrap().map(|(h, _)| h.len()), Some(html.len()), "body whole");
+        let found = s.messages(&MailQuery { query: "quarterly".into(), ..q }).unwrap();
+        assert_eq!(found.len(), 1, "found by its body");
     }
 }

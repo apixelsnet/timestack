@@ -23,14 +23,30 @@
   import { fmtClock } from './lib/time';
   import { comboOf } from './lib/keys';
   import { toastIn, toastOut } from './lib/motion';
-  import type { Nav } from './lib/types';
+  import type { Nav, StartupStatus } from './lib/types';
 
   const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox'], ['contacts', 'Contacts', 'people'], ['insights', 'Insights', 'chart']];
 
   $effect(() => { void app.space; void loadMail(); });
+  // The app opens the data on a thread of its own; a long upgrade (the first start after an
+  // update, on a large mailbox) shows its progress here (crates/timestack/src/startup.rs).
+  let preparing = $state<StartupStatus | null>(null);
+  async function dataReady(): Promise<boolean> {
+    for (let shown = false; ; ) {
+      const s = await backend.startupStatus().catch((): StartupStatus => ({ state: 'ready' }));
+      if (s.state === 'ready') { preparing = null; return true; }
+      if (s.state === 'failed') { preparing = null; app.error = s.message; requestAnimationFrame(() => { void backend.ready(); }); return false; }
+      preparing = s;
+      if (!shown) { shown = true; requestAnimationFrame(() => { void backend.ready(); }); }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  const prepPct = $derived(preparing?.state === 'upgrading' && preparing.total ? Math.floor((preparing.done * 100) / preparing.total) : 0);
+
   onMount(async () => {
     // Locked: show only the lock screen and read nothing (docs/features/36-app-lock.md).
     backend.onLocked(() => location.reload());
+    if (!(await dataReady())) return;
     const lock = await backend.lockStatus().catch(() => ({ locked: false, available: false }));
     if (lock.locked) {
       app.locked = true;
@@ -84,6 +100,28 @@
   <LockScreen />
 {:else if app.error}
   <div class="boot err" role="alert">TimeStack could not start: {app.error}</div>
+{:else if preparing && preparing.state !== 'opening'}
+  <div class="boot prep">
+    <div class="prep-card" role="status" aria-live="polite">
+      <span class="prep-ic"><Icon name="mail" size={20} /></span>
+      {#if preparing.state === 'upgrading'}
+        <h1>Getting your mail ready</h1>
+        <p>TimeStack is rearranging the email stored on this PC so that large mailboxes open quickly. This happens once, after an update. Your email is not changed.</p>
+        <div class="prep-bar" role="progressbar" aria-label="Emails rearranged" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prepPct}><i style:width="{prepPct}%"></i></div>
+        <p class="prep-n">{preparing.done.toLocaleString()} of {preparing.total.toLocaleString()} emails</p>
+      {:else if preparing.state === 'indexing'}
+        <h1>Getting your mail ready</h1>
+        <p>TimeStack is rearranging the email stored on this PC so that large mailboxes open quickly. This happens once, after an update. Your email is not changed.</p>
+        <div class="prep-bar busy" role="progressbar" aria-label="Building indexes"><i></i></div>
+        <p class="prep-n">Building the indexes for lists and search</p>
+      {:else}
+        <h1>Freeing disk space</h1>
+        <p>TimeStack is giving back the space the old arrangement used. It opens when this is done.</p>
+        <div class="prep-bar busy" role="progressbar" aria-label="Freeing disk space"><i></i></div>
+        <p class="prep-n">Almost done</p>
+      {/if}
+    </div>
+  </div>
 {:else if !app.loaded}
   <div class="boot skel" role="status" aria-label="Loading TimeStack">
     <div class="sk-bar"></div>
