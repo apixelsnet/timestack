@@ -435,7 +435,7 @@ pub fn preview(app: &AppHandle, kind: &str, id: Option<&Id>, draft: Option<&Draf
         ("opening", _, Some(d)) => draft_text(&s, &st, "suggest", &Draft { before: String::new(), ..d.clone() }),
         ("write" | "suggest" | "rewrite", _, Some(d)) => draft_text(&s, &st, kind, d),
         ("write" | "suggest" | "rewrite" | "opening", _, None) => Err("Nothing to show.".to_owned()),
-        _ => crate::ai_assist::gather(&s, &st, kind, id, note).map(|(text, _)| text),
+        _ => crate::ai_assist::gather(&s, &st, kind, id, note).map(|(text, ctx)| crate::ai_assist::shown(text, &ctx)),
     }
 }
 

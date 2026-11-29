@@ -439,6 +439,8 @@ pub const SLOTS: &str = "You draft a reply that offers meeting times, for the pe
 pub const QUICK_ADD: &str = r#"You read an event or task the person typed in plain words. Answer only with JSON: {"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"endDate":"YYYY-MM-DD" or null,"location":"...","repeat":"an iCalendar RRULE such as FREQ=WEEKLY;INTERVAL=2;BYDAY=FR" or null,"task":true or false}. Resolve relative dates against the date given. The title is short and leaves out the date, time, place and repetition. A task is something to do rather than a meeting or appointment. Use an empty location when none is given."#;
 /// The instructions for sorting unread email by what it needs.
 pub const TRIAGE: &str = r#"You sort the person's unread email by what it needs from them. You get numbered emails with the sender, the subject and the start of the text. Answer only with JSON: {"items":[{"n":1,"need":"reply","why":"..."}]}, one item for each email. need is "reply" (a person wrote and waits for the person's answer), "act" (something to do that is not writing back: pay a bill, sign, book, decide), "read" (worth reading, nothing to do) or "skip" (newsletters, promotions, notifications). Bills, invoices and automatic messages are never "reply". why is at most eight plain words."#;
+/// The instructions for a second look at one email whose text [`TRIAGE`] saw cut short.
+pub const NEED: &str = r#"You decide what one email needs from the person. You get the email with who it was sent to. Answer only with JSON: {"need":"reply","why":"..."}. need is "reply" (a person wrote to the person and asks them something or waits for their answer), "act" (something for the person to do that is not writing back), "read" (worth reading, nothing to do) or "skip" (newsletters, promotions, notifications). why is at most eight plain words."#;
 /// The instructions for questions about one's email.
 pub const ASK_MAIL: &str = "You answer the person's question from their own email, using only the numbered emails you are given. Answer in one to three plain sentences in US English and name the emails you used as [1], [2] and so on. If the emails do not answer the question, say so.";
 /// The instructions for planning open tasks into today's free time.
@@ -554,6 +556,35 @@ pub enum Need {
     Skip,
 }
 
+/// A known need and its reason: one line of at most 80 characters.
+fn need_of(it: &Value) -> Option<(Need, String)> {
+    let need = match it.get("need").and_then(Value::as_str)? {
+        "reply" => Need::Reply,
+        "act" => Need::Act,
+        "read" => Need::Read,
+        "skip" => Need::Skip,
+        _ => return None,
+    };
+    let why: String = it
+        .get("why")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(80)
+        .collect();
+    Some((need, why))
+}
+
+/// Validates the answer to [`NEED`]: a known need and its reason.
+#[must_use]
+pub fn one_need(answer: &str) -> Option<(Need, String)> {
+    need_of(&json_in(answer)?)
+}
+
 /// Validates the answer to [`TRIAGE`] for `count` numbered emails: each
 /// number once, in range, with a known need; the reason one line of at most
 /// 80 characters. Returns (index from 0, need, reason), most pressing first.
@@ -563,27 +594,10 @@ pub fn triage(answer: &str, count: usize) -> Vec<(usize, Need, String)> {
     let items = json_in(answer).and_then(|v| v.get("items").and_then(Value::as_array).cloned()).unwrap_or_default();
     for it in &items {
         let Some(n) = it.get("n").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()) else { continue };
-        let need = match it.get("need").and_then(Value::as_str) {
-            Some("reply") => Need::Reply,
-            Some("act") => Need::Act,
-            Some("read") => Need::Read,
-            Some("skip") => Need::Skip,
-            _ => continue,
-        };
+        let Some((need, why)) = need_of(it) else { continue };
         if n == 0 || n > count || out.iter().any(|(i, _, _)| *i == n - 1) {
             continue;
         }
-        let why: String = it
-            .get("why")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .chars()
-            .take(80)
-            .collect();
         out.push((n - 1, need, why));
     }
     out.sort_by_key(|(i, need, _)| (*need, *i));
@@ -1016,6 +1030,17 @@ Best,"
         );
         assert_eq!(cited("Sam sent it on Monday [2]. See also [1, 2] and [7] [x].", 3), vec![1, 0], "in order, once, in range");
         assert_eq!(without_marks("Sam sent it [2]. Then [1, 3] more [note]."), "Sam sent it. Then more [note].", "marks removed");
+    }
+
+    #[test]
+    fn a_second_look_is_checked() {
+        assert_eq!(
+            one_need(r#"{"need":"reply","why":"Asks to confirm by Wednesday"}"#),
+            Some((Need::Reply, "Asks to confirm by Wednesday".to_owned()))
+        );
+        assert_eq!(one_need(r#"<think>x</think>{"need":"read"}"#), Some((Need::Read, String::new())), "no reason is fine");
+        assert_eq!(one_need(r#"{"need":"panic"}"#), None, "an unknown need");
+        assert_eq!(one_need("No JSON here."), None);
     }
 
     #[test]

@@ -25,8 +25,9 @@ pub enum Ctx {
     None,
     /// Numbered emails, in the order sent.
     Mail(Vec<Message>),
-    /// Numbered unread emails and what TimeStack knows of each, for What needs me.
-    Triage(Vec<Message>, Vec<timestack_ai::Facts>),
+    /// Numbered unread emails and what TimeStack knows of each, for What needs me,
+    /// with the whole thread of each one to read again (index, text).
+    Triage(Vec<Message>, Vec<timestack_ai::Facts>, Vec<(usize, String)>),
     /// Numbered tasks, their lengths and today's free time.
     Plan(Vec<Item>, Vec<u16>, Vec<Span>),
 }
@@ -85,6 +86,27 @@ fn person_name(st: &Value, account: &Account) -> String {
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .map_or_else(|| timestack_ai::name_from_address(&account.user), str::to_owned)
+}
+
+/// How much of each email's text What needs me sends in its list.
+const SNIPPET: usize = 240;
+/// At most this many emails cut short are read again whole, newest first.
+const READ_AGAIN: usize = 10;
+
+/// What a request sends, as Show what will be sent shows it: What needs me's
+/// list, then each email it reads again whole, which go one request each.
+pub fn shown(text: String, ctx: &Ctx) -> String {
+    match ctx {
+        Ctx::Triage(_, _, again) if !again.is_empty() => {
+            let whole: Vec<&str> = again.iter().map(|(_, t)| t.as_str()).collect();
+            format!(
+                "{text}\n\nThen, one request each, the whole of {} cut short above:\n\n{}",
+                if again.len() == 1 { "the email".to_owned() } else { format!("the {} emails", again.len()) },
+                whole.join("\n---\n\n")
+            )
+        }
+        _ => text,
+    }
 }
 
 /// For What needs me: the facts the model's answer is checked against
@@ -269,18 +291,29 @@ pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) ->
             let all = s.accounts().map_err(err)?;
             let mut out = String::new();
             let mut facts = Vec::with_capacity(mail.len());
+            let mut again = Vec::new();
             for (i, m) in mail.iter().enumerate() {
+                // An email from a person whose text is longer than the start sent here is read
+                // again whole: a question at its end, or "no need to reply", changes the mark.
+                // Measured: 72/90 marks right without, 90/90 with (docs/features/31-ai.md).
+                if again.len() < READ_AGAIN
+                    && !automatic(m)
+                    && s.message_body(&m.id).map_err(err)?.is_some_and(|(_, text)| text.trim().chars().count() > SNIPPET)
+                    && let Ok(whole) = thread_text(s, &m.id, st)
+                {
+                    again.push((i, whole));
+                }
                 out.push_str(&format!(
                     "{}. From: {} <{}>\nSubject: {}\nText: {}\n\n",
                     i + 1,
                     m.from.label(),
                     m.from.address,
                     m.subject,
-                    clip(m.snippet.trim(), 240)
+                    clip(m.snippet.trim(), SNIPPET)
                 ));
                 facts.push(triage_facts(s, st, &all, m)?);
             }
-            Ok((out, Ctx::Triage(mail, facts)))
+            Ok((out, Ctx::Triage(mail, facts, again)))
         }
         "askmail" => {
             let question = note.trim();
@@ -468,18 +501,28 @@ pub async fn run(app: &AppHandle, kind: &str, id: Option<&Id>, note: &str) -> Re
                 timestack_ai::quick_event(&answer, today).ok_or("The model could not read a day from that. Try other words.")?;
             serde_json::to_value(event).map_err(err)
         }
-        ("triage", Ctx::Triage(mail, facts)) => {
+        ("triage", Ctx::Triage(mail, facts, again)) => {
             let answer = ai.complete(timestack_ai::TRIAGE, &text, 2_000).await.map_err(said)?;
-            let mut marks: Vec<_> = timestack_ai::triage(&answer, mail.len())
+            let mut marks: Vec<_> = timestack_ai::triage(&answer, mail.len());
+            if marks.is_empty() {
+                return Err("The model's answer could not be read. Try again.".to_owned());
+            }
+            // A second look at each email cut short; when it fails, the first mark stays.
+            for (i, whole) in &again {
+                let Ok(answer) = ai.complete(timestack_ai::NEED, whole, 300).await else { continue };
+                let Some((need, why)) = timestack_ai::one_need(&answer) else { continue };
+                match marks.iter_mut().find(|(j, _, _)| j == i) {
+                    Some(mark) => *mark = (*i, need, why),
+                    None => marks.push((*i, need, why)),
+                }
+            }
+            let mut marks: Vec<_> = marks
                 .into_iter()
                 .map(|(i, need, why)| {
                     let (need, why) = timestack_ai::settle(need, why, facts[i]);
                     (i, need, why)
                 })
                 .collect();
-            if marks.is_empty() {
-                return Err("The model's answer could not be read. Try again.".to_owned());
-            }
             marks.sort_by_key(|(i, need, _)| (*need, *i));
             Ok(json!(
                 marks.into_iter().map(|(i, need, why)| json!({ "id": mail[i].id, "need": need, "why": why })).collect::<Vec<_>>()
