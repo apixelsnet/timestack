@@ -20,6 +20,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - The AI now knows when you are only copied on an email, so summaries say who it is for, and email times it reads are on your PC's clock. Your own address is no longer sent with an email thread.
 - The morning brief no longer mentions emails to answer: it is given only your events and tasks, and sometimes made up replies that were due.
 - **Reply ideas** are not offered for automatic messages (notifications, newsletters, receipts).
+- **What needs me** reads the whole of an email a person wrote when its start is not enough (up to 10 of the newest, one request each), so a question at the end of a long email, or "no need to reply", is not missed. Show what will be sent lists those requests too.
 - Settings › Accounts shows **Syncing…** on an account while its first sync runs, instead of "Not synced yet", and **Sync now** says which accounts are still syncing instead of "Everything is up to date."
 
 ### Changed
