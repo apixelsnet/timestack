@@ -10,6 +10,35 @@ fn has_any(text: &str, words: &[&str]) -> bool {
     words.iter().any(|w| text.contains(w))
 }
 
+/// Words in an address that only machines send from.
+const ROBOT: [&str; 12] = [
+    "noreply",
+    "no-reply",
+    "no_reply",
+    "donotreply",
+    "do-not-reply",
+    "do_not_reply",
+    "notifications@",
+    "notification@",
+    "alerts@",
+    "updates@",
+    "automation@",
+    "mailer-daemon",
+];
+
+/// Tools that send their notifications from one address under the name of
+/// the person who acted ("Ana Silva (Jira)" from `jira@example.atlassian.net`).
+const TOOLS: &[&str] = &["jira", "confluence", "bitbucket", "gitlab", "asana", "trello", "notion", "figma", "linear", "clickup"];
+
+/// Whether an address only sends machine mail: a no-reply or notification
+/// address, or a tool's (`jira@…`), whatever name it shows.
+#[must_use]
+pub fn robot_sender(address: &str) -> bool {
+    let a = address.trim().to_lowercase();
+    let local = a.split('@').next().unwrap_or_default();
+    has_any(&a, &ROBOT) || TOOLS.contains(&local)
+}
+
 /// The stack for a message.
 #[must_use]
 pub fn classify(p: &Parsed) -> Stack {
@@ -30,11 +59,7 @@ pub fn classify(p: &Parsed) -> Stack {
     if p.list {
         return Stack::Newsletters;
     }
-    let robot = has_any(
-        from,
-        &["noreply", "no-reply", "donotreply", "notifications@", "notification@", "alerts@", "updates@", "mailer-daemon"],
-    );
-    if robot || has_any(&body, &["unsubscribe", "manage your notification"]) {
+    if robot_sender(from) || p.auto_submitted || has_any(&body, &["unsubscribe", "manage your notification"]) {
         return Stack::Updates;
     }
     Stack::People
@@ -73,6 +98,13 @@ mod tests {
         assert_eq!(classify(&p("orders@shop.com", "Your order #123 has shipped", "", false)), Stack::Receipts, "an order");
         assert_eq!(classify(&p("no-reply@github.com", "New sign-in", "", false)), Stack::Updates, "a robot");
         assert_eq!(classify(&p("air@x.com", "Your flight to Tokyo", "", false)), Stack::Plans, "a trip");
+        // Seen: Jira's weekly digest had no list headers and no "unsubscribe", and was sorted as a person.
+        let digest = p("jira@example.atlassian.net", "ana.silva, here is your weekly update for 19 Nov", "Your work", false);
+        assert_eq!(classify(&digest), Stack::Updates, "a tool's address");
+        assert!(robot_sender("chat-noreply@google.com") && robot_sender("Jira@Example.Atlassian.net"), "any case");
+        assert!(!robot_sender("jira.cruz@example.com") && !robot_sender("sam@x.com"), "people");
+        let auto = Parsed { auto_submitted: true, ..p("bot@x.com", "Report", "", false) };
+        assert_eq!(classify(&auto), Stack::Updates, "Auto-Submitted (RFC 3834)");
         let ask = p("sam@x.com", "Lunch?", "Free on Friday?\n> old question?", false);
         assert!(needs_reply(&ask, Stack::People, &["ana@x.com".into()]), "a question");
         assert!(!needs_reply(&p("sam@x.com", "Hi", "Thanks.\n> earlier?", false), Stack::People, &[]), "quoted question only");

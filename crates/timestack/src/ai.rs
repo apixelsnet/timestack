@@ -197,9 +197,11 @@ pub(crate) fn some_names<'a>(names: impl Iterator<Item = &'a str>) -> String {
     }
 }
 
-/// Sorted as a notification, newsletter or receipt: no one waits for a reply.
-pub(crate) const fn automatic(m: &Message) -> bool {
+/// Sorted as a notification, newsletter or receipt, or sent from an address
+/// that only machines send from (mail sorted before that rule counts too).
+pub(crate) fn automatic(m: &Message) -> bool {
     matches!(m.stack, Stack::Updates | Stack::Newsletters | Stack::Receipts)
+        || timestack_mail::stacks::robot_sender(&m.from.address)
 }
 
 /// Who an email someone else wrote was sent to, as the model reads it: to the

@@ -35,6 +35,8 @@ pub struct Parsed {
     pub unsubscribe: Option<String>,
     /// From a mailing list.
     pub list: bool,
+    /// Marked as sent by a machine (`Auto-Submitted` other than `no`, RFC 3834).
+    pub auto_submitted: bool,
     /// A calendar part (`text/calendar`), such as an invitation.
     pub calendar: Option<String>,
     /// Encrypted or signed with OpenPGP (docs/features/43-encrypted-email.md).
@@ -107,6 +109,9 @@ pub fn parse(raw: &[u8]) -> Option<Parsed> {
         || raw_text.contains("\nlist-id:")
         || raw_text.contains("\nprecedence: bulk")
         || raw_text.contains("\nprecedence: list");
+    // Header names are matched at the start of a line, before the body.
+    let head = raw_text.split("\r\n\r\n").next().unwrap_or_default().split("\n\n").next().unwrap_or_default();
+    let auto_submitted = head.lines().any(|l| l.strip_prefix("auto-submitted:").is_some_and(|v| v.trim() != "no"));
     let from_address = from.address.clone();
     let protection = crate::pgp::protection(raw);
     let mut parsed = Parsed {
@@ -124,6 +129,7 @@ pub fn parse(raw: &[u8]) -> Option<Parsed> {
         attachments,
         unsubscribe,
         list,
+        auto_submitted,
         calendar,
         protection,
         autocrypt: crate::pgp::read_autocrypt(raw, &from_address),
