@@ -14,6 +14,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - The window keeps drawing while TimeStack works on the database or on mail: those commands now run off the window's thread.
 - **The first start after this update no longer looks stuck.** TimeStack opens its data in the background: the tray icon and the window appear at once, and the window shows **Getting your mail ready** with how many emails are done, then while it builds the indexes and frees disk space, until it opens. The tray icon's tooltip shows the progress too. Opening TimeStack again during it brings up the same window instead of a second copy.
 - Saving settings, Lock now, importing and exporting the settings file, and closing the window no longer wait on the database from the window's thread, so they cannot freeze the window while a sync is writing.
+- **An IMAP mailbox no longer stays on "Not synced yet" for good.** A mail server that stopped answering mid-sync held that account's sync until TimeStack was restarted, and **Sync now** skipped it without a word. TimeStack now gives up after 2 minutes of silence and shows "the mail server stopped answering for 2 minutes" under the account, without waiting on each of the mailbox's other folders; the next sync tries again.
+- Settings › Accounts shows **Syncing…** on an account while its first sync runs, instead of "Not synced yet", and **Sync now** says which accounts are still syncing instead of "Everything is up to date."
 
 ### Changed
 - Mail lists load 50 emails at a time, and more as you scroll to the end (or with **Show more**). **What needs me** and **Ask your mail** still read all your mail.

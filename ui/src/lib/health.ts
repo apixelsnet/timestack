@@ -17,7 +17,7 @@ export function aiConn() {
 
 /** An account's mark: a problem, syncing, not synced yet, or connected. */
 export function accountTone(a: Account, syncing: boolean): [Tone, string] {
-  if (syncing) return ['wait', 'Syncing…'];
+  if (syncing || a.syncing) return ['wait', 'Syncing…'];
   if (a.error) return ['bad', 'Problem'];
   if (!a.synced) return ['wait', 'Not synced yet'];
   return ['ok', 'Connected'];

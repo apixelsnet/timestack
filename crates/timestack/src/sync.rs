@@ -82,6 +82,11 @@ impl InFlight {
     }
 }
 
+/// Whether an account is being synced now.
+pub fn is_syncing(id: &str) -> bool {
+    SYNCING.lock().unwrap_or_else(PoisonError::into_inner).contains(id)
+}
+
 impl Drop for InFlight {
     fn drop(&mut self) {
         SYNCING.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.0);
@@ -92,7 +97,12 @@ impl Drop for InFlight {
 /// An account already syncing (a new account's first sync takes minutes,
 /// and the loop finds it due meanwhile) is skipped, not read twice.
 pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize, String> {
-    let Some(_busy) = InFlight::take(account.id.as_str()) else { return Ok(0) };
+    let Some(busy) = InFlight::take(account.id.as_str()) else { return Ok(0) };
+    // A first sync can take minutes: the window shows it as syncing meanwhile,
+    // not as waiting for one. Later syncs are short and say nothing at the start.
+    if account.synced == 0 {
+        let _ = app.emit("accounts-changed", ());
+    }
     let result = match account.kind {
         AccountKind::Ics => sync_ics(app, &account).await,
         AccountKind::CalDav => sync_caldav(app, &account).await,
@@ -108,7 +118,11 @@ pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize
     if let Err(e) = &result {
         tracing::warn!(account = %account.name, "sync failed: {e}");
     }
-    with_store(app, |s| s.set_account_status(&account))?;
+    let saved = with_store(app, |s| s.set_account_status(&account));
+    // No longer syncing before the window rereads the account, or it would
+    // keep showing "Syncing…" after the sync has ended.
+    drop(busy);
+    saved?;
     // A sync that found nothing new only moves the account's "Synced" time,
     // so the window rereads its accounts instead of all its data.
     let changed = matches!(result, Ok(n) if n > 0);

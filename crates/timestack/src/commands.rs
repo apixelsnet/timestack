@@ -74,7 +74,7 @@ pub struct Bootstrap {
     countdowns: Vec<Countdown>,
     /// Focus sessions, for Today's wins and streaks (docs/features/37-progress.md).
     focus: Vec<FocusSession>,
-    accounts: Vec<Account>,
+    accounts: Vec<AccountView>,
     providers: serde_json::Value,
     db_bytes: i64,
     /// The database file is encrypted on disk.
@@ -103,7 +103,7 @@ fn bootstrap_now(state: &tauri::State<'_, AppState>) -> Res<Bootstrap> {
         habits: s.habits().map_err(msg)?,
         countdowns: s.countdowns().map_err(msg)?,
         focus: s.focus_sessions().map_err(msg)?,
-        accounts: s.accounts().map_err(msg)?,
+        accounts: AccountView::all(s.accounts().map_err(msg)?),
         providers: crate::providers::available(),
         db_bytes: s.size_bytes().unwrap_or(0),
         encrypted: timestack_store::crypt::file_state(&crate::paths::database(&state.data_dir))
@@ -310,8 +310,23 @@ pub fn open_data_folder(state: tauri::State<'_, AppState>) -> Res<()> {
 // ------------------------------------------------------------ accounts (docs/features/06-caldav-and-ics.md)
 
 #[tauri::command]
-pub async fn accounts(app: tauri::AppHandle) -> Res<Vec<Account>> {
-    with_state(app, |state| store(state)?.accounts().map_err(msg)).await
+pub async fn accounts(app: tauri::AppHandle) -> Res<Vec<AccountView>> {
+    with_state(app, |state| store(state)?.accounts().map(AccountView::all).map_err(msg)).await
+}
+
+/// An account as the window shows it: with whether it is syncing now, so a
+/// long first sync reads "Syncing…" rather than "Not synced yet".
+#[derive(Serialize)]
+pub struct AccountView {
+    #[serde(flatten)]
+    account: Account,
+    syncing: bool,
+}
+
+impl AccountView {
+    fn all(list: Vec<Account>) -> Vec<Self> {
+        list.into_iter().map(|account| Self { syncing: sync::is_syncing(account.id.as_str()), account }).collect()
+    }
 }
 
 fn new_account(kind: AccountKind, name: String, url: String, user: String, space: Option<SpaceId>) -> Res<Account> {

@@ -10,7 +10,29 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
-import { connect as tcp } from 'node:net';
+import { connect as tcp, createServer as tcpServer } from 'node:net';
+
+// An IMAP server that signs in and lists INBOX, then never answers SELECT: a
+// server that stopped answering mid-sync (docs/features/14, a stalled IMAP server).
+const selects = [];
+const stalled = tcpServer((s) => {
+  s.on('error', () => {});
+  s.write('* OK e2e stalled server ready\r\n');
+  let buf = '';
+  s.on('data', (d) => {
+    buf += d;
+    for (let i = buf.indexOf('\r\n'); i >= 0; i = buf.indexOf('\r\n')) {
+      const [tag, cmd = ''] = buf.slice(0, i).split(' ');
+      buf = buf.slice(i + 2);
+      const c = cmd.toUpperCase();
+      if (c === 'SELECT' || c === 'EXAMINE') { selects.push(Date.now()); continue; }
+      if (c === 'LIST') s.write('* LIST (\\HasNoChildren) "/" INBOX\r\n');
+      if (c === 'LOGOUT') s.write('* BYE\r\n');
+      s.write(`${tag} OK done\r\n`);
+    }
+  });
+});
+await new Promise((r) => stalled.listen(0, '127.0.0.1', r));
 
 // A test mail server (GreenMail, auth off) for the mail checks: TIMESTACK_E2E_MAIL_HOST,
 // with IMAP on 3143 and SMTP on 3025. Without it the mail checks are skipped.
@@ -373,6 +395,36 @@ try {
   check('Ctrl+Alt+Space opens quick add', quick);
   if (quick) await page.keyboard.press('Escape');
 
+  // A mail server that stops answering (14): the account shows Syncing…, Sync now
+  // says it is still syncing, and after 2 minutes of silence the reason shows.
+  {
+    await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+    await page.locator('.snav button', { hasText: 'Accounts' }).click();
+    await page.getByRole('button', { name: 'Add account' }).first().click();
+    await page.getByRole('button', { name: /Any other mailbox/ }).click();
+    await page.locator('#m-svc').selectOption('other');
+    await page.locator('#m-name').fill('Stalled mail');
+    await page.locator('#m-addr').fill('stalled@e2e.example');
+    await page.locator('#m-pw').fill('any');
+    await page.locator('#m-imap').fill(`imap+plain://127.0.0.1:${stalled.address().port}`);
+    await page.locator('#m-smtp').fill('smtp+plain://127.0.0.1:3025');
+    await page.getByRole('button', { name: 'Add mailbox' }).click();
+    const row = page.locator('.acct-row', { hasText: 'Stalled mail' });
+    check('a first sync shows Syncing…', await row.locator('.stat', { hasText: 'Syncing…' }).waitFor({ timeout: 15000 }).then(() => true, () => false));
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    const said = (await page.locator('.toast', { hasText: 'still syncing' }).textContent({ timeout: 90000 }).catch(() => '')) ?? '';
+    check('Sync now says the stalled account is still syncing', said.includes('Stalled mail is still syncing.'), said.slice(0, 160));
+    const reason = (await row.locator('.err-text').textContent({ timeout: 180000 }).catch(() => '')) ?? '';
+    const secs = selects.length ? Math.round((Date.now() - selects[0]) / 1000) : -1;
+    check('a server that stops answering fails the sync after 2 minutes', reason.includes('stopped answering for 2 minutes') && secs >= 115 && secs < 180, `"${reason}" ${secs} s after SELECT`);
+    check('the stalled account shows Problem', ((await row.locator('.stat').textContent().catch(() => '')) ?? '').includes('Problem'));
+    // A sync that has ended no longer reads "Syncing…" (the window is told after the account is free).
+    const others = await page.locator('.acct-row', { hasNotText: 'Stalled mail' }).locator('.stat').allTextContents();
+    check('accounts whose sync ended do not show Syncing…', others.length > 0 && !others.some((t) => t.includes('Syncing')), others.join(', '));
+    await row.getByRole('button', { name: 'Remove' }).click();
+    await row.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+  }
+
   if (mailHost) {
     // The mail checks read every inbox: All in the title bar.
     console.log(`space before the mail checks: ${await page.locator('.spaces .spc[aria-pressed=true]').textContent().catch(() => '?')}`);
@@ -540,6 +592,7 @@ try {
   } catch { /* the window is gone */ }
 } finally {
   await browser?.close().catch(() => {});
+  stalled.close();
   app.kill();
   try { execFileSync('taskkill', ['/F', '/IM', 'timestack.exe'], { stdio: 'ignore' }); } catch { /* already gone */ }
 }

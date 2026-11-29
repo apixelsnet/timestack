@@ -314,6 +314,8 @@ export function sampleBackend(): Backend {
     syncNow: async () => {
       const problems: string[] = [];
       for (const a of db.accounts) {
+        // An account already syncing is not read twice.
+        if (a.syncing) continue;
         if (a.url.includes('fail.example')) { a.error = 'The server did not answer.'; problems.push(`${a.name}: ${a.error}`); }
         else { a.error = null; a.synced = Date.now(); }
       }
@@ -337,7 +339,9 @@ export function sampleBackend(): Backend {
       await wait(250);
       if (!/^imaps?(\+plain)?:\/\//.test(imap)) throw new Error('the incoming server starts with imaps://');
       if (password === 'wrong') throw new Error('the mail server did not accept the user name or password');
-      const acc: Account = { id: id(), kind: 'imap', name: name || address, url: imap, user: address, login, aliases: otherAddresses(aliases, address), space, synced: Date.now(), error: null, mail: true, smtp };
+      // A server at slow.example never ends its first sync, like a large mailbox or a stalled server.
+      const slow = imap.includes('slow.example');
+      const acc: Account = { id: id(), kind: 'imap', name: name || address, url: imap, user: address, login, aliases: otherAddresses(aliases, address), space, synced: slow ? 0 : Date.now(), syncing: slow, error: null, mail: true, smtp };
       db.accounts.push(acc); save(); return acc;
     },
     setAliases: async (aid, text) => {

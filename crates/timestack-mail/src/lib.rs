@@ -104,6 +104,10 @@ pub type Result<T> = std::result::Result<T, MailError>;
 
 impl From<async_imap::error::Error> for MailError {
     fn from(e: async_imap::error::Error) -> Self {
-        Self::Imap(e.to_string())
+        match e {
+            // The network failed or the server stopped answering: not something the server said.
+            async_imap::error::Error::Io(io) => Self::Io(io),
+            other => Self::Imap(other.to_string()),
+        }
     }
 }
