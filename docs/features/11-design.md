@@ -180,3 +180,10 @@ Code: the `accounts` section of `ui/src/views/Settings.svelte`; `.acct-row .acct
 
 Verified: e2e on the sample (`ui/e2e/mail-pages.spec.ts`: the five group headings in order, an icon on each account row, Add account under Sync and not among the accounts; Show more at the end of a long list); `npm run check`.
 Not verified: screenshots in light, dark and black.
+
+## Result (2026-11-29) — the progress screen while the data opens
+Code: the `.prep` screen in `ui/src/App.svelte`; `.boot.prep`, `.prep-card`, `.prep-ic`, `.prep-bar`, `.prep-n` and `@keyframes prep-busy` in `ui/src/styles/app.css`.
+- Shown in place of the window's skeleton during a long upgrade on start (docs/features/03): centered on the surface, at most 440 px wide. A 40 px square with 8 px corners in the sunken color holds the `mail` icon in the accent color, then a 20 px semibold heading (**Getting your mail ready**, or **Freeing disk space**), a muted paragraph, a 4 px progress bar (accent on sunken, 2 px corners) and a 12.5 px line in tabular figures ("1,583 of 2,500 emails", "Building the indexes for lists and search", or "Almost done"). While the indexes are built and the file is compacted the bar is indeterminate: a 30 % segment slides across, and stands still when reduced motion is on.
+
+Verified: e2e on the sample (`ui/e2e/startup.spec.ts`); a screenshot in light at 1100 x 700.
+Not verified: screenshots in dark and black.

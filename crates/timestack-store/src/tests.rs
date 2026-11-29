@@ -240,7 +240,7 @@ fn a_schema_3_database_upgrades_with_its_search() {
         [],
     )
     .unwrap();
-    assert!(!schema::migrate(&mut conn).unwrap(), "not a new database");
+    assert!(!schema::migrate(&mut conn, &mut |_| {}).unwrap(), "not a new database");
     conn.execute("UPDATE items SET title='Harbor run' WHERE id='x'", []).unwrap();
     conn.execute("UPDATE items SET deleted=1 WHERE id='x'", []).unwrap();
     let hits: i64 = conn.query_row("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH 'run'", [], |r| r.get(0)).unwrap();
@@ -269,7 +269,7 @@ fn the_mail_table_rebuild_keeps_every_email_and_its_search() {
         stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap()
     };
     let before = rows(&conn);
-    assert!(!schema::migrate(&mut conn).unwrap(), "not a new database");
+    assert!(!schema::migrate(&mut conn, &mut |_| {}).unwrap(), "not a new database");
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
     assert_eq!(version, i64::try_from(schema::MIGRATIONS.len()).unwrap(), "up to date");
     assert!(schema::MIGRATIONS[schema::MAIL_REBUILD].contains("messages_new"), "MAIL_REBUILD names the rebuild");
@@ -315,6 +315,44 @@ fn the_mail_table_rebuild_leaves_no_large_log_beside_the_file() {
     assert!(wal < 1_000_000, "the write-ahead log was truncated, not left at {wal} bytes");
     let raw: i64 = s.conn.query_row("SELECT SUM(LENGTH(raw)) FROM messages", [], |r| r.get(0)).unwrap();
     assert_eq!(raw, 8_000_000, "every raw form kept");
+}
+
+#[test]
+fn the_mail_table_rebuild_copies_in_batches_and_reports_its_progress() {
+    let dir = scratch();
+    let path = dir.join("t.db");
+    {
+        let conn = Connection::open(&path).unwrap();
+        for sql in &schema::MIGRATIONS[..schema::MAIL_REBUILD] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", i64::try_from(schema::MAIL_REBUILD).unwrap()).unwrap();
+        // Row IDs with gaps and out of insert order, as deletes and syncs leave them.
+        for i in 0..250i64 {
+            conn.execute(
+                "INSERT INTO messages(rowid,id,account,folder,date,subject,data) VALUES(?1,?2,'A','inbox',?3,'Harbor','{}')",
+                rusqlite::params![(i * 7919) % 100_003 + 1, format!("m{i}"), i],
+            )
+            .unwrap();
+        }
+    }
+    let mut seen = Vec::new();
+    let s = Store::open_watched(&path, None, &mut |u| seen.push(u)).unwrap();
+    assert_eq!(seen.first(), Some(&Upgrade::Mail { done: 0, total: 250 }), "starts at none of 250");
+    assert_eq!(seen[seen.len() - 2..], [Upgrade::Indexing, Upgrade::Compacting], "then builds the indexes and compacts");
+    let steps: Vec<u64> =
+        seen.iter().filter_map(|u| if let Upgrade::Mail { done, .. } = u { Some(*done) } else { None }).collect();
+    assert_eq!(steps, [0, 100, 200, 250], "a report after each batch of 100");
+    let n: i64 = s.conn.query_row("SELECT COUNT(*) FROM messages", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 250, "every email copied");
+    let hits: i64 =
+        s.conn.query_row("SELECT COUNT(*) FROM messages_fts WHERE messages_fts MATCH 'harbor'", [], |r| r.get(0)).unwrap();
+    assert_eq!(hits, 250, "search finds them all");
+
+    let mut again = Vec::new();
+    drop(s);
+    drop(Store::open_watched(&path, None, &mut |u| again.push(u)).unwrap());
+    assert!(again.is_empty(), "an up-to-date database reports nothing");
 }
 
 fn plan(s: &Store, sql: &str) -> String {

@@ -194,6 +194,15 @@ export interface Bootstrap {
 
 export interface LockStatus { locked: boolean; available: boolean }
 
+/** What the app is doing while it opens the data (crates/timestack/src/startup.rs). */
+export type StartupStatus =
+  | { state: 'opening' }
+  | { state: 'upgrading'; done: number; total: number }
+  | { state: 'indexing' }
+  | { state: 'compacting' }
+  | { state: 'ready' }
+  | { state: 'failed'; message: string };
+
 export interface Keys { palette: string; quick: string; global: string }
 
 export interface Settings {

@@ -213,31 +213,45 @@ pub async fn save_calendar(app: tauri::AppHandle, calendar: Calendar) -> Res<()>
     with_state(app, move |state| store(state)?.put_calendar(&calendar).map_err(msg)).await
 }
 
+/// Saves the settings off the window's thread (the database may be busy with a
+/// sync), then applies start with Windows, the jump list and the shortcut on it.
 #[tauri::command]
-pub fn save_settings(app: tauri::AppHandle, state: tauri::State<'_, AppState>, settings: serde_json::Value) -> Res<()> {
+pub async fn save_settings(app: tauri::AppHandle, settings: serde_json::Value) -> Res<()> {
     if !settings.is_object() {
         return Err("Settings must be an object.".to_owned());
     }
-    let before = state.agent_settings();
-    store(&state)?.put_settings(&settings).map_err(msg)?;
     let after = AgentSettings::from_json(&settings);
-    app::sync_autostart(&app, after.autostart);
-    if before.jumplist != after.jumplist {
-        app::sync_jumplist(after.jumplist);
-    }
-    if before.global_key != after.global_key
-        && let Some(problem) = app::register_shortcut(&app, &after.global_key)
-    {
-        return Err(problem);
-    }
-    Ok(())
+    let before = with_state(app.clone(), move |state| {
+        let before = state.agent_settings();
+        store(state)?.put_settings(&settings).map_err(msg)?;
+        Ok(before)
+    })
+    .await?;
+    let handle = app.clone();
+    on_ui(&app, move || {
+        app::sync_autostart(&handle, after.autostart);
+        if before.jumplist != after.jumplist {
+            app::sync_jumplist(after.jumplist);
+        }
+        if before.global_key != after.global_key
+            && let Some(problem) = app::register_shortcut(&handle, &after.global_key)
+        {
+            return Err(problem);
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn reset_settings(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Res<()> {
-    store(&state)?.reset_settings().map_err(msg)?;
-    app::sync_autostart(&app, AgentSettings::default().autostart);
-    Ok(())
+pub async fn reset_settings(app: tauri::AppHandle) -> Res<()> {
+    with_state(app.clone(), |state| store(state)?.reset_settings().map_err(msg)).await?;
+    let handle = app.clone();
+    on_ui(&app, move || {
+        app::sync_autostart(&handle, AgentSettings::default().autostart);
+        Ok::<(), String>(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -996,16 +1010,28 @@ pub fn program_path() -> Res<String> {
 
 /// Writes the settings file to Downloads, shows it, and returns its path.
 #[tauri::command]
-pub fn export_settings(app: tauri::AppHandle) -> Res<String> {
-    let path = crate::settings_io::export(&app)?;
-    let _ = tauri_plugin_opener::reveal_item_in_dir(&path);
+pub async fn export_settings(app: tauri::AppHandle) -> Res<String> {
+    let path = off_ui(app.clone(), crate::settings_io::export).await?;
+    let shown = path.clone();
+    let _ = on_ui(&app, move || tauri_plugin_opener::reveal_item_in_dir(&shown)).await;
     Ok(path.display().to_string())
 }
 
 /// Puts a settings file's settings and spaces in place; this PC's own stay.
 #[tauri::command]
-pub fn import_settings(app: tauri::AppHandle, text: String) -> Res<crate::settings_io::Imported> {
-    crate::settings_io::import(&app, &text)
+pub async fn import_settings(app: tauri::AppHandle, text: String) -> Res<crate::settings_io::Imported> {
+    let (imported, key) = off_ui(app.clone(), move |app| crate::settings_io::import(app, &text)).await?;
+    if let Some(key) = key {
+        let handle = app.clone();
+        on_ui(&app, move || {
+            if let Some(problem) = app::register_shortcut(&handle, &key) {
+                tracing::warn!("quick add shortcut: {problem}");
+            }
+            Ok::<(), String>(())
+        })
+        .await?;
+    }
+    Ok(imported)
 }
 
 #[cfg(test)]

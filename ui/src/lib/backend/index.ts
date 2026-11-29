@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported } from '../types';
+import type { FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -9,6 +9,8 @@ export interface Backend {
   readonly kind: 'app' | 'sample';
   bootstrap(): Promise<Bootstrap>;
   ready(): Promise<void>;
+  /** What the app is doing while it opens the data; every other call waits for ready. */
+  startupStatus(): Promise<StartupStatus>;
   itemsBetween(from: string, to: string): Promise<Item[]>;
   openTasks(): Promise<Item[]>;
   saveItem(item: Item): Promise<Item>;

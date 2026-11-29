@@ -11,6 +11,7 @@ export function tauriBackend(): Backend {
     kind: 'app',
     bootstrap: () => invoke('bootstrap'),
     ready: () => invoke('ready'),
+    startupStatus: () => invoke('startup_status'),
     itemsBetween: (from, to) => invoke('items_between', { from, to }),
     openTasks: () => invoke('open_tasks'),
     saveItem: (item) => invoke('save_item', { item }),

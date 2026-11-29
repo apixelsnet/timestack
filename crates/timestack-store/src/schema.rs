@@ -149,7 +149,9 @@ CREATE INDEX messages_by_mid ON messages(account, message_id) WHERE message_id<>
     // list reading `data` (and the copy check reading `message_id`) read through the raw
     // email and its attachments first. The table is rebuilt with the small columns first
     // and the bodies and raw form last; row IDs stay, so the search index stays valid.
-    // The copy check and the unread counts read only their indexes.
+    // The copy check and the unread counts read only their indexes. The emails are copied
+    // in batches after this, with progress (`copy_mail`), then `MAIL_SWAP` runs, all in
+    // this migration's one transaction.
     r"
 CREATE TABLE messages_new(
   id TEXT PRIMARY KEY,
@@ -174,8 +176,19 @@ CREATE TABLE messages_new(
   body_html TEXT NOT NULL DEFAULT '',
   raw BLOB
 );
-INSERT INTO messages_new(rowid,id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,message_id,subject,people,data,body_text,body_html,raw)
-  SELECT rowid,id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,message_id,subject,people,data,body_text,body_html,raw FROM messages;
+",
+];
+
+/// The migration that rebuilds the mail table. The file is compacted after it, since
+/// the old table's pages are left free (a file of twice the size otherwise).
+pub(crate) const MAIL_REBUILD: usize = 5;
+
+/// Emails copied per step of the rebuild: a progress report after each.
+const MAIL_BATCH: i64 = 100;
+
+/// After the copy: the new table takes the old one's place, with its indexes and the
+/// search triggers.
+const MAIL_SWAP: &str = r"
 DROP TABLE messages;
 ALTER TABLE messages_new RENAME TO messages;
 CREATE INDEX messages_by_account ON messages(account, folder, date DESC);
@@ -193,15 +206,51 @@ CREATE TRIGGER messages_au AFTER UPDATE OF subject, people, body_text ON message
   INSERT INTO messages_fts(messages_fts,rowid,subject,people,body_text) VALUES('delete',old.rowid,old.subject,old.people,old.body_text);
   INSERT INTO messages_fts(rowid,subject,people,body_text) VALUES(new.rowid,new.subject,new.people,new.body_text);
 END;
-",
-];
+";
 
-/// The migration that rebuilds the mail table. The file is compacted after it, since
-/// the old table's pages are left free (a file of twice the size otherwise).
-pub(crate) const MAIL_REBUILD: usize = 5;
+/// What a long schema upgrade is doing, for an indicator while the database opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Upgrade {
+    /// Copying the emails into the rearranged mail table: `done` of `total`.
+    Mail {
+        /// Emails copied so far.
+        done: u64,
+        /// Emails to copy.
+        total: u64,
+    },
+    /// Building the new table's indexes, after the copy.
+    Indexing,
+    /// Compacting the file after the rebuild.
+    Compacting,
+}
 
-/// Brings the schema up to date. Returns whether the database was new.
-pub(crate) fn migrate(conn: &mut Connection) -> Result<bool> {
+/// Copies every email into `messages_new` in row ID order, a batch at a time, keeping
+/// row IDs, and reports after each batch.
+fn copy_mail(tx: &rusqlite::Transaction<'_>, watch: &mut dyn FnMut(Upgrade)) -> Result<()> {
+    let total: i64 = tx.query_row("SELECT count(*) FROM messages", [], |r| r.get(0))?;
+    let total = u64::try_from(total).unwrap_or(0);
+    let mut copy = tx.prepare(
+        "INSERT INTO messages_new(rowid,id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,message_id,subject,people,data,body_text,body_html,raw)
+         SELECT rowid,id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,message_id,subject,people,data,body_text,body_html,raw
+         FROM messages WHERE rowid>?1 ORDER BY rowid LIMIT ?2",
+    )?;
+    let (mut last, mut done) = (i64::MIN, 0u64);
+    watch(Upgrade::Mail { done, total });
+    loop {
+        let n = copy.execute(rusqlite::params![last, MAIL_BATCH])?;
+        if n == 0 {
+            break;
+        }
+        done += u64::try_from(n).unwrap_or(0);
+        last = tx.query_row("SELECT max(rowid) FROM messages_new", [], |r| r.get(0))?;
+        watch(Upgrade::Mail { done: done.min(total), total });
+    }
+    Ok(())
+}
+
+/// Brings the schema up to date, telling `watch` how a long upgrade goes. Returns
+/// whether the database was new.
+pub(crate) fn migrate(conn: &mut Connection, watch: &mut dyn FnMut(Upgrade)) -> Result<bool> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let latest = i64::try_from(MIGRATIONS.len()).unwrap_or(i64::MAX);
     if version > latest {
@@ -211,6 +260,11 @@ pub(crate) fn migrate(conn: &mut Connection) -> Result<bool> {
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(start) {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
+        if i == MAIL_REBUILD {
+            copy_mail(&tx, watch)?;
+            watch(Upgrade::Indexing);
+            tx.execute_batch(MAIL_SWAP)?;
+        }
         tx.pragma_update(None, "user_version", i64::try_from(i + 1).unwrap_or(i64::MAX))?;
         tx.commit()?;
     }
@@ -218,6 +272,7 @@ pub(crate) fn migrate(conn: &mut Connection) -> Result<bool> {
         // Only space comes back; the data is whole without it, so a failure is no reason not to open.
         // The rebuild and the compaction went through the write-ahead log, which keeps its size
         // (twice the database) until it is truncated.
+        watch(Upgrade::Compacting);
         let _ = conn.execute_batch("VACUUM");
         let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }

@@ -43,7 +43,9 @@ pub struct Imported {
 
 /// Reads a settings file's text and puts its settings and spaces in place,
 /// keeping this PC's own settings.
-pub fn import(app: &AppHandle, text: &str) -> Result<Imported, String> {
+/// Returns the quick add shortcut when the file changed it, for the caller to
+/// register on the window's thread.
+pub fn import(app: &AppHandle, text: &str) -> Result<(Imported, Option<String>), String> {
     let file = settings_file::from_file(text)?;
     let before = with_store(app, |s| s.settings())?;
     let merged = settings_file::merge(&before, &file.settings);
@@ -56,12 +58,8 @@ pub fn import(app: &AppHandle, text: &str) -> Result<Imported, String> {
         Ok(())
     })?;
     let (old, new) = (AgentSettings::from_json(&before), AgentSettings::from_json(&merged));
-    if old.global_key != new.global_key
-        && let Some(problem) = crate::app::register_shortcut(app, &new.global_key)
-    {
-        tracing::warn!("quick add shortcut: {problem}");
-    }
+    let key = (old.global_key != new.global_key).then_some(new.global_key);
     let _ = app.emit("data-changed", ());
     tracing::info!(spaces, "settings imported");
-    Ok(Imported { settings: file.settings.len(), spaces })
+    Ok((Imported { settings: file.settings.len(), spaces }, key))
 }

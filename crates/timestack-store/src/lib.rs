@@ -13,6 +13,7 @@ mod schema;
 
 pub use crypt::{DbKey, FileState};
 pub use mail::{MailQuery, Outgoing};
+pub use schema::Upgrade;
 
 use std::path::Path;
 
@@ -196,7 +197,28 @@ impl Store {
     /// # Errors
     /// When the file cannot be opened, is from a newer version, or a migration fails.
     pub fn open(path: &Path) -> Result<Self> {
-        Self::init(Connection::open(path)?)
+        Self::open_watched(path, None, &mut |_| {})
+    }
+
+    /// Opens the database at `path` as [`Store::open`], or with `key` as
+    /// [`Store::open_encrypted`], telling `watch` how a long schema upgrade goes
+    /// (the mail table's rebuild and the compaction after it).
+    ///
+    /// # Errors
+    /// As for [`Store::open`] and [`Store::open_encrypted`].
+    pub fn open_watched(path: &Path, key: Option<&DbKey>, watch: &mut dyn FnMut(Upgrade)) -> Result<Self> {
+        let conn = match key {
+            Some(key) => {
+                if crypt::file_state(path)? == FileState::Plain {
+                    return Err(StoreError::Key("the database is not encrypted yet".into()));
+                }
+                let conn = Connection::open(path)?;
+                crypt::apply_key(&conn, key)?;
+                conn
+            }
+            None => Connection::open(path)?,
+        };
+        Self::init(conn, watch)
     }
 
     /// Opens or creates the encrypted database at `path` with `key`, and
@@ -206,12 +228,7 @@ impl Store {
     /// When the key does not open the file, the file is an unencrypted one
     /// (convert it with [`crypt::encrypt_file`] first), or as for [`Store::open`].
     pub fn open_encrypted(path: &Path, key: &DbKey) -> Result<Self> {
-        if crypt::file_state(path)? == FileState::Plain {
-            return Err(StoreError::Key("the database is not encrypted yet".into()));
-        }
-        let conn = Connection::open(path)?;
-        crypt::apply_key(&conn, key)?;
-        Self::init(conn)
+        Self::open_watched(path, Some(key), &mut |_| {})
     }
 
     /// A database in memory, for tests and the sample build.
@@ -219,10 +236,10 @@ impl Store {
     /// # Errors
     /// When SQLite cannot start or a migration fails.
     pub fn open_in_memory() -> Result<Self> {
-        Self::init(Connection::open_in_memory()?)
+        Self::init(Connection::open_in_memory()?, &mut |_| {})
     }
 
-    fn init(mut conn: Connection) -> Result<Self> {
+    fn init(mut conn: Connection, watch: &mut dyn FnMut(Upgrade)) -> Result<Self> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         // With WAL, NORMAL keeps the file consistent through a crash or
         // power loss and syncs to disk at checkpoints instead of on every
@@ -230,7 +247,7 @@ impl Store {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        let fresh = schema::migrate(&mut conn)?;
+        let fresh = schema::migrate(&mut conn, watch)?;
         let stored: Option<String> = conn.query_row("SELECT value FROM meta WHERE key='device'", [], |r| r.get(0)).optional()?;
         let device = if let Some(d) = stored {
             d
