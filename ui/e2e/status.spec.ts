@@ -95,6 +95,30 @@ test('Accounts shows each account as connected, and a problem in red with the re
   await expect(app.locator('.rail .navmark')).toHaveCount(0);
 });
 
+// Feature doc: docs/features/14-mail-accounts-and-reading.md (a stalled IMAP server)
+test('an account still on its first sync shows Syncing…, and Sync now says so', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByRole('button', { name: 'Add account' }).click();
+  await app.getByRole('button', { name: /Any other mailbox/ }).click();
+  await app.locator('#m-name').fill('Big mailbox');
+  await app.locator('#m-addr').fill('me@slow.example');
+  await app.locator('#m-pw').fill('app-password');
+  await app.locator('#m-imap').fill('imaps://imap.slow.example:993');
+  await app.getByRole('button', { name: 'Add mailbox' }).click();
+  const big = app.locator('.acct-row', { hasText: 'Big mailbox' });
+  await expect(big.locator('.stat')).toHaveText('Syncing…');
+  await expect(big.locator('.stat')).toHaveAttribute('data-tone', 'wait');
+  const status = app.locator('.srow', { has: app.locator('b', { hasText: /^Status$/ }) });
+  await expect(status.locator('.stat')).toHaveText('Syncing…');
+  await expect(status).toContainText('Syncing Big mailbox. A first sync of a large mailbox can take a few minutes.');
+
+  await app.getByRole('button', { name: 'Sync now' }).click();
+  await expect(app.locator('.toast', { hasText: 'Big mailbox is still syncing.' })).toBeVisible();
+  await expect(app.locator('.toast', { hasText: 'Everything is up to date.' })).toHaveCount(0);
+  await expect(big.locator('.stat')).toHaveText('Syncing…');
+  await expect(app.locator('.acct-row', { hasText: 'Personal' }).locator('.stat')).toHaveText('Connected');
+});
+
 test('Backups, updates and encryption show their state as a mark', async ({ app }) => {
   await settings(app, 'Backup');
   const now = app.locator('.srow', { hasText: 'Back up now' });

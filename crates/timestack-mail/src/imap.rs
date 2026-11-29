@@ -6,15 +6,124 @@
 //! Feature doc: docs/features/14-mail-accounts-and-reading.md
 
 use std::fmt::Debug;
+use std::future::Future;
+use std::io;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use async_imap::Session;
 use async_imap::types::{Fetch, Flag, NameAttribute};
 use futures_util::TryStreamExt;
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
+use tokio::time::Sleep;
 
 use crate::{MailError, Result};
+
+/// How long the server may send or take nothing while TimeStack waits on it.
+/// Past this the call fails, so a stalled server cannot hold a sync forever.
+const QUIET: Duration = Duration::from_secs(120);
+
+/// Said when the server stopped answering; see [`QUIET`].
+pub(crate) const STOPPED: &str = "the mail server stopped answering for 2 minutes";
+
+/// A connection that fails a read or write once the other side has sent or
+/// taken nothing for `limit`. Time spent between calls does not count: the
+/// clock starts when a read or write first has to wait. Once it has stalled,
+/// every later call fails at once: the session is out of step and no use.
+#[derive(Debug)]
+pub struct Quiet<S> {
+    inner: S,
+    limit: Duration,
+    read: Option<Pin<Box<Sleep>>>,
+    write: Option<Pin<Box<Sleep>>>,
+    dead: Arc<AtomicBool>,
+}
+
+impl<S> Quiet<S> {
+    /// Wraps a stream.
+    pub fn new(inner: S, limit: Duration) -> Self {
+        Self { inner, limit, read: None, write: None, dead: Arc::default() }
+    }
+
+    /// A flag that turns true once the connection has stalled.
+    pub fn stalled_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.dead)
+    }
+}
+
+fn stopped() -> io::Error {
+    io::Error::new(io::ErrorKind::TimedOut, STOPPED)
+}
+
+/// Starts the clock for a wait, or reads it; true once `limit` has passed.
+fn stalled(clock: &mut Option<Pin<Box<Sleep>>>, limit: Duration, cx: &mut Context<'_>) -> bool {
+    let sleep = clock.get_or_insert_with(|| Box::pin(tokio::time::sleep(limit)));
+    if sleep.as_mut().poll(cx).is_ready() {
+        *clock = None;
+        return true;
+    }
+    false
+}
+
+/// Ends a wait: progress clears the clock; a stall becomes an error and marks the connection dead.
+fn settle<T>(
+    poll: Poll<io::Result<T>>,
+    clock: &mut Option<Pin<Box<Sleep>>>,
+    limit: Duration,
+    dead: &AtomicBool,
+    cx: &mut Context<'_>,
+) -> Poll<io::Result<T>> {
+    match poll {
+        Poll::Ready(r) => {
+            *clock = None;
+            Poll::Ready(r)
+        }
+        Poll::Pending if stalled(clock, limit, cx) => {
+            dead.store(true, Ordering::Relaxed);
+            Poll::Ready(Err(stopped()))
+        }
+        Poll::Pending => Poll::Pending,
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Quiet<S> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        if this.dead.load(Ordering::Relaxed) {
+            return Poll::Ready(Err(stopped()));
+        }
+        let poll = Pin::new(&mut this.inner).poll_read(cx, buf);
+        settle(poll, &mut this.read, this.limit, &this.dead, cx)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Quiet<S> {
+    fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        let this = self.get_mut();
+        if this.dead.load(Ordering::Relaxed) {
+            return Poll::Ready(Err(stopped()));
+        }
+        let poll = Pin::new(&mut this.inner).poll_write(cx, buf);
+        settle(poll, &mut this.write, this.limit, &this.dead, cx)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        if this.dead.load(Ordering::Relaxed) {
+            return Poll::Ready(Err(stopped()));
+        }
+        let poll = Pin::new(&mut this.inner).poll_flush(cx);
+        settle(poll, &mut this.write, this.limit, &this.dead, cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().inner).poll_shutdown(cx)
+    }
+}
 
 /// A folder and what it is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,11 +198,16 @@ impl Server {
 pub(crate) const NO_CREDENTIALS: &str = "leave the user name and password out of the server address; they have their own fields";
 
 /// An IMAP session over TLS or plain TCP.
-pub enum Conn {
+pub struct Conn {
+    session: Sess,
+    stalled: Arc<AtomicBool>,
+}
+
+enum Sess {
     /// TLS.
-    Tls(Box<Session<async_native_tls::TlsStream<TcpStream>>>),
+    Tls(Box<Session<async_native_tls::TlsStream<Quiet<TcpStream>>>>),
     /// Plain, for local test servers.
-    Plain(Session<TcpStream>),
+    Plain(Session<Quiet<TcpStream>>),
 }
 
 async fn login<T: AsyncRead + AsyncWrite + Unpin + Debug + Send>(stream: T, user: &str, password: &str) -> Result<Session<T>> {
@@ -120,18 +234,26 @@ async fn login<T: AsyncRead + AsyncWrite + Unpin + Debug + Send>(stream: T, user
 /// # Errors
 /// When the server cannot be reached or refuses the sign-in.
 pub async fn connect(server: &Server, user: &str, password: &str) -> Result<Conn> {
+    connect_quiet(server, user, password, QUIET).await
+}
+
+/// Connects and signs in; a read or write that waits longer than `quiet` fails.
+async fn connect_quiet(server: &Server, user: &str, password: &str, quiet: Duration) -> Result<Conn> {
     let tcp = tokio::time::timeout(Duration::from_secs(20), TcpStream::connect((server.host.as_str(), server.port)))
         .await
         .map_err(|_| MailError::Imap(format!("{} did not answer", server.host)))??;
-    if server.tls {
+    let tcp = Quiet::new(tcp, quiet);
+    let stalled = tcp.stalled_flag();
+    let session = if server.tls {
         let tls = async_native_tls::TlsConnector::new()
             .connect(server.host.as_str(), tcp)
             .await
             .map_err(|e| MailError::Imap(e.to_string()))?;
-        Ok(Conn::Tls(Box::new(login(tls, user, password).await?)))
+        Sess::Tls(Box::new(login(tls, user, password).await?))
     } else {
-        Ok(Conn::Plain(login(tcp, user, password).await?))
-    }
+        Sess::Plain(login(tcp, user, password).await?)
+    };
+    Ok(Conn { session, stalled })
 }
 
 fn role(path: &str, attrs: &[NameAttribute<'_>]) -> String {
@@ -162,9 +284,9 @@ fn role(path: &str, attrs: &[NameAttribute<'_>]) -> String {
 
 macro_rules! with_session {
     ($conn:expr, $s:ident => $body:expr) => {
-        match $conn {
-            Conn::Tls($s) => $body,
-            Conn::Plain($s) => $body,
+        match &mut $conn.session {
+            Sess::Tls($s) => $body,
+            Sess::Plain($s) => $body,
         }
     };
 }
@@ -180,6 +302,12 @@ fn fetched(f: &Fetch, with_body: bool) -> Option<Fetched> {
 }
 
 impl Conn {
+    /// The server stopped answering: the session is no use, and every later call fails at once.
+    #[must_use]
+    pub fn stalled(&self) -> bool {
+        self.stalled.load(Ordering::Relaxed)
+    }
+
     /// Selectable folders with their roles.
     ///
     /// # Errors
@@ -302,9 +430,10 @@ pub async fn wait_for_mail(server: &Server, user: &str, password: &str, timeout:
         let _ = s.logout().await;
         Ok(got)
     }
-    match connect(server, user, password).await? {
-        Conn::Tls(s) => idle(*s, timeout).await,
-        Conn::Plain(s) => idle(s, timeout).await,
+    // IDLE is quiet on purpose until `timeout`; only silence past it is a stall.
+    match connect_quiet(server, user, password, timeout + QUIET).await?.session {
+        Sess::Tls(s) => idle(*s, timeout).await,
+        Sess::Plain(s) => idle(s, timeout).await,
     }
 }
 
@@ -328,5 +457,31 @@ mod tests {
         assert_eq!(role("[Gmail]/Sent Mail", &[]), "sent", "gmail sent by name");
         assert_eq!(role("Stuff", &[NameAttribute::Trash]), "trash", "special-use flag");
         assert_eq!(role("Projects/2026", &[]), "Projects/2026", "other folders keep their path");
+    }
+
+    #[tokio::test]
+    async fn a_silent_server_fails_the_read() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (near, mut far) = tokio::io::duplex(64);
+        let mut quiet = Quiet::new(near, Duration::from_millis(50));
+        far.write_all(b"* OK\r\n").await.unwrap();
+        let mut buf = [0u8; 6];
+        quiet.read_exact(&mut buf).await.unwrap();
+        assert_eq!(&buf, b"* OK\r\n", "data that arrives is read");
+        // Time between calls does not count against the next read.
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        far.write_all(b"x").await.unwrap();
+        assert_eq!(quiet.read_u8().await.unwrap(), b'x', "the clock starts when a read waits");
+        let e = quiet.read_u8().await.unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::TimedOut, "silence past the limit fails");
+        assert_eq!(e.to_string(), STOPPED, "in plain words");
+        assert!(quiet.stalled_flag().load(Ordering::Relaxed), "the stall is marked");
+        far.write_all(b"late").await.unwrap();
+        let again = tokio::time::timeout(Duration::from_millis(20), quiet.read_u8()).await;
+        assert!(
+            matches!(again, Ok(Err(ref e)) if e.kind() == io::ErrorKind::TimedOut),
+            "a stalled connection fails at once after"
+        );
+        drop(far);
     }
 }

@@ -142,6 +142,8 @@ export interface Account {
   space: string | null;
   synced: number;
   error: string | null;
+  /** Being synced now (from the app; never stored). */
+  syncing?: boolean;
   mail: boolean;
   smtp: string;
   /** IMAP: the sign-in name when it is not the email address. */

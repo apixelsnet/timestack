@@ -287,15 +287,23 @@
   let syncing = $state(false);
   async function syncAll() {
     syncing = true;
-    try { const problems = await backend.syncNow(); await reloadData(); toast(problems.length ? problems.join(' ') : 'Everything is up to date.'); } catch (e) { fail(e); } finally { syncing = false; }
+    try {
+      const problems = await backend.syncNow();
+      await reloadData();
+      // An account already syncing (a long first sync) is not read twice; say so rather than "up to date".
+      const busy = app.accounts.filter((a) => a.syncing).map((a) => a.name);
+      const still = busy.length ? `${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} still syncing.` : '';
+      toast([...problems, still].filter(Boolean).join(' ') || 'Everything is up to date.');
+    } catch (e) { fail(e); } finally { syncing = false; }
   }
+  const busyNames = $derived(app.accounts.filter((a) => a.syncing).map((a) => a.name));
   async function removeAccount(id: string, name: string) {
     try { await backend.removeAccount(id); await reloadData(); toast(`Removed ${name} and its calendars.`); } catch (e) { fail(e); }
   }
   const needs = $derived(attention());
   const acctBad = $derived(app.accounts.filter((a) => a.error).length);
-  const acctTone = $derived<[Tone, string]>(syncing ? ['wait', 'Syncing…'] : acctBad ? ['bad', acctBad === app.accounts.length ? 'Not working' : 'Problem'] : app.accounts.some((a) => !a.synced) ? ['wait', 'Not synced yet'] : ['ok', 'All connected']);
-  const acctSummary = $derived(syncing ? 'Syncing every account now…' : acctBad ? `${acctBad} of ${app.accounts.length} ${app.accounts.length === 1 ? 'account has' : 'accounts have'} a problem. The reason is under ${acctBad === 1 ? 'its' : 'each'} name below.` : app.accounts.some((a) => !a.synced) ? 'Waiting for the first sync. Sync now starts it.' : `${app.accounts.length} ${app.accounts.length === 1 ? 'account syncs' : 'accounts sync'} without problems.`);
+  const acctTone = $derived<[Tone, string]>(syncing || busyNames.length ? ['wait', 'Syncing…'] : acctBad ? ['bad', acctBad === app.accounts.length ? 'Not working' : 'Problem'] : app.accounts.some((a) => !a.synced) ? ['wait', 'Not synced yet'] : ['ok', 'All connected']);
+  const acctSummary = $derived(syncing ? 'Syncing every account now…' : busyNames.length ? `Syncing ${busyNames.join(', ')}. A first sync of a large mailbox can take a few minutes.` : acctBad ? `${acctBad} of ${app.accounts.length} ${app.accounts.length === 1 ? 'account has' : 'accounts have'} a problem. The reason is under ${acctBad === 1 ? 'its' : 'each'} name below.` : app.accounts.some((a) => !a.synced) ? 'Waiting for the first sync. Sync now starts it.' : `${app.accounts.length} ${app.accounts.length === 1 ? 'account syncs' : 'accounts sync'} without problems.`);
   function ago(ms: number) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; }
   const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 </script>
@@ -427,7 +435,7 @@
   {:else if app.section === 'accounts'}
     <h2>Accounts</h2><p class="sintro">Your connected accounts, and the space each calendar belongs to. Calendars sync every 2 minutes; calendar links every hour.</p>
     <div class="sgroup"><h3>Sync</h3>
-      {#if app.accounts.length}<div class="srow"><div class="tx"><b>Status</b><span>{acctSummary}</span></div><div class="ctl"><Status tone={acctTone[0]} label={acctTone[1]} busy={syncing} live /><button type="button" class="btn" disabled={syncing} onclick={syncAll}>Sync now</button></div></div>{/if}
+      {#if app.accounts.length}<div class="srow"><div class="tx"><b>Status</b><span>{acctSummary}</span></div><div class="ctl"><Status tone={acctTone[0]} label={acctTone[1]} busy={syncing || busyNames.length > 0} live /><button type="button" class="btn" disabled={syncing} onclick={syncAll}>Sync now</button></div></div>{/if}
       <div class="srow"><div class="tx"><b>Add an account</b><span>Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any CalDAV server, a calendar link, or a calendar file.</span></div><div class="ctl"><button type="button" class="btn primary" onclick={() => (app.dialog = { kind: 'account' })}>Add account</button></div></div>
     </div>
     <div class="sgroup" role="list" aria-labelledby="acct-list-h"><h3 id="acct-list-h">Connected accounts</h3>
@@ -436,7 +444,7 @@
         <div class="srow acct-row" role="listitem" class:bad={tone === 'bad'}>
           <span class="acct-ic {a.space ? 'sp-' + a.space : ''}" title={a.space ? spaceName(a.space) : 'Every space'}><Icon name={a.mail ? 'mail' : a.kind === 'ics' ? 'globe' : 'cal'} size={16} /></span>
           <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
-          <div class="ctl"><Status {tone} label={word} busy={syncing} />{#if a.kind === 'imap'}<button type="button" class="btn" onclick={() => (app.dialog = { kind: 'addresses', account: a })}>Addresses</button>{/if}<button type="button" class="btn ghost" onclick={() => removeAccount(a.id, a.name)}>Remove</button></div></div>
+          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing} />{#if a.kind === 'imap'}<button type="button" class="btn" onclick={() => (app.dialog = { kind: 'addresses', account: a })}>Addresses</button>{/if}<button type="button" class="btn ghost" onclick={() => removeAccount(a.id, a.name)}>Remove</button></div></div>
       {:else}
         <div class="notyet" role="listitem"><Icon name="info" size={14} /><span>No account yet. Add one above to bring in your calendars and mail.</span></div>
       {/each}

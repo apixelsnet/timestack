@@ -236,6 +236,9 @@ pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, Stri
                     fresh_inbox = fresh;
                 }
             }
+            // The server stopped answering: the other folders would only wait
+            // too, so the sync ends here and the account shows why.
+            Err(e) if conn.stalled() => return Err(e),
             Err(e) => tracing::warn!(folder = %f.path, "mail sync: {e}"),
         }
     }
