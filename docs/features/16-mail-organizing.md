@@ -41,3 +41,14 @@ Code: `picked`, `pick`, `bulk`, `readAll` and the `.bulk` bar in `ui/src/views/M
 
 Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: Mark all as read empties the unread count; two picked emails marked unread, then archived; Esc clears; one deleted); `npm run check`.
 Not verified: Mark all as read on a mailbox with thousands of unread emails.
+
+## Result (2026-11-29) — large mailboxes stay fast
+Code: `ONE_COPY` and `thread` in `crates/timestack-store/src/mail.rs`; schema 6 (`MAIL_REBUILD`) and the compaction after it in `crates/timestack-store/src/schema.rs`.
+- The copy check (an email listed once per Message-ID) read every email of the folder for each row: in a large mailbox a list or the unread counts took minutes, and the window showed "Not Responding" after a space switch or a chip. It now also requires `d.message_id<>''`, so SQLite uses the partial index `messages_by_mid`.
+- Schema 6 rebuilds the mail table with the small columns first and the bodies and raw form last. SQLite reads a row's columns in order, so listing an email read through its attachments to reach `data`. Row IDs stay, so search needs no rebuild. `messages_by_mid` is now `(account, message_id, folder, id)` and `messages_unread` also holds `message_id, id`: the copy check and the counts read only indexes. The file is compacted once after the rebuild.
+
+Measured with Python's SQLite on the same tables (3,000 emails, 15 % with a 2 MB raw form, 1 in 50 a second copy): unread counts 147.6 s → 0.00 s, inbox page 39.1 s → 0.00 s, a sync's remote IDs 0.24 s → 0.01 s; the same rows before and after; rebuild 3.5 s; integrity check ok.
+- After the compaction the write-ahead log is cut back to nothing (`wal_checkpoint`): the rebuild and the compaction go through it, and it kept twice the database's size beside it.
+
+Verified: the real exe on this PC, on a portable copy with synthetic mail (2,500 emails in two IMAP mailboxes, one in seven with a 1 MB raw form, 500 MB, made in the 1.0.0 layout). 1.0.0: unread counts 109 s and 145 s, a space's inbox 18 s, Starred 72 s, Archive 53 s, and Windows said the window was not responding during each. This build: every call 3–7 ms with the window responding; first start with the rebuild and compaction 8.8 s; all 2,500 emails the same after it (row ID and every column, the 358 large ones included), integrity check ok, search finds them all, the file the same size and its log 20 KB. Rust tests `the_copy_check_reads_only_indexes`, `large_emails_are_listed_and_kept_whole`, `the_mail_table_rebuild_keeps_every_email_and_its_search`, `the_mail_table_rebuild_leaves_no_large_log_beside_the_file`; the remote build.
+Not verified: the rebuild on this PC's own encrypted 185 MB database (it runs at the first start of the release with this change).

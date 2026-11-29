@@ -20,7 +20,7 @@ fn new_database_has_default_spaces_and_local_calendar() {
     let names: Vec<String> = s.spaces().unwrap().into_iter().map(|s| s.name).collect();
     assert_eq!(names, ["Life", "Work", "Studio"], "three default spaces in order");
     assert_eq!(s.calendars().unwrap().len(), 1, "one local calendar");
-    assert_eq!(s.schema_version().unwrap(), 5, "schema 5");
+    assert_eq!(s.schema_version().unwrap(), 6, "schema 6");
     assert_eq!(s.device().len(), 26, "device ID made");
 }
 
@@ -246,6 +246,75 @@ fn a_schema_3_database_upgrades_with_its_search() {
     let hits: i64 = conn.query_row("SELECT COUNT(*) FROM items_fts WHERE items_fts MATCH 'run'", [], |r| r.get(0)).unwrap();
     assert_eq!(hits, 1, "the new trigger indexes edits");
     conn.execute("INSERT INTO items_fts(items_fts) VALUES('integrity-check')", []).unwrap();
+}
+
+#[test]
+fn the_mail_table_rebuild_keeps_every_email_and_its_search() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    for sql in &schema::MIGRATIONS[..schema::MAIL_REBUILD] {
+        conn.execute_batch(sql).unwrap();
+    }
+    conn.pragma_update(None, "user_version", i64::try_from(schema::MAIL_REBUILD).unwrap()).unwrap();
+    let raw = vec![1u8; 300_000];
+    for (id, mid, folder, unread) in [("a", "r@x", "inbox", 1), ("b", "r@x", "inbox", 1), ("c", "", "archive", 0)] {
+        conn.execute(
+            "INSERT INTO messages(id,account,folder,date,unread,subject,body_text,body_html,raw,data,message_id)
+             VALUES(?1,'A',?2,5,?3,'Harbor report','tide tables',?4,?5,'{}',?6)",
+            rusqlite::params![id, folder, unread, "<p>tide</p>".repeat(2000), raw, mid],
+        )
+        .unwrap();
+    }
+    let rows = |conn: &Connection| -> Vec<(i64, String)> {
+        let mut stmt = conn.prepare("SELECT rowid, id FROM messages ORDER BY rowid").unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    };
+    let before = rows(&conn);
+    assert!(!schema::migrate(&mut conn).unwrap(), "not a new database");
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(version, i64::try_from(schema::MIGRATIONS.len()).unwrap(), "up to date");
+    assert!(schema::MIGRATIONS[schema::MAIL_REBUILD].contains("messages_new"), "MAIL_REBUILD names the rebuild");
+    assert_eq!(rows(&conn), before, "same emails, same row IDs");
+    let sizes: (i64, i64) = conn
+        .query_row("SELECT SUM(LENGTH(raw)), SUM(LENGTH(body_html)) FROM messages", [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap();
+    assert_eq!(sizes, (900_000, 3 * 22_000), "bodies and raw form whole");
+    let hits: i64 =
+        conn.query_row("SELECT COUNT(*) FROM messages_fts WHERE messages_fts MATCH 'tide'", [], |r| r.get(0)).unwrap();
+    assert_eq!(hits, 3, "search still finds them");
+    conn.execute("UPDATE messages SET body_text='low water' WHERE id='c'", []).unwrap();
+    let hits: i64 =
+        conn.query_row("SELECT COUNT(*) FROM messages_fts WHERE messages_fts MATCH 'water'", [], |r| r.get(0)).unwrap();
+    assert_eq!(hits, 1, "the triggers came back");
+    conn.execute("INSERT INTO messages_fts(messages_fts) VALUES('integrity-check')", []).unwrap();
+    let ok: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(ok, "ok");
+}
+
+#[test]
+fn the_mail_table_rebuild_leaves_no_large_log_beside_the_file() {
+    let dir = scratch();
+    let path = dir.join("t.db");
+    {
+        let conn = Connection::open(&path).unwrap();
+        for sql in &schema::MIGRATIONS[..schema::MAIL_REBUILD] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", i64::try_from(schema::MAIL_REBUILD).unwrap()).unwrap();
+        let raw = vec![3u8; 1_000_000];
+        for i in 0..8 {
+            conn.execute(
+                "INSERT INTO messages(id,account,folder,date,raw,data) VALUES(?1,'A','inbox',?2,?3,'{}')",
+                rusqlite::params![format!("m{i}"), i, raw],
+            )
+            .unwrap();
+        }
+    }
+    let s = Store::open(&path).unwrap();
+    assert_eq!(s.schema_version().unwrap(), i64::try_from(schema::MIGRATIONS.len()).unwrap(), "up to date");
+    let wal = std::fs::metadata(dir.join("t.db-wal")).map(|m| m.len()).unwrap_or(0);
+    assert!(wal < 1_000_000, "the write-ahead log was truncated, not left at {wal} bytes");
+    let raw: i64 = s.conn.query_row("SELECT SUM(LENGTH(raw)) FROM messages", [], |r| r.get(0)).unwrap();
+    assert_eq!(raw, 8_000_000, "every raw form kept");
 }
 
 fn plan(s: &Store, sql: &str) -> String {

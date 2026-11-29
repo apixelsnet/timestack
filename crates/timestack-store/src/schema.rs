@@ -145,7 +145,60 @@ ALTER TABLE messages ADD COLUMN message_id TEXT NOT NULL DEFAULT '';
 UPDATE messages SET message_id = COALESCE(json_extract(data, '$.messageId'), '');
 CREATE INDEX messages_by_mid ON messages(account, message_id) WHERE message_id<>'';
 ",
+    // Large emails no longer slow every list. SQLite reads a row's columns in order, so a
+    // list reading `data` (and the copy check reading `message_id`) read through the raw
+    // email and its attachments first. The table is rebuilt with the small columns first
+    // and the bodies and raw form last; row IDs stay, so the search index stays valid.
+    // The copy check and the unread counts read only their indexes.
+    r"
+CREATE TABLE messages_new(
+  id TEXT PRIMARY KEY,
+  account TEXT NOT NULL,
+  folder TEXT NOT NULL,
+  date INTEGER NOT NULL,
+  thread TEXT NOT NULL DEFAULT '',
+  unread INTEGER NOT NULL DEFAULT 0,
+  starred INTEGER NOT NULL DEFAULT 0,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 0,
+  stack TEXT NOT NULL DEFAULT 'people',
+  screened INTEGER NOT NULL DEFAULT 0,
+  snoozed INTEGER,
+  has_files INTEGER NOT NULL DEFAULT 0,
+  needs_reply INTEGER NOT NULL DEFAULT 0,
+  message_id TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL DEFAULT '',
+  people TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL,
+  body_text TEXT NOT NULL DEFAULT '',
+  body_html TEXT NOT NULL DEFAULT '',
+  raw BLOB
+);
+INSERT INTO messages_new(rowid,id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,message_id,subject,people,data,body_text,body_html,raw)
+  SELECT rowid,id,account,folder,date,thread,unread,starred,pinned,muted,stack,screened,snoozed,has_files,needs_reply,message_id,subject,people,data,body_text,body_html,raw FROM messages;
+DROP TABLE messages;
+ALTER TABLE messages_new RENAME TO messages;
+CREATE INDEX messages_by_account ON messages(account, folder, date DESC);
+CREATE INDEX messages_by_thread ON messages(thread);
+CREATE INDEX messages_list ON messages(folder, pinned, date);
+CREATE INDEX messages_unread ON messages(account, folder, stack, screened, muted, snoozed, message_id, id) WHERE unread=1;
+CREATE INDEX messages_by_mid ON messages(account, message_id, folder, id) WHERE message_id<>'';
+CREATE TRIGGER messages_ai AFTER INSERT ON messages BEGIN
+  INSERT INTO messages_fts(rowid,subject,people,body_text) VALUES(new.rowid,new.subject,new.people,new.body_text);
+END;
+CREATE TRIGGER messages_ad AFTER DELETE ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts,rowid,subject,people,body_text) VALUES('delete',old.rowid,old.subject,old.people,old.body_text);
+END;
+CREATE TRIGGER messages_au AFTER UPDATE OF subject, people, body_text ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts,rowid,subject,people,body_text) VALUES('delete',old.rowid,old.subject,old.people,old.body_text);
+  INSERT INTO messages_fts(rowid,subject,people,body_text) VALUES(new.rowid,new.subject,new.people,new.body_text);
+END;
+",
 ];
+
+/// The migration that rebuilds the mail table. The file is compacted after it, since
+/// the old table's pages are left free (a file of twice the size otherwise).
+pub(crate) const MAIL_REBUILD: usize = 5;
 
 /// Brings the schema up to date. Returns whether the database was new.
 pub(crate) fn migrate(conn: &mut Connection) -> Result<bool> {
@@ -160,6 +213,13 @@ pub(crate) fn migrate(conn: &mut Connection) -> Result<bool> {
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", i64::try_from(i + 1).unwrap_or(i64::MAX))?;
         tx.commit()?;
+    }
+    if version > 0 && start <= MAIL_REBUILD {
+        // Only space comes back; the data is whole without it, so a failure is no reason not to open.
+        // The rebuild and the compaction went through the write-ahead log, which keeps its size
+        // (twice the database) until it is truncated.
+        let _ = conn.execute_batch("VACUUM");
+        let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
     Ok(version == 0)
 }
