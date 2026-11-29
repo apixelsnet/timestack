@@ -341,6 +341,22 @@ test('an invitation is accepted, then shows as on the calendar', async ({ app })
   await expect(app.locator('.detail h4')).toHaveText('Roadmap review');
 });
 
+test('images can always show from one sender, and that is undone in Settings', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'This week in Rust' }).click();
+  await app.locator('.imgbar').getByRole('button', { name: 'Always show from this sender' }).click();
+  await expect(app.locator('.imgbar')).toHaveCount(0);
+  // The quote in a reply keeps the images of a trusted sender.
+  await app.locator('.mread-bar').getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(app.locator('#cBody img')).toHaveCount(1);
+  await app.getByRole('button', { name: 'Discard' }).click();
+  await settings(app, 'Mail');
+  await app.getByRole('button', { name: 'Block images from news@weekly.example again' }).click();
+  await nav(app, 'Mail');
+  await app.locator('.msg', { hasText: 'This week in Rust' }).click();
+  await expect(app.locator('.imgbar')).toBeVisible();
+});
+
 test('a reply quotes the email without its blocked remote images', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'This week in Rust' }).click();

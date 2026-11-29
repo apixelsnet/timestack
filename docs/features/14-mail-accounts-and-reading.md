@@ -138,3 +138,11 @@ Code: `MAIL_PAGE`, `loadMail`, `loadMoreMail`, `mailRows` in `ui/src/lib/state.s
 - **What needs me** and **Ask your mail** read the database, not the list showing: triage takes the newest 30 unread inbox emails and Ask searches all mail. Pages load until every email triage marked is listed (up to 1,000 rows), so "N need you" counts them all.
 
 Verified: e2e on the sample (`ui/e2e/mail-pages.spec.ts`: 50, then 100 on scrolling, 150 with Show more, kept through a star, 50 again after the Starred chip, every email once in the end; What needs me with 60 newer read emails marks and lists two beyond the first page); the full e2e suite (110 pass); the real exe with 2,500 emails (the window lists Mail and switches to the Work space in under 50 ms); `e2e:app` on the release exe (54 pass; the backup and app lock checks skipped on this PC, as before).
+
+## Result (2026-11-29) — images: each email, and senders always
+Code: `imagesShown`, `hasRemote`, `quotedBody` in `ui/src/lib/state.svelte.ts`; `blocked`, `trustSender` and the `imgbar` snippet in `ui/src/views/Mail.svelte`; the trusted list in Settings › Mail (`ui/src/views/Settings.svelte`); `imagesFrom` in `ui/src/lib/types.ts`.
+- Every email of a conversation whose remote images are blocked shows the bar above its own body (stacked, cards, and chat's Open as email), not only the open one. An email counts as having images when it was marked so on arrival or its body loads something over http(s).
+- **Always show from this sender** adds the From address (lowercase) to `imagesFrom` in the settings; images from it show in every email, and a reply's quote keeps them. Settings › Mail lists the senders under Block remote images, each with **Remove**. Not offered on your own emails.
+
+Verified: `npm run check`; e2e on the sample (`ui/e2e/mail.spec.ts`, 23 pass: Always show hides the bar, the reply quote keeps the image, Remove in Settings brings the bar back); the full e2e suite (113 pass); the remote build; `e2e:app` on the release exe (34 pass; the backup and app lock checks skipped on this PC, as before).
+Not verified: the Windows build with the LinkedIn conversation that showed the problem.

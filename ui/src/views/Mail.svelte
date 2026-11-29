@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
@@ -126,7 +126,16 @@
   });
   const allOpen = $derived(convo.length > 1 && convo.every((x) => x.id === sel?.id || opened.includes(x.id)));
   const mine = (t: Message) => { const a = acct(t.account); return t.folder === 'sent' || t.folder === 'drafts' || (!!a && [a.user, ...(a.aliases ?? [])].some((x) => x.toLowerCase() === t.from.address.toLowerCase())); };
-  const images = (id: string) => !app.settings.blockImages || app.mail.images.includes(id);
+  // Blocked remote images (Settings › Mail): each email with some says so, above its own body, and shows them once
+  // or always for its sender. `images` was noticed when the email arrived; the body is checked too.
+  const blocked = (t: Message, b: MailBody | null) => !imagesShown(t) && (t.images || (!!b && hasRemote(b.html)));
+  function trustSender(t: Message) {
+    const a = t.from.address.toLowerCase();
+    if (!a || (app.settings.imagesFrom ?? []).includes(a)) return;
+    app.settings.imagesFrom = [...(app.settings.imagesFrom ?? []), a];
+    settingsChanged();
+    toast(`Images from ${a} will always show.`);
+  }
   const reading = new Set<string>();
   async function bodyOf(id: string) {
     if (id in bodies || reading.has(id)) return;
@@ -531,9 +540,11 @@
                 {:else if s.kind === 'invite'}<button class="btn primary sm" onclick={() => invite(m, 'yes')}>Accept</button><button class="btn sm" onclick={() => invite(m, 'maybe')}>Maybe</button><button class="btn ghost sm" onclick={() => invite(m, 'no')}>Decline</button>
                 {:else}<button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? 'Add task' : 'Add to calendar'}</button>{/if}</div>
             {/if}
-              {#if m.images && app.settings.blockImages && !app.mail.images.includes(m.id)}
-                <div class="imgbar"><Icon name="shield" size={15} /><span>Images from {m.from.name || m.from.address} are blocked, so the sender can’t tell you opened this.</span><span class="grow"></span><button class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, m.id])}>Show images</button></div>
-              {/if}
+        {/snippet}
+        {#snippet imgbar(t: Message, b: MailBody | null)}
+          {#if blocked(t, b)}
+            <div class="imgbar"><Icon name="shield" size={15} /><span>Images from {t.from.name || t.from.address} are blocked, so the sender can’t tell you opened this.</span><span class="grow"></span><button type="button" class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, t.id])}>Show images</button>{#if t.from.address && !mine(t)}<button type="button" class="btn ghost sm" title="Always show images from {t.from.address}" onclick={() => trustSender(t)}>Always show from this sender</button>{/if}</div>
+          {/if}
         {/snippet}
         {#snippet acts(t: Message, b: MailBody | null)}
           <button type="button" class="btn ghost icon" title="Reply" aria-label="Reply" onclick={() => replyTo(t, 'reply', b)}><Icon name="reply" size={16} /></button>
@@ -565,7 +576,7 @@
                   {#if !b || ownText(b)}<div class="cv-bubble">{b ? ownText(b) : t.snippet}</div>{/if}
                   {@render atts(t)}
                   <div class="cv-meta"><span>{name} · {timeOf(t.date)}</span>{@render acts(t, b)}<button type="button" class="btn ghost sm" aria-expanded={asEmail.includes(t.id)} onclick={() => (asEmail = toggleIn(asEmail, t.id))}>{asEmail.includes(t.id) ? 'Close the email' : 'Open as email'}</button></div>
-                  {#if asEmail.includes(t.id)}{#if b}<MailFrame html={b.html} text={b.text} images={images(t.id)} fold={convo[0]?.id !== t.id} title="Email from {t.from.name || t.from.address}" min={60} />{:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i></div>{/if}{/if}
+                  {#if asEmail.includes(t.id)}{#if b}{@render imgbar(t, b)}<MailFrame html={b.html} text={b.text} images={imagesShown(t)} fold={convo[0]?.id !== t.id} title="Email from {t.from.name || t.from.address}" min={60} />{:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i></div>{/if}{/if}
                 </div>
               </div>
             {:else if !open}
@@ -582,7 +593,7 @@
                 </div>
                 {#if cur}{@render extras()}{/if}
                 <div class="convo-body">
-                  {#if b && blank(b)}{:else if b}<MailFrame html={b.html} text={b.text} images={images(t.id)} fold={convo[0]?.id !== t.id} {plain} title="Email from {t.from.name || t.from.address}" min={cur && convo.length === 1 && !plain ? 240 : 40} />
+                  {#if b && blank(b)}{:else if b}{@render imgbar(t, b)}<MailFrame html={b.html} text={b.text} images={imagesShown(t)} fold={convo[0]?.id !== t.id} {plain} title="Email from {t.from.name || t.from.address}" min={cur && convo.length === 1 && !plain ? 240 : 40} />
                   {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i><i></i></div>{/if}
                   {@render atts(t)}
                 </div>

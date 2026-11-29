@@ -174,7 +174,7 @@ Calendars sync every 2 minutes, and calendar links every hour. **Sync now** sync
    - **More addresses in the same mailbox** (more addresses on your domain, say): list them under **Other addresses**, one per line or separated by commas. You can paste a whole list. To change them later, choose **Addresses** next to the mailbox in **Settings › Accounts**. **From** in a new email then offers each of them, and a reply goes out from the address the email was sent to. Add only addresses your provider lets you send from; for iCloud, the ones set up under Custom Email Domain.
 5. Pick a **Space** and choose **Add mailbox**.
 
-Open **Mail** on the left of the window to read it. Images from senders are blocked until you allow them.
+Open **Mail** on the left of the window to read it. Images from senders are blocked until you allow them, in one email or always for a sender.
 
 > **Outlook.com, Hotmail and Microsoft 365** accept only Microsoft's own sign-in, not a password, so they cannot be added as an IMAP mailbox. Use **Microsoft 365 or Outlook.com** in [section 5](#5-connect-your-calendars). To see an Outlook calendar without signing in, publish it in Outlook on the web (**Settings › Calendar › Shared calendars › Publish a calendar**) and add its ICS link as **A calendar link (.ics)**. Anyone with that link can see the calendar, so treat it like a password.
 
