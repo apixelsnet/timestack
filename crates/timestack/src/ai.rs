@@ -9,7 +9,7 @@
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 use timestack_ai::{Ai, Found, Provider};
-use timestack_core::mail::{Contact, Message, split_quote};
+use timestack_core::mail::{Contact, Message, Stack, split_quote};
 use timestack_core::{Id, Item};
 use timestack_store::Store;
 
@@ -112,13 +112,13 @@ pub fn thread_text(s: &Store, id: &Id, settings: &Value) -> Result<String, Strin
     let text = |t: &Message| -> Result<String, String> {
         Ok(s.message_body(&t.id).map_err(|e| e.to_string())?.map(|(_, text)| text).unwrap_or_default())
     };
-    let when = |t: &Message| jiff::Timestamp::from_millisecond(t.date).map(|d| d.to_string()).unwrap_or_default();
+    let when = |t: &Message| local_time(t.date);
     let names = |t: &Message| t.to.iter().map(Contact::label).collect::<Vec<_>>().join(", ");
     let head = |t: &Message| {
         if mine(&t.from.address) {
             format!("[Written by the person, to {}, {}]", names(t), when(t))
         } else {
-            format!("[From {} <{}>, to the person, {}]", t.from.label(), t.from.address, when(t))
+            format!("[From {} <{}>, {}, {}]", t.from.label(), t.from.address, sent_to(t, &mine), when(t))
         }
     };
     // Each email's own words; the email the first one quotes is kept as
@@ -138,10 +138,8 @@ pub fn thread_text(s: &Store, id: &Id, settings: &Value) -> Result<String, Strin
     while earlier.len() > 1 && earlier.iter().map(|e| e.chars().count()).sum::<usize>() > 8_000 {
         earlier.remove(0);
     }
+    // The person's own address is not sent: "the person" is enough.
     let mut out = String::new();
-    if let Some(a) = account {
-        out.push_str(&format!("The person: {}.\n\n", a.user));
-    }
     if !earlier.is_empty() {
         out.push_str("Earlier emails, oldest first, for context only:\n\n");
         out.push_str(&earlier.concat());
@@ -152,8 +150,13 @@ pub fn thread_text(s: &Store, id: &Id, settings: &Value) -> Result<String, Strin
     let from = if mine(&t.from.address) {
         format!("From: the person, to {}, {}", names(t), when(t))
     } else {
-        format!("From: {} <{}>, to the person, {}", t.from.label(), t.from.address, when(t))
+        format!("From: {} <{}>, {}, {}", t.from.label(), t.from.address, sent_to(t, &mine), when(t))
     };
+    if !mine(&t.from.address)
+        && let Some(note) = copied_note(t, &mine)
+    {
+        out.push_str(&note);
+    }
     out.push_str(&format!(
         "=== The email to answer ===\n{from}\nSubject: {}\n\n{}\n=== End ===\n",
         t.subject,
@@ -174,6 +177,88 @@ pub fn thread_text(s: &Store, id: &Id, settings: &Value) -> Result<String, Strin
         }
     }
     Ok(out)
+}
+
+/// When an email was sent, on this PC's clock with its weekday, so
+/// "tomorrow" in it reads against the right day (not UTC's).
+pub(crate) fn local_time(ms: i64) -> String {
+    jiff::Timestamp::from_millisecond(ms)
+        .map(|t| jiff::tz::TimeZone::system().to_datetime(t).strftime("%A, %Y-%m-%d %H:%M").to_string())
+        .unwrap_or_default()
+}
+
+/// Up to three names, and how many more.
+pub(crate) fn some_names<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    let all: Vec<&str> = names.collect();
+    match all.len() {
+        0 => "no one named".to_owned(),
+        1..=3 => all.join(", "),
+        n => format!("{} and {} others", all[..3].join(", "), n - 3),
+    }
+}
+
+/// Sorted as a notification, newsletter or receipt: no one waits for a reply.
+pub(crate) const fn automatic(m: &Message) -> bool {
+    matches!(m.stack, Stack::Updates | Stack::Newsletters | Stack::Receipts)
+}
+
+/// Who an email someone else wrote was sent to, as the model reads it: to the
+/// person, copying them, or to others; and whether it is an automatic message.
+fn sent_to(t: &Message, mine: &impl Fn(&str) -> bool) -> String {
+    let others = some_names(t.to.iter().filter(|c| !mine(&c.address)).map(Contact::label));
+    let to = if t.to.iter().any(|c| mine(&c.address)) {
+        if t.to.len() > 1 { format!("to the person and {others}") } else { "to the person".to_owned() }
+    } else if t.cc.iter().any(|c| mine(&c.address)) {
+        format!("to {others}, with the person only copied (Cc)")
+    } else {
+        format!("to {others}; the person is not in To or Cc")
+    };
+    if automatic(t) { format!("{to}, an automatic message") } else { to }
+}
+
+/// When the person is only copied on an email someone else wrote, or not in
+/// To or Cc at all, a line that says so and who it was written to.
+fn copied_note(t: &Message, mine: &impl Fn(&str) -> bool) -> Option<String> {
+    if t.to.iter().any(|c| mine(&c.address)) {
+        return None;
+    }
+    let others = some_names(t.to.iter().map(Contact::label));
+    Some(if t.cc.iter().any(|c| mine(&c.address)) {
+        format!(
+            "The person is only copied on the email to answer: it was written to {others}, who are the ones to act on it.\n\n"
+        )
+    } else {
+        format!("The person is not in To or Cc of the email to answer: it was written to {others}.\n\n")
+    })
+}
+
+/// When the email a request is about was sent: the latest one someone else
+/// wrote in its thread (the one `thread_text` answers), else its own.
+fn answered_at(s: &Store, id: &Id) -> Result<i64, String> {
+    let m = s.message(id).map_err(|e| e.to_string())?.ok_or_else(|| "That email is gone.".to_owned())?;
+    let accounts = s.accounts().map_err(|e| e.to_string())?;
+    let account = accounts.iter().find(|a| a.id == m.account);
+    let thread = s.thread(&m.thread).map_err(|e| e.to_string())?;
+    Ok(thread.iter().rev().find(|t| !account.is_some_and(|a| a.sends_from(&t.from.address))).map_or(m.date, |t| t.date))
+}
+
+/// The day an email was sent and the 13 after it, with their weekdays, so a
+/// model reads "next Friday" from a list instead of counting.
+fn days_from(ms: i64) -> String {
+    let Ok(sent) = jiff::Timestamp::from_millisecond(ms) else { return String::new() };
+    let day = jiff::tz::TimeZone::system().to_datetime(sent).date();
+    let list: Vec<String> = (0..14)
+        .filter_map(|i| day.checked_add(jiff::Span::new().days(i)).ok())
+        .map(|d| d.strftime("%A %Y-%m-%d").to_string())
+        .collect();
+    format!("The day the email was sent and the days after it: {}.\n\n", list.join(", "))
+}
+
+/// What Find dates sends: today, the days from the one the email was sent, and the thread.
+fn dates_text(s: &Store, id: &Id, st: &Value) -> Result<String, String> {
+    let thread = thread_text(s, id, st)?;
+    let today = jiff::ZonedDateTime::now().date();
+    Ok(format!("Today is {} {today}.\n{}{thread}", today.strftime("%A"), days_from(answered_at(s, id)?)))
 }
 
 /// The items between two days of the spaces AI may see, without busy holds.
@@ -343,7 +428,8 @@ pub fn preview(app: &AppHandle, kind: &str, id: Option<&Id>, draft: Option<&Draf
         ("reply", Some(id), _) if !note.trim().is_empty() => {
             Ok(format!("{}\nThe person wants the reply to: {}", thread_text(&s, id, &st)?, note.trim()))
         }
-        ("summary" | "reply" | "dates", Some(id), _) => thread_text(&s, id, &st),
+        ("summary" | "reply", Some(id), _) => thread_text(&s, id, &st),
+        ("dates", Some(id), _) => dates_text(&s, id, &st),
         ("ask" | "brief", _, _) => plans_text(&s, &st),
         // What an opening sends is what a suggestion sends in an empty email.
         ("opening", _, Some(d)) => draft_text(&s, &st, "suggest", &Draft { before: String::new(), ..d.clone() }),
@@ -402,7 +488,7 @@ pub async fn on_email(app: &AppHandle, kind: &str, id: &Id, note: &str) -> Resul
         "reply" => Ok(Value::String(ai.complete(timestack_ai::REPLY, &text, 2000).await.map_err(said)?)),
         _ => {
             let today = jiff::ZonedDateTime::now().date();
-            let answer = ai.complete(timestack_ai::DATES, &format!("Today is {today}.\n\n{text}"), 1500).await.map_err(said)?;
+            let answer = ai.complete(timestack_ai::DATES, &text, 1500).await.map_err(said)?;
             let found: Vec<Found> = timestack_ai::found_dates(&answer, today);
             serde_json::to_value(found).map_err(|e| e.to_string())
         }
@@ -552,7 +638,7 @@ mod tests {
         };
         s.put_account(&acct("work", "pixels@example.net")).unwrap();
         // Another of the person's own mailboxes, also in TimeStack: its email counts as someone else's here.
-        s.put_account(&acct("home", "lance@example.com")).unwrap();
+        s.put_account(&acct("home", "sam@example.com")).unwrap();
         let contact = |name: &str, address: &str| Contact { name: name.into(), address: address.into() };
         let msg = |id: &str, folder: &str, from: Contact, to: Contact, subject: &str, date: i64| Message {
             id: Id::from_string(id),
@@ -583,31 +669,34 @@ mod tests {
             protection: timestack_core::mail::Protection::Plain,
         };
         let me = contact("", "pixels@example.net");
-        let lance = contact("Lance", "lance@example.com");
+        let sam = contact("Sam", "sam@example.com");
         s.put_message(
-            &msg("1", "sent", me.clone(), lance.clone(), "Test letter", 1_000),
+            &msg("1", "sent", me.clone(), sam.clone(), "Test letter", 1_000),
             "",
             "Dear Sir, I request your help testing the feature.\n\nRegards,",
             None,
         )
         .unwrap();
         s.put_message(
-            &msg("2", "inbox", lance, me, "Re: Test letter", 2_000),
+            &msg("2", "inbox", sam, me, "Re: Test letter", 2_000),
             "",
             "Acknowledged.\n\nOn Fri, Nov 27, 2026 at 3:27 PM <pixels@example.net> wrote:\n\n> Dear Sir, I request your help testing the feature.",
             None,
         )
         .unwrap();
         let t = thread_text(&s, &Id::from_string("2"), &serde_json::json!({})).unwrap();
-        assert!(t.starts_with("The person: pixels@example.net.\n\nEarlier emails, oldest first, for context only:"), "{t}");
-        assert!(t.contains("[Written by the person, to Lance, ") && t.contains("Dear Sir, I request your help"), "{t}");
+        assert!(t.starts_with("Earlier emails, oldest first, for context only:"), "{t}");
+        assert!(!t.contains("pixels@example.net"), "the person's address is not sent: {t}");
+        // On the PC's clock with the weekday (the test machine's clock is UTC).
+        assert!(t.contains(", Thursday, 1970-01-01 00:00"), "{t}");
+        assert!(t.contains("[Written by the person, to Sam, ") && t.contains("Dear Sir, I request your help"), "{t}");
         assert!(
-            t.contains("=== The email to answer ===\nFrom: Lance <lance@example.com>, to the person, ")
+            t.contains("=== The email to answer ===\nFrom: Sam <sam@example.com>, to the person, ")
                 && t.contains("Subject: Re: Test letter\n\nAcknowledged.\n=== End ===\n"),
             "{t}"
         );
         assert_eq!(t.matches("Dear Sir").count(), 1, "the quote of the person's letter is left out: {t}");
-        // Opened from the person's own letter, the email to answer is still Lance's.
+        // Opened from the person's own letter, the email to answer is still Sam's.
         let from_letter = thread_text(&s, &Id::from_string("1"), &serde_json::json!({})).unwrap();
         assert_eq!(from_letter, t);
     }

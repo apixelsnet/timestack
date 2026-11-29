@@ -425,14 +425,14 @@ pub const OPENING: &str = "You suggest how the person could begin the email they
 /// The instructions for questions about one's plans.
 pub const ASK: &str = "You answer questions about the person's calendar and tasks, using only the list you are given (dates are YYYY-MM-DD, times are 24-hour). Answer in one to three plain sentences in US English. If the list does not answer the question, say so.";
 /// The instructions for the daily brief.
-pub const BRIEF: &str = "You write a short morning brief from the person's events, tasks and email needing a reply for today. At most four sentences in plain US English: what matters most, the busiest stretch, free time worth using, and replies due. No lists, no markdown.";
+pub const BRIEF: &str = "You write a short morning brief from the person's events and tasks for today. At most four sentences in plain US English: what matters most, the busiest stretch and free time worth using. Use only the list you are given. No lists, no markdown.";
 /// The instructions for finding dates in an email.
-pub const DATES: &str = r#"You find events and deadlines in an email. Answer only with JSON: {"items":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"kind":"event" or "due"}]}. Use only dates the email states; resolve relative dates against the date given. At most five items. If there are none, answer {"items":[]}."#;
+pub const DATES: &str = r#"You find events and deadlines in an email. Answer only with JSON: {"items":[{"title":"...","date":"YYYY-MM-DD","start":"HH:MM" or null,"end":"HH:MM" or null,"kind":"event" or "due"}]}. Use only dates the email states. Resolve relative dates such as tomorrow or next Friday against the day the email was sent, not against today: read them from the list of days given, where the first day is the day it was sent and "next Friday" is the first Friday after it. When no year is given, use the year the email was sent. At most five items. If there are none, answer {"items":[]}."#;
 
 /// The instructions for rewriting a passage the person selected.
 pub const REWRITE: &str = "You rewrite a passage of an email the person is writing, as they ask. Answer with only the new passage in plain US English, keeping its meaning, names, dates and facts. No preamble, no quotes, no markdown.";
 /// The instructions for short replies to pick from.
-pub const QUICK: &str = r#"You suggest short replies that the person could send back to one email: the one under "The email to answer". You write as the person. The earlier emails are context only. Emails marked "written by the person" are the person's own: the person asked or said those things, so a reply never answers them, agrees to them or offers to do what they ask. Reply only to what the email to answer says. When it asks nothing and only acknowledges, thanks or confirms, the replies are a thanks, a short closing and a light question, never a yes or no. Answer only with JSON: {"replies":["...","...","..."],"meeting":true or false}: three different replies of at most twelve words each in plain US English that fit what it says: a yes, a no and a question when it asks something; a thanks, a next step and a question when it only confirms or informs; and whether it asks the person to find a time to meet or talk. Do not invent facts or commitments beyond a simple yes or no."#;
+pub const QUICK: &str = r#"You suggest short replies that the person could send back to one email: the one under "The email to answer". You write as the person. The earlier emails are context only. Emails marked "written by the person" are the person's own: the person asked or said those things, so a reply never answers them, agrees to them or offers to do what they ask. Reply only to what the email to answer says. When the person is only copied, the email is for the people it was written to: the replies are short notes from someone copied (a thanks, a "noted", a question), never a decision, an answer or a promise to review, process, approve or check it for them. When it asks nothing and only acknowledges, thanks or confirms, the replies are a thanks, a short closing and a light question, never a yes or no. Answer only with JSON: {"replies":["...","...","..."],"meeting":true or false}: three different replies of at most twelve words each in plain US English that fit what it says: a yes, a no and a question when it asks something; a thanks, a next step and a question when it only confirms or informs; and whether it asks the person to find a time to meet or talk. Do not invent facts or commitments beyond a simple yes or no."#;
 /// The instructions for a reply that offers free times.
 pub const SLOTS: &str = "You draft a reply that offers meeting times, for the person to send back to the email under \"The email to answer\". You write as the person; emails marked \"written by the person\" are the person's own. Offer two or three of the times listed, on different days when you can, written as they are listed, preferring ones that suit what the email asks for. Never offer a time that is not listed, and do not mention the list. Write only the body: short, polite, plain US English, matching the thread's formality. No subject line, no signature.";
 /// The instructions for reading an event or task typed in plain words.
@@ -588,6 +588,74 @@ pub fn triage(answer: &str, count: usize) -> Vec<(usize, Need, String)> {
     }
     out.sort_by_key(|(i, need, _)| (*need, *i));
     out
+}
+
+/// How an email reached the person, for [`TRIAGE`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Addressed {
+    /// One of the person's addresses is in To.
+    To,
+    /// Only in Cc.
+    Copy,
+    /// In neither: a mailing list or Bcc.
+    Other,
+}
+
+/// What TimeStack knows of an email before the model reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Facts {
+    /// How it reached the person.
+    pub addressed: Addressed,
+    /// Sorted as a notification, newsletter or receipt.
+    pub automatic: bool,
+    /// Its text names the person.
+    pub named: bool,
+}
+
+/// A "reply" the facts rule out becomes "read", with the reason: an
+/// automatic message waits on no one, and an email the person is only
+/// copied on (or not addressed in) waits on its other readers unless it
+/// names the person. The model is not told these facts: measured with a
+/// small local model, telling it made its marks worse than checking after.
+#[must_use]
+pub fn settle(need: Need, why: String, facts: Facts) -> (Need, String) {
+    if need != Need::Reply {
+        return (need, why);
+    }
+    if facts.automatic {
+        return (Need::Read, "Automatic message; no one waits for a reply".to_owned());
+    }
+    match facts.addressed {
+        Addressed::To => (need, why),
+        _ if facts.named => (need, why),
+        Addressed::Copy => (Need::Read, "Copied to you; written to someone else".to_owned()),
+        Addressed::Other => (Need::Read, "Not written to you by name".to_owned()),
+    }
+}
+
+/// Whether `text` names the person: the first word of `name` (two letters
+/// or more) as a whole word, in any case.
+#[must_use]
+pub fn names_person(text: &str, name: &str) -> bool {
+    let Some(first) = name.split_whitespace().next().filter(|w| w.chars().count() >= 2) else { return false };
+    let first = first.to_lowercase();
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| w == first)
+}
+
+/// A name from an email address when none is set: `ana.silva@…` gives "Ana Silva".
+#[must_use]
+pub fn name_from_address(address: &str) -> String {
+    let local = address.split('@').next().unwrap_or_default();
+    local
+        .split(['.', '_', '-', '+'])
+        .filter(|w| w.chars().any(char::is_alphabetic))
+        .map(|w| {
+            let w: String = w.chars().filter(|c| c.is_alphabetic()).collect();
+            let mut c = w.chars();
+            c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c.flat_map(char::to_lowercase)).collect())
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The numbered sources `[n]` an answer names, from 0, each once, in the order named.
@@ -948,6 +1016,26 @@ Best,"
         );
         assert_eq!(cited("Sam sent it on Monday [2]. See also [1, 2] and [7] [x].", 3), vec![1, 0], "in order, once, in range");
         assert_eq!(without_marks("Sam sent it [2]. Then [1, 3] more [note]."), "Sam sent it. Then more [note].", "marks removed");
+    }
+
+    #[test]
+    fn replies_the_facts_rule_out_become_read() {
+        let to = Facts { addressed: Addressed::To, automatic: false, named: false };
+        let why = || "Asks about Friday".to_owned();
+        assert_eq!(settle(Need::Reply, why(), to), (Need::Reply, why()), "written to the person");
+        let cc = Facts { addressed: Addressed::Copy, ..to };
+        assert_eq!(settle(Need::Reply, why(), cc).0, Need::Read, "only copied");
+        assert_eq!(settle(Need::Reply, why(), Facts { named: true, ..cc }).0, Need::Reply, "copied but asked by name");
+        assert_eq!(settle(Need::Reply, why(), Facts { addressed: Addressed::Other, ..to }).0, Need::Read, "a list or Bcc");
+        let recap = Facts { automatic: true, named: true, ..to };
+        assert_eq!(settle(Need::Reply, why(), recap).0, Need::Read, "an automatic message waits on no one");
+        assert_eq!(settle(Need::Act, why(), recap), (Need::Act, why()), "only reply is checked");
+        assert!(names_person("Hi Ana, can you check?", "Ana Silva"), "first name, any case");
+        assert!(!names_person("Hello Sir John, I would like leave", "Ana Silva"), "someone else");
+        assert!(!names_person("Anabel asked", "Ana"), "a whole word only");
+        assert!(!names_person("A note", ""), "no name");
+        assert_eq!(name_from_address("ana.silva@example.com"), "Ana Silva");
+        assert_eq!(name_from_address("j_doe2@example.com"), "J Doe");
     }
 
     #[test]

@@ -12,11 +12,11 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use timestack_core::day::{Span, free_gaps};
-use timestack_core::mail::Message;
-use timestack_core::{Id, Item, ItemKind};
+use timestack_core::mail::{Contact, Message};
+use timestack_core::{Account, Id, Item, ItemKind};
 use timestack_store::{MailQuery, Store};
 
-use crate::ai::{allowed, client, said, settings, spaces_allowed_items, thread_text};
+use crate::ai::{allowed, automatic, client, local_time, said, settings, spaces_allowed_items, thread_text};
 use crate::app::AppState;
 
 /// What a request needs besides its text, to check the answer against.
@@ -25,6 +25,8 @@ pub enum Ctx {
     None,
     /// Numbered emails, in the order sent.
     Mail(Vec<Message>),
+    /// Numbered unread emails and what TimeStack knows of each, for What needs me.
+    Triage(Vec<Message>, Vec<timestack_ai::Facts>),
     /// Numbered tasks, their lengths and today's free time.
     Plan(Vec<Item>, Vec<u16>, Vec<Span>),
 }
@@ -73,6 +75,40 @@ fn day_name(d: Date) -> String {
 /// The first `n` characters of a text.
 fn clip(text: &str, n: usize) -> String {
     text.chars().take(n).collect()
+}
+
+/// The person's name for a mailbox: Settings › Mail › Your name, else one made from the address.
+fn person_name(st: &Value, account: &Account) -> String {
+    st.get("senderNames")
+        .and_then(|n| n.get(account.id.as_str()))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map_or_else(|| timestack_ai::name_from_address(&account.user), str::to_owned)
+}
+
+/// For What needs me: the facts the model's answer is checked against
+/// (`timestack_ai::settle`). None of them is sent.
+fn triage_facts(s: &Store, st: &Value, accounts: &[Account], m: &Message) -> Result<timestack_ai::Facts, String> {
+    use timestack_ai::Addressed;
+    let account = accounts.iter().find(|a| a.id == m.account);
+    let mine = |c: &&Contact| account.is_some_and(|a| a.sends_from(&c.address));
+    let addressed = if m.to.iter().any(|c| mine(&c)) {
+        Addressed::To
+    } else if m.cc.iter().any(|c| mine(&c)) {
+        Addressed::Copy
+    } else {
+        Addressed::Other
+    };
+    let automatic = automatic(m);
+    let name = account.map(|a| person_name(st, a)).unwrap_or_default();
+    // Copied or not addressed: does the email ask for the person by name?
+    let named = addressed != Addressed::To
+        && (timestack_ai::names_person(&m.subject, &name)
+            || s.message_body(&m.id)
+                .map_err(err)?
+                .is_some_and(|(_, text)| timestack_ai::names_person(&clip(&text, 3000), &name)));
+    Ok(timestack_ai::Facts { addressed, automatic, named })
 }
 
 /// The space an item counts toward: its own, or its calendar's.
@@ -138,7 +174,7 @@ fn numbered(s: &Store, mail: &[Message], each: usize) -> Result<String, String> 
     let mut out = String::new();
     for (i, m) in mail.iter().enumerate() {
         let body = s.message_body(&m.id).map_err(err)?.map(|(_, text)| text).filter(|t| !t.trim().is_empty());
-        let when = jiff::Timestamp::from_millisecond(m.date).map(|d| d.to_string()).unwrap_or_default();
+        let when = local_time(m.date);
         out.push_str(&format!(
             "[{}] From: {} <{}>\nDate: {when}\nSubject: {}\n{}\n\n",
             i + 1,
@@ -195,7 +231,14 @@ fn free_times(s: &Store) -> Result<Vec<(Date, Span)>, String> {
 pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) -> Result<(String, Ctx), String> {
     let (today, minute) = now();
     match kind {
-        "quick" => Ok((thread_text(s, id.ok_or("Pick an email first.")?, st)?, Ctx::None)),
+        "quick" => {
+            let id = id.ok_or("Pick an email first.")?;
+            // No one reads a reply to a notification, newsletter or receipt.
+            if s.message(id).map_err(err)?.is_some_and(|m| automatic(&m)) {
+                return Err("This is an automatic message, so there are no reply ideas.".to_owned());
+            }
+            Ok((thread_text(s, id, st)?, Ctx::None))
+        }
         "slots" => {
             let thread = thread_text(s, id.ok_or("Pick an email first.")?, st)?;
             let free = free_times(s)?;
@@ -219,7 +262,13 @@ pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) ->
             if mail.is_empty() {
                 return Err("No unread email in your inbox.".to_owned());
             }
+            // The model gets only the sender, subject and start of the text: measured
+            // with a small local model, more lines (who it was sent to, automatic or
+            // not) made its marks worse. What it cannot see is checked after it
+            // answers, from facts that stay on this PC (`triage_facts`).
+            let all = s.accounts().map_err(err)?;
             let mut out = String::new();
+            let mut facts = Vec::with_capacity(mail.len());
             for (i, m) in mail.iter().enumerate() {
                 out.push_str(&format!(
                     "{}. From: {} <{}>\nSubject: {}\nText: {}\n\n",
@@ -229,8 +278,9 @@ pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) ->
                     m.subject,
                     clip(m.snippet.trim(), 240)
                 ));
+                facts.push(triage_facts(s, st, &all, m)?);
             }
-            Ok((out, Ctx::Mail(mail)))
+            Ok((out, Ctx::Triage(mail, facts)))
         }
         "askmail" => {
             let question = note.trim();
@@ -418,12 +468,19 @@ pub async fn run(app: &AppHandle, kind: &str, id: Option<&Id>, note: &str) -> Re
                 timestack_ai::quick_event(&answer, today).ok_or("The model could not read a day from that. Try other words.")?;
             serde_json::to_value(event).map_err(err)
         }
-        ("triage", Ctx::Mail(mail)) => {
+        ("triage", Ctx::Triage(mail, facts)) => {
             let answer = ai.complete(timestack_ai::TRIAGE, &text, 2_000).await.map_err(said)?;
-            let marks = timestack_ai::triage(&answer, mail.len());
+            let mut marks: Vec<_> = timestack_ai::triage(&answer, mail.len())
+                .into_iter()
+                .map(|(i, need, why)| {
+                    let (need, why) = timestack_ai::settle(need, why, facts[i]);
+                    (i, need, why)
+                })
+                .collect();
             if marks.is_empty() {
                 return Err("The model's answer could not be read. Try again.".to_owned());
             }
+            marks.sort_by_key(|(i, need, _)| (*need, *i));
             Ok(json!(
                 marks.into_iter().map(|(i, need, why)| json!({ "id": mail[i].id, "need": need, "why": why })).collect::<Vec<_>>()
             ))
@@ -466,5 +523,85 @@ mod tests {
         assert_eq!(terms("Design review with ana@example.com"), vec!["design", "review", "ana@example.com"], "addresses kept");
         assert_eq!(day_name(jiff::civil::date(2026, 12, 3)), "Thursday, December 3", "day names");
         assert_eq!(clip("Café au lait", 4), "Café", "characters, not bytes");
+    }
+
+    #[test]
+    fn what_needs_me_knows_who_an_email_was_sent_to() {
+        use timestack_ai::{Addressed, Facts, Need, settle};
+        use timestack_core::mail::Stack;
+        let mut s = Store::open_in_memory().unwrap();
+        let account = Account {
+            id: Id::from_string("work"),
+            kind: timestack_core::AccountKind::Imap,
+            name: "Work".into(),
+            url: String::new(),
+            user: "ana.silva@example.net".into(),
+            space: None,
+            synced: 0,
+            error: None,
+            mail: true,
+            smtp: String::new(),
+            login: String::new(),
+            aliases: Vec::new(),
+        };
+        s.put_account(&account).unwrap();
+        let who = |name: &str, address: &str| Contact { name: name.into(), address: address.into() };
+        let (me, boss, peer) =
+            (who("", "ana.silva@example.net"), who("John Reyes", "john@example.net"), who("Kim", "kim@example.net"));
+        let msg = |id: &str, to: Vec<Contact>, cc: Vec<Contact>, stack: Stack, subject: &str| Message {
+            id: Id::from_string(id),
+            account: Id::from_string("work"),
+            folder: "inbox".into(),
+            remote: format!("inbox\n{id}"),
+            thread: id.into(),
+            message_id: format!("{id}@example.net"),
+            from: peer.clone(),
+            to,
+            cc,
+            subject: subject.into(),
+            snippet: String::new(),
+            date: 1_000,
+            unread: true,
+            starred: false,
+            pinned: false,
+            muted: false,
+            stack,
+            snoozed: None,
+            tasked: false,
+            attachments: vec![],
+            unsubscribe: None,
+            images: false,
+            suggestion: None,
+            needs_reply: false,
+            in_reply_to: String::new(),
+            protection: timestack_core::mail::Protection::Plain,
+        };
+        let cases = [
+            (msg("1", vec![me.clone()], vec![], Stack::People, "Lunch?"), "Free on Friday?"),
+            (
+                msg("2", vec![boss.clone()], vec![me.clone()], Stack::People, "Leave request"),
+                "Hello Sir John, I would like to take leave.",
+            ),
+            (msg("3", vec![boss.clone()], vec![me.clone()], Stack::People, "Handover"), "John, Ana: could you check the list?"),
+            (msg("4", vec![boss.clone()], vec![me.clone()], Stack::Updates, "Your meeting recap"), "Attendees: John, Ana."),
+            (msg("5", vec![boss], vec![], Stack::People, "Team news"), "Hi all."),
+        ];
+        let st = json!({});
+        let mut got = Vec::new();
+        for (m, text) in &cases {
+            s.put_message(m, "", text, None).unwrap();
+            got.push(triage_facts(&s, &st, std::slice::from_ref(&account), m).unwrap());
+        }
+        let fact = |addressed, automatic, named| Facts { addressed, automatic, named };
+        assert_eq!(got[0], fact(Addressed::To, false, false), "written to the person");
+        assert_eq!(got[1], fact(Addressed::Copy, false, false), "copied");
+        assert_eq!(got[2], fact(Addressed::Copy, false, true), "copied and asked by name");
+        assert_eq!(got[3], fact(Addressed::Copy, true, true), "a recap");
+        assert_eq!(got[4].addressed, Addressed::Other, "a list or Bcc");
+        let reply = |i: usize| settle(Need::Reply, "Asks something".into(), got[i]).0;
+        assert_eq!(
+            [reply(0), reply(1), reply(2), reply(3), reply(4)],
+            [Need::Reply, Need::Read, Need::Reply, Need::Read, Need::Read]
+        );
     }
 }
