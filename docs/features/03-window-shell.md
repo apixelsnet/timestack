@@ -26,3 +26,10 @@ Code: `crates/timestack/src/commands.rs` (22 commands), `tauri.conf.json`, `capa
 
 Verified: `npm run check` (0 errors, 0 warnings) and build; in Chromium at 1440 x 900 with sample data: Today, Calendar, Settings › Spaces, quick add, command palette, event editor, dark theme. In the release exe on this PC: the window opened on Today in Windows' dark theme from the real database.
 Not verified: cold open time (target 500 ms); Keep the window ready; When you close the window: Quit.
+
+## Result (2026-11-29) — commands off the window's thread
+Code: `off_ui`, `with_state`, `on_ui` in `crates/timestack/src/commands.rs`.
+- Tauri runs a command without `async` on the window's thread, and the window stops drawing until it returns. Every command that works on the database, on mail, contacts, keys or backups now runs on a thread of its own, so a slow query or a large email no longer freezes the window. Opening a file or showing it in its folder still runs on the window's thread (`on_ui`). Commands that call the shell, the jump list or the global shortcut (`ready`, `open_link`, `open_url`, `open_data_folder`, `test_reminder`, `save_settings`, `reset_settings`, `export_settings`, `import_settings`) stay as they were.
+
+Verified: the real exe on a large mailbox (see docs/features/16, 2026-11-29): Windows reports the window responding through every mail call; `e2e:app` on the release exe (54 pass, among them the .ics and settings exports shown in their folder and the AI summary of an email); the remote build (clippy on Linux and Windows).
+Not verified: a panic in a command still ends the program (release builds stop on a panic), as before.
