@@ -43,7 +43,9 @@ test('a long inbox loads 50 emails at a time, keeps them through a reload, and s
   // Scrolling to the end loads the next page.
   await app.locator('.mlist').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await expect(rows).toHaveCount(100);
-  await more.click();
+  // Clicked where it is, without scrolling to it: scrolling would bring the end of the list
+  // into view and load a page of its own.
+  await more.dispatchEvent('click');
   await expect(rows).toHaveCount(150);
   // A star reloads the list: the pages scrolled to stay.
   await app.locator('.mlist .mrow').nth(3).locator('.mpick').check();
@@ -58,7 +60,11 @@ test('a long inbox loads 50 emails at a time, keeps them through a reload, and s
   await starred.click();
   await expect(rows).toHaveCount(50);
   // Every inbox email comes in the end, once.
-  for (let i = 0; i < 4 && (await more.count()); i++) await more.click();
+  for (let i = 0; i < 6 && (await more.count()); i++) {
+    const shown = await rows.count();
+    await more.dispatchEvent('click');
+    await expect(rows).not.toHaveCount(shown);
+  }
   await expect(more).toHaveCount(0);
   const texts = await app.locator('.mlist .msg .subj').allTextContents();
   expect(new Set(texts.filter((t) => t.startsWith('Report '))).size).toBe(200);
