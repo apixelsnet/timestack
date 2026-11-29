@@ -64,7 +64,8 @@ export interface Message {
   /** OpenPGP (docs/features/43-encrypted-email.md). */
   protection?: 'plain' | 'signed' | 'encrypted';
 }
-export interface MailQuery { folder: string; accounts: string[]; unread: boolean; starred: boolean; files: boolean; query: string; offset: number }
+/** A page of a mail list: `limit` emails (at most 200; 200 when left out) from `offset`. */
+export interface MailQuery { folder: string; accounts: string[]; unread: boolean; starred: boolean; files: boolean; query: string; offset: number; limit?: number }
 export interface MailBody { html: string; text: string; thread: Message[]; secure?: Opened | null }
 /** A signature's result. */
 export type SigState = { state: 'none' } | { state: 'verified'; fingerprint: string } | { state: 'unknown' } | { state: 'bad' };

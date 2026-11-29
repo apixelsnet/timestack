@@ -172,3 +172,11 @@ Code: the token blocks and the `*` rule at the top of `ui/src/styles/app.css`, `
 - **Black background** (Settings › Appearance, a switch, off by default; hidden while Light is chosen) sets `data-black` on `<html>`. While the dark theme shows (Dark, or the Windows setting with Windows dark) it replaces `--bg`, `--surface` and `--raised` with `#000000`, `--sunken` with `#1A1A1A`, `--line` with `#262626`, `--line-strong` with `#3A3A3A` and `--hatch` with 8 % white. Cards, menus and dialogs are told apart by their 1 px lines, as shadows do not show on black. Text, accent and space colors are the dark theme's. Light ignores it.
 
 Verified: in Chromium on the sample (1280 × 800) with the system in dark: Light gives `color-scheme: light` and light thin scroll bars on Settings; Dark with Black background gives `#000000` panes on Settings › Appearance and Mail (list, reading pane, email text); the Windows setting with the switch on is black, Light with it on stays light. `npm run check`, `npm run build`. Not verified: the exe in WebView2 on this PC, e2e.
+
+## Result (2026-11-29) — Settings › Accounts groups
+Code: the `accounts` section of `ui/src/views/Settings.svelte`; `.acct-row .acct-ic` and `.sgroup > .stbl` in `ui/src/styles/app.css`.
+- Settings › Accounts has headed groups: **Sync** (Status with Sync now, Add an account), **Connected accounts** (one row per account), Import tasks, Copies in other calendars, and **Calendars and spaces** (the table). Each account row starts with a 32 px square, 4 px corners, in its space's color (the surface's sunken color for every space) with a 16 px icon: `mail` for a mailbox, `globe` for a calendar link, `cal` for other calendars. The row's second line says the space ("Work space", or "Every space") and when it last synced.
+- Mail lists end with a centered **Show more** ghost button while more emails are there.
+
+Verified: e2e on the sample (`ui/e2e/mail-pages.spec.ts`: the five group headings in order, an icon on each account row, Add account under Sync and not among the accounts; Show more at the end of a long list); `npm run check`.
+Not verified: screenshots in light, dark and black.

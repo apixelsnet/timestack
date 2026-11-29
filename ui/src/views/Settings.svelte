@@ -426,13 +426,19 @@
     <SpaceEditor />
   {:else if app.section === 'accounts'}
     <h2>Accounts</h2><p class="sintro">Your connected accounts, and the space each calendar belongs to. Calendars sync every 2 minutes; calendar links every hour.</p>
-    <div class="sgroup">
+    <div class="sgroup"><h3>Sync</h3>
       {#if app.accounts.length}<div class="srow"><div class="tx"><b>Status</b><span>{acctSummary}</span></div><div class="ctl"><Status tone={acctTone[0]} label={acctTone[1]} busy={syncing} live /><button type="button" class="btn" disabled={syncing} onclick={syncAll}>Sync now</button></div></div>{/if}
       <div class="srow"><div class="tx"><b>Add an account</b><span>Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any CalDAV server, a calendar link, or a calendar file.</span></div><div class="ctl"><button type="button" class="btn primary" onclick={() => (app.dialog = { kind: 'account' })}>Add account</button></div></div>
+    </div>
+    <div class="sgroup" role="list" aria-labelledby="acct-list-h"><h3 id="acct-list-h">Connected accounts</h3>
       {#each app.accounts as a (a.id)}
         {@const [tone, word] = accountTone(a, syncing)}
-        <div class="srow acct-row" class:bad={tone === 'bad'}><div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
+        <div class="srow acct-row" role="listitem" class:bad={tone === 'bad'}>
+          <span class="acct-ic {a.space ? 'sp-' + a.space : ''}" title={a.space ? spaceName(a.space) : 'Every space'}><Icon name={a.mail ? 'mail' : a.kind === 'ics' ? 'globe' : 'cal'} size={16} /></span>
+          <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
           <div class="ctl"><Status {tone} label={word} busy={syncing} />{#if a.kind === 'imap'}<button type="button" class="btn" onclick={() => (app.dialog = { kind: 'addresses', account: a })}>Addresses</button>{/if}<button type="button" class="btn ghost" onclick={() => removeAccount(a.id, a.name)}>Remove</button></div></div>
+      {:else}
+        <div class="notyet" role="listitem"><Icon name="info" size={14} /><span>No account yet. Add one above to bring in your calendars and mail.</span></div>
       {/each}
     </div>
     <div class="sgroup"><h3>Import tasks</h3>
@@ -456,10 +462,11 @@
           <button class="btn" disabled={copyBusy} onclick={startCopy}>{copyBusy ? 'Starting…' : 'Start'}</button></div></div>
       {:else}<div class="notyet"><Icon name="info" size={14} /><span>Add a Google, Microsoft or CalDAV account to keep copies there.</span></div>{/if}
     </div>
+    <div class="sgroup"><h3>Calendars and spaces</h3>
     <table class="stbl"><thead><tr><th>Calendar</th><th>Account</th><th>Space</th></tr></thead><tbody>
       {#each app.calendars as c (c.id)}<tr><td><span class="dot {c.space ? 'sp-' + c.space : ''}" style={c.color && !c.space ? `--c:${c.color}` : ''}></span> {c.name}</td><td>{c.source === 'local' ? 'TimeStack' : c.account}<small>{c.source === 'local' ? 'on this PC' : c.source === 'ics' ? 'link, read-only' : c.source}</small></td>
         <td>{#if c.source === 'local'}<span style="color:var(--muted);font-size:12.5px">Each event keeps the space it was added in</span>{:else}<select class="ssel" aria-label="Space for {c.name}" value={c.space ?? ''} onchange={(e) => { c.space = (e.target as HTMLSelectElement).value || null; backend.saveCalendar($state.snapshot(c)).catch(fail); }}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>{/if}</td></tr>{/each}
-    </tbody></table>
+    </tbody></table></div>
   {:else if app.section === 'calset'}
     <h2>Calendar</h2><p class="sintro">How the calendar is laid out.</p>
     <div class="sgroup">

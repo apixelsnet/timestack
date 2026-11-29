@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceMailIds, spaceName, loadMail, openMail, openDraft, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
@@ -219,6 +219,24 @@
   const unreadKey = $derived(app.mail.folder === 'inbox' ? app.mail.list.filter((m) => m.unread).map((m) => m.id).sort().join() : '');
   const needCount = $derived(app.mail.list.filter((m) => marks[m.id]?.need === 'reply' || marks[m.id]?.need === 'act').length);
   const shown = $derived(needsOnly ? app.mail.list.filter((m) => marks[m.id]?.need === 'reply' || marks[m.id]?.need === 'act') : app.mail.list);
+  // The list comes a page at a time (docs/features/14-mail-accounts-and-reading.md): the next
+  // page loads as the end of the list comes near. The observer is made again for each page
+  // (reading the list makes this attachment run again), and reports once the rows are laid
+  // out: a page that fills the view stops there; one that does not loads the next.
+  function nearEnd(node: HTMLElement) {
+    void app.mail.list.length;
+    const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) void loadMoreMail(); }, { rootMargin: '0px 0px 600px 0px' });
+    seen.observe(node);
+    return () => seen.disconnect();
+  }
+  // What needs me reads the newest unread email from the database, not the page showing: pages
+  // load until every email it marked is listed, so the count and the filter see them all.
+  // At most 1000 rows, so a mark on an email since moved away never loads the whole inbox.
+  $effect(() => {
+    if (app.mail.folder !== 'inbox' || !app.mail.more || app.mail.list.length >= 1000) return;
+    const listed = new Set(app.mail.list.map((m) => m.id));
+    if (Object.entries(marks).some(([id, x]) => (x.need === 'reply' || x.need === 'act') && !listed.has(id))) untrack(() => void loadMoreMail());
+  });
   // Selecting emails (docs/features/16-mail-organizing.md): a check box over each avatar; the bar acts on every one picked.
   let picked = $state<string[]>([]);
   let lastPick = '';
@@ -459,6 +477,7 @@
               </span></span></button>
           </div>
         {:else}{#if !(asked && asked.q === app.mail.q.trim())}<p class="empty">{!spaceMailIds().length ? `No mailbox belongs to ${spaceName(app.space)}.` : app.mail.q.trim() ?'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/if}{/each}
+        {#if app.mail.more}<div class="more" {@attach nearEnd}><button class="btn sm ghost" onclick={() => void loadMoreMail()}>Show more</button></div>{/if}
       {/if}
       </div>{/key}
     </div>

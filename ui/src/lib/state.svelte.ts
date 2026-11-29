@@ -3,7 +3,7 @@
 // Feature doc: docs/features/03-window-shell.md
 import { tick as settled } from 'svelte';
 import { backend } from './backend';
-import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type Message, type OutboxItem, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailQuery, type Message, type OutboxItem, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -78,7 +78,7 @@ class AppState {
   dayClosed = $state('');
   /** The companion is celebrating something that just happened. */
   cheering = $state(false);
-  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[] });
+  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false });
   /** The email being written; `draftId` once it is kept in Drafts (docs/features/15-mail-writing.md). */
   compose = $state<(DraftIn & { title: string; reply?: boolean; draftId?: string }) | null>(null);
   /** Contacts, read when first needed (docs/features/38-contacts.md). */
@@ -564,26 +564,90 @@ export const mailAccounts = () => app.accounts.filter((a) => a.mail);
 /** Mail accounts in the space that is showing. */
 export const spaceMailIds = () => mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space).map((a) => a.id);
 
-/** Counts mail loads, so a slower, older load never replaces what a newer one showed. */
-let mailLoads = 0;
-export async function loadMail() {
+/** Emails a list shows at first, and adds each time it is scrolled to its end. */
+export const MAIL_PAGE = 50;
+/** The most emails the backend sends in one page. */
+const MAIL_PAGE_MAX = 200;
+/** Which list is showing; another one (space, folder, chips, search) starts again from one page. */
+const mailKey = () => `${app.space}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`;
+let shownKey = '';
+/** Emails asked for in the list showing: a reload (a sync, a star) keeps the pages scrolled to. */
+let wanted = MAIL_PAGE;
+/** Counts list loads, so a page asked for before a reload is not added to the reloaded list. */
+let mailGen = 0;
+const listQuery = (accounts: string[]): Omit<MailQuery, 'offset' | 'limit'> => ({
+  folder: app.mail.folder === 'followups' ? 'sent' : app.mail.folder, accounts, unread: app.mail.chips.includes('unread'),
+  starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), query: app.mail.q,
+});
+const planOnly = (list: Message[]) => (app.mail.chips.includes('plan') ? list.filter((m) => m.suggestion) : list);
+
+/** Reads `count` emails of a list from `offset`, in pages the backend allows. */
+async function mailRows(q: Omit<MailQuery, 'offset' | 'limit'>, offset: number, count: number) {
+  const out: Message[] = [];
+  while (out.length < count) {
+    const limit = Math.min(MAIL_PAGE_MAX, count - out.length);
+    const page = await backend.mailList({ ...q, offset: offset + out.length, limit });
+    out.push(...page);
+    if (page.length < limit) break;
+  }
+  return out;
+}
+
+let mailRunning: Promise<void> | null = null;
+let mailQueued: Promise<void> | null = null;
+/**
+ * Loads the mail list, the counts and the outbox. One load runs at a time: calls made
+ * while one runs (a sync, a star, spaces switched quickly) share a single load after it,
+ * which reads what the window shows by then, so loads never pile up behind each other.
+ */
+export function loadMail(): Promise<void> {
+  if (!mailRunning) {
+    mailRunning = loadMailNow().finally(() => { mailRunning = null; });
+    return mailRunning;
+  }
+  mailQueued ??= mailRunning.catch(() => {}).then(() => { mailQueued = null; return loadMail(); });
+  return mailQueued;
+}
+
+async function loadMailNow() {
   void loadFollowUps();
-  const load = ++mailLoads;
+  const gen = ++mailGen;
+  const key = mailKey();
+  if (key !== shownKey) { shownKey = key; wanted = MAIL_PAGE; }
   const accounts = spaceMailIds();
   // An empty account list means every account to the backend, so a space with no mailbox of its own shows no mail here.
-  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; return; }
+  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; app.mail.more = false; return; }
+  const count = wanted;
   const [list, counts, inbox, outbox] = await Promise.all([
-    backend.mailList({ folder: app.mail.folder === 'followups' ? 'sent' : app.mail.folder, accounts, unread: app.mail.chips.includes('unread'), starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), query: app.mail.q, offset: 0 }),
+    mailRows(listQuery(accounts), 0, count),
     backend.mailCounts(accounts),
-    backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, query: '', offset: 0 }),
+    backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, query: '', offset: 0, limit: MAIL_PAGE }),
     backend.mailOutbox().catch(() => [] as OutboxItem[]),
   ]);
-  // A load started after this one (by a sync, or by a star or move just made) has newer mail.
-  if (load !== mailLoads) return;
+  // The window moved to another list meanwhile: the load queued behind this one reads it.
+  if (gen !== mailGen || key !== mailKey()) return;
   app.mail.outbox = outbox.filter((o) => accounts.includes(o.account));
-  app.mail.list = app.mail.chips.includes('plan') ? list.filter((m) => m.suggestion) : list;
+  app.mail.list = planOnly(list);
+  app.mail.more = list.length >= count;
   app.mail.counts = counts;
   app.mail.needs = inbox.filter((m) => !m.muted && (m.needsReply || (m.suggestion && !m.tasked))).slice(0, 3);
+}
+
+let loadingMore = false;
+/** Adds the next page to the list showing, as it is scrolled to its end. */
+export async function loadMoreMail() {
+  if (!app.mail.more || loadingMore || mailRunning) return;
+  loadingMore = true;
+  const gen = mailGen, key = mailKey(), offset = wanted;
+  try {
+    const rows = await mailRows(listQuery(spaceMailIds()), offset, MAIL_PAGE);
+    if (gen !== mailGen || key !== mailKey()) return;
+    wanted = offset + MAIL_PAGE;
+    // Mail that came in meanwhile moves the rest down a row or more: those already listed stay once.
+    const have = new Set(app.mail.list.map((m) => m.id));
+    app.mail.list = [...app.mail.list, ...planOnly(rows).filter((m) => !have.has(m.id))];
+    app.mail.more = rows.length >= MAIL_PAGE;
+  } catch (e) { fail(e); } finally { loadingMore = false; }
 }
 
 /** Opens Sent, where emails still waiting to send are listed first. */

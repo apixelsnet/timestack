@@ -189,6 +189,8 @@ button{cursor:pointer}
 .acct-h{display:flex; justify-content:space-between; padding:2px 8px; font-size:12px; color:var(--muted); font-weight:600}
 .acct-h span:last-child{font-weight:500; color:var(--faint)}
 .acct{margin-bottom:8px}
+.acct-row .acct-ic{flex:none; width:32px; height:32px; border-radius:var(--r-sm); display:grid; place-items:center; background:var(--c,var(--sunken)); color:var(--onc,var(--muted))}
+.sgroup > .stbl{margin:0}
 .cal{display:flex; align-items:center; gap:8px; padding:4px 8px; border-radius:4px; font-size:13px; position:relative; cursor:pointer}
 .cal:hover{background:var(--sunken)}
 .cal input{position:absolute; opacity:0; pointer-events:none}
@@ -948,6 +950,7 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .mrow:hover .mpick,.mpick:focus-visible,.mrow.picking .mpick{opacity:1}
 .mrow:hover .msg .av,.mrow.picking .msg .av,.mpick:focus-visible + .msg .av{visibility:hidden}
 .mrow.picked .msg{background:var(--sunken)}
+.mlist .more{display:flex; justify-content:center; padding:8px 0 12px}
 .bulk{display:flex; align-items:center; gap:4px; min-height:32px}
 .bulk .mpick-all{width:18px; height:18px; margin:0 6px 0 2px; accent-color:var(--accent)}
 .bulk-n{font-size:13px; font-weight:600}

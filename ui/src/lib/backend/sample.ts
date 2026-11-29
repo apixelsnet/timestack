@@ -346,7 +346,8 @@ export function sampleBackend(): Backend {
         if (shadowed(m)) return false;
         const hay = `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase();
         return words.every((w) => hay.includes(w));
-      }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date);
+      }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date)
+        .slice(q.offset, q.offset + Math.min(Math.max(q.limit ?? 200, 1), 200));
     },
     mailCounts: async (accounts) => {
       const out: Record<string, number> = {}, now = Date.now();
