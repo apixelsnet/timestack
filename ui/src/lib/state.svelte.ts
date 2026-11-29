@@ -749,6 +749,12 @@ export function newMail(init: Partial<DraftIn & { title: string; reply?: boolean
   app.compose = { account, from: '', to: '', cc: '', subject: '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', followUp: app.settings.followUpDays || null, sign: signable, encrypt: false, ...init, html, reply };
 }
 
+/** Whether an email's remote images show: images are not blocked, were shown for it, or its sender is trusted. */
+export const imagesShown = (m: Message) =>
+  !app.settings.blockImages || app.mail.images.includes(m.id) || (app.settings.imagesFrom ?? []).includes(m.from.address.toLowerCase());
+/** Whether HTML loads anything from the internet: an image, a background or a style's `url(…)`. */
+export const hasRemote = (html: string) => /\b(src|background)\s*=\s*["']?\s*https?:|url\(\s*["']?\s*https?:/i.test(html);
+
 const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /**
  * The email a reply quotes, for the composer in the window itself (not a sandboxed frame): its HTML, cleaned when
@@ -757,7 +763,7 @@ const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 function quotedBody(m: Message, body: MailBody | null): string {
   if (body?.html) {
     const doc = new DOMParser().parseFromString(body.html, 'text/html');
-    if (app.settings.blockImages && !app.mail.images.includes(m.id)) {
+    if (!imagesShown(m)) {
       doc.querySelectorAll('img').forEach((i) => { if (!/^(data|cid):/i.test(i.getAttribute('src') ?? '')) i.remove(); });
       doc.querySelectorAll('[style]').forEach((e) => e.setAttribute('style', (e.getAttribute('style') ?? '').replace(/url\([^)]*\)/gi, 'none')));
     }

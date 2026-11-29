@@ -4,7 +4,11 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Added
+- **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. The senders you trust are listed under Settings › Mail › Block remote images, each with **Remove**.
+
 ### Fixed
+- In a conversation, every email whose images are blocked now says so above its own text, with its own **Show images**. Before, only the email you opened did, so an earlier email (or a second copy) showed its images as broken pictures with no way to show them.
 - **TimeStack no longer stops responding in Mail.** Switching spaces, choosing a chip such as Starred, or a sync made the mail list and the unread counts read every email of the folder once per email: minutes in a large mailbox, while the window showed "Not Responding". They now read only indexes and take milliseconds.
 - Large emails no longer slow every list: the first start after updating rearranges the mail table once (the bodies and attachments now come last), then compacts the database. Nothing is removed, and search keeps working.
 - The window keeps drawing while TimeStack works on the database or on mail: those commands now run off the window's thread.
