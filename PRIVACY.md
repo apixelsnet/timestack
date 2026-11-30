@@ -6,7 +6,7 @@ TimeStack connects only to the servers of accounts you add:
 
 - **CalDAV accounts** (iCloud, Fastmail, Nextcloud, others): the server address you entered, with your user name and app password, every 2 minutes and when you change an event there.
 - **Calendar links**: the link you subscribed to, every hour.
-- **Mailboxes (IMAP)**: the incoming and outgoing servers you entered, with your address and password: every 2 minutes, through a waiting connection for new mail, and when you send or change an email. Messages from the offline period are kept in the database.
+- **Mailboxes (IMAP)**: the incoming and outgoing servers you entered, with your address and password: every 2 minutes, through a waiting connection for new mail, and when you send or change an email. Messages are kept in the database. Syncs read at most the last 90 days. Older ones are downloaded only for the mailboxes you choose in Settings › Storage. To show what that costs, TimeStack asks your mail servers which emails they have when you choose a longer Offline mail period or Download older email (Gmail too, for mailboxes signed in with Google).
 - **Google accounts**: `accounts.google.com` and `oauth2.googleapis.com` to sign in and renew access, `www.googleapis.com` (Calendar API) and `gmail.googleapis.com` (Gmail API) every 2 minutes and when you change an event or an email, send, or set automatic replies.
 - **Microsoft accounts**: `login.microsoftonline.com` to sign in and renew access, and `graph.microsoft.com` (calendars and mail) every 2 minutes and when you change an event or an email, send, or set automatic replies.
 - **Copies in other calendars** (live sync, busy holds): the account you pick, after every sync, with the copied events (busy holds send only the times and "Busy").

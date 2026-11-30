@@ -92,3 +92,7 @@ Verified: Rust tests `a_move_says_where_the_email_went_or_that_it_was_not_there`
 Not verified: real accounts; a sync during a move in the running app (its parts have Rust tests); rules that act on an email after moving it; Gmail's All Mail over IMAP; the Gmail label changes; servers without MOVE in the running app (Rust test only).
 
 The owner tried 1.1.0-beta.8 on real accounts and reported that all three checks asked for work: Mark all as read in Newsletters, using the app while it runs, and its Undo. Why unread once went to 0 is still not known.
+
+## Result (2026-11-30) — Undo of Archive on a real mailbox
+Verified: in the published 1.1.0-beta.9 (the same SHA-256 as the released file), on the owner's Gmail mailbox over IMAP, one test email was archived from the selection bar, which moves it to All Mail. Undo put it back in the inbox list. It was still there after a Refresh in which the mailbox synced.
+Not verified: Undo of Delete or Spam on a real mailbox; Outlook; the email in Gmail's own window.

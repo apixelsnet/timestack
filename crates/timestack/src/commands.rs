@@ -913,6 +913,30 @@ pub async fn mail_free_space(app: tauri::AppHandle) -> Res<usize> {
     off_ui(app, crate::mail::free_space).await
 }
 
+/// What downloading the older email of an offline period would take, for each mailbox.
+#[tauri::command]
+pub async fn mail_older_count(app: tauri::AppHandle, period: String) -> Res<Vec<crate::older::Cost>> {
+    crate::older::costs(&app, &period).await
+}
+
+/// Starts downloading the older email of these mailboxes, for the offline period saved now.
+#[tauri::command]
+pub async fn mail_older_start(app: tauri::AppHandle, accounts: Vec<Id>, period: String) -> Res<()> {
+    off_ui(app, move |app| crate::older::start(app, &accounts, &period)).await
+}
+
+/// Stops downloading a mailbox's older email; what is here stays.
+#[tauri::command]
+pub async fn mail_older_stop(app: tauri::AppHandle, account: Id) -> Res<()> {
+    off_ui(app, move |app| crate::older::stop(app, &account)).await
+}
+
+/// How far the downloads of older email are.
+#[tauri::command]
+pub async fn mail_older_status(app: tauri::AppHandle) -> Res<Vec<crate::older::Status>> {
+    off_ui(app, crate::older::status).await
+}
+
 /// Imports .eml and mbox files (name, base64 content) into a mailbox's Archive.
 #[tauri::command]
 pub async fn import_mail(app: tauri::AppHandle, account: Id, files: Vec<(String, String)>) -> Res<(usize, usize)> {

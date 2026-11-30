@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
+import type { OlderStatus, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -156,6 +156,9 @@ function readIcs(text: string): { uid: string; title: string; date: string; star
 
 const mailHandlers: ((event: 'sent' | 'error', detail: string) => void)[] = [];
 const markHandlers: ((done: number, total: number) => void)[] = [];
+/** The made-up downloads of older email, which stay where they start. */
+let older: OlderStatus[] = [];
+const OLDER: Record<string, number> = { 'mb-life': 17595, 'mb-work': 420 };
 /** Why a sample email failed its last try: anything to an address at fail.example is refused. */
 const sendErrors: Record<string, string> = {};
 
@@ -538,6 +541,17 @@ export function sampleBackend(): Backend {
     },
     mailStorage: async () => [db.mail.length, JSON.stringify(db.mail).length],
     mailFreeSpace: async () => 0,
+    mailOlderCount: async (period) => db.accounts.filter((a) => a.mail).map((a) => {
+      const available = a.kind !== 'microsoft', emails = !available || a.error || ['30', '90'].includes(period) ? 0 : OLDER[a.id] ?? 0;
+      return { account: a.id, name: a.name, address: a.user, available, emails, bytes: emails * 120_000, days: Math.ceil((emails * 120_000) / 1e9), error: a.error };
+    }),
+    mailOlderStart: async (accounts, period) => {
+      if (db.settings.offlineMail !== period) throw new Error('The Offline mail setting was not saved. Nothing was downloaded.');
+      older = db.accounts.filter((a) => accounts.includes(a.id)).map((a) => ({ account: a.id, name: a.name, state: 'downloading', done: 1200, total: OLDER[a.id] ?? 0, failed: 0, error: null }));
+    },
+    mailOlderStop: async (account) => { older = older.filter((o) => o.account !== account); },
+    mailOlderStatus: async () => older.map((o) => ({ ...o })),
+    onOlder: () => {},
     importMail: async (account, files) => {
       let added = 0, skipped = 0;
       for (const [name, b64] of files) {

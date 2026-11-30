@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailListed, emails, tally, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
@@ -381,12 +381,12 @@
 {:else}
   <aside class="mnav">
     <div>
-      <button class="fold" aria-pressed={app.mail.folder === 'inbox'} onclick={() => go('inbox')}><Icon name="inbox" size={15} />{app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`}<small class={app.mail.counts.inbox ? 'unread' : ''}>{app.mail.counts.inbox || ''}</small></button>
-      {#each STACKS as [id, label, icon] (id)}<button class="fold sub" aria-pressed={app.mail.folder === 'stack:' + id} onclick={() => go('stack:' + id)}><Icon name={icon} size={15} />{label}<small class={app.mail.counts['stack:' + id] ? 'unread' : ''}>{app.mail.counts['stack:' + id] || ''}</small></button>{/each}
+      <button class="fold" aria-pressed={app.mail.folder === 'inbox'} onclick={() => go('inbox')}><Icon name="inbox" size={15} />{app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`}<small class={app.mail.counts.inbox ? 'unread' : ''}>{tally(app.mail.counts.inbox)}</small></button>
+      {#each STACKS as [id, label, icon] (id)}<button class="fold sub" aria-pressed={app.mail.folder === 'stack:' + id} onclick={() => go('stack:' + id)}><Icon name={icon} size={15} />{label}<small class={app.mail.counts['stack:' + id] ? 'unread' : ''}>{tally(app.mail.counts['stack:' + id])}</small></button>{/each}
     </div>
     <div>
       <button class="fold" aria-pressed={app.mail.folder === 'files'} onclick={() => go('files')}><Icon name="clip" size={15} />Attachments<small></small></button>
-      {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small class={id === 'sent' && failing ? 'unread' : ''} title={id === 'sent' && app.mail.outbox.length ? 'Waiting to send' : undefined}>{id === 'drafts' && app.mail.counts.drafts ? app.mail.counts.drafts : id === 'sent' && app.mail.outbox.length ? app.mail.outbox.length : ''}</small></button>{/each}
+      {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small class={id === 'sent' && failing ? 'unread' : ''} title={id === 'sent' && app.mail.outbox.length ? 'Waiting to send' : undefined}>{id === 'drafts' && app.mail.counts.drafts ? tally(app.mail.counts.drafts) : id === 'sent' && app.mail.outbox.length ? app.mail.outbox.length : ''}</small></button>{/each}
       <button class="fold" aria-pressed={app.mail.folder === 'followups'} onclick={() => go('followups')}><Icon name="bell" size={15} />Waiting for reply<small class={dueCount ? 'unread' : ''} title={dueCount ? 'No reply yet' : undefined}>{dueCount || (followShown.length || '')}</small></button>
     </div>
     <div><h4>Accounts</h4>

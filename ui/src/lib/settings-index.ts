@@ -25,7 +25,7 @@ export const SET_INDEX: [string, string][] = [
   ['Week starts on, first day', 'calset'], ['Calendar view', 'calset'], ['Default event length', 'calset'], ['Second time zone', 'calset'], ['World clock, time zones', 'calset'], ['Travel time, leave', 'calset'], ['Time between events, buffer', 'calset'],
   ['Reading view, conversation, cards, chat', 'mailset'], ['Block remote images, always show images from a sender', 'mailset'], ['Undo send', 'mailset'], ['Suggest how to begin', 'ai'], ['Your name, sender name', 'mailset'], ['Signatures, header, footer, personal details, logo', 'mailset'], ['Templates, saved replies, canned responses', 'mailset'], ['Encryption, OpenPGP, PGP, GnuPG, sign, keys', 'mailset'], ['Remind me if no reply, follow up', 'mailset'], ['Mark as read', 'mailset'],
   ['AI features', 'ai'], ['AI provider, Claude, OpenAI, Gemini, Mistral', 'ai'], ['API key', 'ai'], ['AI model', 'ai'], ['Local model, Ollama, LM Studio', 'ai'], ['AI per space', 'ai'], ['Suggest as I write, autocomplete, Write with AI', 'ai'],
-  ['Storage, database size', 'storage'], ['Offline mail', 'storage'], ['Attachments download', 'storage'],
+  ['Storage, database size', 'storage'], ['Offline mail, download older email, all mail', 'storage'], ['Attachments download', 'storage'],
   ['Backup, restore', 'backup'], ['Export settings, import settings, new PC, another PC', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],
   ['Version', 'about'], ['Check for updates', 'about'], ['Automatic updates', 'about'], ['Preview builds, beta', 'about'], ['Star on GitHub', 'about'], ['Donate, buy me a coffee, support', 'about'], ['Report a problem', 'about'], ['License', 'about'], ['Your data', 'about'], ['Reset settings', 'about'],
 ];

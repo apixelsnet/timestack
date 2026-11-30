@@ -15,7 +15,7 @@ import { droppingServer } from './dropping-imap.mjs';
 import { foldersServer } from './folders-imap.mjs';
 
 const dropping = await droppingServer(45);
-const folders = await foldersServer(45);
+const folders = await foldersServer(45, 25);
 
 // An IMAP server that signs in and lists INBOX, then never answers SELECT: a
 // server that stopped answering mid-sync (docs/features/14, a stalled IMAP server).
@@ -90,6 +90,8 @@ const mock = createServer((req, res) => {
     const mime = (from, subject) => `From: ${from}\r\nTo: e2e@example.com\r\nSubject: ${subject}\r\nDate: ${new Date().toUTCString()}\r\nMessage-ID: <${subject.replace(/\W/g, '')}@e2e>\r\n\r\nHello from the mock.\r\n`;
     if (u.pathname === '/gmail/profile') return json({ emailAddress: 'e2e@example.com', historyId: '500' });
     if (u.pathname === '/gmail/history') return json({ history: [], historyId: '501' });
+    if (u.pathname === '/gmail/messages' && u.searchParams.get('q')?.includes('older_than:')) return json({ messages: [{ id: 'gm1' }, { id: 'gmold' }] });
+    if (u.pathname === '/gmail/messages/gmold' && req.method === 'GET') return json({ id: 'gmold', threadId: 'gto', labelIds: ['INBOX', 'UNREAD'], raw: Buffer.from(mime('Gmail Sender <gs@example.com>', 'Gmail older message')).toString('base64url') });
     if (u.pathname === '/gmail/messages' && req.method === 'GET') return json({ messages: [{ id: 'gm1', threadId: 'gt1' }, { id: 'gm2', threadId: 'gt2' }] });
     if (u.pathname === '/gmail/messages/gm2' && req.method === 'GET') return sendsLate ? json({ id: 'gm2', threadId: 'gt2', labelIds: ['INBOX', 'UNREAD'], raw: Buffer.from(mime('Gmail Sender <gs@example.com>', 'Gmail late message')).toString('base64url') }) : json({}, 503);
     if (u.pathname === '/gmail/messages/gm1' && req.method === 'GET') return json({ id: 'gm1', threadId: 'gt1', labelIds: ['INBOX', 'UNREAD'], raw: Buffer.from(mime('Gmail Sender <gs@example.com>', 'Gmail e2e message')).toString('base64url') });
@@ -571,7 +573,7 @@ try {
     server.bare.clear();
     server.fetched.length = 0;
     const caughtUp = await sync(three.id);
-    check('the next sync reads what the server did not send, and nothing else again', !caughtUp.error && (await kept(three.id)) === 45 && server.fetched.join(' ') === '7,30', `${await kept(three.id)} of 45; asked for ${server.fetched.join(' ')}`);
+    check('the next sync reads what the server did not send, and nothing else again', !caughtUp.error && (await kept(three.id)) === 45 && server.fetched.join(' ') === [7, 30].map(server.uid).join(','), `${await kept(three.id)} of 45; asked for ${server.fetched.join(' ')}`);
 
     // Undo of a move (16): on the server too, whether or not it says the new UID.
     await page.locator('.spaces .spc', { hasText: 'All' }).click();
@@ -605,6 +607,65 @@ try {
     check('an email keeps its pin and one record through a move and a sync', archivedHere.length === 1 && archivedHere[0].pinned && archivedHere[0].id === toArchive[0]?.id, `${archivedHere.length} in Archive, pinned ${archivedHere[0]?.pinned}`);
     check('Undo of Delete in Archive moves it back to Archive', toTrash[0]?.from === 'archive' && inTrash === 'Trash' && fromTrash === 'Archive', `${inTrash}, then ${fromTrash}`);
     check('Undo says when the email is no longer there', stale.includes('could not be moved back'), stale);
+
+    // Older email (29): none until it is asked for, then all of it, and only once.
+    {
+      const before = (await call(page, 'bootstrap')).settings;
+      const set = (more) => call(page, 'save_settings', { settings: { ...before, ...more } });
+      const old = async () => (await Promise.all(['inbox', 'archive', 'sent', 'trash'].map(inFolder))).flat().filter((m) => m.subject.startsWith('Old message'));
+      const costs = () => call(page, 'mail_older_count', { period: 'all' });
+      const status = async (id) => (await call(page, 'mail_older_status')).find((o) => o.account === id);
+      const start = (id) => call(page, 'mail_older_start', { accounts: [id], period: 'all' }).then(() => 'started', (e) => String(e?.message ?? e));
+      const until = async (id, ...states) => { for (let i = 0; i < 80 && !states.includes((await status(id))?.state); i++) await page.waitForTimeout(250); return status(id); };
+      const everyCost = await costs();
+      const plain = everyCost.find((c) => c.account === three.id);
+      server.gmail = true;
+      server.fetched.length = 0;
+      const cost = (await costs()).find((c) => c.account === three.id);
+      const unsaved = await start(three.id);
+      // A rule that deletes is for new email; one that sorts applies to older email too.
+      const rule = (then) => ({ field: 'subject', contains: 'Old message', then });
+      await set({ offlineMail: 'all', mailRules: [rule('trash'), rule('stack:receipts')] });
+      await sync(three.id);
+      check('older email is counted, without what Gmail has in two folders', plain.emails === 30 && cost.emails === 29 && cost.bytes > 0 && cost.days === 1 && !cost.error, `${plain.emails}, and ${cost.emails} as Gmail, about ${cost.bytes} bytes; ${cost.error}`);
+      check('a longer offline period downloads nothing on its own', unsaved.includes('was not saved') && (await old()).length === 0 && !server.fetched.length, `${unsaved} ${(await old()).length} here`);
+      server.slow = 1500;
+      await start(three.id);
+      for (let i = 0; i < 40 && (await old()).length < 10; i++) await page.waitForTimeout(250);
+      await call(page, 'mail_older_stop', { account: three.id });
+      await page.waitForTimeout(4000);
+      const stopped = (await old()).length;
+      check('Stop ends the download and keeps what is here', stopped >= 10 && stopped < 29 && !(await status(three.id)), `${stopped} of 29`);
+      server.slow = 0;
+      server.refuse.add(1003);
+      await start(three.id);
+      for (let i = 0; i < 80 && !(await status(three.id))?.error; i++) await page.waitForTimeout(250);
+      const waits = await status(three.id);
+      const without = await old();
+      check('it goes on from there, also past an email the server does not send', without.length === 28 && waits?.state === 'waiting' && !!waits.error, `${without.length} of 28; ${waits?.state}: ${waits?.error}`);
+      server.refuse.clear();
+      server.fetched.length = 0;
+      await start(three.id);
+      const done = await until(three.id, 'done');
+      const all = await old();
+      check('then it is asked for again, alone, and the download is done', done?.state === 'done' && done.failed === 0 && all.length === 29 && server.fetched.join(' ') === String(server.uid(1003)), `${all.length} of 29; asked for ${server.fetched.join(' ')}; ${done?.state}`);
+      const there = Array.from({ length: 25 }, (_, i) => server.where(1001 + i));
+      const inInbox = all.filter((m) => m.folder === 'inbox');
+      check('rules sort older email but do not delete it', !there.some((f) => f.includes('Trash')) && inInbox.length === 25 && inInbox.every((m) => m.stack === 'receipts' && m.unread) && all.every((m) => m.folder !== 'trash'), `${inInbox.filter((m) => m.stack === 'receipts').length} of 25 sorted`);
+      check('folders with only older email are read, each email once', new Set(all.map((m) => m.subject)).size === 29 && all.filter((m) => m.folder === 'sent').length === 2 && all.filter((m) => m.folder === 'archive').length === 2, all.filter((m) => m.folder !== 'inbox').map((m) => m.subject).join(', '));
+      server.fetched.length = 0;
+      await sync(three.id);
+      check('a sync keeps older email and reads none of it again', (await old()).length === 29 && !server.fetched.length, `${(await old()).length} of 29`);
+
+      const accounts = await call(page, 'accounts');
+      const costOf = (kind) => everyCost.find((c) => c.account === accounts.find((a) => a.kind === kind)?.id);
+      const google = costOf('google'), outlook = costOf('microsoft');
+      await start(google?.account);
+      const fromGoogle = await until(google?.account, 'done');
+      const older = (await call(page, 'mail_list', { folder: 'inbox', accounts: [google?.account], unread: false, starred: false, files: false, query: '', offset: 0, limit: 100 })).filter((m) => m.subject === 'Gmail older message');
+      check('older email comes from Gmail too, and is not offered for Outlook', google?.emails === 1 && fromGoogle?.state === 'done' && older.length === 1 && outlook?.available === false && outlook.emails === 0, `${google?.emails} counted, ${older.length} here, ${fromGoogle?.state}; Outlook available: ${outlook?.available}`);
+      await set({});
+    }
     await call(page, 'remove_account', { id: three.id });
   }
 

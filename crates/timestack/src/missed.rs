@@ -83,6 +83,11 @@ pub fn due(app: &AppHandle, key: &str) -> Result<Vec<String>, String> {
     Ok(Missed::read(with_store(app, |s| s.meta(key))?.as_deref()).due(now_ms()))
 }
 
+/// Every email to ask for again, now or later.
+pub fn all(app: &AppHandle, key: &str) -> Result<Vec<String>, String> {
+    Ok(Missed::read(with_store(app, |s| s.meta(key))?.as_deref()).0.into_keys().collect())
+}
+
 /// Keeps how asking for emails went. Save this before the sync's place moves
 /// past them: the other way around, closing TimeStack in between loses them.
 pub fn keep<'a>(app: &AppHandle, key: &str, asked: impl IntoIterator<Item = (&'a str, Asked)>) -> Result<(), String> {

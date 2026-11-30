@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use async_imap::Session;
 use async_imap::imap_proto::rfc4315::UidSetMember;
-use async_imap::imap_proto::{AttributeValue, MailboxDatum, Response, ResponseCode, Status};
+use async_imap::imap_proto::{AttributeValue, Capability, MailboxDatum, Response, ResponseCode, Status};
 use async_imap::types::NameAttribute;
 use futures_util::TryStreamExt;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -529,6 +529,30 @@ impl Conn {
         self.search(&format!("SINCE {since} UNDELETED")).await
     }
 
+    /// Whether the server is Gmail's. There, the folder with all mail also
+    /// holds what is in the inbox and in Sent.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn is_gmail(&mut self) -> Result<bool> {
+        let mut gmail = false;
+        with_session!(self, s => run(s, "CAPABILITY", |answer| {
+            if let Response::Capabilities(all) = answer {
+                gmail |= all.iter().any(|c| matches!(c, Capability::Atom(a) if a.eq_ignore_ascii_case("X-GM-EXT-1")));
+            }
+        }).await)?;
+        Ok(gmail)
+    }
+
+    /// As [`Conn::uids_since`], in Gmail's folder with all mail: only messages
+    /// that are not in the inbox, Sent or Drafts too.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn gmail_archived_since(&mut self, since: &str) -> Result<Vec<u32>> {
+        self.search(&format!("SINCE {since} UNDELETED X-GM-RAW \"-in:inbox -in:sent -in:drafts\"")).await
+    }
+
     /// Which of these messages are still in the folder, and not marked as deleted.
     ///
     /// # Errors
@@ -780,6 +804,26 @@ mod tests {
         let bare = Fetched { uid: 2, seen: false, flagged: false, raw: None };
         assert_eq!(conn.fetch(&[2]).await.unwrap(), [bare], "an email sent without its raw form");
         assert_eq!(conn.still_there(&[1, 2]).await.unwrap(), [2], "those not deleted");
+    }
+
+    #[tokio::test]
+    async fn gmail_is_known_by_its_extension_and_its_archive_leaves_out_other_folders() {
+        let mut conn = scripted(|command| match command {
+            "CAPABILITY" => ("* CAPABILITY IMAP4rev1 IDLE X-GM-EXT-1\r\n".to_owned(), "OK done"),
+            r#"UID SEARCH SINCE 01-Jan-1970 UNDELETED X-GM-RAW "-in:inbox -in:sent -in:drafts""# => {
+                ("* SEARCH 9 4\r\n".to_owned(), "OK done")
+            }
+            _ => (String::new(), "OK done"),
+        })
+        .await;
+        assert!(conn.is_gmail().await.unwrap(), "says so");
+        assert_eq!(conn.gmail_archived_since("01-Jan-1970").await.unwrap(), [4, 9], "only archived email, in order");
+        let mut other = scripted(|command| match command {
+            "CAPABILITY" => ("* CAPABILITY IMAP4rev1 IDLE\r\n".to_owned(), "OK done"),
+            _ => (String::new(), "OK done"),
+        })
+        .await;
+        assert!(!other.is_gmail().await.unwrap(), "another server");
     }
 
     #[tokio::test]

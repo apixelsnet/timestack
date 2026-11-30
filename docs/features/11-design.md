@@ -203,3 +203,18 @@ Code: `.btn.marking` in `ui/src/styles/app.css`; `ui/src/views/Mail.svelte`.
 
 Verified: e2e on the sample (`ui/e2e/mail-read-all.spec.ts`).
 Not verified: screenshots in light, dark and black; with a screen reader.
+
+## Result (2026-11-30) — the count on the Mail button
+Code: `.nav .badge` in `ui/src/styles/app.css`; `ui/src/App.svelte`.
+- The count is placed from its left edge (33 px), so a wide one grows away from the icon. Above 999 it is 999+. One digit stays where it was.
+
+Verified: e2e on the sample (`ui/e2e/mail-counts.spec.ts`: 999+ leaves more than half of the icon visible and stays inside the rail).
+Not verified: black background; text scaling; with a screen reader.
+
+## Result (2026-11-30) — the dialog for older email
+Code: `.older` and `.cost` in `ui/src/styles/app.css`; `ui/src/components/OlderMail.svelte`.
+- A bordered list with a row per mailbox: a 16 px check box, its name over its address, and its count and size at the end in tabular figures. A row that cannot be chosen is muted and says why. The cost is a `.callout` with a short list, shown once a mailbox is chosen. The primary button stays off until then.
+- Settings › Storage has a row per download with its progress and **Stop**. Sizes of 1 GB and more are in GB.
+
+Verified: e2e on the sample (`ui/e2e/mail-older.spec.ts`: it fits a 900 px high window without sideways scrolling); screenshots in light, before the wording about Google's limit changed.
+Not verified: dark and black; a narrow window; text scaling; with a screen reader.

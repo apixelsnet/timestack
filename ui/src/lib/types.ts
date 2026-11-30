@@ -72,6 +72,10 @@ export interface MailFilter { folder: string; accounts: string[]; starred: boole
 export interface Marked { emails: number; changed: string[]; failed: number; error: string | null }
 /** An email that was moved: its ID before and now, and the folder it was in, for Undo. */
 export interface Moved { was: string; id: string; from: string }
+/** What downloading a mailbox's older email takes (docs/features/29-storage-backup-and-import.md). */
+export interface OlderCost { account: string; name: string; address: string; available: boolean; emails: number; bytes: number; days: number; error: string | null }
+/** How far a mailbox's download of older email is. */
+export interface OlderStatus { account: string; name: string; state: 'waiting' | 'counting' | 'downloading' | 'tomorrow' | 'done'; done: number; total: number; failed: number; error: string | null }
 export interface MailBody { html: string; text: string; thread: Message[]; secure?: Opened | null }
 /** A signature's result. */
 export type SigState = { state: 'none' } | { state: 'verified'; fingerprint: string } | { state: 'unknown' } | { state: 'bad' };

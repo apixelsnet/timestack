@@ -154,7 +154,7 @@ impl Outcome {
 
 /// Runs database work on a thread for such work, not on one that serves the
 /// network or the window.
-async fn in_background<T: Send + 'static>(
+pub(crate) async fn in_background<T: Send + 'static>(
     app: &AppHandle,
     work: impl FnOnce(&AppHandle) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
