@@ -55,6 +55,8 @@ windows = "0.62.2"
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_docs = "warn"
+# Set in .cargo/config.toml and checked in crates/timestack-mail/src/pgp.rs.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(curve25519_dalek_backend, values("serial"))'] }
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

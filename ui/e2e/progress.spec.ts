@@ -98,7 +98,7 @@ evening('closing the day moves open tasks to tomorrow, and stays closed', async 
   await card.getByRole('button', { name: 'Done for today' }).click();
   await expect(card).toHaveCount(0);
   await app.reload();
-  await expect(app.locator('.today')).toBeVisible();
+  await expect(app.locator('.todaypage')).toBeVisible();
   await expect(app.getByRole('region', { name: 'Close the day' })).toHaveCount(0);
 });
 

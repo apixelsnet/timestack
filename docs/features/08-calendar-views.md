@@ -27,3 +27,14 @@ Code: `ensureRange` and `monthGridStart` in `ui/src/lib/state.svelte.ts`.
 
 Verified: `npm run check`; e2e on the sample.
 Not verified: on the release exe.
+
+## Result (2026-11-30) — details on click, and titles nothing covers
+Code: `pick`, `box`, `clash`, `freeFor`, `plain` in `ui/src/views/Calendar.svelte`; `.ev.tight`, `.ev.tall`, `.freeblk` and `.todaypage` in `ui/src/styles/app.css`.
+- Seen on this PC: clicking an event of a subscribed calendar did nothing. Details opened at the end of a press that could become a drag, and no such press starts on an event that cannot be moved (read-only, or a series kept elsewhere). They now open on the click itself, also by Enter or Space; a press that moved or resized the event does not open them. A stack opens first, then an event in it.
+- Seen on this PC: a 15-minute event was drawn 20 px tall, past its end, and the label of the free time after it covered its title. An item is now drawn as at least 30 minutes, lanes go by what is drawn (short meetings back to back sit side by side), and the free time label starts below it and stays under events. Only items that overlap in time become a stack. Clicking free time still plans from its real start.
+- Cards under 38 px tall show the title on one line, then the times when both fit. In week view, events on such cards, and events side by side, show no icon, for room. Taller cards wrap the title. Pointing at a card shows its title, times and place.
+- Notes written as HTML, as Google Calendar's may be, show as text. They are parsed without running anything and never shown as HTML. Line breaks are kept, and long links wrap.
+- Today's column took the Today page's `.today` rules (padding, its own scroll bar): its date sat lower than the others, the header was taller, its events were narrower, and an event dragged out of it was cut off. The page's class is now `todaypage`.
+
+Verified: `npm run check`; e2e on the sample (`ui/e2e/calendar.spec.ts`: details of a read-only event by click and of a series kept elsewhere by Enter, with HTML notes; no card meets another card or a free time label, and no title is cut off, in both densities; today's column the same as the others; these four tests fail on the code before; the full suite, 121 pass); screenshots in the dark theme at 1273 × 859 with events like those seen on this PC, in both densities.
+Not verified: on the release exe; screenshots in light and black.

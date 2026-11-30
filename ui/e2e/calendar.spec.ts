@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect, nav, settled } from './fixtures';
 
 test('week view shows events, stacks, free time and load', async ({ app }) => {
@@ -89,4 +90,81 @@ test('dragging the bottom edge changes the end', async ({ app }) => {
   await app.mouse.move(box.x + 20, box.y + box.height - 2 + 46, { steps: 5 });
   await app.mouse.up();
   await expect(app.locator('.toast:not([inert])')).toContainText('“Lunch with Sam” now ends at 14:30');
+  await expect(app.locator('.detail')).toHaveCount(0);
+});
+
+type Ev = { id: string; title: string; calendar: string; date: string; start: number; end: number; notes: string; remote: unknown; kind: string };
+/** Puts only these events on the calendar, on a subscribed (read-only) calendar unless they say otherwise. */
+async function show(app: Page, events: Partial<Ev>[]) {
+  await app.evaluate((list) => {
+    const t = (globalThis as unknown as { __timestack: { items: Ev[]; calendars: unknown[] } }).__timestack;
+    const base = JSON.parse(JSON.stringify(t.items.find((i) => i.kind === 'event'))) as Ev;
+    t.calendars = [...t.calendars, { id: 'sub', name: 'Team feed', source: 'ics', account: 'Team feed', color: null, space: 'work', visible: true, readOnly: true, remote: '' }];
+    t.items = list.map((x, i) => ({ ...base, id: `x${i}`, calendar: 'sub', date: '2026-11-25', notes: '', location: '', remote: null, repeat: null, series: null, travel: null, tags: [], fromEmail: false, ...x }));
+  }, events);
+}
+
+test('clicking an event that cannot be moved opens its details', async ({ app }) => {
+  await nav(app, 'Calendar');
+  await show(app, [
+    { title: 'Subscribed standup', start: 630, end: 645, notes: '<p>Bring <b>numbers</b></p><script>1</script>Room 4<br>Floor 2' },
+    { title: 'Series elsewhere', start: 840, end: 900, calendar: 'local', remote: { uid: 'u', href: 'h', etag: 'e', recurring: true } },
+  ]);
+  await settled(app);
+  await app.locator('button.ev', { hasText: 'Subscribed standup' }).click();
+  await expect(app.locator('.detail h4')).toHaveText('Subscribed standup');
+  await expect(app.locator('.detail .when')).toContainText('10:30–10:45');
+  await expect(app.locator('.detail')).toContainText('Team feed is a subscribed calendar');
+  expect(await app.locator('.detail .notes').textContent()).toBe('Bring numbers\nRoom 4\nFloor 2');
+  await app.locator('.detail').getByRole('button', { name: 'Close' }).click();
+  await app.locator('button.ev', { hasText: 'Series elsewhere' }).focus();
+  await app.keyboard.press('Enter');
+  await expect(app.locator('.detail h4')).toHaveText('Series elsewhere');
+});
+
+for (const density of ['comfortable', 'compact']) {
+  test(`free time and other events never cover an event's title (${density})`, async ({ app }) => {
+    await nav(app, 'Calendar');
+    await app.evaluate((d) => { (globalThis as unknown as { __timestack: { settings: { density: string } } }).__timestack.settings.density = d; }, density);
+    await show(app, [
+      { title: 'Standup', start: 630, end: 645 },
+      { title: 'Sync A', start: 840, end: 855 }, { title: 'Sync B', start: 855, end: 870 },
+      { title: 'No length', start: 930, end: 930 }, { title: 'An hour later', start: 990, end: 1020 },
+      { title: 'Late', start: 1435, end: 1440 },
+    ]);
+    await settled(app);
+    await expect(app.locator('.dcol button.ev')).toHaveCount(6);
+    await expect(app.locator('.stackcard')).toHaveCount(0);
+    const covered = await app.evaluate(() => {
+      const out: string[] = [];
+      const cards = [...document.querySelectorAll('.dcol .ev')];
+      const free = [...document.querySelectorAll('.dcol .freeblk')];
+      const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      cards.forEach((c, i) => {
+        const r = c.getBoundingClientRect(), title = c.querySelector('.t span') as HTMLElement, tr = title.getBoundingClientRect();
+        if (tr.top < r.top - 0.5 || tr.bottom > r.bottom + 0.5) out.push(`${title.textContent} is cut off`);
+        if (title.scrollWidth > title.clientWidth) out.push(`${title.textContent} is shortened`);
+        for (const o of [...cards.slice(i + 1), ...free]) if (hit(r, o.getBoundingClientRect())) out.push(`${title.textContent} meets ${o.textContent}`);
+      });
+      return out;
+    });
+    expect(covered).toEqual([]);
+  });
+}
+
+test("today's column is laid out like the other days", async ({ app }) => {
+  await nav(app, 'Calendar');
+  await settled(app);
+  const boxes = await app.evaluate(() => ['.dh', '.dcol'].map((s) => [...document.querySelectorAll(s)].map((e) => {
+    const r = e.getBoundingClientRect(), day = e.querySelector('.d');
+    return { w: Math.round(r.width), h: Math.round(r.height), inner: e.clientWidth, top: Math.round((day ?? e).getBoundingClientRect().top), overflow: getComputedStyle(e).overflowY };
+  })));
+  for (const days of boxes) {
+    expect(days).toHaveLength(7);
+    for (const d of days) {
+      expect(Math.abs(d.w - days[0].w)).toBeLessThanOrEqual(1);
+      expect(Math.abs(d.inner - days[0].inner)).toBeLessThanOrEqual(1);
+      expect([d.h, d.top, d.overflow]).toEqual([days[0].h, days[0].top, 'visible']);
+    }
+  }
 });

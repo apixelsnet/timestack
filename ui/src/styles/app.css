@@ -111,9 +111,9 @@ button{cursor:pointer}
 .view{position:absolute; inset:0; display:flex; min-width:0; min-height:0}
 
 /* ---------- Today ---------- */
-.today{overflow:auto; width:100%; padding:22px 24px 28px; display:grid; grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr); gap:20px; align-content:start}
-@media (max-width:1080px){ .today{grid-template-columns:minmax(0,1fr)} }
-@media (max-width:560px){ .today{padding:16px 14px 24px} }
+.todaypage{overflow:auto; width:100%; padding:22px 24px 28px; display:grid; grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr); gap:20px; align-content:start}
+@media (max-width:1080px){ .todaypage{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:560px){ .todaypage{padding:16px 14px 24px} }
 .hero{grid-column:1 / -1; border-radius:var(--r-lg); padding:22px 24px; display:flex; gap:22px; align-items:center; border:1px solid var(--line);
   background:var(--surface)}
 .hero .hi{font-size:13px; font-weight:600; color:var(--muted); letter-spacing:.02em}
@@ -478,7 +478,20 @@ button{cursor:pointer}
 .ev.stackcard{background:var(--c); color:var(--on-color); box-shadow:3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--c), 6px 6px 0 -2px var(--surface), 6px 6px 0 -1px var(--c)}
 .ev.past{opacity:1; filter:none; background:var(--sunken); border:1px solid var(--line); color:var(--muted); box-shadow:none}
 .ev.sel{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--accent)}
-.freeblk{left:auto; right:4px; height:auto !important; background:var(--surface); border:1px dashed var(--free); color:var(--free); opacity:1; padding:1px 6px; z-index:1}
+/* A short event shows its title on one line; its times follow only when both fit (else they wrap out of sight). */
+.ev.tight{flex-direction:row; flex-wrap:wrap; align-content:flex-start; gap:40px 6px; padding:0 7px; font-size:11.5px; line-height:min(calc(var(--h) - 4px),18px)}
+.ev.tight .t{max-width:100%}
+.ev.tight .w{white-space:nowrap}
+.ev.stackcard.tight{box-shadow:3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--c)}
+.ev.stackcard.tight .lst{display:none}
+.ev.tall .t{align-items:flex-start}
+.ev.tall .t svg{margin-top:2px}
+.ev.tall .t span{white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--lines); line-clamp:var(--lines)}
+.det .row > span:last-child{overflow-wrap:anywhere}
+.det .notes{white-space:pre-wrap}
+/* Below the events, never over them. */
+.freeblk{left:auto; right:4px; height:auto !important; background:var(--surface); border:1px dashed var(--free); color:var(--free); opacity:1; padding:1px 6px; line-height:15px; white-space:nowrap}
+.freeblk.tight{padding:0 6px; line-height:11px; font-size:10.5px}
 .freeblk:hover{background:var(--sunken)}
 .ag-it .ic{background:var(--c); color:var(--on-color)}
 .msg[aria-current="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
@@ -543,7 +556,7 @@ button{cursor:pointer}
 .app.compact .tl-row{min-height:30px}
 .app.compact .msg{padding:6px 14px}
 .app.compact .msg .tags{display:none}
-.app.compact .today{gap:12px; padding:14px 16px}
+.app.compact .todaypage{gap:12px; padding:14px 16px}
 .app.compact .card{padding:12px}
 .app.compact .fold{padding:4px 9px}
 .app.compact .srow{min-height:48px; padding:8px 14px}
@@ -620,8 +633,8 @@ svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
 .updacts .grow{flex:1}
 
 /* v8: one type scale, one spacing scale, two corner radii (4px controls, 8px cards) */
-.today{padding:24px 32px 32px; gap:16px}
-.app.compact .today{padding:16px 20px; gap:12px}
+.todaypage{padding:24px 32px 32px; gap:16px}
+.app.compact .todaypage{padding:16px 20px; gap:12px}
 .calside,.mnav,.snav{padding:16px 10px}
 .calside,.mnav{gap:16px}
 .hero{padding:20px 24px}
@@ -650,7 +663,7 @@ svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
 .dh .d b,.dh.today .d b{display:inline-block; line-height:28px; height:28px; min-width:28px; text-align:center; letter-spacing:0}
 .dh.today .d b{padding:0 6px}
 .updnotice .tx b,.abouthd .tx b{font-weight:600}
-@media (max-width:860px){ .sbody,.today{padding:16px} }
+@media (max-width:860px){ .sbody,.todaypage{padding:16px} }
 
 /* v9: command palette, focus timer, habits, countdowns, planned and actual, mail extras, data settings */
 .cmuted{color:var(--muted); font-size:12.5px; font-weight:400}
@@ -923,7 +936,7 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 :is(.search,.qreply):focus-within{border-color:var(--line-strong); border-bottom-color:var(--accent); box-shadow:inset 0 -1px 0 var(--accent)}
 .cf:focus-within{box-shadow:inset 0 -2px 0 var(--accent)}
 /* Scrolling areas keep room for the scroll bar, so content does not shift when it appears. */
-.today,.calbody,.mlist,.mread-scroll,.sbody,.palette.cmd .cmdlist{scrollbar-gutter:stable}
+.todaypage,.calbody,.mlist,.mread-scroll,.sbody,.palette.cmd .cmdlist{scrollbar-gutter:stable}
 
 /* progress (docs/features/37-progress.md) */
 .dayclose .dcfoot{display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px}

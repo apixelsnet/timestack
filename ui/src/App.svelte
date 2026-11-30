@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Icon from './components/Icon.svelte';
   import Palette from './components/Palette.svelte';
   import EventEditor from './components/EventEditor.svelte';
@@ -15,7 +15,7 @@
   import Settings from './views/Settings.svelte';
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
-  import { app, load, openQuick, saveUi, endFocus, loadMail, companionKind, companionStage, companionColor } from './lib/state.svelte';
+  import { app, load, openQuick, saveUi, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
@@ -27,7 +27,10 @@
 
   const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox'], ['contacts', 'Contacts', 'people'], ['insights', 'Insights', 'chart']];
 
-  $effect(() => { void app.space; void loadMail(); });
+  // Mail is read again for another space, or when the mailboxes in it change. Only those: without
+  // untrack, all that loadMail reads (the folder, the search text, each sync's account status) would count.
+  const mailboxes = $derived(spaceMailIds().join());
+  $effect(() => { void app.space; void mailboxes; untrack(() => { void loadMail(); }); });
   // The app opens the data on a thread of its own; a long upgrade (the first start after an
   // update, on a large mailbox) shows its progress here (crates/timestack/src/startup.rs).
   let preparing = $state<StartupStatus | null>(null);

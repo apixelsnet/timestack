@@ -63,6 +63,19 @@ pub struct Outgoing {
     pub raw: Vec<u8>,
 }
 
+/// Where a message is at its provider, and its flags here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// Its ID.
+    pub id: Id,
+    /// The provider's place; empty for mail kept only on this PC.
+    pub remote: String,
+    /// Not read.
+    pub unread: bool,
+    /// Starred.
+    pub starred: bool,
+}
+
 fn people(m: &Message) -> String {
     std::iter::once(&m.from).chain(&m.to).chain(&m.cc).map(|c| format!("{} {}", c.name, c.address)).collect::<Vec<_>>().join(" ")
 }
@@ -196,15 +209,17 @@ impl Store {
         Ok(())
     }
 
-    /// IDs of an account's messages in a folder, with their provider places.
+    /// An account's messages in a folder: their provider places and flags,
+    /// so a sync reads a whole message only when its flags changed.
     ///
     /// # Errors
     /// When SQLite fails.
-    pub fn message_places(&self, account: &Id, folder: &str) -> Result<Vec<(Id, String)>> {
-        let mut stmt =
-            self.conn.prepare_cached("SELECT id, json_extract(data,'$.remote') FROM messages WHERE account=?1 AND folder=?2")?;
+    pub fn message_places(&self, account: &Id, folder: &str) -> Result<Vec<Place>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT id, json_extract(data,'$.remote'), unread, starred FROM messages WHERE account=?1 AND folder=?2",
+        )?;
         let rows = stmt.query_map(params![account.as_str(), folder], |r| {
-            Ok((Id::from_string(r.get::<_, String>(0)?), r.get::<_, String>(1)?))
+            Ok(Place { id: Id::from_string(r.get::<_, String>(0)?), remote: r.get(1)?, unread: r.get(2)?, starred: r.get(3)? })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -234,7 +249,10 @@ impl Store {
             p.push(V::Text(f.to_owned()));
         }
         if !q.accounts.is_empty() {
-            w.push(format!("m.account IN ({})", vec!["?"; q.accounts.len()].join(",")));
+            // `+` keeps SQLite on the short indexes of Starred and Files, in the list's order,
+            // rather than reading and sorting every email of the accounts.
+            let account = if matches!(f, "starred" | "files") { "+m.account" } else { "m.account" };
+            w.push(format!("{account} IN ({})", vec!["?"; q.accounts.len()].join(",")));
             p.extend(q.accounts.iter().map(|a| V::Text(a.clone())));
         }
         if q.unread {
@@ -371,8 +389,9 @@ impl Store {
     /// # Errors
     /// When SQLite fails.
     pub fn mail_size(&self) -> Result<(u64, u64)> {
+        // OCTET_LENGTH counts bytes without reading the text; LENGTH reads it all to count characters.
         Ok(self.conn.query_row(
-            "SELECT COUNT(*), COALESCE(SUM(LENGTH(raw)),0) + COALESCE(SUM(LENGTH(body_html)),0) + COALESCE(SUM(LENGTH(body_text)),0) FROM messages",
+            "SELECT COUNT(*), COALESCE(SUM(OCTET_LENGTH(raw)),0) + COALESCE(SUM(OCTET_LENGTH(body_html)),0) + COALESCE(SUM(OCTET_LENGTH(body_text)),0) FROM messages",
             [],
             |r| Ok((r.get::<_, i64>(0)?.unsigned_abs(), r.get::<_, i64>(1)?.unsigned_abs())),
         )?)
@@ -616,6 +635,44 @@ mod tests {
             "SELECT data FROM messages m WHERE thread='t' AND NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.thread=m.thread AND d.id<m.id)",
         );
         assert!(thread.contains("messages_by_mid"), "conversation copy check by index: {thread}");
+    }
+
+    #[test]
+    fn pruning_and_the_starred_and_files_lists_use_their_indexes() {
+        let s = Store::open_in_memory().unwrap();
+        let prune =
+            plan(&s, "UPDATE messages SET raw=NULL, body_html='', body_text='' WHERE date<5 AND raw IS NOT NULL AND pinned=0");
+        assert!(prune.contains("messages_prune (date<?)"), "only old mail with a body: {prune}");
+        for (folder, index) in [("starred", "messages_starred"), ("files", "messages_files")] {
+            for mailboxes in [0, 2] {
+                let accounts = (0..mailboxes).map(|i| format!("A{i}")).collect();
+                let q = MailQuery { folder: folder.into(), accounts, ..MailQuery::default() };
+                let (clause, _) = Store::where_clause(&q, 0);
+                let list = plan(
+                    &s,
+                    &format!(
+                        "SELECT m.data FROM messages m WHERE {} ORDER BY m.pinned DESC, m.date DESC LIMIT 50",
+                        clause.replace('?', "'x'")
+                    ),
+                );
+                assert!(list.contains(index) && !list.contains("TEMP B-TREE"), "{folder}, {mailboxes} mailboxes: {list}");
+            }
+        }
+    }
+
+    #[test]
+    fn places_carry_the_flags_and_sizes_count_bytes() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut m = msg("1", "inbox", "Harbor", 5);
+        m.starred = true;
+        s.put_message(&m, "<p>é</p>", "é", Some(b"raw")).unwrap();
+        let place = |unread, starred| Place { id: m.id.clone(), remote: "INBOX\n1".into(), unread, starred };
+        assert_eq!(s.message_places(&m.account, "inbox").unwrap(), [place(true, true)], "as stored");
+        let mut changed = m.clone();
+        (changed.unread, changed.starred) = (false, false);
+        s.update_message(&changed).unwrap();
+        assert_eq!(s.message_places(&m.account, "inbox").unwrap(), [place(false, false)], "as changed");
+        assert_eq!(s.mail_size().unwrap(), (1, 3 + 9 + 2), "bytes, not characters");
     }
 
     /// Lists read the small columns, which come before the bodies and raw form: an email with

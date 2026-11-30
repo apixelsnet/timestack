@@ -8,6 +8,12 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. The senders you trust are listed under Settings › Mail › Block remote images, each with **Remove**.
 
 ### Fixed
+- **Clicking any event in the calendar opens its details**, also one on a subscribed calendar or in a series kept elsewhere. Before, a click on those did nothing. Notes that a calendar keeps as HTML show as text.
+- **Event titles in the calendar are no longer covered.** The label of the free time after a short event sat on top of its title; it now starts below the event. Short meetings back to back sit side by side, titles wrap where there is room, and pointing at an event shows its title, times and place. Today's column lines up with the other days.
+- **A dropped IMAP connection no longer passes for a finished sync.** TimeStack connects again once and goes on from where it stopped; if that fails too, the account shows why. A mailbox's first download goes on from its last 20 emails instead of starting over.
+- **A closed IMAP connection or a refused request can no longer remove mail from this PC.** TimeStack could take either for an empty folder.
+- A change to an account (its space, its addresses) made while it was syncing is kept. Before, the end of the sync undid it.
+- Settings › Storage counts the size of email in bytes; it counted the characters of email text, so it could show less than the email takes.
 - Email from tools that write in a person's name (Jira's weekly update, "Ana Silva (Jira)") and email marked as machine-sent (`Auto-Submitted`) is sorted with notifications, not with people, so **What needs me** no longer asks you to reply to it. Mail already on this PC counts too.
 - **What needs me** marks a notice that someone wrote to you elsewhere ("… messaged you on Google Chat", "… mentioned you") as **To do**.
 - **Calendar links** copied from Google Calendar's page for viewing a calendar (an `embed?src=` or `?cid=` link) and from a published Outlook calendar's web page (`calendar.html`) now subscribe to the calendar file behind them. A calendar the server will not share now says it is private and what link to use (for Google: Secret address in iCal format), instead of "the server did not accept the user name or password".
@@ -27,6 +33,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - Settings › Accounts shows **Syncing…** on an account while its first sync runs, instead of "Not synced yet", and **Sync now** says which accounts are still syncing instead of "Everything is up to date."
 
 ### Changed
+- Up to four accounts sync at the same time, so a slow server does not hold up the others.
+- Mail does less work: typing in the search reads mail once, after a pause; a sync that finds nothing new does not read it again; Starred and Files open from indexes of their own; and checking for read and star changes reads only the emails that changed.
 - Mail lists load 50 emails at a time, and more as you scroll to the end (or with **Show more**). **What needs me** and **Ask your mail** still read all your mail.
 - Settings › Accounts is split into **Sync**, **Connected accounts** (each with an icon in its space's color, and its space) and **Calendars and spaces**.
 

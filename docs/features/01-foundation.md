@@ -41,3 +41,13 @@ Code: migration 4 in `crates/timestack-store/src/schema.rs`; `init`, `replace_ca
 
 Verified: store tests (only changed items written and counted; the same list writes nothing; a dropped item comes back when listed again; replacing one calendar leaves the others and local items; search follows soft deletes and renamed titles, FTS integrity check passes; a schema 3 database upgrades and its search follows edits; the four hot queries use their indexes, by `EXPLAIN QUERY PLAN`); the same plans checked by hand on SQLite 3.49 with 3,000 items and 5,000 messages; the remote build (fmt, clippy Linux and Windows, deny, tests, docs, release); e2e on the sample (68 pass); on this PC, a portable copy of the published 0.2.1 made a schema 3 database with two events, and the new exe opened it: schema 4, the new indexes there and `messages_by_folder` gone, the narrowed trigger, both events kept and found by search with a third one added, FTS integrity check passes.
 Not verified: timings on a large mailbox or calendar on this PC; a real Google, Microsoft or IMAP account syncing with the new build.
+
+## Result (2026-11-30) — schema 7
+Code: `crates/timestack-store/src/schema.rs`; `where_clause` and `mail_size` in `crates/timestack-store/src/mail.rs`.
+- Schema 7 adds three indexes and changes no rows: `messages_prune` (removing old bodies, after every round of syncs), `messages_starred` and `messages_files` (the Starred and Files lists). In those two lists the account filter is written `+m.account`: the window always filters by account, and without the `+` SQLite took `messages_by_account` and sorted every email of the accounts instead.
+- `mail_size` (Settings › Storage) uses `OCTET_LENGTH`: it no longer reads every body, and counts bytes rather than characters.
+
+Measured as in docs/features/14 (2026-11-30): Starred 28.0 ms → 0.17 ms, Files 25.8 ms → 0.19 ms, removing old bodies with none to remove 10.2 ms → 0.02 ms, Storage size 133.2 ms → 10.0 ms; the inbox list, not changed, 0.17 ms and 0.18 ms.
+
+Verified: Rust tests `pruning_and_the_starred_and_files_lists_use_their_indexes` (by `EXPLAIN QUERY PLAN`, with and without accounts), `places_carry_the_flags_and_sizes_count_bytes`; the upgrade tests from schemas 3 and 5 reach schema 7.
+Not verified: the upgrade of the database on this PC.

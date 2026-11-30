@@ -20,7 +20,7 @@ fn new_database_has_default_spaces_and_local_calendar() {
     let names: Vec<String> = s.spaces().unwrap().into_iter().map(|s| s.name).collect();
     assert_eq!(names, ["Life", "Work", "Studio"], "three default spaces in order");
     assert_eq!(s.calendars().unwrap().len(), 1, "one local calendar");
-    assert_eq!(s.schema_version().unwrap(), 6, "schema 6");
+    assert_eq!(s.schema_version().unwrap(), 7, "schema 7");
     assert_eq!(s.device().len(), 26, "device ID made");
 }
 

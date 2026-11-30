@@ -177,6 +177,13 @@ CREATE TABLE messages_new(
   raw BLOB
 );
 ",
+    // Removing old bodies (after every round of syncs) and the Starred and Files lists
+    // read only the rows they are about, instead of the whole mail table.
+    r"
+CREATE INDEX messages_prune ON messages(date) WHERE raw IS NOT NULL AND pinned=0;
+CREATE INDEX messages_starred ON messages(pinned, date) WHERE starred=1;
+CREATE INDEX messages_files ON messages(pinned, date) WHERE has_files=1;
+",
 ];
 
 /// The migration that rebuilds the mail table. The file is compacted after it, since

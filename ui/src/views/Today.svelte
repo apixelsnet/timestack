@@ -161,7 +161,7 @@
   }
 </script>
 
-<div class="today">
+<div class="todaypage">
   <div class="hero">
     <div style="flex:1;min-width:0">
       <div class="hi">{greet} · {app.space === 'all' ? 'All spaces' : spaceName(app.space)}</div>

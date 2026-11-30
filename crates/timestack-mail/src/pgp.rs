@@ -24,6 +24,15 @@ use timestack_core::mail::Protection;
 
 pub use ::pgp::composed::{SignedPublicKey as PublicKey, SignedSecretKey as SecretKey};
 
+// The exception for RUSTSEC-2026-0620 in deny.toml holds only with this backend. The flag
+// reaches every crate, so when it is missing here it is missing in curve25519-dalek too.
+// rustdoc does not get compiler flags and makes no program.
+#[cfg(not(any(curve25519_dalek_backend = "serial", doc, doctest)))]
+compile_error!(
+    "TimeStack must be built with --cfg curve25519_dalek_backend=\"serial\" (RUSTSEC-2026-0620). \
+     .cargo/config.toml sets it, and a RUSTFLAGS variable replaces it: unset RUSTFLAGS, or add the flag to it."
+);
+
 /// The largest armored key read, in bytes.
 pub const MAX_KEY: usize = 64 * 1024;
 /// The largest Autocrypt key read, in bytes once decoded.

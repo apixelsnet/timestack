@@ -8,6 +8,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+futures-util.workspace = true
 sha2.workspace = true
 zeroize.workspace = true
 getrandom.workspace = true

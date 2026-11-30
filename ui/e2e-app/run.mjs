@@ -11,6 +11,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { connect as tcp, createServer as tcpServer } from 'node:net';
+import { droppingServer } from './dropping-imap.mjs';
+
+const dropping = await droppingServer(45);
 
 // An IMAP server that signs in and lists INBOX, then never answers SELECT: a
 // server that stopped answering mid-sync (docs/features/14, a stalled IMAP server).
@@ -425,6 +428,41 @@ try {
     await row.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
   }
 
+  // A dropped connection (14): the first read goes on from its last batch; a
+  // connection closed later shows why and removes no mail from this PC; and
+  // accounts sync at the same time.
+  {
+    const { seen } = dropping;
+    const add = (name) => call(page, 'add_imap', { mailbox: { name, address: `${name.toLowerCase()}@e2e.example`, password: 'any', imap: `imap+plain://127.0.0.1:${dropping.port}`, smtp: 'smtp+plain://127.0.0.1:3025', space: null } });
+    const state = async (id) => (await call(page, 'accounts')).find((a) => a.id === id);
+    const kept = async (id) => (await call(page, 'mail_list', { folder: 'inbox', accounts: [id], unread: false, starred: false, files: false, query: '', offset: 0, limit: 100 })).length;
+    // A sync the app started itself may be running: wait for it, then sync again.
+    const sync = async (id) => {
+      for (let i = 0; i < 60 && (await state(id)).syncing; i++) await page.waitForTimeout(500);
+      await call(page, 'sync_now');
+      for (let i = 0; i < 60 && (await state(id)).syncing; i++) await page.waitForTimeout(500);
+      return state(id);
+    };
+    const one = await add('Dropping');
+    for (let i = 0; i < 60 && !(await state(one.id)).synced; i++) await page.waitForTimeout(500);
+    const first = await state(one.id);
+    check('a connection dropped in the first read is opened again', first.synced > 0 && !first.error && (await kept(one.id)) === 45, `${await kept(one.id)} of 45, ${first.error ?? 'no problem'}`);
+    check('the first read goes on from its last batch', seen.bodies.length === 45 && new Set(seen.bodies).size === 45 && seen.searches.some((q) => q.startsWith('UID 21:* SINCE ')), `${seen.bodies.length} bodies; ${seen.searches.join(' | ')}`);
+    seen.mode = 'end';
+    const ended = await sync(one.id);
+    check('a closed connection shows why', (ended.error ?? '').includes('the connection to the mail server was lost'), ended.error ?? 'no problem');
+    check('a closed connection removes no mail from this PC', (await kept(one.id)) === 45, `${await kept(one.id)} of 45`);
+    seen.mode = 'ok';
+    const again = await sync(one.id);
+    check('the next sync works again and reads nothing twice', !again.error && (await kept(one.id)) === 45 && seen.bodies.length === 45, `${again.error ?? 'no problem'}, ${seen.bodies.length} bodies`);
+    const two = await add('Second');
+    for (let i = 0; i < 60 && !(await state(two.id)).synced; i++) await page.waitForTimeout(500);
+    seen.together = 0;
+    await sync(two.id);
+    check('accounts sync at the same time', seen.together >= 2, `${seen.together} together`);
+    for (const a of [one, two]) await call(page, 'remove_account', { id: a.id });
+  }
+
   if (mailHost) {
     // The mail checks read every inbox: All in the title bar.
     console.log(`space before the mail checks: ${await page.locator('.spaces .spc[aria-pressed=true]').textContent().catch(() => '?')}`);
@@ -593,6 +631,7 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   stalled.close();
+  dropping.server.close();
   app.kill();
   try { execFileSync('taskkill', ['/F', '/IM', 'timestack.exe'], { stdio: 'ignore' }); } catch { /* already gone */ }
 }

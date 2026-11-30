@@ -187,3 +187,12 @@ Code: the `.prep` screen in `ui/src/App.svelte`; `.boot.prep`, `.prep-card`, `.p
 
 Verified: e2e on the sample (`ui/e2e/startup.spec.ts`); a screenshot in light at 1100 x 700.
 Not verified: screenshots in dark and black.
+
+## Result (2026-11-30) — short events and free time labels
+Code: `.ev.tight`, `.ev.tall`, `.ev.stackcard.tight`, `.freeblk` and `.todaypage` in `ui/src/styles/app.css`; `ui/src/views/Calendar.svelte`.
+- Event cards are drawn as at least 30 minutes (21 px, 16 px in compact density). Under 38 px (`tight`): one 11.5 px line, 7 px side padding, and the times after the title only when both fit. From two lines of room (`tall`), the title wraps up to the lines that fit above the times, then an ellipsis. In week view, cards under 38 px and cards side by side show no icon, except tasks. A short stack shows only "Stack · N", over one offset layer instead of two.
+- Free time labels sit below the events, never over them, with 15 px lines (11 px lines and 10.5 px text where there is less than 22 px).
+- The Today page's class is `todaypage`; `today` marks only the current day in the calendar.
+
+Verified: as in docs/features/08 (2026-11-30).
+Not verified: screenshots in light and black.

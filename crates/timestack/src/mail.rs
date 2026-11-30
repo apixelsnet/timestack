@@ -19,7 +19,7 @@ use timestack_mail::compose::{self, Draft};
 use timestack_mail::imap::{self, Conn};
 use timestack_mail::parse::{self, Parsed};
 use timestack_mail::{clean, extract, gmail, graph, rules, smtp, stacks};
-use timestack_store::Outgoing;
+use timestack_store::{Outgoing, Place};
 
 use crate::app::AppState;
 use crate::sync::with_store;
@@ -212,10 +212,44 @@ fn message_from(
     (m, html)
 }
 
+/// What a sync of an IMAP account has done so far, kept when it ends early.
+#[derive(Default)]
+struct Progress {
+    /// Messages read, changed or removed.
+    changed: usize,
+    /// New messages in the inbox, for the notifications.
+    fresh: Vec<Message>,
+}
+
 /// One sync of an IMAP account.
 pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, String> {
+    let mut done = Progress::default();
+    let ended = sync_folders(app, account, &mut done).await;
+    // What was read before an error is not read again, so it is announced now.
+    notify_new(app, account, &done.fresh);
+    match ended {
+        Ok(()) => {
+            // After an error these wait for the account's next sync: they need the server too.
+            run_pending(app, &account.id).await;
+            ensure_watcher(app, account);
+            Ok(done.changed)
+        }
+        Err(e) => {
+            if done.changed > 0 {
+                let _ = app.emit("data-changed", ());
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Reads the standard folders. A dropped connection is opened again once,
+/// and the folder goes on from where it stopped; a second drop, or a server
+/// that stopped answering, ends the sync.
+async fn sync_folders(app: &AppHandle, account: &Account, done: &mut Progress) -> Result<(), String> {
     let server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
-    let mut conn = imap::connect(&server, account.sign_in_name(), &password(app, account)?).await.map_err(|e| e.to_string())?;
+    let pw = password(app, account)?;
+    let mut conn = imap::connect(&server, account.sign_in_name(), &pw).await.map_err(|e| e.to_string())?;
     let all = conn.folders().await.map_err(|e| e.to_string())?;
     let list: Vec<(String, String)> = all.iter().map(|f| (f.path.clone(), f.role.clone())).collect();
     with_store(app, |s| s.set_meta(&folder_key(account), Some(&serde_json::to_string(&list).unwrap_or_default())))?;
@@ -224,29 +258,37 @@ pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, Stri
         .saturating_sub(jiff::Span::new().days(offline_days(app)))
         .strftime("%d-%b-%Y")
         .to_string();
-    let mut total = 0;
-    let mut fresh_inbox: Vec<Message> = Vec::new();
+    let mut reconnected = false;
+    let mut inbox = Ok(());
     for role in ROLES {
         let Some(f) = all.iter().find(|f| f.role == role) else { continue };
-        let result = sync_folder(app, account, &mut conn, &f.path, role, &since).await;
+        let mut result = sync_folder(app, account, &mut conn, &f.path, role, &since, done).await;
+        if let Err(e) = &result
+            && conn.lost()
+            && !conn.stalled()
+            && !reconnected
+        {
+            tracing::info!(folder = %f.path, "mail sync: connecting again: {e}");
+            reconnected = true;
+            conn = imap::connect(&server, account.sign_in_name(), &pw).await.map_err(|e| e.to_string())?;
+            result = sync_folder(app, account, &mut conn, &f.path, role, &since, done).await;
+        }
         match result {
-            Ok((n, fresh)) => {
-                total += n;
+            Ok(()) => {}
+            // The other folders would fail or wait too, so the sync ends here
+            // and the account shows why.
+            Err(e) if conn.lost() => return Err(e),
+            Err(e) => {
+                tracing::warn!(folder = %f.path, "mail sync: {e}");
+                // Without its inbox the mailbox is not synced; the others are still read.
                 if role == "inbox" {
-                    fresh_inbox = fresh;
+                    inbox = Err(e);
                 }
             }
-            // The server stopped answering: the other folders would only wait
-            // too, so the sync ends here and the account shows why.
-            Err(e) if conn.stalled() => return Err(e),
-            Err(e) => tracing::warn!(folder = %f.path, "mail sync: {e}"),
         }
     }
     conn.logout().await;
-    notify_new(app, account, &fresh_inbox);
-    run_pending(app).await;
-    ensure_watcher(app, account);
-    Ok(total)
+    inbox
 }
 
 /// Rules and automatic replies for an incoming message: the message to
@@ -274,17 +316,21 @@ fn intake(app: &AppHandle, account: &Account, mut m: Message, p: &Parsed, role: 
     (Box::new(m), actions)
 }
 
-static PENDING: Mutex<Vec<(Id, String)>> = Mutex::new(Vec::new());
+/// What rules ask for, until the account's sync has read its mail: the
+/// account, the message and the action. Accounts sync at the same time, and
+/// each runs only its own.
+static PENDING: Mutex<Vec<(Id, Id, String)>> = Mutex::new(Vec::new());
 
-fn pending_actions(_app: &AppHandle, id: &Id, actions: Vec<String>) {
+fn pending_actions(account: &Id, id: &Id, actions: Vec<String>) {
     if let Ok(mut p) = PENDING.lock() {
-        p.extend(actions.into_iter().map(|a| (id.clone(), a)));
+        p.extend(actions.into_iter().map(|a| (account.clone(), id.clone(), a)));
     }
 }
 
-async fn run_pending(app: &AppHandle) {
-    let list: Vec<(Id, String)> = PENDING.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
-    for (id, act) in list {
+async fn run_pending(app: &AppHandle, account: &Id) {
+    let list: Vec<(Id, Id, String)> =
+        PENDING.lock().map(|mut p| p.extract_if(.., |(of, _, _)| of == account).collect()).unwrap_or_default();
+    for (_, id, act) in list {
         if let Err(e) = action(app, std::slice::from_ref(&id), &act).await {
             tracing::warn!("rule {act}: {e}");
         }
@@ -380,7 +426,7 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
         if role == "inbox" && !first {
             fresh.push(saved);
         }
-        pending_actions(app, &m.id, actions);
+        pending_actions(&account.id, &m.id, actions);
     }
     for gid in &deleted {
         with_store(app, |s| s.delete_message(&local(gid)))?;
@@ -397,7 +443,7 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
         with_store(app, |s| s.set_meta(&key, Some(&next)))?;
     }
     notify_new(app, account, &fresh);
-    run_pending(app).await;
+    run_pending(app, &account.id).await;
     Ok(ids.len() + deleted.len() + relabeled.len())
 }
 
@@ -441,12 +487,12 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
             if role == "inbox" && !first {
                 fresh.push(saved);
             }
-            pending_actions(app, &m.id, actions);
+            pending_actions(&account.id, &m.id, actions);
         }
         with_store(app, |s| s.set_meta(&key, Some(&delta.link)))?;
     }
     notify_new(app, account, &fresh);
-    run_pending(app).await;
+    run_pending(app, &account.id).await;
     Ok(total)
 }
 
@@ -482,6 +528,8 @@ fn touched_since(id: &Id, at: i64) -> bool {
     TOUCHED.lock().is_ok_and(|t| t.since(id.as_str(), at))
 }
 
+/// Reads what is new, changed and gone in a folder. Its place is kept after
+/// each batch, so a sync that ends early goes on from there.
 async fn sync_folder(
     app: &AppHandle,
     account: &Account,
@@ -489,32 +537,35 @@ async fn sync_folder(
     path: &str,
     role: &str,
     since: &str,
-) -> Result<(usize, Vec<Message>), String> {
+    done: &mut Progress,
+) -> Result<(), String> {
     let key = format!("imap:{}:{path}", account.id);
+    // Set from the start of a folder's first read (or its read after it was
+    // rebuilt) until all of it is read: its mail is not new, so it is not
+    // announced, and only mail of the offline period is asked for.
+    let filling_key = format!("imap-first:{}:{path}", account.id);
     let validity = conn.select(path).await.map_err(|e| e.to_string())?;
-    let stored: Option<(u32, u32)> = with_store(app, |s| s.meta(&key))?
-        .and_then(|v| v.split_once('|').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))));
-    let first = stored.is_none();
-    let mut rebuilt = 0;
-    let mut last = match stored {
-        Some((v, l)) if v == validity => l,
-        Some(_) => {
-            // The folder was rebuilt on the server: read it again.
-            rebuilt = with_store(app, |s| {
-                // Mail kept only on this PC (imports, drafts) has no place on the server and stays.
-                let places: Vec<_> =
-                    s.message_places(&account.id, role)?.into_iter().filter(|(_, remote)| !remote.is_empty()).collect();
-                for (id, _) in &places {
-                    s.delete_message(id)?;
-                }
-                Ok(places.len())
-            })?;
-            0
-        }
-        None => 0,
-    };
-    let uids = conn.new_uids(last, since).await.map_err(|e| e.to_string())?;
-    let mut fresh = Vec::new();
+    let (stored, unfinished) = with_store(app, |s| Ok((s.meta(&key)?, s.meta(&filling_key)?.is_some())))?;
+    let stored: Option<(u32, u32)> =
+        stored.and_then(|v| v.split_once('|').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))));
+    let rebuilt = stored.is_some_and(|(v, _)| v != validity);
+    let filling = unfinished || rebuilt || stored.is_none();
+    if filling && !unfinished {
+        with_store(app, |s| s.set_meta(&filling_key, Some("1")))?;
+    }
+    if rebuilt {
+        // The folder was rebuilt on the server: read it again.
+        done.changed += with_store(app, |s| {
+            // Mail kept only on this PC (imports, drafts) has no place on the server and stays.
+            let places: Vec<_> = s.message_places(&account.id, role)?.into_iter().filter(|p| !p.remote.is_empty()).collect();
+            for p in &places {
+                s.delete_message(&p.id)?;
+            }
+            Ok(places.len())
+        })?;
+    }
+    let mut last = stored.filter(|_| !rebuilt).map_or(0, |(_, l)| l);
+    let uids = conn.new_uids(last, since, filling).await.map_err(|e| e.to_string())?;
     for chunk in uids.chunks(20) {
         for f in conn.fetch(chunk, true).await.map_err(|e| e.to_string())? {
             last = last.max(f.uid);
@@ -524,42 +575,51 @@ async fn sync_folder(
                 message_from(account, role, &format!("{path}/{}", f.uid), format!("{path}\n{}", f.uid), &p, f.seen, f.flagged);
             let (m, actions) = intake(app, account, m, &p, role);
             let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(raw)))?;
-            if role == "inbox" && !first {
-                fresh.push(saved);
+            if role == "inbox" && !filling {
+                done.fresh.push(saved);
             }
-            pending_actions(app, &m.id, actions);
+            pending_actions(&account.id, &m.id, actions);
         }
+        with_store(app, |s| s.set_meta(&key, Some(&format!("{validity}|{last}"))))?;
+        done.changed += chunk.len();
     }
-    with_store(app, |s| s.set_meta(&key, Some(&format!("{validity}|{last}"))))?;
+    with_store(app, |s| {
+        if uids.is_empty() && stored != Some((validity, last)) {
+            s.set_meta(&key, Some(&format!("{validity}|{last}")))?;
+        }
+        if filling { s.set_meta(&filling_key, None) } else { Ok(()) }
+    })?;
     // Flags and removals for what is kept here.
     let places = with_store(app, |s| s.message_places(&account.id, role))?;
-    let mine: Vec<(Id, u32, bool)> = places
-        .iter()
-        .filter_map(|(id, remote)| {
-            let (p, u) = remote.split_once('\n')?;
-            Some((id.clone(), u.parse().ok()?, p == path))
+    let mine: Vec<(Place, u32, bool)> = places
+        .into_iter()
+        .filter_map(|p| {
+            let (folder, uid) = p.remote.split_once('\n')?;
+            let (uid, here) = (uid.parse().ok()?, folder == path);
+            Some((p, uid, here))
         })
         .collect();
     // Flag changes and removals count as changes too, so the window
     // refreshes when mail is read or moved on another device.
-    let mut changed = uids.len() + rebuilt;
     if let Some(min) = mine.iter().filter(|(_, _, here)| *here).map(|(_, u, _)| *u).min() {
         // Flags read now are older than a star or read mark you set from here on.
         let read_at = now_ms();
         let now: HashMap<u32, imap::Fetched> =
             conn.flags_from(min).await.map_err(|e| e.to_string())?.into_iter().map(|f| (f.uid, f)).collect();
-        changed += with_store(app, |s| {
+        done.changed += with_store(app, |s| {
             let mut n = 0;
-            for (id, uid, here) in &mine {
+            for (p, uid, here) in &mine {
                 match (here, now.get(uid)) {
                     (false, _) | (true, None) => {
-                        s.delete_message(id)?;
+                        s.delete_message(&p.id)?;
                         n += 1;
                     }
+                    // The flags are the server's: nothing to read or write, as for nearly all mail.
+                    (true, Some(f)) if p.unread != f.seen && p.starred == f.flagged => {}
                     // Changed here while these flags were on their way: the server has the new ones already.
-                    (true, Some(_)) if touched_since(id, read_at) => {}
+                    (true, Some(_)) if touched_since(&p.id, read_at) => {}
                     (true, Some(f)) => {
-                        if let Some(mut m) = s.message(id)?
+                        if let Some(mut m) = s.message(&p.id)?
                             && (m.unread == f.seen || m.starred != f.flagged)
                         {
                             m.unread = !f.seen;
@@ -573,7 +633,7 @@ async fn sync_folder(
             Ok(n)
         })?;
     }
-    Ok((changed, fresh))
+    Ok(())
 }
 
 fn notify_new(app: &AppHandle, account: &Account, fresh: &[Message]) {

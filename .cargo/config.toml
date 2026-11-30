@@ -1,3 +1,10 @@
+# Encrypted email uses the plain (serial) arithmetic of curve25519-dalek on every target:
+# the code with the bug of RUSTSEC-2026-0620 (AVX-512) is then never compiled, whatever
+# the compiler or the processor. crates/timestack-mail/src/pgp.rs refuses to build
+# without this, such as when a RUSTFLAGS variable replaces these flags.
+[target.'cfg(all())']
+rustflags = ["--cfg", "curve25519_dalek_backend=\"serial\""]
+
 # tauri-build links the Visual C++ runtime statically and the Universal C
 # runtime that ships with Windows 10 and 11 dynamically, so timestack.exe
 # needs no redistributable. (+crt-static would remove the UCRT twice.)

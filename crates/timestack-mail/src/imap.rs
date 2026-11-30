@@ -125,6 +125,42 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Quiet<S> {
     }
 }
 
+/// The other side closed the connection.
+pub(crate) fn ended() -> io::Error {
+    io::Error::new(io::ErrorKind::UnexpectedEof, "the connection to the mail server was lost")
+}
+
+/// A connection whose end is an error. async-imap takes the end of the
+/// stream for the end of an answer, so a closed connection read as an empty
+/// folder, and TimeStack removed that folder's mail from this PC.
+#[derive(Debug)]
+struct Open<S>(S);
+
+impl<S: AsyncRead + Unpin> AsyncRead for Open<S> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        let (room, before) = (buf.remaining(), buf.filled().len());
+        let poll = Pin::new(&mut self.get_mut().0).poll_read(cx, buf);
+        if matches!(poll, Poll::Ready(Ok(()))) && room > 0 && buf.filled().len() == before {
+            return Poll::Ready(Err(ended()));
+        }
+        poll
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Open<S> {
+    fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.get_mut().0).poll_write(cx, buf)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().0).poll_flush(cx)
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().0).poll_shutdown(cx)
+    }
+}
+
 /// A folder and what it is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
@@ -201,13 +237,16 @@ pub(crate) const NO_CREDENTIALS: &str = "leave the user name and password out of
 pub struct Conn {
     session: Sess,
     stalled: Arc<AtomicBool>,
+    lost: bool,
+    /// Messages in the selected folder when it was selected.
+    exists: u32,
 }
 
 enum Sess {
     /// TLS.
-    Tls(Box<Session<async_native_tls::TlsStream<Quiet<TcpStream>>>>),
+    Tls(Box<Session<Open<async_native_tls::TlsStream<Quiet<TcpStream>>>>>),
     /// Plain, for local test servers.
-    Plain(Session<Quiet<TcpStream>>),
+    Plain(Session<Open<Quiet<TcpStream>>>),
 }
 
 async fn login<T: AsyncRead + AsyncWrite + Unpin + Debug + Send>(stream: T, user: &str, password: &str) -> Result<Session<T>> {
@@ -249,11 +288,11 @@ async fn connect_quiet(server: &Server, user: &str, password: &str, quiet: Durat
             .connect(server.host.as_str(), tcp)
             .await
             .map_err(|e| MailError::Imap(e.to_string()))?;
-        Sess::Tls(Box::new(login(tls, user, password).await?))
+        Sess::Tls(Box::new(login(Open(tls), user, password).await?))
     } else {
-        Sess::Plain(login(tcp, user, password).await?)
+        Sess::Plain(login(Open(tcp), user, password).await?)
     };
-    Ok(Conn { session, stalled })
+    Ok(Conn { session, stalled, lost: false, exists: 0 })
 }
 
 fn role(path: &str, attrs: &[NameAttribute<'_>]) -> String {
@@ -282,13 +321,42 @@ fn role(path: &str, attrs: &[NameAttribute<'_>]) -> String {
     .to_owned()
 }
 
+/// Names a command's result type, so `?` works inside `with_session!`.
+async fn command<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
+    work.await
+}
+
+/// Runs a command on the session. After a network failure, or the server's
+/// BYE (which async-imap reports as one), the connection is lost, and later
+/// commands fail at once: async-imap would answer them with nothing, as if the
+/// folders were empty. A command the server only refused leaves it as it was.
 macro_rules! with_session {
-    ($conn:expr, $s:ident => $body:expr) => {
-        match &mut $conn.session {
-            Sess::Tls($s) => $body,
-            Sess::Plain($s) => $body,
-        }
-    };
+    ($conn:expr, $s:ident => $body:expr) => {{
+        let result = if $conn.lost() {
+            Err(MailError::Io(ended()))
+        } else {
+            command(async {
+                match &mut $conn.session {
+                    Sess::Tls($s) => $body,
+                    Sess::Plain($s) => $body,
+                }
+            })
+            .await
+        };
+        $conn.lost |= matches!(result, Err(MailError::Io(_)));
+        result
+    }};
+}
+
+/// The search for a folder's new messages: after `last`, and while the folder
+/// is still being read for the first time (`filling`) or nothing of it was
+/// read, only those since a day.
+fn new_mail_query(last: u32, since: &str, filling: bool) -> String {
+    match (last, filling) {
+        (0, _) => format!("SINCE {since}"),
+        (_, true) => format!("UID {}:* SINCE {since}", last.saturating_add(1)),
+        (_, false) => format!("UID {}:*", last.saturating_add(1)),
+    }
 }
 
 fn fetched(f: &Fetch, with_body: bool) -> Option<Fetched> {
@@ -306,6 +374,13 @@ impl Conn {
     #[must_use]
     pub fn stalled(&self) -> bool {
         self.stalled.load(Ordering::Relaxed)
+    }
+
+    /// The connection ended: the network dropped it, the server said BYE or
+    /// it stalled. The session is no use; connect again to go on.
+    #[must_use]
+    pub fn lost(&self) -> bool {
+        self.lost || self.stalled()
     }
 
     /// Selectable folders with their roles.
@@ -328,15 +403,19 @@ impl Conn {
     /// # Errors
     /// When the folder does not exist.
     pub async fn select(&mut self, path: &str) -> Result<u32> {
-        with_session!(self, s => Ok(s.select(path).await?.uid_validity.unwrap_or(0)))
+        let folder = with_session!(self, s => Ok(s.select(path).await?))?;
+        self.exists = folder.exists;
+        Ok(folder.uid_validity.unwrap_or(0))
     }
 
-    /// UIDs after `last` (or since `since`, such as `01-Nov-2026`, when `last` is 0).
+    /// UIDs after `last`, in order. Only those since `since` (such as
+    /// `01-Nov-2026`) when `last` is 0, and while the folder is still being
+    /// read for the first time (`filling`).
     ///
     /// # Errors
     /// When the server refuses.
-    pub async fn new_uids(&mut self, last: u32, since: &str) -> Result<Vec<u32>> {
-        let query = if last == 0 { format!("SINCE {since}") } else { format!("UID {}:*", last + 1) };
+    pub async fn new_uids(&mut self, last: u32, since: &str, filling: bool) -> Result<Vec<u32>> {
+        let query = new_mail_query(last, since, filling);
         with_session!(self, s => {
             let mut uids: Vec<u32> = s.uid_search(&query).await?.into_iter().filter(|u| *u > last).collect();
             uids.sort_unstable();
@@ -363,12 +442,18 @@ impl Conn {
     /// Flags of every message from `from` on, to notice changes and removals.
     ///
     /// # Errors
-    /// When the server refuses.
+    /// When the server refuses, or lists nothing in a folder that has messages:
+    /// the range always takes in the last one (RFC 3501 6.4.8), and async-imap
+    /// answers a refusal with nothing, which would read as all of them removed.
     pub async fn flags_from(&mut self, from: u32) -> Result<Vec<Fetched>> {
-        with_session!(self, s => {
+        let all: Vec<Fetched> = with_session!(self, s => {
             let all: Vec<Fetch> = s.uid_fetch(format!("{}:*", from.max(1)), "(UID FLAGS)").await?.try_collect().await?;
-            Ok(all.iter().filter_map(|f| fetched(f, false)).filter(|f| f.uid >= from).collect())
-        })
+            Ok(all.iter().filter_map(|f| fetched(f, false)).collect())
+        })?;
+        if all.is_empty() && self.exists > 0 {
+            return Err(MailError::Imap("it did not list the folder's messages".into()));
+        }
+        Ok(all.into_iter().filter(|f| f.uid >= from).collect())
     }
 
     /// Adds or removes a flag such as `\Seen`.
@@ -408,7 +493,7 @@ impl Conn {
 
     /// Ends the session.
     pub async fn logout(&mut self) {
-        with_session!(self, s => { let _ = s.logout().await; })
+        let _: Result<()> = with_session!(self, s => Ok(s.logout().await?));
     }
 }
 
@@ -457,6 +542,63 @@ mod tests {
         assert_eq!(role("[Gmail]/Sent Mail", &[]), "sent", "gmail sent by name");
         assert_eq!(role("Stuff", &[NameAttribute::Trash]), "trash", "special-use flag");
         assert_eq!(role("Projects/2026", &[]), "Projects/2026", "other folders keep their path");
+    }
+
+    #[test]
+    fn an_unfinished_first_read_goes_on_from_where_it_stopped() {
+        assert_eq!(new_mail_query(0, "01-Nov-2026", true), "SINCE 01-Nov-2026", "nothing read yet");
+        assert_eq!(new_mail_query(0, "01-Nov-2026", false), "SINCE 01-Nov-2026", "a folder that was empty");
+        assert_eq!(new_mail_query(40, "01-Nov-2026", true), "UID 41:* SINCE 01-Nov-2026", "the rest, still by day");
+        assert_eq!(new_mail_query(40, "01-Nov-2026", false), "UID 41:*", "everything new after the first read");
+    }
+
+    /// A server on this PC for one session: signs in, has 3 messages in each
+    /// folder but refuses to list them, refuses the folder `Locked`, and ends
+    /// the session on `Gone`, saying `last_words` first.
+    async fn ending_server(last_words: &'static str) -> Server {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut stream = BufReader::new(stream);
+            stream.write_all(b"* OK ready\r\n").await.unwrap();
+            let mut line = String::new();
+            while stream.read_line(&mut line).await.unwrap() > 0 {
+                let tag = line.split(' ').next().unwrap_or_default().to_owned();
+                if line.contains("Gone") {
+                    stream.write_all(last_words.as_bytes()).await.unwrap();
+                    return;
+                }
+                if line.contains("SELECT") {
+                    stream.write_all(b"* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n").await.unwrap();
+                }
+                let refused = line.contains("Locked") || line.contains("FETCH");
+                let said = if refused { "NO not this one" } else { "OK done" };
+                stream.write_all(format!("{tag} {said}\r\n").as_bytes()).await.unwrap();
+                line.clear();
+            }
+        });
+        Server { host: "127.0.0.1".into(), port, tls: false }
+    }
+
+    #[tokio::test]
+    async fn a_dropped_connection_is_lost_and_a_refusal_is_not() {
+        for last_words in ["", "* BYE System Error\r\n"] {
+            let server = ending_server(last_words).await;
+            // The server takes any password, so each session gets a random one.
+            let password = timestack_core::Id::generate().unwrap().to_string();
+            let mut conn = connect(&server, "ana", &password).await.unwrap();
+            assert_eq!(conn.select("INBOX").await.unwrap(), 7, "selected");
+            assert!(conn.flags_from(1).await.is_err(), "refused flags are not an empty folder");
+            assert!(conn.select("Locked").await.is_err(), "the folder is refused");
+            assert!(!conn.lost(), "a refusal leaves the connection as it was");
+            assert!(conn.select("Gone").await.is_err(), "the session ends ({last_words:?})");
+            assert!(conn.lost(), "the connection is lost ({last_words:?})");
+            assert!(!conn.stalled(), "which is not a stall");
+            assert!(conn.select("INBOX").await.is_err(), "not an empty folder after that ({last_words:?})");
+            assert!(conn.new_uids(1, "01-Nov-2026", false).await.is_err(), "nor one without new mail ({last_words:?})");
+        }
     }
 
     #[tokio::test]
