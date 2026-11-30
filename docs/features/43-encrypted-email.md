@@ -36,3 +36,13 @@ Code: `encrypts_to`, `can_encrypt`, `sub_encrypts`, `encrypt` and `NOT_MODERN` i
 - A key whose main part is X448 (no encrypting subkey) was still encrypted to through the main part; X448 is now refused there too.
 
 Verified: the remote build (clippy, deny, tests). Not verified: an X448 test key (rPGP 0.21 does not make one in a test without more code).
+
+## Result (2026-11-30) — built without the AVX-512 code of curve25519-dalek
+Code: `.cargo/config.toml`; the `compile_error!` in `crates/timestack-mail/src/pgp.rs`; `unexpected_cfgs` in `Cargo.toml`; `deny.toml`.
+- RUSTSEC-2026-0620: the AVX-512 code of `curve25519-dalek` can compute wrong results. The fix is in 5.1.0. rPGP 0.21.1, the newest release, needs version 4 (4.1.3 is locked), and no compatible update was found.
+- Every target is built with `curve25519_dalek_backend="serial"`, the advisory's workaround, so the vector code is not compiled, whatever the compiler or the processor. Version 4.1.3 also needs a nightly compiler for the AVX-512 code; `rust-toolchain.toml` and the build image pin stable 1.99.1.
+- A build without that setting stops with a message, also when a `RUSTFLAGS` variable replaces it. rustdoc does not get compiler flags and makes no program, so it is left out of the check.
+- The owner accepted the advisory in `deny.toml` on these terms, to be removed when rPGP moves to `curve25519-dalek` 5.1. An exception that matches no dependency now fails the build (`unused-ignored-advisory`) instead of only warning.
+
+Verified: the full remote build (deny; 165 Rust tests, among them the five in `pgp.rs`, with the serial backend; the Windows exe, 13.00 MB; the packages). On Linux, and for Windows through `cargo xwin` (which keeps the linker flag too), the flags and the build script of `curve25519-dalek` say `serial`. Without the setting, the build stops on both; with `RUSTFLAGS` set, it stops on Linux. On a copy, `cargo deny` fails with an exception that nothing needs, and fails on RUSTSEC-2026-0620 without its exception.
+Not verified: `e2e:app` with the serial backend; the macOS build; how much slower encrypted email is.
