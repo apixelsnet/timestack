@@ -3,7 +3,7 @@
 // Feature doc: docs/features/03-window-shell.md
 import { tick as settled } from 'svelte';
 import { backend } from './backend';
-import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailQuery, type Message, type OutboxItem, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type Marked, type Message, type OutboxItem, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -78,7 +78,9 @@ class AppState {
   dayClosed = $state('');
   /** The companion is celebrating something that just happened. */
   cheering = $state(false);
-  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false });
+  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false,
+    /** The list on screen, and how far Mark all as read is while it runs. */
+    key: '', marking: null as { done: number; total: number } | null });
   /** The email being written; `draftId` once it is kept in Drafts (docs/features/15-mail-writing.md). */
   compose = $state<(DraftIn & { title: string; reply?: boolean; draftId?: string }) | null>(null);
   /** Contacts, read when first needed (docs/features/38-contacts.md). */
@@ -175,6 +177,8 @@ export async function load() {
     // A sync that found nothing new: only the accounts' "Synced" times moved.
     backend.onAccountsChanged(() => { backend.accounts().then((a) => { app.accounts = a; }).catch(() => { /* the next sync tries again */ }); });
   backend.onUpdate((offer) => { app.update = offer; });
+    // An email opened meanwhile is marked too, on its own: only the larger work shows its progress.
+    backend.onMarking((done, total) => { const now = app.mail.marking; if (now && total >= now.total) app.mail.marking = { done, total }; });
     backend.onMail((ev, detail) => {
       void loadMail();
       if (ev === 'sent') toast('Sent.');
@@ -575,11 +579,14 @@ let shownKey = '';
 let wanted = MAIL_PAGE;
 /** Counts list loads, so a page asked for before a reload is not added to the reloaded list. */
 let mailGen = 0;
-const listQuery = (accounts: string[]): Omit<MailQuery, 'offset' | 'limit'> => ({
-  folder: app.mail.folder === 'followups' ? 'sent' : app.mail.folder, accounts, unread: app.mail.chips.includes('unread'),
-  starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), query: app.mail.q,
+/** What the list holds. The list and Mark all as read both use this, so they always mean the same emails. */
+const listFilter = (accounts: string[]): MailFilter => ({
+  folder: app.mail.folder === 'followups' ? 'sent' : app.mail.folder, accounts,
+  starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), plan: app.mail.chips.includes('plan'), query: app.mail.q,
 });
-const planOnly = (list: Message[]) => (app.mail.chips.includes('plan') ? list.filter((m) => m.suggestion) : list);
+const listQuery = (accounts: string[]): Omit<MailQuery, 'offset' | 'limit'> => ({ ...listFilter(accounts), unread: app.mail.chips.includes('unread') });
+/** The list on screen is the one asked for, not one still to be replaced (a search just typed, another folder). */
+export const mailListed = () => app.mail.key === mailKey();
 
 /** Reads `count` emails of a list from `offset`, in pages the backend allows. */
 async function mailRows(q: Omit<MailQuery, 'offset' | 'limit'>, offset: number, count: number) {
@@ -616,18 +623,19 @@ async function loadMailNow() {
   if (key !== shownKey) { shownKey = key; wanted = MAIL_PAGE; }
   const accounts = spaceMailIds();
   // An empty account list means every account to the backend, so a space with no mailbox of its own shows no mail here.
-  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; app.mail.more = false; return; }
+  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; app.mail.more = false; app.mail.key = key; return; }
   const count = wanted;
   const [list, counts, inbox, outbox] = await Promise.all([
     mailRows(listQuery(accounts), 0, count),
     backend.mailCounts(accounts),
-    backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, query: '', offset: 0, limit: MAIL_PAGE }),
+    backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, plan: false, query: '', offset: 0, limit: MAIL_PAGE }),
     backend.mailOutbox().catch(() => [] as OutboxItem[]),
   ]);
   // The window moved to another list meanwhile: the load queued behind this one reads it.
   if (gen !== mailGen || key !== mailKey()) return;
   app.mail.outbox = outbox.filter((o) => accounts.includes(o.account));
-  app.mail.list = planOnly(list);
+  app.mail.list = list;
+  app.mail.key = key;
   app.mail.more = list.length >= count;
   app.mail.counts = counts;
   app.mail.needs = inbox.filter((m) => !m.muted && (m.needsReply || (m.suggestion && !m.tasked))).slice(0, 3);
@@ -645,9 +653,44 @@ export async function loadMoreMail() {
     wanted = offset + MAIL_PAGE;
     // Mail that came in meanwhile moves the rest down a row or more: those already listed stay once.
     const have = new Set(app.mail.list.map((m) => m.id));
-    app.mail.list = [...app.mail.list, ...planOnly(rows).filter((m) => !have.has(m.id))];
+    app.mail.list = [...app.mail.list, ...rows.filter((m) => !have.has(m.id))];
     app.mail.more = rows.length >= MAIL_PAGE;
   } catch (e) { fail(e); } finally { loadingMore = false; }
+}
+
+/** "1 email", "2 emails". */
+export const emails = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'email' : 'emails'}`;
+
+/** Runs a marking of many emails, with its progress, then reads the lists again whatever came of it. */
+async function marking(work: () => Promise<Marked>): Promise<Marked | null> {
+  if (app.mail.marking) return null;
+  app.mail.marking = { done: 0, total: 0 };
+  try { return await work(); } catch (e) { fail(e); return null; } finally {
+    app.mail.marking = null;
+    await loadMail().catch(fail);
+  }
+}
+/**
+ * Mark all as read (docs/features/16-mail-organizing.md): every unread email the list holds, also beyond
+ * the pages shown, or only `ids` when the window narrows the list further. It runs in the background;
+ * Undo marks unread again exactly what it changed.
+ */
+export async function markAllRead(ids: string[] | null) {
+  const accounts = spaceMailIds();
+  if (!accounts.length || !mailListed()) return;
+  const filter = listFilter(accounts);
+  const r = await marking(() => (ids ? backend.mailMark(ids, true, true) : backend.mailReadAll(filter)));
+  if (!r) return;
+  const undo = r.changed.length ? { action: 'Undo', fn: () => { void undoRead(r.changed); } } : {};
+  const done = r.emails ? `Marked ${emails(r.emails)} as read.` : '';
+  if (r.failed) toast(`${done} ${emails(r.failed)} could not be marked. ${r.error ?? ''}`.trim(), undo);
+  else toast(done || 'Nothing here is unread.', undo);
+}
+async function undoRead(ids: string[]) {
+  const r = await marking(() => backend.mailMark(ids, false, false));
+  if (!r) return;
+  if (r.failed) toast(`${emails(r.failed)} could not be marked unread again. ${r.error ?? ''}`.trim());
+  else toast(`${emails(r.changed.length)} marked unread again.`);
 }
 
 /** Opens Sent, where emails still waiting to send are listed first. */
@@ -695,7 +738,8 @@ export async function openMail(id: string) {
   app.mail.body = await backend.mailBody(id);
   if (m?.unread && app.settings.markRead !== 'Never') {
     const read = async () => { if (app.mail.sel === id) { m.unread = false; await backend.mailAction([id], 'read').catch(fail); void loadMail(); } };
-    if (app.settings.markRead === 'After 3 seconds') setTimeout(read, 3000); else await read();
+    // In the background: what comes after opening an email, such as a reply, does not wait for its server.
+    if (app.settings.markRead === 'After 3 seconds') setTimeout(read, 3000); else void read();
   }
 }
 

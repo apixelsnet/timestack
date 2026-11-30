@@ -22,6 +22,7 @@ use timestack_mail::{clean, extract, gmail, graph, rules, smtp, stacks};
 use timestack_store::{Outgoing, Place};
 
 use crate::app::AppState;
+use crate::mark::{self, Copies, Mark};
 use crate::sync::with_store;
 
 /// The folders TimeStack keeps.
@@ -432,12 +433,19 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
         with_store(app, |s| s.delete_message(&local(gid)))?;
     }
     for gid in &relabeled {
-        if let (Ok(g), Some(mut m)) = (c.labels(gid).await, with_store(app, |s| s.message(&local(gid)))?) {
-            m.folder = g.folder().to_owned();
-            m.unread = g.unread();
-            m.starred = g.starred();
-            with_store(app, |s| s.update_message(&m))?;
-        }
+        let (id, read_at) = (local(gid), now_ms());
+        let Ok(g) = c.labels(gid).await else { continue };
+        with_store(app, |s| {
+            // Changed here while its labels were on their way: that change comes with the next sync.
+            if touched_since(&id, read_at) {
+                return Ok(0);
+            }
+            s.change_messages(std::slice::from_ref(&id), |m| {
+                g.folder().clone_into(&mut m.folder);
+                m.unread = g.unread();
+                m.starred = g.starred();
+            })
+        })?;
     }
     if !next.is_empty() {
         with_store(app, |s| s.set_meta(&key, Some(&next)))?;
@@ -459,6 +467,9 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
         let key = format!("graphmail:{}:{wk}", account.id);
         let link = with_store(app, |s| s.meta(&key))?;
         let first = link.is_none();
+        // Changes read from here on are older than what you change meanwhile. Those are left
+        // alone, and the same changes are read again next time, so none is missed.
+        let (read_at, mut again) = (now_ms(), false);
         let delta = match c.delta(wk, &since, link.as_deref()).await {
             Ok(d) => d,
             Err(e) if e.to_string() == "410" => c.delta(wk, &since, None).await.map_err(|e| e.to_string())?,
@@ -472,11 +483,23 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
             with_store(app, |s| s.delete_message(&local(oid)))?;
         }
         for ms in &delta.changed {
-            if let Some(mut m) = with_store(app, |s| s.message(&local(&ms.id)))? {
-                m.unread = !ms.is_read;
-                m.starred = ms.flagged();
-                m.folder = role.to_owned();
-                with_store(app, |s| s.update_message(&m))?;
+            let id = local(&ms.id);
+            let known = with_store(app, |s| {
+                if s.message(&id)?.is_none() {
+                    return Ok(false);
+                }
+                if touched_since(&id, read_at) {
+                    again = true;
+                    return Ok(true);
+                }
+                s.change_messages(std::slice::from_ref(&id), |m| {
+                    m.unread = !ms.is_read;
+                    m.starred = ms.flagged();
+                    role.clone_into(&mut m.folder);
+                })?;
+                Ok(true)
+            })?;
+            if known {
                 continue;
             }
             let Ok(raw) = c.mime(&ms.id).await else { continue };
@@ -489,7 +512,9 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
             }
             pending_actions(&account.id, &m.id, actions);
         }
-        with_store(app, |s| s.set_meta(&key, Some(&delta.link)))?;
+        if !again {
+            with_store(app, |s| s.set_meta(&key, Some(&delta.link)))?;
+        }
     }
     notify_new(app, account, &fresh);
     run_pending(app, &account.id).await;
@@ -505,9 +530,9 @@ struct Touched(HashMap<String, i64>);
 impl Touched {
     const KEEP_MS: i64 = 10 * 60_000;
 
-    fn touch(&mut self, id: &str, at: i64) {
+    fn touch<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>, at: i64) {
         self.0.retain(|_, t| at - *t < Self::KEEP_MS);
-        self.0.insert(id.to_owned(), at);
+        self.0.extend(ids.into_iter().map(|id| (id.to_owned(), at)));
     }
 
     /// Whether the message was changed here at or after `at`.
@@ -518,9 +543,9 @@ impl Touched {
 
 static TOUCHED: std::sync::LazyLock<Mutex<Touched>> = std::sync::LazyLock::new(|| Mutex::new(Touched::default()));
 
-fn touch(id: &Id) {
+fn touch(ids: &[Id]) {
     if let Ok(mut t) = TOUCHED.lock() {
-        t.touch(id.as_str(), now_ms());
+        t.touch(ids.iter().map(Id::as_str), now_ms());
     }
 }
 
@@ -539,16 +564,15 @@ async fn sync_folder(
     since: &str,
     done: &mut Progress,
 ) -> Result<(), String> {
-    let key = format!("imap:{}:{path}", account.id);
+    let key = place_key(account, path);
     // Set from the start of a folder's first read (or its read after it was
     // rebuilt) until all of it is read: its mail is not new, so it is not
     // announced, and only mail of the offline period is asked for.
     let filling_key = format!("imap-first:{}:{path}", account.id);
     let validity = conn.select(path).await.map_err(|e| e.to_string())?;
     let (stored, unfinished) = with_store(app, |s| Ok((s.meta(&key)?, s.meta(&filling_key)?.is_some())))?;
-    let stored: Option<(u32, u32)> =
-        stored.and_then(|v| v.split_once('|').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))));
-    let rebuilt = stored.is_some_and(|(v, _)| v != validity);
+    let rebuilt = !same_uids(stored.as_deref(), validity);
+    let stored = stored.as_deref().and_then(place_of);
     let filling = unfinished || rebuilt || stored.is_none();
     if filling && !unfinished {
         with_store(app, |s| s.set_meta(&filling_key, Some("1")))?;
@@ -619,14 +643,10 @@ async fn sync_folder(
                     // Changed here while these flags were on their way: the server has the new ones already.
                     (true, Some(_)) if touched_since(&p.id, read_at) => {}
                     (true, Some(f)) => {
-                        if let Some(mut m) = s.message(&p.id)?
-                            && (m.unread == f.seen || m.starred != f.flagged)
-                        {
+                        n += s.change_messages(std::slice::from_ref(&p.id), |m| {
                             m.unread = !f.seen;
                             m.starred = f.flagged;
-                            s.update_message(&m)?;
-                            n += 1;
-                        }
+                        })?;
                     }
                 }
             }
@@ -1028,12 +1048,82 @@ pub fn delete_draft(app: &AppHandle, id: &Id) -> Result<(), String> {
     })
 }
 
+/// Connects to an IMAP account and signs in.
+pub(crate) async fn connect(app: &AppHandle, account: &Account) -> Result<Conn, String> {
+    let server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
+    imap::connect(&server, account.sign_in_name(), &password(app, account)?).await.map_err(|e| e.to_string())
+}
+
+/// Where a folder's sync place is kept: `<UIDVALIDITY>|<last UID>`.
+fn place_key(account: &Account, path: &str) -> String {
+    format!("imap:{}:{path}", account.id)
+}
+
+/// Reads a folder's sync place.
+fn place_of(stored: &str) -> Option<(u32, u32)> {
+    let (validity, last) = stored.split_once('|')?;
+    Some((validity.parse().ok()?, last.parse().ok()?))
+}
+
+/// Whether the UIDs kept here are still the folder's: a new UIDVALIDITY
+/// gives them to other emails.
+fn same_uids(stored: Option<&str>, validity: u32) -> bool {
+    stored.and_then(place_of).is_none_or(|(known, _)| known == validity)
+}
+
+/// Selects a folder to change emails in it, once sure that their UIDs still
+/// name the same emails.
+pub(crate) async fn select_known(app: &AppHandle, account: &Account, conn: &mut Conn, path: &str) -> Result<(), String> {
+    let validity = conn.select(path).await.map_err(|e| e.to_string())?;
+    let stored = with_store(app, |s| s.meta(&place_key(account, path)))?;
+    if same_uids(stored.as_deref(), validity) {
+        return Ok(());
+    }
+    Err(format!("{path} was rebuilt on the mail server, so nothing was changed there. Use Refresh in Mail, then try again."))
+}
+
+/// Changes emails here, each as it is now: what changed on it while its
+/// server was asked stays. Marked as touched first, so a sync that read the
+/// server before this cannot put the old state back in between.
+pub(crate) fn change_here(app: &AppHandle, ids: &[Id], change: impl Fn(&mut Message)) -> Result<(), String> {
+    touch(ids);
+    with_store(app, |s| s.change_messages(ids, change)).map(|_| ())
+}
+
+/// What an action changes on a message.
+fn apply(m: &mut Message, act: &str) {
+    if let Some(mark) = Mark::named(act) {
+        mark.set(m);
+        return;
+    }
+    match act {
+        "archive" | "trash" | "spam" | "inbox" => act.clone_into(&mut m.folder),
+        "pin" => m.pinned = true,
+        "unpin" => m.pinned = false,
+        "mute" => m.muted = true,
+        "unmute" => m.muted = false,
+        "unsnooze" => m.snoozed = None,
+        other => {
+            if let Some(ms) = other.strip_prefix("snooze:").and_then(|v| v.parse::<i64>().ok()) {
+                m.snoozed = Some(ms);
+            }
+        }
+    }
+}
+
 /// Applies an action to messages, here and on the server: `read`, `unread`,
 /// `star`, `unstar`, `archive`, `trash`, `spam`, `inbox`, and the ones kept
 /// in TimeStack: `pin`, `unpin`, `mute`, `unmute`, `snooze:<ms>`, `unsnooze`.
 pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String> {
+    if let Some(mark) = Mark::named(act) {
+        return mark::mark(app, ids, mark, Copies::Along).await?.error.map_or(Ok(()), Err);
+    }
     // The copies of an email delivered more than once follow the one shown.
     let ids = with_store(app, |s| s.with_copies(ids))?;
+    let moves = matches!(act, "archive" | "trash" | "spam" | "inbox");
+    if !moves {
+        return change_here(app, &ids, |m| apply(m, act));
+    }
     let mut by_account: HashMap<String, Vec<Message>> = HashMap::new();
     for id in &ids {
         if let Some(m) = with_store(app, |s| s.message(id))? {
@@ -1043,78 +1133,32 @@ pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String
     let accounts = with_store(app, |s| s.accounts())?;
     for (acct, msgs) in by_account {
         let Some(account) = accounts.iter().find(|a| a.id.as_str() == acct) else { continue };
-        let server_side = matches!(act, "read" | "unread" | "star" | "unstar" | "archive" | "trash" | "spam" | "inbox");
         // Imported mail lives only on this PC.
         let (local, msgs): (Vec<Message>, Vec<Message>) = msgs.into_iter().partition(|m| m.remote.is_empty());
-        if server_side {
-            for m in local {
-                apply_local(app, m, act)?;
-            }
+        for m in &local {
+            apply_local(app, m, act)?;
         }
         if msgs.is_empty() {
             continue;
         }
-        if server_side && matches!(account.kind, AccountKind::Google | AccountKind::Microsoft) {
+        if matches!(account.kind, AccountKind::Google | AccountKind::Microsoft) {
             web_action(app, account, &msgs, act).await?;
             continue;
         }
-        let mut conn = if server_side && account.kind == AccountKind::Imap {
-            let server = imap::Server::parse(&account.url).map_err(|e| e.to_string())?;
-            Some(imap::connect(&server, account.sign_in_name(), &password(app, account)?).await.map_err(|e| e.to_string())?)
-        } else {
-            None
-        };
-        for mut m in msgs {
-            let (path, uid) =
-                m.remote.split_once('\n').map(|(p, u)| (p.to_owned(), u.parse::<u32>().unwrap_or(0))).unwrap_or_default();
-            let target = match act {
-                "archive" | "trash" | "spam" | "inbox" => {
-                    Some(path_of(app, account, act).ok_or_else(|| format!("{} has no {act} folder.", account.name))?)
-                }
-                _ => None,
-            };
-            if let Some(c) = conn.as_mut() {
-                c.select(&path).await.map_err(|e| e.to_string())?;
-                match act {
-                    "read" => c.set_flag(uid, true, "\\Seen").await,
-                    "unread" => c.set_flag(uid, false, "\\Seen").await,
-                    "star" => c.set_flag(uid, true, "\\Flagged").await,
-                    "unstar" => c.set_flag(uid, false, "\\Flagged").await,
-                    _ => match &target {
-                        Some(t) => c.move_to(uid, t).await,
-                        None => Ok(()),
-                    },
-                }
-                .map_err(|e| e.to_string())?;
-            }
-            match act {
-                "read" => m.unread = false,
-                "unread" => m.unread = true,
-                "star" => m.starred = true,
-                "unstar" => m.starred = false,
-                "archive" | "trash" | "spam" | "inbox" => m.folder = act.to_owned(),
-                "pin" => m.pinned = true,
-                "unpin" => m.pinned = false,
-                "mute" => m.muted = true,
-                "unmute" => m.muted = false,
-                "unsnooze" => m.snoozed = None,
-                other => {
-                    if let Some(ms) = other.strip_prefix("snooze:").and_then(|v| v.parse::<i64>().ok()) {
-                        m.snoozed = Some(ms);
-                    }
-                }
-            }
-            with_store(app, |s| s.update_message(&m))?;
-            touch(&m.id);
+        let target = path_of(app, account, act).ok_or_else(|| format!("{} has no {act} folder.", account.name))?;
+        let mut conn = connect(app, account).await?;
+        for m in &msgs {
+            let (path, uid) = mark::imap_place(&m.remote).ok_or_else(|| "An email has no place on the server.".to_owned())?;
+            select_known(app, account, &mut conn, path).await?;
+            conn.move_to(uid, &target).await.map_err(|e| e.to_string())?;
+            change_here(app, std::slice::from_ref(&m.id), |m| apply(m, act))?;
         }
-        if let Some(mut c) = conn {
-            c.logout().await;
-        }
+        conn.logout().await;
     }
     Ok(())
 }
 
-/// Read, star and folder changes for Gmail and Outlook mail.
+/// Folder changes for Gmail and Outlook mail.
 async fn web_action(app: &AppHandle, account: &Account, msgs: &[Message], act: &str) -> Result<(), String> {
     let token = crate::providers::access_token(app, account).await?;
     let base = crate::providers::mail_base(account.kind);
@@ -1123,10 +1167,6 @@ async fn web_action(app: &AppHandle, account: &Account, msgs: &[Message], act: &
         let result = if account.kind == AccountKind::Google {
             let c = gmail::Client::with_http(crate::net::mail(app), &token, &base);
             match act {
-                "read" => c.modify(id, &[], &["UNREAD"]).await,
-                "unread" => c.modify(id, &["UNREAD"], &[]).await,
-                "star" => c.modify(id, &["STARRED"], &[]).await,
-                "unstar" => c.modify(id, &[], &["STARRED"]).await,
                 "archive" => c.modify(id, &[], &["INBOX"]).await,
                 "trash" => c.trash(id).await,
                 "spam" => c.modify(id, &["SPAM"], &["INBOX"]).await,
@@ -1135,10 +1175,6 @@ async fn web_action(app: &AppHandle, account: &Account, msgs: &[Message], act: &
         } else {
             let c = graph::Client::with_http(crate::net::mail(app), &token, &base);
             match act {
-                "read" => c.patch(id, &serde_json::json!({ "isRead": true })).await,
-                "unread" => c.patch(id, &serde_json::json!({ "isRead": false })).await,
-                "star" => c.patch(id, &serde_json::json!({ "flag": { "flagStatus": "flagged" } })).await,
-                "unstar" => c.patch(id, &serde_json::json!({ "flag": { "flagStatus": "notFlagged" } })).await,
                 "archive" => c.move_to(id, "archive").await,
                 "trash" => c.move_to(id, "deleteditems").await,
                 "spam" => c.move_to(id, "junkemail").await,
@@ -1146,27 +1182,18 @@ async fn web_action(app: &AppHandle, account: &Account, msgs: &[Message], act: &
             }
         };
         result.map_err(|e| e.to_string())?;
-        apply_local(app, m.clone(), act)?;
+        apply_local(app, m, act)?;
     }
     Ok(())
 }
 
-/// Read, star and folder changes on this PC only.
-fn apply_local(app: &AppHandle, mut m: Message, act: &str) -> Result<(), String> {
+/// Folder changes on this PC only.
+fn apply_local(app: &AppHandle, m: &Message, act: &str) -> Result<(), String> {
     // A draft kept on this PC is removed, not moved to Trash.
     if act == "trash" && m.remote.is_empty() && open_draft(app, &m.id)?.is_some() {
         return delete_draft(app, &m.id);
     }
-    match act {
-        "read" => m.unread = false,
-        "unread" => m.unread = true,
-        "star" => m.starred = true,
-        "unstar" => m.starred = false,
-        folder => m.folder = folder.to_owned(),
-    }
-    with_store(app, |s| s.update_message(&m))?;
-    touch(&m.id);
-    Ok(())
+    change_here(app, std::slice::from_ref(&m.id), |m| apply(m, act))
 }
 
 /// Answers an invitation by email and, for yes or maybe, adds it to the calendar.
@@ -1408,17 +1435,25 @@ pub fn thunderbird() -> Vec<TbProfile> {
 
 #[cfg(test)]
 mod tests {
-    use super::Touched;
+    use super::{Touched, same_uids};
+
+    #[test]
+    fn uids_of_a_rebuilt_folder_are_not_used() {
+        assert!(same_uids(Some("7|120"), 7), "the folder as it was read");
+        assert!(!same_uids(Some("7|120"), 8), "rebuilt: its UIDs name other emails");
+        assert!(same_uids(None, 8), "its first read has not been kept yet");
+    }
 
     #[test]
     fn a_change_here_wins_over_older_server_flags() {
         let mut t = Touched::default();
-        t.touch("m1", 1_000);
+        t.touch(["m1", "m4"], 1_000);
+        assert!(t.since("m4", 1_000), "each email of a batch");
         assert!(t.since("m1", 900), "flags read before the change are older");
         assert!(t.since("m1", 1_000), "read at the same moment");
         assert!(!t.since("m1", 1_001), "flags read after the change are current");
         assert!(!t.since("m2", 0), "another message");
-        t.touch("m3", 1_000 + Touched::KEEP_MS);
+        t.touch(["m3"], 1_000 + Touched::KEEP_MS);
         assert!(!t.since("m1", 0), "forgotten after ten minutes");
     }
 }

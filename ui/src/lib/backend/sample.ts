@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
+import type { MailFilter, Marked, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -155,6 +155,7 @@ function readIcs(text: string): { uid: string; title: string; date: string; star
 }
 
 const mailHandlers: ((event: 'sent' | 'error', detail: string) => void)[] = [];
+const markHandlers: ((done: number, total: number) => void)[] = [];
 /** Why a sample email failed its last try: anything to an address at fail.example is refused. */
 const sendErrors: Record<string, string> = {};
 
@@ -178,6 +179,28 @@ export function sampleBackend(): Backend {
     if (!m.messageId) return false;
     const i = db.mail.indexOf(m);
     return db.mail.some((d, j) => j < i && d.account === m.account && d.messageId === m.messageId && (anyFolder || d.folder === m.folder));
+  }
+  /** The emails a list holds: one rule for the list and for Mark all as read, as in the store. */
+  function listed(q: MailFilter): SampleMail[] {
+    const now = Date.now(), words = q.query.toLowerCase().split(/\s+/).filter(Boolean), f = q.folder;
+    const inboxVisible = (m: SampleMail) => m.folder === 'inbox' && !(m.snoozed && m.snoozed > now);
+    return db.mail.filter((m) => {
+      const inFolder = f === '' ? true : f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6)
+        : f === 'starred' ? m.starred && m.folder !== 'trash' : f === 'snoozed' ? !!m.snoozed && m.snoozed > now : f === 'files' ? m.attachments.length > 0 && m.folder !== 'trash' : m.folder === f;
+      if (!inFolder || (q.accounts.length && !q.accounts.includes(m.account))) return false;
+      if ((q.starred && !m.starred) || (q.files && !m.attachments.length) || (q.plan && !m.suggestion) || shadowed(m)) return false;
+      const hay = `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+  }
+  /** Marks emails read or unread; only those that are not so yet. */
+  function markMail(ids: string[], read: boolean, copies: boolean): Marked {
+    const all = new Set(copies ? withCopies(ids) : ids);
+    const todo = db.mail.filter((m) => all.has(m.id) && m.unread === read);
+    for (const m of todo) m.unread = !read;
+    save();
+    markHandlers.forEach((h) => h(todo.length, todo.length));
+    return { emails: todo.filter((m) => ids.includes(m.id)).length, changed: todo.map((m) => m.id), failed: 0, error: null };
   }
   /** The ids with every copy of their emails. */
   function withCopies(ids: string[]): string[] {
@@ -349,24 +372,9 @@ export function sampleBackend(): Backend {
       if (!acc) throw new Error('The account is gone.');
       acc.aliases = otherAddresses(text, acc.user); save(); return acc;
     },
-    mailList: async (q) => {
-      const now = Date.now(), words = q.query.toLowerCase().split(/\s+/).filter(Boolean);
-      const inboxVisible = (m: SampleMail) => m.folder === 'inbox' && !(m.snoozed && m.snoozed > now);
-      return db.mail.filter((m) => {
-        const f = q.folder;
-        const inFolder = f === '' ? true : f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6)
-          : f === 'starred' ? m.starred && m.folder !== 'trash' : f === 'snoozed' ? !!m.snoozed && m.snoozed > now : f === 'files' ? m.attachments.length > 0 && m.folder !== 'trash' : m.folder === f;
-        if (!inFolder) return false;
-        if (q.accounts.length && !q.accounts.includes(m.account)) return false;
-        if (q.unread && !m.unread) return false;
-        if (q.starred && !m.starred) return false;
-        if (q.files && !m.attachments.length) return false;
-        if (shadowed(m)) return false;
-        const hay = `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase();
-        return words.every((w) => hay.includes(w));
-      }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date)
-        .slice(q.offset, q.offset + Math.min(Math.max(q.limit ?? 200, 1), 200));
-    },
+    mailList: async (q) => listed(q).filter((m) => !q.unread || m.unread)
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date)
+      .slice(q.offset, q.offset + Math.min(Math.max(q.limit ?? 200, 1), 200)),
     mailCounts: async (accounts) => {
       const out: Record<string, number> = {}, now = Date.now();
       for (const m of db.mail) {
@@ -385,17 +393,8 @@ export function sampleBackend(): Backend {
       if (m?.protection === 'encrypted') return { html: secure?.error ? '' : m.secret?.html ?? '', text: secure?.error ? '' : m.secret?.text ?? '', thread: [], secure };
       return { secure, html: m?.html ?? '', text: m?.text ?? '', thread: m ? db.mail.filter((x) => x.thread === m.thread && x.id !== m.id && !(x.messageId && x.messageId === m.messageId && x.account === m.account) && !shadowed(x, true)).sort((a, b) => a.date - b.date) : [] };
     },
-    mailReadAll: async (folder, accounts, query) => {
-      const now = Date.now(), words = query.toLowerCase().split(/\s+/).filter(Boolean);
-      const inbox = (m: SampleMail) => m.folder === 'inbox' && !(m.snoozed && m.snoozed > now);
-      const hits = db.mail.filter((m) => m.unread && !shadowed(m) && (!accounts.length || accounts.includes(m.account))
-        && (folder === '' || (folder === 'inbox' ? inbox(m) : folder.startsWith('stack:') ? inbox(m) && m.stack === folder.slice(6) : m.folder === folder))
-        && words.every((w) => `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase().includes(w)));
-      const ids = withCopies(hits.map((m) => m.id));
-      for (const m of db.mail.filter((x) => ids.includes(x.id))) m.unread = false;
-      save();
-      return hits.length;
-    },
+    mailReadAll: async (filter) => markMail(filter.accounts.length ? listed(filter).filter((m) => m.unread).map((m) => m.id) : [], true, true),
+    mailMark: async (ids, read, copies) => markMail(ids, read, copies),
     mailAction: async (ids, action) => {
       if (action === 'trash') db.mail = db.mail.filter((x) => !(ids.includes(x.id) && x.draft));
       for (const m of db.mail.filter((x) => withCopies(ids).includes(x.id))) {
@@ -640,6 +639,7 @@ export function sampleBackend(): Backend {
       return { settings: Object.keys(incoming).length, spaces: (f.spaces ?? []).length };
     },
     onMail: (h) => { mailHandlers.push(h); },
+    onMarking: (h) => { markHandlers.push(h); },
     onCommand: () => {},
     // The lock lives in sessionStorage, so a reload keeps it, as the app's does.
     lockStatus: async () => ({ locked: sessionStorage.getItem(LOCK) === '1', available: true }),

@@ -313,6 +313,14 @@ try {
     const want = ['TB kept one', 'TB kept two', 'EML import'];
     const got = (await call(page, 'mail_list', { folder: 'archive', accounts: [], unread: false, starred: false, files: false, query: '', offset: 0 })).filter((m) => want.includes(m.subject));
     check('mbox and .eml import into the Archive', got.length === 3 && got.every((r) => r.folder === 'archive'), got.map((r) => `${r.subject}/${r.folder}`).join(', '));
+    // Imported mail is only on this PC: what is kept in TimeStack works on it too (16).
+    const id = got[0]?.id;
+    const now = async () => (await call(page, 'mail_list', { folder: 'archive', accounts: [], unread: false, starred: false, files: false, query: '', offset: 0 })).find((m) => m.id === id);
+    for (const act of ['pin', 'mute', 'star', `snooze:${Date.now() + 86400000}`]) await call(page, 'mail_action', { ids: [id], action: act });
+    const on = await now();
+    for (const act of ['unpin', 'unmute', 'unstar', 'unsnooze']) await call(page, 'mail_action', { ids: [id], action: act });
+    const off = await now();
+    check('pin, mute, star and snooze work on imported email', on?.pinned && on.muted && on.starred && on.snoozed > Date.now() && !off.pinned && !off.muted && !off.starred && !off.snoozed, JSON.stringify({ pinned: on?.pinned, muted: on?.muted, starred: on?.starred, snoozed: !!on?.snoozed }));
   }
 
   // AI (31): an OpenAI-compatible server, Check connection, Summarize.
@@ -455,6 +463,50 @@ try {
     seen.mode = 'ok';
     const again = await sync(one.id);
     check('the next sync works again and reads nothing twice', !again.error && (await kept(one.id)) === 45 && seen.bodies.length === 45, `${again.error ?? 'no problem'}, ${seen.bodies.length} bodies`);
+    // Mark all as read (16): only what the list holds, in one request, in the background:
+    // lists stay quick while a slow server is asked. A refusal, or a folder whose UIDs now
+    // name other emails, changes nothing here.
+    const list = { folder: 'inbox', accounts: [one.id], starred: false, files: false, plan: false, query: '' };
+    const unread = async () => (await call(page, 'mail_list', { ...list, unread: true, offset: 0, limit: 100 })).length;
+    const unreadAtFirst = await unread();
+    const starredOnly = await call(page, 'mail_read_all', { ...list, starred: true });
+    check('Mark all as read with Starred on leaves the others unread', unreadAtFirst === 45 && starredOnly.emails === 0 && (await unread()) === 45 && !seen.stores.length, `${starredOnly.emails} marked, ${await unread()} of ${unreadAtFirst} unread`);
+    const noMailbox = await call(page, 'mail_read_all', { ...list, accounts: [] });
+    check('Mark all as read without a mailbox marks nothing', noMailbox.emails === 0 && (await unread()) === 45);
+    seen.slow = 3000;
+    const started = Date.now();
+    const running = call(page, 'mail_read_all', list);
+    for (let i = 0; i < 100 && !seen.stores.length; i++) await page.waitForTimeout(50);
+    const second = await call(page, 'mail_read_all', list).then(() => 'it started', (e) => String(e?.message ?? e));
+    const waits = [];
+    for (let i = 0; i < 10; i++) {
+      const at = Date.now();
+      await kept(one.id);
+      await call(page, 'mail_counts', { accounts: [] });
+      waits.push(Date.now() - at);
+    }
+    const listsDone = Date.now() - started;
+    const marked = await running;
+    const took = Date.now() - started;
+    seen.slow = 0;
+    check('lists stay quick while emails are marked', Math.max(...waits) < 500 && listsDone < took, `slowest ${Math.max(...waits)} ms; ten done at ${listsDone} ms, the marking at ${took} ms`);
+    check('a second Mark all as read waits for the first', second.includes('still being marked'), second.slice(0, 120));
+    check('45 emails are marked read in one request', marked.emails === 45 && marked.changed.length === 45 && !marked.failed && seen.stores.length === 1 && (await unread()) === 0, `${marked.emails} marked, ${seen.stores.length} requests`);
+    await sync(one.id);
+    check('a sync keeps them read', (await unread()) === 0, `${await unread()} unread`);
+    const undone = await call(page, 'mail_mark', { ids: marked.changed, read: false, copies: false });
+    check('Undo marks the same emails unread again', undone.changed.length === 45 && seen.stores.length === 2 && (await unread()) === 45, `${undone.changed.length} unread again`);
+    seen.refuse = true;
+    const refused = await call(page, 'mail_read_all', list);
+    seen.refuse = false;
+    check('a refused change is reported and not kept', refused.emails === 0 && refused.failed === 45 && !!refused.error && (await unread()) === 45, refused.error ?? 'no reason');
+    // Straight after a sync, so none reads the new UIDVALIDITY first.
+    await sync(one.id);
+    const asked = seen.stores.length;
+    seen.validity = 8;
+    const rebuilt = await call(page, 'mail_read_all', list);
+    seen.validity = 7;
+    check('UIDs of a rebuilt folder are not used', rebuilt.failed === 45 && (rebuilt.error ?? '').includes('was rebuilt') && seen.stores.length === asked, rebuilt.error ?? 'no reason');
     const two = await add('Second');
     for (let i = 0; i < 60 && !(await state(two.id)).synced; i++) await page.waitForTimeout(500);
     seen.together = 0;

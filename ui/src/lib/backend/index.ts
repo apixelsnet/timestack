@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailQuery, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus } from '../types';
+import type { FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -51,8 +51,12 @@ export interface Backend {
   mailCounts(accounts: string[]): Promise<Record<string, number>>;
   mailBody(id: string): Promise<MailBody>;
   mailAction(ids: string[], action: string): Promise<void>;
-  /** Marks every unread email of a list read (Mark all as read); returns how many. */
-  mailReadAll(folder: string, accounts: string[], query: string): Promise<number>;
+  /** Marks every unread email a list holds read, in the background, also beyond the pages shown (Mark all as read). */
+  mailReadAll(filter: MailFilter): Promise<Marked>;
+  /** Marks these emails read or unread, in the background. `copies`: with their other copies; not for Undo. */
+  mailMark(ids: string[], read: boolean, copies: boolean): Promise<Marked>;
+  /** How far marking emails is. */
+  onMarking(handler: (done: number, total: number) => void): void;
   mailSend(draft: DraftIn): Promise<string>;
   mailUnsend(id: string): Promise<string | null>;
   /** Keeps an email being written in Drafts, on this PC (a new draft without `id`); returns its ID. */

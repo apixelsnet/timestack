@@ -213,6 +213,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mail_body,
             commands::mail_action,
             commands::mail_read_all,
+            commands::mail_mark,
             commands::mail_send,
             commands::mail_unsend,
             commands::mail_draft_save,

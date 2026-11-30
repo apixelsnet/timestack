@@ -98,6 +98,9 @@ struct HistoryPage {
     next_page_token: Option<String>,
 }
 
+/// The most messages Gmail changes in one request.
+pub const BATCH: usize = 1000;
+
 /// What changed since a history ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Changes {
@@ -247,6 +250,20 @@ impl Client {
         .await
     }
 
+    /// Adds and removes labels on up to [`BATCH`] messages in one request.
+    /// Messages that are gone are left out by Gmail.
+    ///
+    /// # Errors
+    /// When the token or the change is refused.
+    pub async fn batch_modify(&self, ids: &[&str], add: &[&str], remove: &[&str]) -> Result<()> {
+        ok(self
+            .post("messages/batchModify")
+            .json(&serde_json::json!({ "ids": ids, "addLabelIds": add, "removeLabelIds": remove }))
+            .send()
+            .await?)
+        .await
+    }
+
     /// Moves a message to Trash.
     ///
     /// # Errors
@@ -324,6 +341,7 @@ mod tests {
             ("GET /history?startHistoryId=100", 200, r#"{"history":[{"messagesAdded":[{"message":{"id":"g3"}}],"labelsRemoved":[{"message":{"id":"g1"}}]},{"messagesDeleted":[{"message":{"id":"g2"}}]}],"historyId":"120"}"#.into()),
             ("GET /history?startHistoryId=1&", 404, "{}".into()),
             ("POST /messages/g1/modify", 200, "{}".into()),
+            ("POST /messages/batchModify", 204, String::new()),
             ("POST /messages/send", 200, r#"{"id":"g9"}"#.into()),
         ]);
         let c = Client::new("t", &base).unwrap();
@@ -340,8 +358,11 @@ mod tests {
         );
         assert!(c.history("1").await.unwrap().is_none(), "too old");
         c.modify("g1", &["STARRED"], &["UNREAD"]).await.unwrap();
+        c.batch_modify(&["g1", "g2"], &[], &["UNREAD"]).await.unwrap();
         c.send(b"raw").await.unwrap();
         let log = seen.lock().unwrap().join("\n");
+        assert_eq!(log.matches("/messages/batchModify").count(), 1, "one request for both");
+        assert!(log.contains(r#""ids":["g1","g2"]"#) && log.contains(r#""removeLabelIds":["UNREAD"]"#), "batch body");
         assert!(log.contains(r#""addLabelIds":["STARRED"]"#), "modify body");
         assert!(log.contains(r#""raw":"cmF3""#), "send body is base64url");
     }

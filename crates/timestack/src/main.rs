@@ -15,6 +15,7 @@ mod commands;
 mod db;
 mod lock;
 mod mail;
+mod mark;
 mod mcp;
 mod mirror;
 mod net;
