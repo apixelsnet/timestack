@@ -8,7 +8,21 @@ export const SECTION_GROUPS: [string, [string, string, string][]][] = [
   ['Data', [['storage', 'Storage', 'disk'], ['backup', 'Backup and restore', 'backup'], ['import', 'Import', 'import']]],
   ['', [['about', 'About', 'info']]],
 ];
+/** Pages opened from a page: that page, and their own name. */
+export const SUBPAGES: Record<string, { parent: string; name: string }> = {
+  'mail-images': { parent: 'mailset', name: 'Senders whose images always show' },
+  'mail-rules': { parent: 'mailset', name: 'Rules' },
+  'mail-names': { parent: 'mailset', name: 'Names and signatures' },
+  'mail-templates': { parent: 'mailset', name: 'Templates' },
+  'mail-encryption': { parent: 'mailset', name: 'Encryption' },
+  'cal-clocks': { parent: 'calset', name: 'World clock' },
+  'acct-calendars': { parent: 'accounts', name: 'Calendars and spaces' },
+  'acct-copies': { parent: 'accounts', name: 'Copies in other calendars' },
+  'backup-restore': { parent: 'backup', name: 'Restore a backup' },
+};
+/** The name of every page; those opened from a page after the name of that one. */
 export const SECTION_NAME: Record<string, string> = Object.fromEntries(SECTION_GROUPS.flatMap((g) => g[1].map((x) => [x[0], x[1]])));
+for (const [id, p] of Object.entries(SUBPAGES)) SECTION_NAME[id] = `${SECTION_NAME[p.parent]} › ${p.name}`;
 
 export const SET_INDEX: [string, string][] = [
   ['Start with Windows, startup, autostart', 'general'], ['When Windows starts, tray', 'general'], ['When you close the window, tray', 'general'], ['Keep the window ready', 'general'],
@@ -21,12 +35,12 @@ export const SET_INDEX: [string, string][] = [
   ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Do not disturb hours, quiet hours', 'notifications'], ['Sound', 'notifications'],
   ['Progress features, motivation', 'progress'], ['Rest days, streaks', 'progress'], ['Records, personal bests', 'progress'], ['Milestones, badges', 'progress'], ['Mosaic', 'progress'], ['Close the day, end of day', 'progress'], ['Celebrations', 'progress'], ['Companion, pet, cat, flower, owl, blob', 'progress'],
   ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Show other spaces as busy', 'spaces'],
-  ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'accounts'],
-  ['Week starts on, first day', 'calset'], ['Calendar view', 'calset'], ['Default event length', 'calset'], ['Second time zone', 'calset'], ['World clock, time zones', 'calset'], ['Travel time, leave', 'calset'], ['Time between events, buffer', 'calset'],
-  ['Reading view, conversation, cards, chat', 'mailset'], ['Block remote images, always show images from a sender', 'mailset'], ['Undo send', 'mailset'], ['Suggest how to begin', 'ai'], ['Your name, sender name', 'mailset'], ['Signatures, header, footer, personal details, logo', 'mailset'], ['Templates, saved replies, canned responses', 'mailset'], ['Encryption, OpenPGP, PGP, GnuPG, sign, keys', 'mailset'], ['Remind me if no reply, follow up', 'mailset'], ['Mark as read', 'mailset'],
+  ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'acct-calendars'], ['Copies in other calendars, live sync, busy holds', 'acct-copies'],
+  ['Week starts on, first day', 'calset'], ['Calendar view', 'calset'], ['Default event length', 'calset'], ['Second time zone', 'calset'], ['World clock, time zones', 'cal-clocks'], ['Travel time, leave', 'calset'], ['Time between events, buffer', 'calset'],
+  ['Reading view, conversation, cards, chat', 'mailset'], ['Block remote images', 'mailset'], ['Senders whose images always show, always show images from a sender, trusted, allowed', 'mail-images'], ['Undo send', 'mailset'], ['Mail rules, filters', 'mail-rules'], ['Suggest how to begin', 'ai'], ['Your name, sender name', 'mail-names'], ['Signatures, header, footer, personal details, logo', 'mail-names'], ['Templates, saved replies, canned responses', 'mail-templates'], ['Encryption, OpenPGP, PGP, GnuPG, sign, keys', 'mail-encryption'], ['Remind me if no reply, follow up', 'mailset'], ['Mark as read', 'mailset'],
   ['AI features', 'ai'], ['AI provider, Claude, OpenAI, Gemini, Mistral', 'ai'], ['API key', 'ai'], ['AI model', 'ai'], ['Local model, Ollama, LM Studio', 'ai'], ['AI per space', 'ai'], ['Suggest as I write, autocomplete, Write with AI', 'ai'],
   ['Storage, database size', 'storage'], ['Offline mail, download older email, all mail', 'storage'], ['Attachments download', 'storage'],
-  ['Backup, restore', 'backup'], ['Export settings, import settings, new PC, another PC', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],
+  ['Backup', 'backup'], ['Restore a backup', 'backup-restore'], ['Export settings, import settings, new PC, another PC', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],
   ['Version', 'about'], ['Check for updates', 'about'], ['Automatic updates', 'about'], ['Preview builds, beta', 'about'], ['Star on GitHub', 'about'], ['Donate, buy me a coffee, support', 'about'], ['Report a problem', 'about'], ['License', 'about'], ['Your data', 'about'], ['Reset settings', 'about'],
 ];
 

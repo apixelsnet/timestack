@@ -238,6 +238,9 @@ pub struct Item {
     /// Minutes to get there, kept free before the start; `None` for none.
     #[serde(default)]
     pub travel: Option<u16>,
+    /// The habit it is a session of.
+    #[serde(default)]
+    pub habit: Option<Id>,
 }
 
 /// An online meeting a calendar can make for an event.
@@ -296,6 +299,7 @@ impl Item {
             meeting: String::new(),
             meeting_new: None,
             travel: None,
+            habit: None,
         }
     }
 
@@ -331,6 +335,22 @@ impl Item {
     }
 }
 
+/// The time of day a habit is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DayPart {
+    /// 6:00 to 12:00.
+    Morning,
+    /// 12:00 to 18:00.
+    Afternoon,
+    /// 18:00 to 23:00.
+    Evening,
+    /// Any time of day; also what a newer version may have added.
+    #[default]
+    #[serde(other)]
+    Any,
+}
+
 /// A repeating goal, such as "gym 3 times a week".
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -345,6 +365,9 @@ pub struct Habit {
     pub per_week: u8,
     /// Minutes each time.
     pub minutes: u16,
+    /// When it fits best.
+    #[serde(default)]
+    pub part: DayPart,
     /// Days it was done.
     #[serde(default)]
     pub done: Vec<Date>,
@@ -404,10 +427,30 @@ mod tests {
             space: SpaceId::new("life"),
             per_week: 2,
             minutes: 60,
+            part: DayPart::Any,
             done: vec![date(2026, 11, 9), date(2026, 11, 11), date(2026, 11, 16), date(2026, 11, 18), date(2026, 11, 24)],
         };
         assert_eq!(h.done_in_week(monday), 1, "one this week");
         assert_eq!(h.streak(monday), 2, "two full weeks before this one");
+    }
+
+    #[test]
+    fn older_habits_and_events_load_and_the_new_fields_are_kept() {
+        let old = r#"{"id":"h","title":"Gym","space":"life","perWeek":2,"minutes":60,"done":["2026-11-24"]}"#;
+        let h: Habit = serde_json::from_str(old).unwrap();
+        assert_eq!((h.part, h.done.len()), (DayPart::Any, 1), "any time unless set");
+        let evening = serde_json::to_string(&Habit { part: DayPart::Evening, ..h }).unwrap();
+        assert!(evening.contains(r#""part":"evening""#), "as the window writes it: {evening}");
+        assert_eq!(serde_json::from_str::<Habit>(&evening).unwrap().part, DayPart::Evening, "kept");
+        let newer = evening.replace("evening", "night");
+        assert_eq!(serde_json::from_str::<Habit>(&newer).unwrap().part, DayPart::Any, "one this version does not know");
+
+        let mut it = Item::new(Id::from_string("i"), "Gym", CalendarId::local(), date(2026, 12, 3));
+        it.habit = Some(Id::from_string("h"));
+        let mut data = serde_json::to_value(&it).unwrap();
+        assert_eq!(serde_json::from_value::<Item>(data.clone()).unwrap().habit, it.habit, "the event's habit");
+        data.as_object_mut().unwrap().remove("habit");
+        assert_eq!(serde_json::from_value::<Item>(data).unwrap().habit, None, "an older event");
     }
 
     #[test]

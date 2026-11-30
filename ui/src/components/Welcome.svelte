@@ -70,7 +70,7 @@
   function restoreBackup() {
     finish(false);
     app.nav = 'settings'; app.section = 'backup'; saveUi();
-    toast('Choose the folder with your backups, then Restore… next to the one you want.');
+    toast('Choose the folder with your backups, then Show backups.');
   }
 
   function finish(toToday = true) {

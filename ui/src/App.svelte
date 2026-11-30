@@ -12,10 +12,10 @@
   import UpdateDialog from './components/UpdateDialog.svelte';
   import AiPreview from './components/AiPreview.svelte';
   import Insights from './views/Insights.svelte';
-  import Settings from './views/Settings.svelte';
+  import Lazy from './components/Lazy.svelte';
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
-  import { app, load, emails, openQuick, saveUi, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
+  import { app, load, emails, olderNow, showOlder, openQuick, saveUi, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
@@ -23,7 +23,10 @@
   import { fmtClock } from './lib/time';
   import { comboOf } from './lib/keys';
   import OlderMail from './components/OlderMail.svelte';
+  import HabitPlan from './components/HabitPlan.svelte';
   import { toastIn, toastOut } from './lib/motion';
+  // Large, and not always opened: its code loads when it is.
+  const settingsPage = () => import('./views/Settings.svelte');
   import type { Nav, StartupStatus } from './lib/types';
 
   const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox'], ['contacts', 'Contacts', 'people'], ['insights', 'Insights', 'chart']];
@@ -150,6 +153,7 @@
       {#if app.focus.on}
         <button class="focuspill" type="button" title="Focus timer" onclick={() => (app.nav = 'today')}><Icon name="focus" size={13} /><span>{app.focus.paused ? 'Paused' : 'Focus'} {fmtClock(app.focus.left)}</span></button>
       {/if}
+      {#if olderNow()}<button class="syncst" type="button" title="Show the download in Settings › Storage" onclick={showOlder}><Icon name="download" size={14} /><span>{olderNow()}</span></button>{/if}
       {#if app.sample}<span class="syncst" title="Running in a browser with sample data"><span class="dot" style="--c:var(--warn)"></span><span>Sample data</span></span>{/if}
     </div>
     <nav class="rail" aria-label="Sections">
@@ -165,13 +169,13 @@
       {#if app.nav === 'mail'}<section class="view v-mail" aria-label="Mail"><Mail /></section>{/if}
       {#if app.nav === 'contacts'}<section class="view" aria-label="Contacts"><Contacts /></section>{/if}
       {#if app.nav === 'insights'}<section class="view" aria-label="Insights"><Insights /></section>{/if}
-      {#if app.nav === 'settings'}<section class="view" aria-label="Settings"><Settings /></section>{/if}
+      {#if app.nav === 'settings'}<section class="view" aria-label="Settings"><Lazy load={settingsPage} /></section>{/if}
     </main>
     {#if !app.settings.welcomed}<Welcome />{/if}
     {#if app.palette}<Palette />{/if}
     {#if app.editor}<EventEditor />{/if}
     <!-- Keyed, so a dialog opened while the last one is still closing starts fresh instead of bringing the old one back. -->
-    {#if app.dialog}{#key app.dialog}{#if app.dialog.kind === 'older'}<OlderMail />{:else}<Dialogs />{/if}{/key}{/if}
+    {#if app.dialog}{#key app.dialog}{#if app.dialog.kind === 'older'}<OlderMail />{:else if app.dialog.kind === 'plan'}<HabitPlan />{:else}<Dialogs />{/if}{/key}{/if}
     {#if app.update}<UpdateDialog />{/if}
     {#if app.aiPreview}<AiPreview />{/if}
     {#if app.compose}<Compose />{/if}

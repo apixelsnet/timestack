@@ -1,4 +1,4 @@
-import { test, expect, nav, settings } from './fixtures';
+import { test, expect, nav, settings, subpage } from './fixtures';
 
 test('a CalDAV account adds its calendars and events', async ({ app }) => {
   await settings(app, 'Accounts');
@@ -14,7 +14,8 @@ test('a CalDAV account adds its calendars and events', async ({ app }) => {
   await app.getByRole('button', { name: 'Add account' }).last().click();
   await expect(app.locator('.toast:not([inert])')).toContainText('Added iCloud');
   await expect(app.locator('.acct-row', { hasText: 'iCloud' })).toContainText('ana@example.com');
-  await expect(app.locator('.stbl td', { hasText: 'Family' })).toBeVisible();
+  await subpage(app, 'Accounts', 'Calendars and spaces');
+  await expect(app.getByLabel('Space for Family')).toHaveValue('life');
   await nav(app, 'Calendar');
   await expect(app.locator('button.ev', { hasText: 'Plumber visit' })).toBeVisible();
   await app.locator('button.ev', { hasText: 'Plumber visit' }).click();

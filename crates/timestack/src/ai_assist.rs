@@ -8,12 +8,12 @@
 //! Feature doc: docs/features/31-ai.md
 
 use jiff::civil::Date;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 use timestack_core::day::{Span, free_gaps};
 use timestack_core::mail::{Contact, Message};
-use timestack_core::{Account, Id, Item, ItemKind};
+use timestack_core::{Account, DayPart, Habit, Id, Item, ItemKind};
 use timestack_store::{MailQuery, Store};
 
 use crate::ai::{allowed, automatic, client, local_time, said, settings, spaces_allowed_items, thread_text};
@@ -30,6 +30,81 @@ pub enum Ctx {
     Triage(Vec<Message>, Vec<timestack_ai::Facts>, Vec<(usize, String)>),
     /// Numbered tasks, their lengths and today's free time.
     Plan(Vec<Item>, Vec<u16>, Vec<Span>),
+    /// The days of the numbered times for a habit, and how many to choose.
+    Habit(Vec<Date>, usize),
+}
+
+/// What the window asks for a habit: the times it found free.
+#[derive(Deserialize)]
+struct HabitAsk {
+    /// How many to choose.
+    need: usize,
+    /// Sessions that are planned already.
+    #[serde(default)]
+    planned: Vec<HabitTime>,
+    options: Vec<HabitTime>,
+}
+
+/// A day and a time (minutes after midnight), and the minutes taken on that day.
+#[derive(Deserialize)]
+struct HabitTime {
+    date: Date,
+    start: u16,
+    #[serde(default)]
+    load: u32,
+}
+
+/// The text to choose a habit's times by, and their days. It has the habit and
+/// free times, and nothing of what else is on the calendar but how full days are.
+fn habit_text(h: &Habit, note: &str, today: Date) -> Result<(String, Ctx), String> {
+    let nothing = || "There are no free times to choose from.".to_owned();
+    let ask: HabitAsk = serde_json::from_str(note).map_err(|_| nothing())?;
+    let last = today.saturating_add(jiff::Span::new().days(13));
+    let sound = |t: &HabitTime| t.date >= today && t.date <= last && u32::from(t.start) + u32::from(h.minutes) <= 1440;
+    // The window offers at most 3 times on each of 7 days.
+    if ask.options.is_empty() || ask.options.len() > 21 || ask.planned.len() > 100 || !ask.options.iter().all(sound) {
+        return Err(nothing());
+    }
+    let days: Vec<Date> = ask.options.iter().map(|t| t.date).collect();
+    let mut distinct = days.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    if ask.need == 0 || ask.need > distinct.len() {
+        return Err(nothing());
+    }
+    let part = match h.part {
+        DayPart::Morning => "morning",
+        DayPart::Afternoon => "afternoon",
+        DayPart::Evening => "evening",
+        DayPart::Any => "any",
+    };
+    let list = |days: Vec<String>| if days.is_empty() { "none".to_owned() } else { days.join("; ") };
+    let mut done: Vec<Date> =
+        h.done.iter().copied().filter(|d| *d <= today && *d >= today.saturating_sub(jiff::Span::new().days(28))).collect();
+    done.sort_unstable();
+    let planned =
+        ask.planned.iter().filter(|t| t.start < 1440).take(14).map(|t| format!("{}, {}", day_name(t.date), hm(t.start)));
+    let mut out = format!(
+        "Today: {}\nHabit: {}, {} minutes, {} times a week\nTime of day: {part}\nDone in the last four weeks: {}\nPlanned already: {}\n\nChoose {} of these free times:\n",
+        day_name(today),
+        clip(&h.title.split_whitespace().collect::<Vec<_>>().join(" "), 100),
+        h.minutes,
+        h.per_week,
+        list(done.into_iter().map(day_name).collect()),
+        list(planned.collect()),
+        ask.need
+    );
+    for (i, t) in ask.options.iter().enumerate() {
+        let full = if t.load < 60 {
+            "a free day"
+        } else if t.load < 300 {
+            "some plans that day"
+        } else {
+            "a full day"
+        };
+        out.push_str(&format!("{}. {}, {}–{}, {full}\n", i + 1, day_name(t.date), hm(t.start), hm(t.start + h.minutes)));
+    }
+    Ok((out, Ctx::Habit(days, ask.need)))
 }
 
 /// An email named in an answer.
@@ -249,8 +324,9 @@ fn free_times(s: &Store) -> Result<Vec<(Date, Span)>, String> {
 /// The text a request of `kind` sends, and what its answer is checked against.
 ///
 /// Kinds: `quick` and `slots` (on email `id`), `quickadd` (the words in
-/// `note`), `triage`, `askmail` (the question in `note`), `plan`, `prep` (on
-/// event `id`) and `review` (the week starting on the day in `note`, or this one).
+/// `note`), `triage`, `askmail` (the question in `note`), `plan`, `habit` (on
+/// habit `id`, its free times as JSON in `note`), `prep` (on event `id`) and
+/// `review` (the week starting on the day in `note`, or this one).
 pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) -> Result<(String, Ctx), String> {
     let (today, minute) = now();
     match kind {
@@ -364,6 +440,14 @@ pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) ->
                 out.push_str(&format!("{}. {}, {len} minutes, {due}\n", i + 1, t.title));
             }
             Ok((out, Ctx::Plan(tasks, lengths, free)))
+        }
+        "habit" => {
+            let id = id.ok_or("Pick a habit first.")?;
+            let habit = s.habits().map_err(err)?.into_iter().find(|h| h.id == *id).ok_or("The habit is gone.")?;
+            if !allowed(st, Some(habit.space.as_str())) {
+                return Err("AI is off for the space of this habit (Settings › AI).".to_owned());
+            }
+            habit_text(&habit, note, today)
         }
         "prep" => {
             let id = id.ok_or("Pick an event first.")?;
@@ -548,6 +632,11 @@ pub async fn run(app: &AppHandle, kind: &str, id: Option<&Id>, note: &str) -> Re
                     .collect::<Vec<_>>()
             ))
         }
+        ("habit", Ctx::Habit(days, need)) => {
+            let answer = ai.complete(timestack_ai::HABIT, &text, 300).await.map_err(said)?;
+            let (pick, why) = timestack_ai::habit_times(&answer, &days, need).ok_or("The answer did not fit the free times.")?;
+            Ok(json!({ "pick": pick, "why": why }))
+        }
         ("review", _) => Ok(Value::String(ai.complete(timestack_ai::REVIEW, &text, 800).await.map_err(said)?)),
         _ => Err("Nothing to do.".to_owned()),
     }
@@ -556,6 +645,50 @@ pub async fn run(app: &AppHandle, kind: &str, id: Option<&Id>, note: &str) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_habit_is_planned_from_its_free_times_alone() {
+        let today = jiff::civil::date(2026, 11, 30);
+        let mut s = Store::open_in_memory().unwrap();
+        let habit = Habit {
+            id: Id::from_string("h"),
+            title: "Tread\nmill".into(),
+            space: timestack_core::SpaceId::new("life"),
+            per_week: 3,
+            minutes: 30,
+            part: DayPart::Evening,
+            done: vec![jiff::civil::date(2026, 11, 30), jiff::civil::date(2026, 9, 1)],
+        };
+        let note = r#"{"need":2,"planned":[{"date":"2026-12-01","start":480}],"options":[{"date":"2026-12-02","start":1110,"load":0},{"date":"2026-12-02","start":1230,"load":0},{"date":"2026-12-04","start":1110,"load":400}]}"#;
+        let (text, ctx) = habit_text(&habit, note, today).unwrap();
+        for part in [
+            "Habit: Tread mill, 30 minutes, 3 times a week\nTime of day: evening",
+            "Done in the last four weeks: Monday, November 30\n",
+            "Planned already: Tuesday, December 1, 08:00\n",
+            "Choose 2 of these free times:\n1. Wednesday, December 2, 18:30–19:00, a free day\n",
+            "3. Friday, December 4, 18:30–19:00, a full day\n",
+        ] {
+            assert!(text.contains(part), "{part} in {text}");
+        }
+        assert!(matches!(ctx, Ctx::Habit(days, 2) if days.len() == 3), "to check the answer against");
+        for (from, to, what) in [
+            (r#""need":2"#, r#""need":3"#, "more than there are days"),
+            (r#""need":2"#, r#""need":0"#, "nothing to choose"),
+            ("2026-12-04", "2026-11-29", "in the past"),
+            ("2026-12-04", "2026-12-20", "too far ahead"),
+            (r#""start":1230"#, r#""start":1425"#, "past midnight"),
+            ("options", "other", "no times"),
+        ] {
+            assert!(habit_text(&habit, &note.replace(from, to), today).is_err(), "{what}");
+        }
+        assert!(habit_text(&habit, "", today).is_err(), "no request");
+
+        let id = habit.id.clone();
+        let off = json!({ "aiSpaces": { "life": false } });
+        assert!(gather(&s, &off, "habit", Some(&id), note).is_err_and(|e| e.contains("gone")), "no such habit");
+        s.put_habit(&habit).unwrap();
+        assert!(gather(&s, &off, "habit", Some(&id), note).is_err_and(|e| e.contains("AI is off")), "its space is off");
+    }
 
     #[test]
     fn search_words_and_names() {

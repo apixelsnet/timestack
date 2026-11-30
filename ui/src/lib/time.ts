@@ -41,3 +41,14 @@ export function halfHours(from: number, to: number, h12: boolean): [number, stri
   for (let m = from; m <= to; m += 30) out.push([m, m === 1440 ? 'midnight' : fmtT(m, h12)]);
   return out;
 }
+
+let allZones: string[] | null = null;
+/** Every time zone the system knows (docs/features/42-world-clock.md), read the first time it is asked for. */
+export function zones(): string[] {
+  if (!allZones) {
+    try { allZones = (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf('timeZone'); }
+    catch { allZones = ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Manila', 'Asia/Tokyo', 'Australia/Sydney']; }
+  }
+  return allZones;
+}
+export const zoneName = (z: string) => z.replace(/_/g, ' ').replace('/', ' · ');

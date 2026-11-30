@@ -88,7 +88,7 @@ test('What needs me marks unread email beyond the first page, and lists it', asy
 
 test('Settings › Accounts keeps sync, the accounts and the calendars in groups of their own', async ({ app }) => {
   await settings(app, 'Accounts');
-  await expect(app.locator('.sgroup > h3')).toHaveText(['Sync', 'Connected accounts', 'Import tasks', 'Copies in other calendars', 'Calendars and spaces']);
+  await expect(app.locator('.sgroup > h3')).toHaveText(['Sync', 'Connected accounts', 'Import tasks', 'Calendars']);
   const accounts = app.getByRole('list', { name: 'Connected accounts' });
   const first = accounts.locator('.acct-row').first();
   await expect(first.locator('.acct-ic svg')).toBeVisible();

@@ -3,11 +3,12 @@
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import { HELP } from '../lib/help';
+  import { PARTS } from '../lib/habits';
   import Help from './Help.svelte';
   import type { Countdown, Habit } from '../lib/types';
 
   const d = app.dialog;
-  let habit = $state<Habit | null>(d?.kind === 'habit' ? { ...d.habit, done: [...d.habit.done] } : null);
+  let habit = $state<Habit | null>(d?.kind === 'habit' ? { ...d.habit, part: d.habit.part ?? 'any', done: [...d.habit.done] } : null);
   let cd = $state<Countdown | null>(d?.kind === 'countdown' ? { ...d.countdown } : null);
   const del = d?.kind === 'delete' ? d.item : null;
   // Other addresses of a mailbox (docs/features/14-mail-accounts-and-reading.md)
@@ -166,6 +167,7 @@
         <label for="h-name">Name</label><input id="h-name" class="sinput" bind:value={habit.title} placeholder="Gym" />
         <label for="h-per">How often</label><select id="h-per" class="ssel" bind:value={habit.perWeek}>{#each [1, 2, 3, 4, 5, 6, 7] as n (n)}<option value={n}>{n === 7 ? 'Every day' : `${n} ${n === 1 ? 'time' : 'times'} a week`}</option>{/each}</select>
         <label for="h-min">For</label><select id="h-min" class="ssel" bind:value={habit.minutes}>{#each [10, 15, 20, 30, 45, 60, 90] as m (m)}<option value={m}>{m} minutes</option>{/each}</select>
+        <label for="h-part">Best time</label><select id="h-part" class="ssel" bind:value={habit.part}>{#each Object.entries(PARTS) as [v, p] (v)}<option value={v}>{p.name}</option>{/each}</select>
         <label for="h-sp">Space</label><select id="h-sp" class="ssel" bind:value={habit.space}>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
       </div></div>
     {:else if cd}

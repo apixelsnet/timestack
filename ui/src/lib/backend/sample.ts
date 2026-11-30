@@ -580,7 +580,11 @@ export function sampleBackend(): Backend {
     aiKey: async (provider, key) => { if (key.trim()) sampleKeys[provider] = key.trim(); else delete sampleKeys[provider]; },
     aiHasKey: async (provider) => !!sampleKeys[provider],
     aiCheck: async () => { await wait(200); sampleAiReady(db.settings); return sampleModel(db.settings); },
-    aiPreview: async (kind, mid, draft) => {
+    aiPreview: async (kind, mid, draft, note) => {
+      if (kind === 'habit') {
+        const h = db.habits.find((x) => x.id === mid), ask = JSON.parse(note ?? '{}') as { need: number; options: { date: string; start: number }[] };
+        return `Habit: ${h?.title}, ${h?.minutes} minutes, ${h?.perWeek} times a week\n\nChoose ${ask.need} of these free times:\n${ask.options.map((o, i) => `${i + 1}. ${o.date}, ${Math.floor(o.start / 60)}:${String(o.start % 60).padStart(2, '0')}`).join('\n')}`;
+      }
       if (draft) return sampleDraftText(kind, draft);
       const m = db.mail.find((x) => x.id === mid);
       return m ? `From: ${m.from.name} <${m.from.address}>\nSubject: ${m.subject}\n\n${m.snippet}` : 'Today is 2026-11-24 (Tuesday).\n\nEvents:\n- 2026-11-24 13:00–14:00 Design review\n\nOpen tasks:\n- Pay rent (due 2026-11-24)';
@@ -619,6 +623,12 @@ export function sampleBackend(): Backend {
           const open = db.items.filter((i) => i.kind === 'task' && !i.done && i.start === null && i.date <= todayKey());
           if (!open.length) throw new Error('No open tasks without a time for today.');
           return open.slice(0, 2).map((t, i): AiPlanned => ({ id: t.id, title: t.title, start: 15 * 60 + i * 45, end: 15 * 60 + i * 45 + 30 }));
+        },
+        // The last time of the last days, so it differs from what the window suggests.
+        habit: () => {
+          const ask = JSON.parse(note) as { need: number; options: { date: string }[] };
+          const days = [...new Set(ask.options.map((o) => o.date))].slice(-ask.need);
+          return { pick: days.map((d) => ask.options.map((o) => o.date).lastIndexOf(d)), why: 'Short sessions on separate days.' };
         },
         prep: () => ({ answer: 'This is the review of the new layout. Sam asked to see the mockups first, so bring them.', sources: db.mail.slice(0, 1).map(src) }),
         review: () => 'Most of your time went to Work this week, with steady focus mornings. Two tasks slipped; plan them into Monday morning.',

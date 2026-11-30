@@ -296,6 +296,7 @@ try {
   }
   await page.locator('.rail .nav', { hasText: 'Settings' }).click();
   await page.locator('.snav button', { hasText: 'Accounts' }).click();
+  await page.getByRole('button', { name: 'Open: Copies in other calendars' }).click();
   await page.getByLabel('Copy space').selectOption({ label: 'Life' });
   await page.getByLabel('Copy target').selectOption(await page.getByLabel('Copy target').locator('option', { hasText: /New “TimeStack · Life” at Google/ }).first().getAttribute('value'));
   await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -308,6 +309,7 @@ try {
   await page.locator('.toast', { hasText: 'shows as busy' }).waitFor({ timeout: 20000 }).catch(() => {});
   const hold = seen.find((l) => l.startsWith('POST /graph/me/calendars/C1/events')) ?? '';
   check('busy hold goes to Outlook without details', hold.includes('"Busy"') && !hold.includes('E2E lunch'), hold.slice(0, 120));
+  await page.getByRole('button', { name: 'Back to Accounts' }).click();
   const imports = [];
   for (const from of [/^Google Tasks/, /^Microsoft To Do/, /^Todoist/]) {
     await page.getByLabel('Import from', { exact: true }).selectOption(await page.getByLabel('Import from', { exact: true }).locator('option', { hasText: from }).first().getAttribute('value'));
@@ -393,6 +395,24 @@ try {
     await page.getByRole('button', { name: 'Summarize' }).click();
     const sum = await page.locator('.aibox').textContent({ timeout: 15000 }).catch(() => '');
     check('AI summarizes an email with the stored key', (sum ?? '').includes('E2E summary from the mock model.'), (sum ?? '').slice(0, 80));
+
+    // Habits (23, 31): its time of day and the habit of a session are kept; AI gets no names of events, and an answer it cannot use is refused.
+    {
+      const space = (await call(page, 'bootstrap')).spaces[0].id;
+      const habit = { id: await call(page, 'new_id'), title: 'E2E habit', space, perWeek: 2, minutes: 30, part: 'evening', done: [] };
+      await call(page, 'save_habit', { habit });
+      const part = (await call(page, 'bootstrap')).habits.find((x) => x.id === habit.id)?.part;
+      const session = await call(page, 'save_item', { item: { id: await call(page, 'new_id'), kind: 'event', title: 'E2E secret session', calendar: 'local', space, date: tomorrow, start: 1110, end: 1140, icon: 'star', habit: habit.id } });
+      const kept = (await call(page, 'items_between', { from: tomorrow, to: tomorrow })).find((x) => x.id === session.id)?.habit;
+      check('a habit keeps its time of day, and a session its habit', part === 'evening' && kept === habit.id, `${part}, ${kept === habit.id}`);
+      const note = JSON.stringify({ need: 1, planned: [], options: [{ date: tomorrow, start: 1200, load: 30 }, { date: tomorrow, start: 1260, load: 30 }] });
+      const text = await call(page, 'ai_preview', { kind: 'habit', id: habit.id, draft: null, note });
+      const answer = await call(page, 'ai_do', { kind: 'habit', id: habit.id, note }).then(() => 'used', (e) => String(e?.message ?? e));
+      check('AI gets a habit and its free times, without the names of events', text.includes('Habit: E2E habit, 30 minutes, 2 times a week') && text.includes('20:00–20:30, a free day') && !text.includes('secret'), text.slice(0, 160));
+      check('an answer that does not fit the free times is not used', answer.includes('did not fit the free times'), answer);
+      await call(page, 'delete_item', { id: session.id });
+      await call(page, 'delete_habit', { id: habit.id });
+    }
   }
 
   // Settings file (29): export here; the second install imports it below.
@@ -631,10 +651,17 @@ try {
       check('a longer offline period downloads nothing on its own', unsaved.includes('was not saved') && (await old()).length === 0 && !server.fetched.length, `${unsaved} ${(await old()).length} here`);
       server.slow = 1500;
       await start(three.id);
+      const bar = page.locator('.titlebar .syncst', { hasText: /^Downloading email \d+%$/ });
+      const inBar = await bar.waitFor({ timeout: 8000 }).then(() => bar.textContent(), () => 'nothing');
+      await bar.click({ timeout: 3000 }).catch(() => {});
+      const line = page.getByRole('progressbar', { name: 'Download of the older email of Folders' });
+      const ofAll = await line.getAttribute('aria-valuemax', { timeout: 3000 }).catch(() => null);
+      const at = await page.locator('.sbody > h2').textContent({ timeout: 3000 }).catch(() => null);
       for (let i = 0; i < 40 && (await old()).length < 10; i++) await page.waitForTimeout(250);
       await call(page, 'mail_older_stop', { account: three.id });
       await page.waitForTimeout(4000);
       const stopped = (await old()).length;
+      check('the title bar shows a download, and opens its progress', /^Downloading email \d+%$/.test(inBar ?? '') && at === 'Storage' && ofAll === '29' && (await bar.count()) === 0, `${inBar}; ${at}, of ${ofAll}; ${await bar.count()} in the title bar after Stop`);
       check('Stop ends the download and keeps what is here', stopped >= 10 && stopped < 29 && !(await status(three.id)), `${stopped} of 29`);
       server.slow = 0;
       server.refuse.add(1003);
@@ -865,6 +892,7 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
     await p2.locator('.snav button', { hasText: 'Backup' }).click();
     await p2.getByLabel('Backup folder', { exact: true }).fill(backupDir);
     await p2.getByLabel('Backup folder', { exact: true }).press('Tab');
+    await p2.getByRole('button', { name: 'Show backups: Restore a backup' }).click();
     await p2.locator('.bkrow').first().waitFor({ timeout: 10000 });
     await p2.locator('.bkrow').first().getByRole('button', { name: 'Restore…' }).click();
     await p2.locator('.bkrow').first().locator('input').fill('e2e backup pass');

@@ -75,7 +75,7 @@
   function set(k: 'pgpHideSubject' | 'pgpAutocrypt' | 'pgpSign' | 'pgpAuto', v: boolean) { app.settings[k] = v; settingsChanged(); }
 </script>
 
-<div class="sgroup"><h3>Encryption</h3>
+<div class="sgroup">
   <p class="sintro">Encrypt email with OpenPGP, so only the people it is for can read it, and sign it, so they can check it is from you. Works with Thunderbird, Proton Mail, GnuPG and Mailvelope. Your private key stays on this PC, encrypted.</p>
   {#each keys as k (k.id)}
     <div class="srow"><div class="tx"><b>{k.address}</b><span>Fingerprint {fpr(k.fingerprint)} · added {new Date(k.created).toLocaleDateString('en-US', { dateStyle: 'medium' })}</span></div>
