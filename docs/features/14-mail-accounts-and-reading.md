@@ -194,3 +194,10 @@ Code: `tally` and `emails` in `ui/src/lib/state.svelte.ts`; `ui/src/App.svelte`,
 Verified: Rust test `unread_counts_are_exact_past_a_thousand` (2,350 unread in two mailboxes, one copy left out); e2e on the sample (`mail-counts.spec.ts`: 1,250 more unread emails, the icon stays visible, Mark all as read takes in every one; 900 more show as they are).
 A one-time run of the release exe with a local IMAP server: 3,045 unread emails were counted exactly, in 3 to 4 ms, and the window showed 999+ and 3,045.
 Not verified: the counts against a real server's; more than 3,045 unread emails; the Gmail limit of 2,000 in the running app.
+
+## Result (2026-11-30) — trusted image senders on a page of their own
+Code: `ui/src/views/settings/ImageSenders.svelte`; the row in `ui/src/views/Settings.svelte`; `SearchList` (doc 03).
+- Settings › Mail had a row for each sender. It now has one row with their number and **Show all**, while images are blocked. Its page lists them by address, 50 at a time, with a search that takes * and ?. **Remove** has Undo. When images are not blocked, the page (from Find a setting) says that they show from every sender.
+
+Verified: e2e on the sample (`ui/e2e/settings-pages.spec.ts` with 122 senders; `mail.spec.ts`: a sender trusted from an email is removed there).
+Not verified: the note shown when images are not blocked.

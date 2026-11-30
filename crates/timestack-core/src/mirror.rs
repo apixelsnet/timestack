@@ -33,6 +33,7 @@ pub fn copy_of(it: &Item, busy: bool) -> Item {
     // A copy never asks a calendar to make a call, and travel time stays on this PC.
     c.meeting_new = None;
     c.travel = None;
+    c.habit = None;
     if busy {
         c.title = "Busy".to_owned();
         c.location = String::new();

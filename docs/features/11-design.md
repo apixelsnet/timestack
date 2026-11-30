@@ -219,3 +219,12 @@ Code: `.older` and `.cost` in `ui/src/styles/app.css`; `ui/src/components/OlderM
 
 Verified: e2e on the sample (`ui/e2e/mail-older.spec.ts`: it fits a 900 px high window without sideways scrolling); screenshots in light, before the wording about Google's limit changed.
 Not verified: dark and black; a narrow window; text scaling; with a screen reader.
+
+## Result (2026-11-30) — pages opened from a Settings page
+Code: `.sback`, `.syncst` and `.srow .prep-bar` in `ui/src/styles/app.css`; `ui/src/components/SearchList.svelte`.
+- A row with a standard button opens a page. The page starts with a small ghost button, a back arrow and the name of the page it belongs to, then its own 28 px title.
+- A searchable list has a search box (at most 420 px wide, with the 14 px search icon inside), the number found beside it in tabular figures, and a line on * and ? under it.
+- The title bar shows a download as a 14 px download icon and text, in the style of its other status text. In a window at most 720 px wide, only the icon shows. The progress bar in Settings is the one of a data upgrade, at most 420 px wide.
+
+Verified: screenshots in black at 1280 and 1000 px.
+Not verified: light; a narrow window; text scaling; stronger borders; with a screen reader.

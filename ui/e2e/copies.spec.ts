@@ -1,13 +1,14 @@
-import { test, expect, nav, settings } from './fixtures';
+import { test, expect, nav, settings, subpage } from './fixtures';
 
 test('live sync and busy holds are started and stopped in Settings › Accounts', async ({ app }) => {
-  await settings(app, 'Accounts');
+  await subpage(app, 'Accounts', 'Copies in other calendars');
   await expect(app.locator('.notyet', { hasText: 'Add a Google, Microsoft or CalDAV account' })).toBeVisible();
+  await settings(app, 'Accounts');
   await app.getByRole('button', { name: 'Add account' }).click();
   await app.getByRole('button', { name: /^Google/ }).click();
   await app.getByRole('button', { name: /^Sign in with/ }).click();
   await expect(app.locator('.toast:not([inert])')).toContainText('Signed in to');
-  await settings(app, 'Accounts');
+  await subpage(app, 'Accounts', 'Copies in other calendars');
   await app.getByLabel('Copy space').selectOption({ label: 'Work' });
   await expect(app.getByLabel('Copy target')).toContainText('New “TimeStack · Work” at Google');
   await app.getByRole('button', { name: 'Start', exact: true }).click();
@@ -20,7 +21,7 @@ test('live sync and busy holds are started and stopped in Settings › Accounts'
   await expect(app.locator('.toast:not([inert])')).toContainText('Life shows as busy in');
   await app.clock.runFor(1000);
   await app.reload();
-  await settings(app, 'Accounts');
+  await subpage(app, 'Accounts', 'Copies in other calendars');
   await expect(app.locator('.srow', { hasText: 'Busy holds · Life' })).toBeVisible();
   await app.locator('.srow', { hasText: 'Live sync · Work' }).getByRole('button', { name: 'Stop' }).click();
   await expect(app.locator('.srow', { hasText: 'Live sync · Work' })).toHaveCount(0);

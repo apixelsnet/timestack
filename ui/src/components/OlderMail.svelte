@@ -2,7 +2,7 @@
   // Download older email: what it takes for each mailbox, and which of them to download.
   // Feature doc: docs/features/29-storage-backup-and-import.md
   import { onMount } from 'svelte';
-  import { app, emails, fileSize, loadOlder, settingsChanged, settingsSaved, toast, OFFLINE } from '../lib/state.svelte';
+  import { app, emails, fileSize, loadOlder, settingsChanged, settingsSaved, showOlder, toast, OFFLINE } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import type { OlderCost } from '../lib/types';
@@ -47,7 +47,7 @@
       await backend.mailOlderStart(accounts, period);
       await loadOlder();
       close();
-      toast('Older email is downloading in the background.');
+      toast('Older email is downloading in the background.', { action: 'Show progress', fn: showOlder });
     } catch (e) {
       err = said(e);
       if (app.settings.offlineMail !== before) { app.settings.offlineMail = before; settingsChanged(); }

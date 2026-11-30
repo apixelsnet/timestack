@@ -41,6 +41,8 @@ export interface Item {
   skip: string[];
   series: string | null;
   remote: Remote | null;
+  /** The habit it is a session of. */
+  habit?: string | null;
   /** The online meeting's join link (docs/features/41-meeting-links-and-travel.md). */
   meeting?: string;
   /** A Google Meet or Teams link for the calendar to make when the event is saved there. */
@@ -136,7 +138,7 @@ export interface AiMark { id: string; need: 'reply' | 'act' | 'read' | 'skip'; w
 /** A task placed in today's free time. */
 export interface AiPlanned { id: string; title: string; start: number; end: number }
 /** Requests of aiDo and what each returns. */
-export interface AiDoKinds { quick: AiQuick; slots: string; quickadd: AiEvent; triage: AiMark[]; askmail: AiAnswer; plan: AiPlanned[]; prep: AiAnswer; review: string }
+export interface AiDoKinds { quick: AiQuick; slots: string; quickadd: AiEvent; triage: AiMark[]; askmail: AiAnswer; plan: AiPlanned[]; habit: AiHabit; prep: AiAnswer; review: string }
 export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null; encrypt?: boolean; sign?: boolean; followUp?: number | null }
 
 /** An email waiting in the outbox: during the Undo time, scheduled, or failed and tried again each minute. */
@@ -174,7 +176,11 @@ export interface Calendar {
   remote: string;
 }
 
-export interface Habit { id: string; title: string; space: string; perWeek: number; minutes: number; done: string[] }
+/** The time of day a habit is for (docs/features/23-habits.md). */
+export type HabitPart = 'any' | 'morning' | 'afternoon' | 'evening';
+export interface Habit { id: string; title: string; space: string; perWeek: number; minutes: number; done: string[]; part?: HabitPart }
+/** The times AI chose for a habit, by their place in the ones it was given, and why. */
+export interface AiHabit { pick: number[]; why: string }
 export interface Countdown { id: string; title: string; date: string; space: string }
 /** One run of the focus timer (docs/features/37-progress.md). `start` is null for minutes carried over from the old day totals. */
 export interface FocusSession { id: string; date: string; start: number | null; minutes: number; label: string; space: string | null; finished: boolean }

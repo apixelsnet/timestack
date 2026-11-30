@@ -151,7 +151,7 @@ As for Fastmail, with your server's address as **Server**. For Nextcloud it ends
 
 ### Choose the space of each calendar
 
-At the bottom of **Settings › Accounts** is a table of all your calendars. Use its **Space** column to put each calendar in the right space, for example the work calendar in **Work**.
+In **Settings › Accounts**, choose **Open** next to **Calendars and spaces**. Choose the right space for each calendar, for example **Work** for the work calendar. With many calendars, search for one first.
 
 Calendars sync every 2 minutes, and calendar links every hour. **Sync now** syncs at once.
 
@@ -238,7 +238,8 @@ On the new PC, add each account again in **Settings › Accounts** ([section 5](
 1. Install TimeStack on the new PC ([section 2](#2-download-and-install)).
 2. Open **Settings › Backup and restore**.
 3. Set the **Backup folder** to the folder that has your backups.
-4. Choose **Restore…** next to the backup you want, type the **Backup password**, and choose **Restore**.
+4. Next to **Restore a backup**, choose **Show backups**.
+5. Choose **Restore…** next to the backup you want, type the **Backup password**, and choose **Restore**.
 
 Account passwords are never put in backups or settings files, for your safety.
 
@@ -330,7 +331,7 @@ The incoming or outgoing server starts with `imap+plain://` or `smtp+plain://`, 
 
 TimeStack sends through your provider's server, which signs each message (DKIM). Whether it lands in the inbox mostly depends on your domain's DNS records and its reputation:
 
-1. **Your name**: set it in **Settings › Mail › Your name**, so the email comes from "Alex Morgan" rather than a bare address.
+1. **Your name**: set it in **Settings › Mail › Names and signatures**, so the email comes from "Alex Morgan" rather than a bare address.
 2. **SPF and DKIM**: for an iCloud+ custom domain, iCloud shows the records to add under **Custom Email Domain**. Your provider's setup page lists its own.
 3. **DMARC**: add a TXT record named `_dmarc` on your domain, such as `v=DMARC1; p=none; rua=mailto:you@example.com`. Gmail and Yahoo expect one. Once reports show your mail passing, change `p=none` to `p=quarantine`.
 4. **Train the filter**: a new domain has no reputation yet. Choosing **Not spam** in the recipient's mailbox, and having them add you as a contact, helps the next emails through.

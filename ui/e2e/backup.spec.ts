@@ -1,4 +1,4 @@
-import { test, expect, nav, settings } from './fixtures';
+import { test, expect, nav, settings, subpage } from './fixtures';
 
 test('a backup needs a password, is made, and restores with the right password', async ({ app }) => {
   await settings(app, 'Backup');
@@ -11,6 +11,7 @@ test('a backup needs a password, is made, and restores with the right password',
   await expect(app.locator('.toast:not([inert])').last()).toContainText('Backup password set.');
   await app.getByRole('button', { name: 'Back up now' }).click();
   await expect(app.locator('.toast:not([inert])').last()).toContainText(/Backed up to TimeStack backup 2026-11-24 \d{6}\.tsbackup\./);
+  await subpage(app, 'Backup', 'Restore a backup');
   const row = app.locator('.bkrow').first();
   await expect(row).toContainText('.tsbackup');
   await row.getByRole('button', { name: 'Restore…' }).click();

@@ -1,7 +1,6 @@
 <script lang="ts">
-  import MailTemplates from '../components/MailTemplates.svelte';
-  import SigProfiles from '../components/SigProfiles.svelte';
-  import EncryptionKeys from '../components/EncryptionKeys.svelte';
+  import { tick, type Component } from 'svelte';
+  import Lazy from '../components/Lazy.svelte';
   import Icon from '../components/Icon.svelte';
   import SpaceEditor from '../components/SpaceEditor.svelte';
   import Help from '../components/Help.svelte';
@@ -14,8 +13,8 @@
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
-  import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
-  import { fmtT, nowMinutes } from '../lib/time';
+  import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, SUBPAGES, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
+  import { fmtT, nowMinutes, zoneName, zones } from '../lib/time';
   import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
   import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type OlderStatus, type TbProfile, type Keys, type Tone } from '../lib/types';
@@ -24,7 +23,32 @@
   const S = $derived(app.settings);
   const t = (m: number) => fmtT(m, app.settings.h12);
   const changed = () => settingsChanged();
-  const go = (sec: string) => { app.section = sec; app.setq = ''; saveUi(); };
+  let body = $state<HTMLElement>();
+  const go = (sec: string) => { app.section = sec; app.setq = ''; saveUi(); body?.scrollTo(0, 0); };
+  const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+  // ---------------- pages opened from a page, each loaded when it is opened (docs/features/03-window-shell.md)
+  const PAGES: Record<string, () => Promise<{ default: Component }>> = {
+    'mail-images': () => import('./settings/ImageSenders.svelte'),
+    'mail-rules': () => import('./settings/MailRules.svelte'),
+    'mail-names': () => import('./settings/MailNames.svelte'),
+    'mail-templates': () => import('../components/MailTemplates.svelte'),
+    'mail-encryption': () => import('../components/EncryptionKeys.svelte'),
+    'cal-clocks': () => import('./settings/WorldClock.svelte'),
+    'acct-calendars': () => import('./settings/CalendarSpaces.svelte'),
+    'acct-copies': () => import('./settings/CalendarCopies.svelte'),
+    'backup-restore': () => import('./settings/RestoreBackup.svelte'),
+  };
+  const sub = $derived(SUBPAGES[app.section]);
+  /** Back to the page it was opened from, at the button that opened it. */
+  async function back() {
+    const from = app.section;
+    go(sub.parent);
+    await tick();
+    document.getElementById(`open-${from}`)?.focus();
+  }
+  // The button that opened the page goes: the keyboard goes on from Back.
+  const focusBack = (el: HTMLElement) => { const at = document.activeElement; if (at === document.body || at?.id.startsWith('open-')) el.focus(); };
   const hits = $derived(app.setq.trim() ? SET_INDEX.filter(([l]) => l.toLowerCase().includes(app.setq.trim().toLowerCase())) : []);
 
   // ---------------- app lock (docs/features/36-app-lock.md)
@@ -97,7 +121,7 @@
     : conn ? (conn.ok ? `${conn.said} Checked at ${t(new Date(conn.at).getHours() * 60 + new Date(conn.at).getMinutes())}.` : conn.said)
     : app.aiConn ? 'Not checked since the provider, address, model or key changed.' : 'Sends no email or event: it asks the provider about the model.');
   let exePath = $state('timestack.exe');
-  $effect(() => { const id = app.settings.aiProvider; void backend.aiHasKey(id).then((h) => (hasKey = h)).catch(() => {}); });
+  $effect(() => { const id = app.settings.aiProvider; if (app.section === 'ai') void backend.aiHasKey(id).then((h) => (hasKey = h)).catch(() => {}); });
   $effect(() => { if (app.section === 'ai') void backend.programPath().then((p) => (exePath = p)).catch(() => {}); });
   const mcpConfig = $derived(JSON.stringify({ mcpServers: { timestack: { command: exePath, args: ['mcp'] } } }, null, 2));
   async function saveKey() {
@@ -145,29 +169,6 @@
     cards: 'Each email on its own card, with its text on white as it was sent.',
     chat: 'Short emails as bubbles, yours on the right. Open as email shows the whole email.',
   };
-  // World clocks and the second time zone (docs/features/42-world-clock.md): every zone the system knows.
-  const ZONES: string[] = (() => { try { return (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf('timeZone'); } catch { return ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Manila', 'Asia/Tokyo', 'Australia/Sydney']; } })();
-  const zoneName = (z: string) => z.replace(/_/g, ' ').replace('/', ' · ');
-  /** The time now in a zone; a zone the system does not know (from an imported settings file) shows a dash. */
-  const timeIn = (zone: string) => { try { return new Date().toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 }); } catch { return '—'; } };
-  let clockZone = $state('Europe/London');
-  let clockLabel = $state('');
-  function addClock() {
-    if (!ZONES.includes(clockZone) && clockZone !== 'UTC') return;
-    app.settings.clocks = [...(app.settings.clocks ?? []), { zone: clockZone, label: clockLabel.trim().slice(0, 40) }];
-    clockLabel = '';
-    changed();
-  }
-  const RULE_THEN: [string, string][] = [['archive', 'Archive it'], ['read', 'Mark it read'], ['star', 'Star it'], ['mute', 'Mute it'], ['trash', 'Delete it'], ['stack:newsletters', 'Put it in Newsletters'], ['stack:receipts', 'Put it in Receipts'], ['stack:updates', 'Put it in Updates'], ['stack:people', 'Put it in People']];
-  let ruleField = $state<'from' | 'subject'>('from');
-  let ruleWords = $state('');
-  let ruleThen = $state('archive');
-  function addRule() {
-    if (!ruleWords.trim()) { toast('Type the words to look for.'); return; }
-    app.settings.mailRules = [...S.mailRules, { field: ruleField, contains: ruleWords.trim(), then: ruleThen }];
-    ruleWords = '';
-    changed();
-  }
   const trip = $derived(app.items.find((i) => (i.icon === 'travel' || i.tags.includes('travel')) && i.start === null && i.date >= app.today));
   async function setOoo(patch: Partial<typeof app.settings.ooo>) {
     app.settings.ooo = { ...S.ooo, ...patch };
@@ -206,11 +207,12 @@
   let bk = $state<BackupStatus | null>(null);
   let mailStore = $state<[number, number] | null>(null);
   let pw1 = $state('');
-  let pw2 = $state('');
-  let restoring = $state('');
   let backingUp = $state(false);
   async function loadBackups() { bk = await backend.backupStatus().catch(() => null); }
-  $effect(() => { if (app.section === 'backup') void loadBackups(); if (app.section === 'storage') void backend.mailStorage().then((m) => (mailStore = m)).catch(() => {}); });
+  $effect(() => { if (app.section === 'backup') void loadBackups(); });
+  // Counted again when a download of older email starts or ends, not with each of its steps.
+  const olderStates = $derived(app.older.map((o) => o.state).join());
+  $effect(() => { void olderStates; if (app.section === 'storage') void backend.mailStorage().then((m) => (mailStore = m)).catch(() => {}); });
   async function savePassword() {
     if (pw1.length < 8) { toast('Use at least 8 characters.'); return; }
     try { await backend.backupPassword(pw1); pw1 = ''; toast('Backup password set.'); await loadBackups(); } catch (e) { fail(e); }
@@ -220,15 +222,6 @@
   async function backupNow() {
     backingUp = true;
     try { const p = await backend.backupNow(); backupFailed = ''; toast(`Backed up to ${p.split(/[\\/]/).pop()}.`); await loadBackups(); } catch (e) { backupFailed = errText(e); fail(e); } finally { backingUp = false; }
-  }
-  async function restore(path: string) {
-    try {
-      const r = await backend.backupRestore(path, pw2);
-      restoring = ''; pw2 = '';
-      await reloadData();
-      toast(`Restored ${r.items} ${r.items === 1 ? 'event or task' : 'events and tasks'}, ${r.spaces} spaces and ${r.others} habits and countdowns.`);
-      await loadBackups();
-    } catch (e) { fail(e); }
   }
   // ---------------- older email (docs/features/29-storage-backup-and-import.md)
   /** A longer period is set in the dialog, once its cost was shown; a shorter one at once. */
@@ -270,42 +263,6 @@
       toast(r.added === 0 && r.skipped === 0 ? 'No open tasks to import.' : `Imported ${r.added} ${r.added === 1 ? 'task' : 'tasks'} into ${spaceName(importSpace)}${r.skipped ? `; ${r.skipped} were here already` : ''}.`);
     } catch (e) { fail(e); } finally { importing = false; }
   }
-  // ---------------- copies (docs/features/24-live-sync.md, 25-busy-holds-and-export.md)
-  const copyAccounts = $derived(app.accounts.filter((a) => a.kind === 'google' || a.kind === 'microsoft' || a.kind === 'caldav'));
-  let copyKind = $state<'live' | 'busy'>('live');
-  let copySpace = $state(app.spaces[0]?.id ?? '');
-  let copyTarget = $state('');
-  let copyBusy = $state(false);
-  const copyTargets = $derived.by((): [string, string][] => {
-    const out: [string, string][] = [];
-    for (const a of copyAccounts) {
-      if (copyKind === 'live' && a.kind !== 'caldav') out.push([`new:${a.id}`, `New “TimeStack · ${spaceName(copySpace)}” at ${a.name} (${a.user})`]);
-      for (const c of app.calendars.filter((c) => c.id.startsWith(a.id + ':') && !c.readOnly)) out.push([`cal:${a.id}:${c.remote}`, `${c.name} (${a.name})`]);
-    }
-    return out;
-  });
-  $effect(() => { if (!copyTargets.some(([v]) => v === copyTarget)) copyTarget = copyTargets[0]?.[0] ?? ''; });
-  async function startCopy() {
-    if (!copyTarget) return;
-    copyBusy = true;
-    try {
-      let account: string, calendar: string, name: string;
-      if (copyTarget.startsWith('new:')) {
-        account = copyTarget.slice(4);
-        name = `TimeStack · ${spaceName(copySpace)}`;
-        calendar = await backend.mirrorCalendar(account, name);
-      } else {
-        const rest = copyTarget.slice(4), i = rest.indexOf(':');
-        account = rest.slice(0, i); calendar = rest.slice(i + 1);
-        name = app.calendars.find((c) => c.remote === calendar)?.name ?? 'Calendar';
-      }
-      app.settings.mirrors = [...S.mirrors, { id: `${Date.now().toString(36)}`, kind: copyKind, space: copySpace, account, calendar, name }];
-      changed();
-      await new Promise((r) => setTimeout(r, 300));
-      const problems = await backend.mirrorNow();
-      toast(problems.length ? problems.join(' ') : copyKind === 'live' ? `${spaceName(copySpace)} is copied to ${name}.` : `${spaceName(copySpace)} shows as busy in ${name}.`);
-    } catch (e) { fail(e); } finally { copyBusy = false; }
-  }
   let syncing = $state(false);
   async function syncAll() {
     syncing = true;
@@ -338,13 +295,21 @@
   {:else}
     {#each SECTION_GROUPS as [g, list] (g)}
       {#if g}<div class="sgh">{g}</div>{:else}<div class="sabout"></div>{/if}
-      {#each list as [id, l, icon] (id)}<button type="button" aria-current={app.section === id} onclick={() => go(id)}><Icon name={icon} size={16} />{l}{#if needs[id]}<span class="navmark" title={needs[id]}><Icon name="stBad" size={12} /><span class="sr">: {needs[id]}</span></span>{/if}</button>{/each}
+      {#each list as [id, l, icon] (id)}<button type="button" aria-current={(sub?.parent ?? app.section) === id} onclick={() => go(id)}><Icon name={icon} size={16} />{l}{#if needs[id]}<span class="navmark" title={needs[id]}><Icon name="stBad" size={12} /><span class="sr">: {needs[id]}</span></span>{/if}</button>{/each}
     {/each}
   {/if}
 </nav>
 
-<div class="sbody">
-  {#if app.section === 'general'}
+{#snippet more(id: string, text: string, label = 'Open')}
+  <div class="srow"><div class="tx"><b>{SUBPAGES[id].name}</b><span>{text}</span></div><div class="ctl"><button class="btn" id="open-{id}" aria-label="{label}: {SUBPAGES[id].name}" onclick={() => go(id)}>{label}</button></div></div>
+{/snippet}
+
+<div class="sbody" bind:this={body}>
+  {#if sub}
+    <button type="button" class="btn ghost sm sback" aria-label="Back to {SECTION_NAME[sub.parent]}" onclick={back} {@attach focusBack}><Icon name="back" size={14} />{SECTION_NAME[sub.parent]}</button>
+    <h2>{sub.name}</h2>
+    {#key app.section}<Lazy load={PAGES[app.section]} />{/key}
+  {:else if app.section === 'general'}
     <h2>General</h2><p class="sintro">How TimeStack starts, quick add, and the taskbar. Time formats are under <button class="linkbtn" onclick={() => go('lang')}>Language and time</button>.</p>
     <div class="sgroup"><h3>Startup</h3>
       <div class="srow"><div class="tx"><b>Start with Windows</b><span>TimeStack starts when you sign in to Windows, so reminders arrive from the first minute.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.autostart} onchange={changed} aria-label="Start with Windows" /></div></div>
@@ -478,45 +443,29 @@
         <select class="ssel" aria-label="Import into space" bind:value={importSpace}>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
         <button class="btn" disabled={importing} onclick={importNow}>{importing ? 'Importing…' : 'Import tasks'}</button></div></div>
     </div>
-    <div class="sgroup"><h3>Copies in other calendars</h3>
-      <p class="sintro" style="margin:0 0 8px">Live sync keeps a space’s own events in a “TimeStack · Space” calendar at Google, Microsoft or a CalDAV account, so your phone shows them. Busy holds put “Busy” at the times of one space’s events into another calendar, without details. Copies are brought up to date after every sync.</p>
-      {#each S.mirrors as m (m.id)}
-        <div class="srow"><div class="tx"><b>{m.kind === 'live' ? 'Live sync' : 'Busy holds'} · {spaceName(m.space)}</b><span>{m.kind === 'live' ? 'Into' : 'As busy time in'} {m.name} ({app.accounts.find((a) => a.id === m.account)?.name ?? 'account removed'})</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.mirrors = S.mirrors.filter((x) => x.id !== m.id); changed(); }}>Stop</button></div></div>
-      {/each}
-      {#if copyAccounts.length}
-        <div class="srow"><div class="tx"><b>Start a copy<Help about="Start a copy" text={HELP.startCopy} /></b><span>{copyKind === 'live' ? 'Your phone sees this space’s events.' : 'Others see you as busy, with no details.'}</span></div><div class="ctl">
-          <select class="ssel" aria-label="Copy kind" bind:value={copyKind}><option value="live">Live sync</option><option value="busy">Busy holds</option></select>
-          <select class="ssel" aria-label="Copy space" bind:value={copySpace}>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
-          <select class="ssel" aria-label="Copy target" bind:value={copyTarget}>{#each copyTargets as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
-          <button class="btn" disabled={copyBusy} onclick={startCopy}>{copyBusy ? 'Starting…' : 'Start'}</button></div></div>
-      {:else}<div class="notyet"><Icon name="info" size={14} /><span>Add a Google, Microsoft or CalDAV account to keep copies there.</span></div>{/if}
+    <div class="sgroup"><h3>Calendars</h3>
+      {@render more('acct-calendars', `${count(app.calendars.length, 'calendar')}. The space each one belongs to.`)}
+      {@render more('acct-copies', `${S.mirrors.length ? `${count(S.mirrors.length, 'copy', 'copies')}. ` : ''}Show a space’s events in another calendar, or only as busy times.`)}
     </div>
-    <div class="sgroup"><h3>Calendars and spaces</h3>
-    <table class="stbl"><thead><tr><th>Calendar</th><th>Account</th><th>Space</th></tr></thead><tbody>
-      {#each app.calendars as c (c.id)}<tr><td><span class="dot {c.space ? 'sp-' + c.space : ''}" style={c.color && !c.space ? `--c:${c.color}` : ''}></span> {c.name}</td><td>{c.source === 'local' ? 'TimeStack' : c.account}<small>{c.source === 'local' ? 'on this PC' : c.source === 'ics' ? 'link, read-only' : c.source}</small></td>
-        <td>{#if c.source === 'local'}<span style="color:var(--muted);font-size:12.5px">Each event keeps the space it was added in</span>{:else}<select class="ssel" aria-label="Space for {c.name}" value={c.space ?? ''} onchange={(e) => { c.space = (e.target as HTMLSelectElement).value || null; backend.saveCalendar($state.snapshot(c)).catch(fail); }}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>{/if}</td></tr>{/each}
-    </tbody></table></div>
   {:else if app.section === 'calset'}
     <h2>Calendar</h2><p class="sintro">How the calendar is laid out.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Week starts on</b></div><div class="ctl"><div class="seg" role="group" aria-label="Week starts on">{#each [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']] as [v, l] (v)}<button type="button" aria-pressed={S.weekStart === v} onclick={() => { app.settings.weekStart = v as number; changed(); }}>{l}</button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Open the calendar in</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.calView} onchange={changed} aria-label="Calendar view"><option value="last">The view you used last</option><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="agenda">Agenda</option></select></div></div>
       <div class="srow"><div class="tx"><b>Default event length</b><span>For new events, and for quick add when no length is given.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.evLen} onchange={changed} aria-label="Default event length">{#each [[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], [90, '1 hour 30 minutes']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
-      <div class="srow"><div class="tx"><b>Second time zone</b><span>A second clock beside the hours of the day and week views.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.tz2} onchange={changed} aria-label="Second time zone"><option value="">Off</option>{#if !ZONES.includes('UTC')}<option value="UTC">UTC</option>{/if}{#each ZONES as z (z)}<option value={z}>{zoneName(z)}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Second time zone</b><span>A second clock beside the hours of the day and week views.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.tz2} onchange={changed} aria-label="Second time zone"><option value="">Off</option>{#if !zones().includes('UTC')}<option value="UTC">UTC</option>{/if}{#each zones() as z (z)}<option value={z}>{zoneName(z)}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Travel time</b><span>Kept free before a new event that has a place. Each event can change it.</span></div><div class="ctl"><select class="ssel" aria-label="Travel time" value={S.travelDefault ?? 0} onchange={(e) => { app.settings.travelDefault = Number(e.currentTarget.value); changed(); }}>{#each [0, 10, 15, 20, 30, 45, 60] as m (m)}<option value={m}>{m ? `${m} minutes` : 'None'}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Time between events</b><span>Kept free after each event when TimeStack looks for free time, such as for habits, Plan my day and free times in replies.</span></div><div class="ctl"><select class="ssel" aria-label="Time between events" value={S.bufferMin ?? 0} onchange={(e) => { app.settings.bufferMin = Number(e.currentTarget.value); changed(); }}>{#each [0, 5, 10, 15, 30] as m (m)}<option value={m}>{m ? `${m} minutes` : 'None'}</option>{/each}</select></div></div>
     </div>
-    <div class="sgroup"><h3>World clock</h3>
-      <p class="sintro">Clocks for the places you work with, on Today.</p>
-      {#each S.clocks ?? [] as c, i (i)}<div class="srow"><div class="tx"><b>{c.label || zoneName(c.zone)}</b><span>{zoneName(c.zone)} · {timeIn(c.zone)}</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.clocks = (S.clocks ?? []).filter((_, j) => j !== i); changed(); }}>Remove</button></div></div>{/each}
-      <div class="srow"><div class="tx"><b>Add a clock</b></div><div class="ctl"><select class="ssel" aria-label="Clock time zone" bind:value={clockZone}>{#each ZONES as z (z)}<option value={z}>{zoneName(z)}</option>{/each}</select><input class="sinput" maxlength="40" aria-label="Clock name" placeholder="Name, such as Office" bind:value={clockLabel} /><button class="btn" disabled={(S.clocks ?? []).length >= 12} onclick={addClock}>Add</button></div></div>
+    <div class="sgroup">
+      {@render more('cal-clocks', `${count((S.clocks ?? []).length, 'clock')}, shown on Today.`)}
     </div>
   {:else if app.section === 'mailset'}
     <h2>Mail</h2><p class="sintro">Reading and sending. These apply once a mailbox is connected.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Reading view</b><span>{VIEW_SAID[S.mailView ?? 'stacked']}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.mailView} onchange={changed} aria-label="Reading view"><option value="stacked">Stacked</option><option value="cards">Cards</option><option value="chat">Chat</option></select></div></div>
       <div class="srow"><div class="tx"><b>Block remote images</b><span>Senders can’t tell you opened their email. You can still show images in a single email, or always from a sender.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
-      {#if S.blockImages}{#each S.imagesFrom ?? [] as a (a)}<div class="srow"><div class="tx"><b>{a}</b><span>Images always show</span></div><div class="ctl"><button class="btn ghost sm" aria-label="Block images from {a} again" onclick={() => { app.settings.imagesFrom = (S.imagesFrom ?? []).filter((x) => x !== a); changed(); }}>Remove</button></div></div>{/each}{/if}
+      {#if S.blockImages}{@render more('mail-images', `${count((S.imagesFrom ?? []).length, 'sender')}. Images in their emails are not blocked.`, 'Show all')}{/if}
       <div class="srow"><div class="tx"><b>Undo send</b><span>How long a sent email waits so you can take it back.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [0, 5, 10, 20, 30] as v (v)}<option value={v}>{v ? `${v} seconds` : 'Off (sends at once)'}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Mark as read</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.markRead} onchange={changed} aria-label="Mark as read">{#each ['When opened', 'After 3 seconds', 'Never'] as v (v)}<option value={v}>{v}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Remind me if no reply</b><span>What a new email starts with. The email waits in Mail › Waiting for reply, and a notification comes if nobody answers in time.</span></div><div class="ctl"><select class="ssel" aria-label="Remind me if no reply" value={S.followUpDays ?? 0} onchange={(e) => { app.settings.followUpDays = Number(e.currentTarget.value); changed(); }}>{#each [[0, 'Off'], [1, 'After 1 day'], [2, 'After 2 days'], [3, 'After 3 days'], [7, 'After 1 week'], [14, 'After 2 weeks']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
@@ -527,27 +476,12 @@
       <div class="srow"><div class="tx"><b>Dates</b></div><div class="ctl"><input type="date" class="sinput" aria-label="Away from" value={S.ooo.from} onchange={(e) => setOoo({ from: (e.target as HTMLInputElement).value })} /><span style="color:var(--muted);font-size:12.5px">to</span><input type="date" class="sinput" aria-label="Away until" value={S.ooo.to} onchange={(e) => setOoo({ to: (e.target as HTMLInputElement).value })} /></div></div>
       <div class="srow"><div class="tx"><b>Message</b></div><div class="ctl"><textarea class="ssig" rows="2" aria-label="Automatic reply message" value={S.ooo.msg} onchange={(e) => setOoo({ msg: (e.target as HTMLTextAreaElement).value })}></textarea></div></div>
     </div>
-    <div class="sgroup"><h3>Rules</h3>
-      {#each S.mailRules as r, i (i)}<div class="srow"><div class="tx"><b>When {r.field === 'from' ? 'the sender' : 'the subject'} contains “{r.contains}”</b><span>{RULE_THEN.find((t) => t[0] === r.then)?.[1]}</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.mailRules = S.mailRules.filter((_, j) => j !== i); changed(); }}>Remove</button></div></div>{/each}
-      <div class="srow"><div class="tx"><b>New rule<Help about="New rule" text={HELP.newRule} /></b><span>For new email in your inboxes.</span></div><div class="ctl">
-        <select class="ssel" aria-label="Rule field" bind:value={ruleField}><option value="from">Sender</option><option value="subject">Subject</option></select>
-        <input class="sinput" aria-label="Rule words" placeholder="contains…" bind:value={ruleWords} />
-        <select class="ssel" aria-label="Rule action" bind:value={ruleThen}>{#each RULE_THEN as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
-        <button class="btn" onclick={addRule}>Add rule</button></div></div>
+    <div class="sgroup"><h3>More</h3>
+      {@render more('mail-rules', `${count(S.mailRules.length, 'rule')}. What happens to new email as it arrives.`)}
+      {@render more('mail-names', `Your name, and ${count((S.sigProfiles ?? []).length, 'signature')} with a header and footer.`)}
+      {@render more('mail-templates', `${count((S.templates ?? []).length, 'template')}. Text you send often.`)}
+      {@render more('mail-encryption', 'Keys to encrypt and sign email with OpenPGP.')}
     </div>
-    <div class="sgroup"><h3>Your name</h3>
-      <p class="sintro">Shown with your address on email you send. Email with a name is less often taken for spam.</p>
-      {#each app.accounts.filter((a) => a.mail) as a (a.id)}<div class="srow"><div class="tx"><b>{a.name}</b><span>{a.user}</span></div><div class="ctl"><input class="sinput" maxlength="80" aria-label="Your name for {a.name}" placeholder="Such as Alex Morgan" value={S.senderNames?.[a.id] ?? ''} onchange={(e) => { app.settings.senderNames = { ...(S.senderNames ?? {}), [a.id]: (e.target as HTMLInputElement).value.trim() }; changed(); }} /></div></div>
-      {:else}<p class="sintro">Add a mailbox under Accounts to set your name.</p>{/each}
-    </div>
-    <SigProfiles />
-    <div class="sgroup"><h3>Plain-text signature</h3>
-      <p class="sintro">A few lines for new email from an address without a signature above.</p>
-      {#each app.accounts.filter((a) => a.mail) as a (a.id)}<div class="srow"><div class="tx"><b>{a.name}</b><span>{a.user}</span></div><div class="ctl"><textarea class="ssig" rows="2" aria-label="Signature for {a.name}" placeholder="No signature" value={S.sigs[a.id] ?? ''} onchange={(e) => { app.settings.sigs = { ...S.sigs, [a.id]: (e.target as HTMLTextAreaElement).value }; changed(); }}></textarea></div></div>
-      {:else}<p class="sintro">Add a mailbox under Accounts to set its signature.</p>{/each}
-    </div>
-    <MailTemplates />
-    <EncryptionKeys />
   {:else if app.section === 'ai'}
     <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, help writing email, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
     <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>
@@ -576,7 +510,7 @@
       <div class="srow"><div class="tx"><b>Offline mail</b><span>How much mail is kept on this PC for search and reading offline. Choosing a longer period shows what downloading older email costs, and you decide.</span></div><div class="ctl"><select class="ssel" value={app.settings.offlineMail} onchange={pickOffline} aria-label="Offline mail">{#each OFFLINE as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Older email</b><span>For IMAP and Gmail, syncs read at most the last 90 days. Older email in the Offline mail period is downloaded only for the mailboxes you choose.</span></div><div class="ctl"><button class="btn" disabled={!mailAccounts().length} onclick={() => (app.dialog = { kind: 'older', period: app.settings.offlineMail })}>Download older email</button></div></div>
       {#each app.older as o (o.account)}
-        <div class="srow" role="group" aria-label="Older email of {o.name}"><div class="tx"><b>{o.name}</b><span>{olderText(o)}</span></div><div class="ctl">{#if o.state !== 'done'}<button class="btn" aria-label="Stop downloading the older email of {o.name}" onclick={() => stopOlder(o)}>Stop</button>{/if}</div></div>
+        <div class="srow" role="group" aria-label="Older email of {o.name}"><div class="tx"><b>{o.name}</b><span>{olderText(o)}</span>{#if o.state === 'downloading' && o.total}<div class="prep-bar" role="progressbar" aria-label="Download of the older email of {o.name}" aria-valuemin="0" aria-valuemax={o.total} aria-valuenow={o.done}><i style="width:{Math.min(100, (o.done / o.total) * 100)}%"></i></div>{/if}</div><div class="ctl">{#if o.state !== 'done'}<button class="btn" aria-label="Stop downloading the older email of {o.name}" onclick={() => stopOlder(o)}>Stop</button>{/if}</div></div>
       {/each}
       <div class="srow"><div class="tx"><b>Mail on this PC</b><span>{mailStore ? `${emails(mailStore[0])}, ${mb(mailStore[1])}. Mail older than the offline period keeps its line in the list; its body is removed and read again from the server when opened.` : 'Counting…'}</span></div><div class="ctl"><button class="btn" onclick={freeSpace}>Free up space</button></div></div>
       <div class="srow"><div class="tx"><b>Download attachments</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.attDl} onchange={changed} aria-label="Download attachments"><option value="opened">When I open them</option><option value="all">All, for offline use</option></select></div></div>
@@ -601,13 +535,8 @@
       <div class="srow"><div class="tx"><b>Back up automatically</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupEvery} onchange={changed} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option></select><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.backupAuto} onchange={changed} aria-label="Back up automatically" /></div></div>
       <div class="srow"><div class="tx"><b>Keep</b><span>Older backups are removed.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupKeep} onchange={changed} aria-label="Keep backups">{#each [['7', 'The last 7'], ['30', 'The last 30'], ['all', 'All of them']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
     </div>
-    <div class="sgroup"><h3>Restore</h3>
-      {#each bk?.files ?? [] as f (f.path)}
-        <div class="srow bkrow"><div class="tx"><b>{f.name}</b><span>{mb(f.bytes)}</span></div><div class="ctl">
-          {#if restoring === f.path}<input type="password" class="sinput" aria-label="Password for {f.name}" placeholder="Backup password" bind:value={pw2} /><button class="btn primary" onclick={() => restore(f.path)}>Restore</button><button class="btn ghost" onclick={() => (restoring = '')}>Cancel</button>
-          {:else}<button class="btn" onclick={() => { restoring = f.path; pw2 = ''; }}>Restore…</button>{/if}</div></div>
-      {:else}<p class="sintro">No backups in this folder. On a new PC, set the folder to where your backups are, then restore one.</p>{/each}
-      <div class="provnote"><Icon name="shield" size={14} /><span>Restoring puts back settings, spaces, habits, countdowns and TimeStack’s own events and tasks, over the ones with the same names. Add your accounts again to bring back their calendars and mail.</span></div>
+    <div class="sgroup">
+      {@render more('backup-restore', bk ? `${count(bk.files.length, 'backup')} in the backup folder.` : 'Looking in the backup folder…', 'Show backups')}
     </div>
   {:else if app.section === 'import'}
     <h2>Import</h2><p class="sintro">Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.</p>

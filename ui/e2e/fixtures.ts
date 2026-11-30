@@ -20,6 +20,12 @@ export async function nav(page: Page, name: 'Today' | 'Calendar' | 'Mail' | 'Ins
 export async function settled(page: Page) {
   await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity));
 }
+/** Opens a Settings page that is opened from another one. */
+export async function subpage(page: Page, section: string, name: string) {
+  await settings(page, section);
+  await page.getByRole('button', { name: new RegExp(`^(Open|Show all|Show backups): ${name}$`) }).click();
+  await expect(page.locator('.sbody > h2')).toHaveText(name);
+}
 export async function settings(page: Page, section: string) {
   await nav(page, 'Settings');
   await page.locator('.snav button', { hasText: section }).first().click();

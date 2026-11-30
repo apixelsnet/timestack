@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { ahead, needIn } from '../lib/habits';
   import Icon from '../components/Icon.svelte';
   import Ring from '../components/Ring.svelte';
   import Companion from '../components/Companion.svelte';
   import {
     app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, endFocus, settingsChanged,
-    habitWeek, habitStreaks, logHabit, planHabit, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
+    habitWeek, habitStreaks, logHabit, habitIn, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
     celebrating, saveUi, refresh, toast, toastMore, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
@@ -151,6 +152,13 @@
     const s = habitStreaks(h), unit = h.perWeek >= 7 ? 'day' : 'week';
     return `${s.current}-${unit} streak${app.settings.progress && s.best > s.current ? ` · best ${s.best}` : ''}`;
   }
+  const editHabit = (h: Habit) => { app.dialog = { kind: 'habit', habit: { ...h, done: [...h.done] } }; };
+  /** "next Wed 18:30": the next session on the calendar. */
+  function nextText(next: Item | undefined): string {
+    if (!next) return '';
+    const when = next.date === app.today ? 'today' : next.date === addKey(app.today, 1) ? 'tomorrow' : parseKey(next.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    return ` · next ${when} ${fmtT(next.start ?? 0, app.settings.h12)}`;
+  }
   async function addHabit() {
     const id = (await newItem({})).id;
     app.dialog = { kind: 'habit', habit: { id, title: '', space: app.space !== 'all' ? app.space : (app.spaces[0]?.id ?? ''), perWeek: 3, minutes: 30, done: [] } };
@@ -260,7 +268,7 @@
     </div>
 
     {#if app.settings.clocks?.length}
-      <div class="card"><h3><Icon name="globe" size={15} />World clock<span class="grow"></span><button class="btn ghost sm" onclick={() => { app.nav = 'settings'; app.section = 'calendar'; }}>Change</button></h3>
+      <div class="card"><h3><Icon name="globe" size={15} />World clock<span class="grow"></span><button class="btn ghost sm" onclick={() => { app.nav = 'settings'; app.section = 'cal-clocks'; }}>Change</button></h3>
         <div class="clocks">{#each app.settings.clocks as c (c.zone + c.label)}{@const v = clockText(c.zone)}<div class="clock"><b>{v.time}</b><span>{c.label || c.zone.split('/').pop()?.replace(/_/g, ' ')}</span><small>{v.day}</small></div>{/each}</div>
       </div>
     {/if}
@@ -292,11 +300,12 @@
       {#each habits as h (h.id)}
         {@const n = habitWeek(h)}{@const daily = h.perWeek >= 7}{@const today = h.done.includes(app.today)}
         {#if daily}
-          <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Done today: {h.title}" onclick={() => logHabit(h)}>{#if today}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button><div class="hn"><b>{h.title}</b><span>Every day · {streakText(h)}</span></div><button class="btn ghost sm" onclick={() => (app.dialog = { kind: 'habit', habit: { ...h, done: [...h.done] } })}>Edit</button></div>
+          <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Done today: {h.title}" onclick={() => logHabit(h)}>{#if today}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button><div class="hn"><b>{h.title}</b><span>Every day · {streakText(h)}</span></div><button class="btn ghost sm" aria-label="Edit {h.title}" onclick={() => editHabit(h)}>Edit</button></div>
         {:else}
+          {@const coming = ahead(habitIn(h, app.items))}
           <div class="habit sp-{h.space}"><button class="hbox" aria-pressed={today} aria-label="Log {h.title} today" onclick={() => logHabit(h)}>{#if today}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button>
-            <div class="hn"><b>{h.title}</b><span><span class="hdots">{#each Array.from({ length: h.perWeek }, (_, i) => i) as i (i)}<i class={i < n ? 'on' : ''}></i>{/each}</span>{n} of {h.perWeek} this week · {streakText(h)}</span></div>
-            {#if n >= h.perWeek}<small class="cmuted">Done this week</small>{:else}<button class="btn sm" onclick={() => planHabit(h)}>Plan</button>{/if}</div>
+            <div class="hn"><b>{h.title}</b><span><span class="hdots">{#each Array.from({ length: h.perWeek }, (_, i) => i) as i (i)}<i class={i < n ? 'on' : ''}></i>{/each}</span>{n} of {h.perWeek} this week · {streakText(h)}{nextText(coming[0])}</span></div>
+            <span class="hbtns"><button class="btn ghost sm" aria-label="Edit {h.title}" onclick={() => editHabit(h)}>Edit</button>{#if n >= h.perWeek}<small class="cmuted">Done this week</small>{:else}<button class="btn sm" onclick={() => (app.dialog = { kind: 'plan', habit: h })}>{needIn(h, coming, weekStartKey(app.today)) ? 'Plan' : 'Planned'}</button>{/if}</span></div>
         {/if}
       {:else}<p class="empty" style="padding:12px">“Gym 3 times a week”: name it, and TimeStack finds the time.</p>{/each}
     </div>

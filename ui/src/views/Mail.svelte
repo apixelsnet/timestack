@@ -525,7 +525,7 @@
               <div class="banner secure" role="status" style="--c:var(--{s.error || s.signature.state === 'bad' ? 'danger' : s.signature.state === 'unknown' ? 'warn' : 'free'})"><span class="ic"><Icon name={s.encrypted ? 'lock' : 'shield'} size={18} /></span>
                 <div class="tx"><b>{s.error ? 'This email could not be opened' : s.encrypted ? 'Encrypted' : 'Signed'}</b><span>{s.error ?? sigWord(s.signature, s.encrypted)}</span>
                   {#if s.signature.state === 'verified'}<small>Key {s.signature.fingerprint.replace(/(.{4})/g, '$1 ').trim()}</small>{/if}</div>
-                {#if s.error && /Settings/.test(s.error)}<button class="btn sm" onclick={() => { app.nav = 'settings'; app.section = 'mail'; }}>Settings</button>{/if}</div>
+                {#if s.error && /Settings/.test(s.error)}<button class="btn sm" onclick={() => { app.nav = 'settings'; app.section = 'mail-encryption'; }}>Settings</button>{/if}</div>
             {/if}
             {#if aiOut && aiOut.id === m.id}
               <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">

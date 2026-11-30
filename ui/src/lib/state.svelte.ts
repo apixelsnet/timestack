@@ -10,11 +10,13 @@ import { applyLook } from './look';
 import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
 import { sproutStage, type Pose } from './companion';
 import { blocks } from './mailtools';
+import { SECTION_NAME } from './settings-index';
+import type { HabitIn, Slot } from './habits';
 import type { FollowUp, OlderStatus, Person, SigProfile } from './types';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -201,7 +203,8 @@ function restoreUi() {
     const s = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}');
     if (typeof s.space === 'string' && (s.space === 'all' || spaceById(s.space))) app.space = s.space;
     if (['day', 'week', 'month', 'agenda'].includes(s.view)) app.cal.view = s.view;
-    if (typeof s.section === 'string') app.section = s.section;
+    // Not one that only another version has, which would show an empty page.
+    if (typeof s.section === 'string' && SECTION_NAME[s.section]) app.section = s.section;
     if (s.focusLog && typeof s.focusLog === 'object') oldFocusLog = s.focusLog;
     if (typeof s.dayClosed === 'string') app.dayClosed = s.dayClosed;
   } catch { /* first start */ }
@@ -541,23 +544,28 @@ export const habitWeek = (h: Habit) => { const ws = weekStartKey(app.today); ret
 /** A habit's streak now and its best, in days for an every-day habit and in weeks otherwise. */
 export const habitStreaks = (h: Habit) => habitRun(h, app.today, app.settings.weekStart, restDays());
 export const habitStreak = (h: Habit): number => habitStreaks(h).current;
-/** The next free slot for a habit: today after now, then the coming days, 8:00 to 21:00. */
-export async function nextSlot(minutes: number): Promise<{ date: string; start: number } | null> {
-  const items = await backend.itemsBetween(app.today, addKey(app.today, 6));
-  for (let d = 0; d < 7; d++) {
-    const k = addKey(app.today, d);
-    const busy = busySpans(items.filter((i) => i.date === k && i.start !== null));
-    const from = d === 0 ? Math.max(8 * 60, Math.ceil(app.now / 30) * 30) : 8 * 60;
-    const g = freeGaps(busy, from, 21 * 60, minutes)[0];
-    if (g) return { date: k, start: g.from };
-  }
-  return null;
+/** What planning a habit goes by: eight weeks back, for when it was done, to the end of next week. */
+export const habitItems = () => backend.itemsBetween(addKey(app.today, -56), addKey(weekStartKey(app.today), 13));
+export function habitIn(habit: Habit, items: Item[]): HabitIn {
+  return { habit, today: app.today, now: app.now, week: weekStartKey(app.today), items, busy: busySpans, spaceOf, hours: app.spaces.find((s) => s.id === habit.space)?.schedule ?? null };
 }
-export async function planHabit(h: Habit) {
-  const slot = await nextSlot(h.minutes);
-  if (!slot) { toast(`No free ${h.minutes} minutes in the next week.`); return; }
-  const it = await newItem({ title: h.title, space: h.space, date: slot.date, start: slot.start, end: slot.start + h.minutes, icon: 'star' });
-  await saveItem(it, `Planned “${h.title}”.`);
+/** Adds sessions of a habit, with one Undo for all. Returns how many could not be added. */
+export async function addSessions(h: Habit, slots: Slot[]): Promise<number> {
+  const added: string[] = [];
+  for (const slot of slots) {
+    try {
+      const it = await newItem({ title: h.title, space: h.space, date: slot.date, start: slot.start, end: slot.start + h.minutes, icon: 'star', habit: h.id });
+      added.push((await backend.saveItem(it)).id);
+    } catch { /* counted below */ }
+  }
+  if (added.length) {
+    await refresh().catch(fail);
+    toast(`Planned ${added.length === 1 ? 'a session' : `${added.length} sessions`} of “${h.title}”.`, {
+      action: 'Undo',
+      fn: () => { void Promise.all(added.map((id) => backend.deleteItem(id))).catch(fail).then(refresh).catch(fail); },
+    });
+  }
+  return slots.length - added.length;
 }
 export async function saveCountdown(c: Countdown) {
   await backend.saveCountdown($state.snapshot(c) as Countdown);
@@ -668,13 +676,34 @@ export const emails = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? '
 export const OFFLINE: [string, string][] = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All mail']];
 /** A size such as "411.4 MB" or "2.1 GB". */
 export const fileSize = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`);
+/** Opens Settings › Storage, with the downloads of older email. */
+export function showOlder() { app.nav = 'settings'; app.section = 'storage'; app.setq = ''; saveUi(); }
+/** What the title bar says of the downloads of older email that have not ended; nothing when there are none. */
+export function olderNow(): string {
+  const on = app.older.filter((o) => o.state !== 'done');
+  if (!on.length) return '';
+  const going = on.filter((o) => o.state === 'downloading');
+  const total = going.reduce((n, o) => n + o.total, 0);
+  if (going.length) return total ? `Downloading email ${Math.floor((going.reduce((n, o) => n + o.done, 0) / total) * 100)}%` : 'Downloading email…';
+  if (on.some((o) => o.state === 'counting')) return 'Counting older email…';
+  if (on.some((o) => o.error)) return 'Email download is waiting';
+  return on.some((o) => o.state === 'waiting') ? 'Email download is starting…' : 'Email download goes on tomorrow';
+}
 let olderRunning = false, olderAgain = false;
 /** Reads how far the downloads of older email are. Calls made meanwhile become one more read. */
 export async function loadOlder() {
   if (olderRunning) { olderAgain = true; return; }
   olderRunning = true;
   try {
-    do { olderAgain = false; app.older = await backend.mailOlderStatus(); } while (olderAgain);
+    do {
+      olderAgain = false;
+      const before = app.older;
+      app.older = await backend.mailOlderStatus();
+      for (const o of app.older) {
+        if (o.state !== 'done' || !before.some((b) => b.account === o.account && b.state !== 'done')) continue;
+        toast(o.failed ? `The older email of ${o.name} is here, but the server did not send ${emails(o.failed)}.` : `The older email of ${o.name} is here.`, { action: 'Show', fn: showOlder });
+      }
+    } while (olderAgain);
   } catch { /* the next change reads it again */ } finally { olderRunning = false; }
 }
 /** An exact count for a list, such as "17,595"; nothing for none. */
@@ -921,7 +950,7 @@ export function freeTimesText(): string {
 // ------------------------------------------------------------ AI (docs/features/31-ai.md)
 const AI_KIND: Record<string, string> = {
   summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI', rewrite: 'Rewrite', opening: 'Suggest how to begin',
-  quick: 'Reply ideas', slots: 'Offer my free times', quickadd: 'Quick add with AI', triage: 'What needs me', askmail: 'Ask your mail', plan: 'Plan my day', prep: 'Prepare', review: 'Weekly review',
+  quick: 'Reply ideas', slots: 'Offer my free times', quickadd: 'Quick add with AI', triage: 'What needs me', askmail: 'Ask your mail', plan: 'Plan my day', habit: 'Plan a habit', prep: 'Prepare', review: 'Weekly review',
 };
 /** Runs an AI request; the first time of each kind (with Show what will be sent on), shows what leaves the PC and asks. */
 export async function aiRun<T>(kind: string, id: string | null, run: () => Promise<T>, draft?: AiDraft, note?: string): Promise<T | null> {

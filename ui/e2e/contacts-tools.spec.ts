@@ -1,4 +1,4 @@
-import { test, expect, nav, settings } from './fixtures';
+import { test, expect, nav, settings, subpage } from './fixtures';
 import type { Page } from '@playwright/test';
 
 // Contacts, birthdays, follow-ups, templates, signatures, meeting links, travel time, world clocks and
@@ -62,12 +62,13 @@ test('birthdays show on the read-only Birthdays calendar and open the person', a
 
 test('new email suggests people, fills in templates and adds the signature, header and footer', async ({ app }) => {
   // A template and a signature profile with a header and footer.
-  await settings(app, 'Mail');
-  await app.getByRole('button', { name: 'New template' }).last().click();
+  await subpage(app, 'Mail', 'Templates');
+  await app.getByRole('button', { name: 'New template' }).click();
   await app.locator('.tedit').getByLabel('Name').fill('Thanks');
   await app.locator('.tedit').getByLabel('Name').blur();
   await app.locator('.tedit').getByLabel('Text').fill('Hi {first name},\n\nThank you, {first name}.\n\n{my name}');
   await app.locator('.tedit').getByLabel('Text').blur();
+  await subpage(app, 'Mail', 'Names and signatures');
   await app.getByRole('button', { name: 'New signature' }).last().click();
   const ed = app.locator('.sedit');
   await ed.getByLabel('Name', { exact: true }).fill('Ana Silva');
@@ -180,10 +181,13 @@ test('meeting links show Join, and travel time is kept free before an event', as
 
 test('world clocks on Today and a second time zone from every zone', async ({ app }) => {
   await settings(app, 'Calendar');
+  await subpage(app, 'Calendar', 'World clock');
   await app.getByLabel('Clock time zone').selectOption('Asia/Tokyo');
   await app.getByLabel('Clock name').fill('Tokyo office');
   await app.locator('.srow', { hasText: 'Add a clock' }).getByRole('button', { name: 'Add' }).click();
   await expect(app.locator('.srow', { hasText: 'Tokyo office' })).toBeVisible();
+  await settings(app, 'Calendar');
+  await expect(app.getByLabel('Second time zone')).toBeVisible();
   expect(await app.getByLabel('Second time zone').locator('option').count()).toBeGreaterThan(100);
   await app.getByLabel('Second time zone').selectOption('Asia/Tokyo');
   await nav(app, 'Today');
@@ -201,7 +205,7 @@ test('encrypted email: make a key, encrypt to someone with a key, open encrypted
   await enc.click();
   await expect(app.locator('.banner.secure')).toContainText('This email could not be opened');
 
-  await settings(app, 'Mail');
+  await subpage(app, 'Mail', 'Encryption');
   await app.getByLabel('Address for the new key').selectOption('ana@contoso.com');
   await app.getByRole('button', { name: 'Make a key' }).click();
   await expect(app.locator('.toast:not([inert])')).toContainText('Made a key for ana@contoso.com');

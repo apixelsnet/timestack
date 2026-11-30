@@ -1,4 +1,4 @@
-import { test, expect, nav, settings } from './fixtures';
+import { test, expect, nav, settings, subpage } from './fixtures';
 
 test('inbox, stacks, counts and reading', async ({ app }) => {
   await nav(app, 'Mail');
@@ -310,7 +310,7 @@ test('a mailbox takes other addresses in bulk and sends from them', async ({ app
   await expect(row).toContainText('4 other addresses');
 
   // A name to send with, and the Mail list names every address of the mailbox.
-  await settings(app, 'Mail');
+  await subpage(app, 'Mail', 'Names and signatures');
   await app.locator('.srow', { hasText: 'pixels@own-domain.example' }).getByLabel(/^Your name for/).fill('Pixel Team');
   await app.keyboard.press('Tab');
 
@@ -350,7 +350,7 @@ test('images can always show from one sender, and that is undone in Settings', a
   await app.locator('.mread-bar').getByRole('button', { name: 'Reply', exact: true }).click();
   await expect(app.locator('#cBody img')).toHaveCount(1);
   await app.getByRole('button', { name: 'Discard' }).click();
-  await settings(app, 'Mail');
+  await subpage(app, 'Mail', 'Senders whose images always show');
   await app.getByRole('button', { name: 'Block images from news@weekly.example again' }).click();
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'This week in Rust' }).click();
@@ -418,11 +418,12 @@ test('unsubscribe archives the newsletter', async ({ app }) => {
 });
 
 test('rules and automatic replies are kept in Settings › Mail', async ({ app }) => {
-  await settings(app, 'Mail');
+  await subpage(app, 'Mail', 'Rules');
   await app.getByLabel('Rule words').fill('github.com');
   await app.getByLabel('Rule action').selectOption('stack:updates');
   await app.getByRole('button', { name: 'Add rule' }).click();
   await expect(app.locator('.srow', { hasText: 'When the sender contains “github.com”' })).toContainText('Put it in Updates');
+  await settings(app, 'Mail');
   await expect(app.locator('.provnote', { hasText: 'Away for Tokyo' })).toBeVisible();
   await app.getByRole('button', { name: 'Use those dates' }).click();
   await app.getByLabel('Automatic replies').check();
@@ -431,6 +432,7 @@ test('rules and automatic replies are kept in Settings › Mail', async ({ app }
   await app.reload();
   await settings(app, 'Mail');
   await expect(app.getByLabel('Automatic replies')).toBeChecked();
+  await subpage(app, 'Mail', 'Rules');
   await expect(app.locator('.srow', { hasText: 'github.com' })).toBeVisible();
 });
 
