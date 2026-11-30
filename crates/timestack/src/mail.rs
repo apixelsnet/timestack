@@ -36,6 +36,13 @@ const ONE_BY_ONE: usize = 40;
 /// is too busy or cannot be reached.
 const STOP_AFTER: u32 = 5;
 const DAY_MS: i64 = 86_400_000;
+/// The most days back that syncs read on their own. Email older than this is
+/// downloaded only when asked for (see `older`): there can be very much of it.
+const SYNC_DAYS: i64 = 90;
+/// Emails of a folder whose flags every sync looks at: the newest. The others
+/// are looked at once in [`OLD_FLAGS_MS`], because the server lists each one every time.
+const NEW_FLAGS: usize = 2000;
+const OLD_FLAGS_MS: i64 = 3_600_000;
 
 fn settings(app: &AppHandle) -> serde_json::Value {
     with_store(app, |s| s.settings()).unwrap_or_default()
@@ -58,17 +65,63 @@ fn password(app: &AppHandle, account: &Account) -> Result<zeroize::Zeroizing<Str
 
 /// Removes the bodies of mail older than the offline period; returns how many.
 pub fn free_space(app: &AppHandle) -> Result<usize, String> {
-    let before = jiff::Timestamp::now().as_millisecond() - offline_days(app) * 86_400_000;
-    with_store(app, |s| s.prune_mail(before))
+    let Period(Some(days)) = offline(app) else { return Ok(0) };
+    with_store(app, |s| s.prune_mail(now_ms() - days * DAY_MS))
 }
 
-fn offline_days(app: &AppHandle) -> i64 {
-    match settings(app).get("offlineMail").and_then(|v| v.as_str()) {
-        Some("30") => 30,
-        Some("365") => 365,
-        Some("all") => 3650,
-        _ => 90,
+/// How far back mail goes, in days; `None` is all of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Period(Option<i64>);
+
+impl Period {
+    /// As Settings › Storage › Offline mail keeps it.
+    pub(crate) fn named(name: Option<&str>) -> Self {
+        Self(match name {
+            Some("30") => Some(30),
+            Some("365") => Some(365),
+            Some("all") => None,
+            _ => Some(90),
+        })
     }
+
+    /// The one that goes back less far.
+    pub(crate) fn shorter(self, other: Self) -> Self {
+        match (self.0, other.0) {
+            (Some(a), Some(b)) => Self(Some(a.min(b))),
+            (a, b) => Self(a.or(b)),
+        }
+    }
+
+    /// What syncs read of it on their own.
+    pub(crate) fn synced(self) -> Self {
+        self.shorter(Self(Some(SYNC_DAYS)))
+    }
+
+    fn first_day(self) -> jiff::civil::Date {
+        self.0.map_or(jiff::civil::date(1970, 1, 1), |days| {
+            jiff::ZonedDateTime::now().date().saturating_sub(jiff::Span::new().days(days))
+        })
+    }
+
+    /// Its first day as IMAP writes it, such as `01-Nov-2026`.
+    pub(crate) fn imap(self) -> String {
+        self.first_day().strftime("%d-%b-%Y").to_string()
+    }
+
+    /// Its Gmail search; empty for all mail.
+    pub(crate) fn gmail(self) -> String {
+        self.0.map_or_else(String::new, |days| format!("newer_than:{days}d"))
+    }
+
+    /// Its first moment as Outlook takes it.
+    fn graph(self) -> String {
+        format!("{}T00:00:00Z", self.first_day())
+    }
+}
+
+/// The offline period set now.
+pub(crate) fn offline(app: &AppHandle) -> Period {
+    Period::named(settings(app).get("offlineMail").and_then(|v| v.as_str()))
 }
 
 /// A mailbox to add, as the Add a mailbox dialog sends it.
@@ -179,7 +232,7 @@ fn path_of(app: &AppHandle, account: &Account, role: &str) -> Option<String> {
 
 /// The ID of an email here, from its key on the server: the same email at
 /// the same place always gets the same one.
-fn local_id(account: &Account, key: &str) -> Id {
+pub(crate) fn local_id(account: &Account, key: &str) -> Id {
     Id::from_string(item_id(&CalendarId::new(account.id.as_str()), key))
 }
 
@@ -269,11 +322,7 @@ async fn sync_folders(app: &AppHandle, account: &Account, done: &mut Progress) -
     let all = conn.folders().await.map_err(|e| e.to_string())?;
     let list: Vec<(String, String)> = all.iter().map(|f| (f.path.clone(), f.role.clone())).collect();
     with_store(app, |s| s.set_meta(&folder_key(account), Some(&serde_json::to_string(&list).unwrap_or_default())))?;
-    let since = jiff::ZonedDateTime::now()
-        .date()
-        .saturating_sub(jiff::Span::new().days(offline_days(app)))
-        .strftime("%d-%b-%Y")
-        .to_string();
+    let since = offline(app).synced().imap();
     let mut reconnected = false;
     let mut inbox = Ok(());
     for role in ROLES {
@@ -316,25 +365,37 @@ enum Read {
     New,
     /// After an earlier sync did not get it (see `missed`).
     Late,
+    /// Asked for as older email (see `older`). Rules only sort and mute it: what
+    /// they do to new email, such as delete it, is not meant for years of mail.
+    Older,
 }
 
 impl Read {
     /// Whether an email of `date` is still news. One read late can be weeks
     /// old: too late to answer automatically or to announce.
     const fn is_news(self, date: i64, now: i64) -> bool {
-        !matches!(self, Self::Late) || date > now - DAY_MS
+        match self {
+            Self::First | Self::New => true,
+            Self::Late => date > now - DAY_MS,
+            Self::Older => false,
+        }
     }
 }
 
 /// An email as its server sent it.
-struct Sent<'a> {
+pub(crate) struct Sent<'a> {
     /// What its ID here is made from.
-    key: &'a str,
+    pub(crate) key: &'a str,
     /// Where it is on the server.
-    remote: String,
-    raw: &'a [u8],
-    seen: bool,
-    flagged: bool,
+    pub(crate) remote: String,
+    pub(crate) raw: &'a [u8],
+    pub(crate) seen: bool,
+    pub(crate) flagged: bool,
+}
+
+/// Keeps an email downloaded as older email.
+pub(crate) fn keep_older(app: &AppHandle, account: &Account, role: &str, sent: Sent<'_>) -> Result<(), String> {
+    keep(app, account, role, sent, Read::Older).map(|_| ())
 }
 
 /// Keeps an email a sync read. Returns it when it is to be announced.
@@ -348,7 +409,9 @@ fn keep(app: &AppHandle, account: &Account, role: &str, sent: Sent<'_>, read: Re
     let news = read.is_news(m.date, now_ms());
     let (m, actions) = intake(app, account, m, &p, role, news);
     let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(sent.raw)))?;
-    pending_actions(&account.id, &m.id, actions);
+    if read != Read::Older {
+        pending_actions(&account.id, &m.id, actions);
+    }
     Ok((role == "inbox" && news && read != Read::First).then_some(saved))
 }
 
@@ -457,12 +520,6 @@ fn auto_reply(app: &AppHandle, account: &Account, m: &Message, p: &Parsed) {
     }
 }
 
-fn mail_since(app: &AppHandle) -> (i64, String) {
-    let days = offline_days(app);
-    let date = jiff::ZonedDateTime::now().date().saturating_sub(jiff::Span::new().days(days));
-    (days, format!("{date}T00:00:00Z"))
-}
-
 /// How a web request for an email went, and how many have failed in a row.
 fn answered<T>(result: &Result<T, MailError>, failed: &mut u32) -> Asked {
     match result {
@@ -479,7 +536,7 @@ fn answered<T>(result: &Result<T, MailError>, failed: &mut u32) -> Asked {
 }
 
 /// Which of these server IDs are not kept here.
-fn not_here(s: &Store, account: &Account, ids: &[String]) -> timestack_store::Result<Vec<String>> {
+pub(crate) fn not_here(s: &Store, account: &Account, ids: &[String]) -> timestack_store::Result<Vec<String>> {
     let mut out = Vec::new();
     for id in ids {
         if s.message(&local_id(account, id))?.is_none() {
@@ -526,9 +583,8 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
         Some(ch) => (ch.added, ch.deleted, ch.relabeled, ch.history_id, false),
         None => {
             let (_, hid) = c.profile().await.map_err(|e| e.to_string())?;
-            let (days, _) = mail_since(app);
             (
-                c.list(&format!("newer_than:{days}d"), 2000).await.map_err(|e| e.to_string())?,
+                c.list(&offline(app).synced().gmail(), 2000).await.map_err(|e| e.to_string())?,
                 Vec::new(),
                 Vec::new(),
                 hid,
@@ -541,7 +597,7 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
     // Once: versions before 1.1.0-beta.9 went past emails Gmail did not send.
     let checked_key = format!("gmail-checked:{}", account.id);
     if with_store(app, |s| s.meta(&checked_key))?.is_none() {
-        let all = if first { Ok(Vec::new()) } else { c.list(&format!("newer_than:{}d", mail_since(app).0), 2000).await };
+        let all = if first { Ok(Vec::new()) } else { c.list(&offline(app).synced().gmail(), 2000).await };
         match all {
             Ok(all) => {
                 let skipped = with_store(app, |s| not_here(s, account, &all))?;
@@ -602,7 +658,9 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
 pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = crate::providers::access_token(app, account).await?;
     let c = graph::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
-    let (_, since) = mail_since(app);
+    // All of the period: older email cannot be asked for later, because the
+    // link for the next sync tells only of changes to what this first one takes in.
+    let since = offline(app).graph();
     let mut total = 0;
     let mut fresh = Vec::new();
     for (wk, role) in graph::FOLDERS {
@@ -794,18 +852,59 @@ struct Reading<'a> {
     one_by_one: usize,
 }
 
-impl Reading<'_> {
-    /// Which of these emails are not kept here. One kept in another folder was moved, and
-    /// its UID can have gone to another email since.
-    fn not_here(&self, s: &Store, account: &Account, uids: &[u32]) -> timestack_store::Result<Vec<u32>> {
-        let mut out = Vec::new();
-        for uid in uids {
-            let m = s.message(&local_id(account, &format!("{}/{uid}", self.path)))?;
-            if !m.is_some_and(|m| m.folder == self.role && m.remote == format!("{}\n{uid}", self.path)) {
-                out.push(*uid);
-            }
+/// Which of a folder's emails are not kept here. One kept in another folder was moved,
+/// and its UID can have gone to another email since.
+pub(crate) fn uids_not_here(
+    s: &Store,
+    account: &Account,
+    path: &str,
+    role: &str,
+    uids: &[u32],
+) -> timestack_store::Result<Vec<u32>> {
+    let mut out = Vec::new();
+    for uid in uids {
+        let m = s.message(&local_id(account, &format!("{path}/{uid}")))?;
+        if !m.is_some_and(|m| m.folder == role && m.remote == format!("{path}\n{uid}")) {
+            out.push(*uid);
         }
-        Ok(out)
+    }
+    Ok(out)
+}
+
+/// The newest UID syncs have read of a folder; `None` when they never did. Later ones
+/// are for the next sync to read.
+///
+/// # Errors
+/// While a sync still has to read the folder for the first time, or again after it was
+/// rebuilt on the server.
+pub(crate) fn read_up_to(app: &AppHandle, account: &Account, path: &str, validity: u32) -> Result<Option<u32>, String> {
+    let (filling, stored) =
+        with_store(app, |s| Ok((s.meta(&filling_key(account, path))?.is_some(), s.meta(&place_key(account, path))?)))?;
+    if filling || !same_uids(stored.as_deref(), validity) {
+        return Err(format!("{path} has not finished syncing yet."));
+    }
+    Ok(stored.as_deref().and_then(place_of).map(|(_, last)| last))
+}
+
+/// Set from the start of a folder's first read (or its read after it was
+/// rebuilt) until all of it is read.
+fn filling_key(account: &Account, path: &str) -> String {
+    format!("imap-first:{}:{path}", account.id)
+}
+
+/// Leaves out the older emails of a folder that has very many; those now in another
+/// folder stay.
+fn newest_only(mine: &mut Vec<(Place, u32, bool)>) {
+    let mut uids: Vec<u32> = mine.iter().filter(|(_, _, here)| *here).map(|(_, uid, _)| *uid).collect();
+    uids.sort_unstable_by(|a, b| b.cmp(a));
+    if let Some(oldest) = uids.get(NEW_FLAGS - 1).copied() {
+        mine.retain(|(_, uid, here)| !here || *uid >= oldest);
+    }
+}
+
+impl Reading<'_> {
+    fn not_here(&self, s: &Store, account: &Account, uids: &[u32]) -> timestack_store::Result<Vec<u32>> {
+        uids_not_here(s, account, self.path, self.role, uids)
     }
 
     /// Reads a batch of emails. Those the server does not send are kept as missed, and
@@ -921,7 +1020,7 @@ impl Reading<'_> {
 }
 
 /// Where the emails an IMAP folder's server did not send are kept.
-fn missed_key(account: &Account, path: &str) -> String {
+pub(crate) fn missed_key(account: &Account, path: &str) -> String {
     format!("imap-missed:{}:{path}", account.id)
 }
 
@@ -938,10 +1037,9 @@ async fn sync_folder(
     done: &mut Progress,
 ) -> Result<(), String> {
     let key = place_key(account, path);
-    // Set from the start of a folder's first read (or its read after it was
-    // rebuilt) until all of it is read: its mail is not new, so it is not
-    // announced, and only mail of the offline period is asked for.
-    let filling_key = format!("imap-first:{}:{path}", account.id);
+    // Until all of it is read, its mail is not new, so it is not announced,
+    // and only recent mail is asked for.
+    let filling_key = filling_key(account, path);
     let validity = conn.select(path).await.map_err(|e| e.to_string())?;
     let (stored, unfinished) = with_store(app, |s| Ok((s.meta(&key)?, s.meta(&filling_key)?.is_some())))?;
     let rebuilt = !same_uids(stored.as_deref(), validity);
@@ -960,6 +1058,8 @@ async fn sync_folder(
             }
             // Their UIDs now name other emails.
             s.set_meta(&missed_key(account, path), None)?;
+            // Only recent mail is read again here.
+            crate::older::again(s, &account.id)?;
             Ok(places.len())
         })?;
     }
@@ -983,7 +1083,7 @@ async fn sync_folder(
     folder.late(app, account, conn, late, check, done).await?;
     // Flags and removals for what is kept here.
     let places = with_store(app, |s| s.message_places(&account.id, role))?;
-    let mine: Vec<(Place, u32, bool)> = places
+    let mut mine: Vec<(Place, u32, bool)> = places
         .into_iter()
         .filter_map(|p| {
             let (folder, uid) = p.remote.split_once('\n')?;
@@ -991,6 +1091,14 @@ async fn sync_folder(
             Some((p, uid, here))
         })
         .collect();
+    let all = mine.len();
+    let flags_key = format!("imap-flags:{}:{path}", account.id);
+    let looked = with_store(app, |s| s.meta(&flags_key))?.and_then(|at| at.parse::<i64>().ok());
+    let began = now_ms();
+    if looked.is_some_and(|at| (began - OLD_FLAGS_MS..=began).contains(&at)) {
+        newest_only(&mut mine);
+    }
+    let every = mine.len() == all;
     // Flag changes and removals count as changes too, so the window
     // refreshes when mail is read or moved on another device.
     if let Some(min) = mine.iter().filter(|(_, _, here)| *here).map(|(_, u, _)| *u).min() {
@@ -1021,6 +1129,9 @@ async fn sync_folder(
             }
             Ok(n)
         })?;
+    }
+    if every && all > NEW_FLAGS {
+        with_store(app, |s| s.set_meta(&flags_key, Some(&began.to_string())))?;
     }
     Ok(())
 }
@@ -1922,8 +2033,41 @@ pub fn thunderbird() -> Vec<TbProfile> {
 mod tests {
     use timestack_core::Id;
     use timestack_mail::MailError;
+    use timestack_store::Place;
 
-    use super::{Asked, DAY_MS, Moving, Read, Touched, answered, moving, same_uids};
+    use super::{Asked, DAY_MS, Moving, NEW_FLAGS, Period, Read, Touched, answered, moving, newest_only, same_uids};
+
+    #[test]
+    fn syncs_read_at_most_90_days_and_all_mail_has_no_first_day() {
+        let of = |name| Period::named(Some(name));
+        assert_eq!(Period::named(None), of("90"), "90 days unless set");
+        assert_eq!(["30", "90", "365", "all"].map(|n| of(n).synced().0), [30, 90, 90, 90].map(Some), "on their own");
+        assert_eq!((of("all").imap().as_str(), of("all").gmail().as_str()), ("01-Jan-1970", ""), "all of it");
+        assert_eq!(of("all").graph(), "1970-01-01T00:00:00Z", "Outlook");
+        assert_eq!(of("365").gmail(), "newer_than:365d", "a year");
+        assert_eq!((of("365").shorter(of("90")), of("all").shorter(of("365"))), (of("90"), of("365")), "the shorter one");
+        assert_eq!(of("all").shorter(of("all")), of("all"), "all of both");
+    }
+
+    #[test]
+    fn only_the_newest_emails_of_a_large_folder_are_looked_at_each_time() {
+        let place = |uid: u32, here| {
+            (Place { id: Id::from_string(uid.to_string()), remote: String::new(), unread: false, starred: false }, uid, here)
+        };
+        let count = u32::try_from(NEW_FLAGS).unwrap();
+        let mut few: Vec<_> = (1..=count).map(|uid| place(uid, true)).collect();
+        newest_only(&mut few);
+        assert_eq!(few.len(), NEW_FLAGS, "all of a smaller folder");
+        let mut many: Vec<_> = (1..=count + 5).map(|uid| place(uid, true)).chain([place(1, false)]).collect();
+        newest_only(&mut many);
+        assert_eq!(many.len(), NEW_FLAGS + 1, "the newest, and one that is now in another folder");
+        assert!(many.iter().all(|(_, uid, here)| !here || *uid > 5), "not the oldest");
+    }
+
+    #[test]
+    fn older_email_is_never_news() {
+        assert!(!Read::Older.is_news(10 * DAY_MS, 10 * DAY_MS), "not even from today");
+    }
 
     #[test]
     fn an_email_read_late_is_news_for_a_day() {

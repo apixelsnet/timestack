@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus } from '../types';
+import type { OlderCost, OlderStatus, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -84,6 +84,13 @@ export interface Backend {
   backupRestore(path: string, password: string): Promise<{ spaces: number; items: number; others: number }>;
   mailStorage(): Promise<[number, number]>;
   mailFreeSpace(): Promise<number>;
+  /** What downloading the older email of an offline period takes; asks every mailbox's server. */
+  mailOlderCount(period: string): Promise<OlderCost[]>;
+  /** Downloads the older email of these mailboxes, for the offline period saved before. */
+  mailOlderStart(accounts: string[], period: string): Promise<void>;
+  mailOlderStop(account: string): Promise<void>;
+  mailOlderStatus(): Promise<OlderStatus[]>;
+  onOlder(handler: () => void): void;
   importMail(account: string, files: [string, string][]): Promise<[number, number]>;
   importMailPath(account: string, path: string): Promise<[number, number]>;
   thunderbirdScan(): Promise<TbProfile[]>;

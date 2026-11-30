@@ -54,6 +54,7 @@ pub fn start(app: AppHandle) {
                     let _ = crate::mail::free_space(&app);
                 });
             }
+            crate::older::go_on(&app);
             crate::backup::run_if_due(&app);
             tokio::time::sleep(Duration::from_secs(60)).await;
         }

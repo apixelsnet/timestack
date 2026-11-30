@@ -533,6 +533,21 @@ impl Store {
         )?)
     }
 
+    /// The average bytes an email takes whose raw form is kept, in one
+    /// mailbox or in all; `None` when there is none.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn mail_average(&self, account: Option<&Id>) -> Result<Option<u64>> {
+        let average: Option<i64> = self.conn.query_row(
+            "SELECT CAST(AVG(OCTET_LENGTH(raw) + OCTET_LENGTH(body_html) + OCTET_LENGTH(body_text)) AS INTEGER)
+             FROM messages WHERE raw IS NOT NULL AND (?1 IS NULL OR account=?1)",
+            [account.map(Id::as_str)],
+            |r| r.get(0),
+        )?;
+        Ok(average.map(i64::unsigned_abs))
+    }
+
     // ------------------------------------------------------------ outbox
 
     /// Puts a message in the outbox.
@@ -828,6 +843,45 @@ mod tests {
         let mut all = s.with_copies(&ids).unwrap();
         all.sort();
         assert_eq!(all, ids, "no email of another list or mailbox comes along");
+    }
+
+    #[test]
+    fn the_average_size_is_of_emails_kept_whole() {
+        let mut s = Store::open_in_memory().unwrap();
+        assert_eq!(s.mail_average(None).unwrap(), None, "no email");
+        for (id, account, raw) in [("1", "A", Some(100)), ("2", "A", Some(300)), ("3", "B", Some(800)), ("4", "B", None)] {
+            let mut m = msg(id, "inbox", "Harbor", 5);
+            m.account = Id::from_string(account);
+            s.put_message(&m, "", "", raw.map(|n| vec![b'x'; n]).as_deref()).unwrap();
+        }
+        let of = |account: &str| s.mail_average(Some(&Id::from_string(account))).unwrap();
+        assert_eq!((of("A"), of("B"), of("C")), (Some(200), Some(800), None), "one without its raw form is left out");
+        assert_eq!(s.mail_average(None).unwrap(), Some(400), "all mailboxes");
+    }
+
+    /// Counts have no limit, unlike a page of a list, and leave out copies and other mailboxes.
+    #[test]
+    fn unread_counts_are_exact_past_a_thousand() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut put = |id: String, mid: String, account: &str, stack: Stack| {
+            let mut m = msg(&id, "inbox", "Weekly", 5);
+            (m.stack, m.message_id, m.account) = (stack, mid, Id::from_string(account));
+            s.put_message(&m, "", "", None).unwrap();
+        };
+        for i in 0..1250 {
+            put(format!("n{i}"), format!("n{i}@x"), "A", Stack::Newsletters);
+        }
+        for i in 0..1100 {
+            put(format!("p{i}"), String::new(), "B", Stack::People);
+        }
+        put("n0-copy".into(), "n0@x".into(), "A", Stack::Newsletters);
+        let count = |accounts: &[&str], list: &str| {
+            let accounts: Vec<String> = accounts.iter().map(|a| (*a).to_owned()).collect();
+            s.mail_counts(&accounts).unwrap().get(list).copied().unwrap_or_default()
+        };
+        assert_eq!(count(&[], "inbox"), 2350, "every mailbox, and the copy once");
+        assert_eq!([count(&["A"], "inbox"), count(&["B"], "inbox")], [1250, 1100], "each mailbox alone");
+        assert_eq!(count(&["A", "B"], "stack:newsletters"), 1250, "one stack");
     }
 
     /// A record read before a slow request and written back after it must not undo what

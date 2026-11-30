@@ -104,7 +104,11 @@ button{cursor:pointer}
 .nav:hover{background:var(--sunken); color:var(--fg)}
 .nav[aria-current="page"]{background:var(--sunken); color:var(--fg)}
 .nav[aria-current="page"] svg{color:var(--accent)}
-.nav .badge{position:absolute; top:4px; right:8px; min-width:17px; height:17px; border-radius:4px; background:var(--life); color:var(--on-color); font-size:10px; display:grid; place-items:center; padding:0 4px}
+/* The count starts beside the icon. One too wide for the rail, as with another font, starts further left: its space shrinks. */
+.nav .badgeat{position:absolute; top:4px; left:0; right:-6px; display:flex; pointer-events:none}
+.nav .badgeat::before{content:""; flex:0 1 33px}
+.nav .badge.wide{padding:0 2px; letter-spacing:-.3px}
+.nav .badge{position:relative; flex:none; pointer-events:auto; min-width:17px; height:17px; border-radius:4px; background:var(--life); color:var(--on-color); font-size:10px; display:grid; place-items:center; padding:0 4px}
 .nav.add{margin-top:auto; color:var(--fg)}
 .nav.add .plus{width:34px; height:34px; border-radius:4px; display:grid; place-items:center; color:var(--on-color); background:var(--accent)}
 .stage{min-width:0; min-height:0; position:relative; overflow:hidden}
@@ -970,6 +974,18 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .nav .navmark{position:absolute; top:4px; right:10px; margin:0}
 :is(.snav button,.nav) .navmark svg{color:var(--danger); transform:none; animation:none}
 .srow .tx .err-text{color:var(--danger); font-size:12px}
+
+/* Download older email (docs/features/29-storage-backup-and-import.md): a row per mailbox, and what it costs. */
+.older{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:4px}
+.older label{display:flex; align-items:center; gap:12px; padding:10px 12px; font-size:13px}
+.older label + label{border-top:1px solid var(--line)}
+.older input{accent-color:var(--accent); width:16px; height:16px; margin:0; flex:none}
+.older .tx{display:flex; flex-direction:column; flex:1; min-width:0}
+.older .tx span,.older .n{color:var(--muted); font-size:12px; overflow-wrap:anywhere}
+.older .n{text-align:right; max-width:55%; font-variant-numeric:tabular-nums}
+.older .off b{color:var(--muted)}
+.cost ul{margin:6px 0 0; padding-left:18px; display:flex; flex-direction:column; gap:4px}
+.cost b{color:var(--fg)}
 
 /* Selecting emails (docs/features/16-mail-organizing.md): a check box over the avatar, shown on hover, on focus and while any are picked. */
 .mrow{position:relative}

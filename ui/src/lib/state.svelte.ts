@@ -10,11 +10,11 @@ import { applyLook } from './look';
 import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
 import { sproutStage, type Pose } from './companion';
 import { blocks } from './mailtools';
-import type { FollowUp, Person, SigProfile } from './types';
+import type { FollowUp, OlderStatus, Person, SigProfile } from './types';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -78,6 +78,8 @@ class AppState {
   dayClosed = $state('');
   /** The companion is celebrating something that just happened. */
   cheering = $state(false);
+  /** The downloads of older email (docs/features/29-storage-backup-and-import.md). */
+  older = $state<OlderStatus[]>([]);
   mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false,
     /** The list on screen, and how far Mark all as read is while it runs. */
     key: '', marking: null as { done: number; total: number } | null });
@@ -179,6 +181,8 @@ export async function load() {
   backend.onUpdate((offer) => { app.update = offer; });
     // An email opened meanwhile is marked too, on its own: only the larger work shows its progress.
     backend.onMarking((done, total) => { const now = app.mail.marking; if (now && total >= now.total) app.mail.marking = { done, total }; });
+    backend.onOlder(() => void loadOlder());
+    void loadOlder();
     backend.onMail((ev, detail) => {
       void loadMail();
       if (ev === 'sent') toast('Sent.');
@@ -660,6 +664,21 @@ export async function loadMoreMail() {
 
 /** "1 email", "2 emails". */
 export const emails = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'email' : 'emails'}`;
+/** The offline periods, shortest first. */
+export const OFFLINE: [string, string][] = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All mail']];
+/** A size such as "411.4 MB" or "2.1 GB". */
+export const fileSize = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`);
+let olderRunning = false, olderAgain = false;
+/** Reads how far the downloads of older email are. Calls made meanwhile become one more read. */
+export async function loadOlder() {
+  if (olderRunning) { olderAgain = true; return; }
+  olderRunning = true;
+  try {
+    do { olderAgain = false; app.older = await backend.mailOlderStatus(); } while (olderAgain);
+  } catch { /* the next change reads it again */ } finally { olderRunning = false; }
+}
+/** An exact count for a list, such as "17,595"; nothing for none. */
+export const tally = (n: number | undefined) => (n ? n.toLocaleString('en-US') : '');
 
 /** Runs a marking of many emails, with its progress, then reads the lists again whatever came of it. */
 async function marking(work: () => Promise<Marked>): Promise<Marked | null> {

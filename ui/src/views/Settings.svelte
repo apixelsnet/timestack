@@ -10,7 +10,7 @@
   import { KINDS } from '../lib/companion';
   import { aiSig, aiConn, accountTone, backupTone, attention } from '../lib/health';
   import { HELP } from '../lib/help';
-  import { app, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail, companionStage, companionColor } from '../lib/state.svelte';
+  import { app, emails, fileSize as mb, loadOlder, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail, companionStage, companionColor } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
@@ -18,7 +18,7 @@
   import { fmtT, nowMinutes } from '../lib/time';
   import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
-  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type TbProfile, type Keys, type Tone } from '../lib/types';
+  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type OlderStatus, type TbProfile, type Keys, type Tone } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
@@ -230,8 +230,30 @@
       await loadBackups();
     } catch (e) { fail(e); }
   }
+  // ---------------- older email (docs/features/29-storage-backup-and-import.md)
+  /** A longer period is set in the dialog, once its cost was shown; a shorter one at once. */
+  function pickOffline(e: Event & { currentTarget: HTMLSelectElement }) {
+    const to = e.currentTarget.value, at = (p: string) => OFFLINE.findIndex(([v]) => v === p);
+    if (at(to) > at(app.settings.offlineMail) && mailAccounts().length) {
+      e.currentTarget.value = app.settings.offlineMail;
+      app.dialog = { kind: 'older', period: to };
+      return;
+    }
+    app.settings.offlineMail = to;
+    changed();
+  }
+  function olderText(o: OlderStatus): string {
+    if (o.state === 'counting') return 'Counting the email to download…';
+    if (o.state === 'downloading') return `Downloading ${o.done.toLocaleString('en-US')} of ${emails(o.total)}…`;
+    if (o.state === 'tomorrow') return 'About 1 GB was downloaded today. It goes on tomorrow.';
+    if (o.state === 'done') return o.failed ? `Finished. The server did not send ${emails(o.failed)}. Use Download older email to ask again.` : 'Finished.';
+    return o.error ? `Waiting: ${o.error} TimeStack tries again in about 5 minutes.` : 'Waiting to start…';
+  }
+  async function stopOlder(o: OlderStatus) {
+    try { await backend.mailOlderStop(o.account); await loadOlder(); toast(`Stopped. The email already downloaded for ${o.name} stays on this PC.`); } catch (e) { fail(e); }
+  }
   async function freeSpace() {
-    try { const n = await backend.mailFreeSpace(); mailStore = await backend.mailStorage(); toast(n ? `Removed the bodies of ${n} older emails.` : 'Nothing to remove.'); } catch (e) { fail(e); }
+    try { const n = await backend.mailFreeSpace(); mailStore = await backend.mailStorage(); toast(n ? `Removed the bodies of ${n.toLocaleString('en-US')} older emails.` : 'Nothing to remove.'); } catch (e) { fail(e); }
   }
   // ---------------- task imports (docs/features/21-tasks.md)
   let importFrom = $state('todoist');
@@ -305,7 +327,6 @@
   const acctTone = $derived<[Tone, string]>(syncing || busyNames.length ? ['wait', 'Syncing…'] : acctBad ? ['bad', acctBad === app.accounts.length ? 'Not working' : 'Problem'] : app.accounts.some((a) => !a.synced) ? ['wait', 'Not synced yet'] : ['ok', 'All connected']);
   const acctSummary = $derived(syncing ? 'Syncing every account now…' : busyNames.length ? `Syncing ${busyNames.join(', ')}. A first sync of a large mailbox can take a few minutes.` : acctBad ? `${acctBad} of ${app.accounts.length} ${app.accounts.length === 1 ? 'account has' : 'accounts have'} a problem. The reason is under ${acctBad === 1 ? 'its' : 'each'} name below.` : app.accounts.some((a) => !a.synced) ? 'Waiting for the first sync. Sync now starts it.' : `${app.accounts.length} ${app.accounts.length === 1 ? 'account syncs' : 'accounts sync'} without problems.`);
   function ago(ms: number) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; }
-  const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 </script>
 
 <nav class="snav" aria-label="Settings sections">
@@ -552,8 +573,12 @@
     <h2>Storage</h2><p class="sintro">What TimeStack keeps on this PC.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Database</b><span>Your events, tasks, habits, spaces and settings: {mb(app.dbBytes)}.</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>Open folder</button></div></div>
-      <div class="srow"><div class="tx"><b>Offline mail</b><span>How much mail is kept on this PC for search and reading offline.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.offlineMail} onchange={changed} aria-label="Offline mail">{#each [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All mail']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
-      <div class="srow"><div class="tx"><b>Mail on this PC</b><span>{mailStore ? `${mailStore[0]} ${mailStore[0] === 1 ? 'email' : 'emails'}, ${mb(mailStore[1])}. Mail older than the offline period keeps its line in the list; its body is removed and read again from the server when opened.` : 'Counting…'}</span></div><div class="ctl"><button class="btn" onclick={freeSpace}>Free up space</button></div></div>
+      <div class="srow"><div class="tx"><b>Offline mail</b><span>How much mail is kept on this PC for search and reading offline. Choosing a longer period shows what downloading older email costs, and you decide.</span></div><div class="ctl"><select class="ssel" value={app.settings.offlineMail} onchange={pickOffline} aria-label="Offline mail">{#each OFFLINE as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Older email</b><span>For IMAP and Gmail, syncs read at most the last 90 days. Older email in the Offline mail period is downloaded only for the mailboxes you choose.</span></div><div class="ctl"><button class="btn" disabled={!mailAccounts().length} onclick={() => (app.dialog = { kind: 'older', period: app.settings.offlineMail })}>Download older email</button></div></div>
+      {#each app.older as o (o.account)}
+        <div class="srow" role="group" aria-label="Older email of {o.name}"><div class="tx"><b>{o.name}</b><span>{olderText(o)}</span></div><div class="ctl">{#if o.state !== 'done'}<button class="btn" aria-label="Stop downloading the older email of {o.name}" onclick={() => stopOlder(o)}>Stop</button>{/if}</div></div>
+      {/each}
+      <div class="srow"><div class="tx"><b>Mail on this PC</b><span>{mailStore ? `${emails(mailStore[0])}, ${mb(mailStore[1])}. Mail older than the offline period keeps its line in the list; its body is removed and read again from the server when opened.` : 'Counting…'}</span></div><div class="ctl"><button class="btn" onclick={freeSpace}>Free up space</button></div></div>
       <div class="srow"><div class="tx"><b>Download attachments</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.attDl} onchange={changed} aria-label="Download attachments"><option value="opened">When I open them</option><option value="all">All, for offline use</option></select></div></div>
     </div>
   {:else if app.section === 'backup'}
