@@ -154,7 +154,7 @@
     </div>
     <nav class="rail" aria-label="Sections">
       {#each NAVS as [id, label, icon] (id)}
-        <button class="nav" aria-current={app.nav === id ? 'page' : 'false'} onclick={() => (app.nav = id)}><Icon name={icon} size={20} />{label}{#if id === 'mail' && app.mail.counts.inbox}<span class="badge" title="{emails(app.mail.counts.inbox)} unread"><span aria-hidden="true">{app.mail.counts.inbox > 999 ? '999+' : app.mail.counts.inbox}</span><span class="sr">: {emails(app.mail.counts.inbox)} unread</span></span>{/if}</button>
+        <button class="nav" aria-current={app.nav === id ? 'page' : 'false'} onclick={() => (app.nav = id)}><Icon name={icon} size={20} />{label}{#if id === 'mail' && app.mail.counts.inbox}<span class="badgeat"><span class="badge" class:wide={app.mail.counts.inbox > 999} title="{emails(app.mail.counts.inbox)} unread"><span aria-hidden="true">{app.mail.counts.inbox > 999 ? '999+' : app.mail.counts.inbox}</span><span class="sr">: {emails(app.mail.counts.inbox)} unread</span></span></span>{/if}</button>
       {/each}
       <button class="nav add" title="Quick add ({app.settings.keys.quick})" onclick={() => openQuick('')}><span class="plus"><Icon name="add" size={16} /></span>Add</button>
       <button class="nav" aria-current={app.nav === 'settings' ? 'page' : 'false'} onclick={() => (app.nav = 'settings')}><Icon name="gear" size={20} />Settings{#if trouble}<span class="navmark" title={trouble}><Icon name="stBad" size={12} /><span class="sr">: {trouble}</span></span>{/if}</button>

@@ -41,13 +41,17 @@ test('more than 999 unread: exact in the folder list, 999+ on the Mail button, a
   await expect(badge.locator('[aria-hidden]')).toHaveText('999+');
   await expect(badge).toHaveAttribute('title', `${exact} emails unread`);
   await expect(app.locator('.rail .nav', { has: app.locator('.badge') })).toHaveAccessibleName(`Mail : ${exact} emails unread`);
-  await settled(app);
-  const at = await app.evaluate(() => {
-    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-    return { badge: box('.nav .badge'), icon: box('.nav:has(.badge) svg'), rail: box('.rail') };
-  });
-  expect(at.badge.left, 'most of the icon shows').toBeGreaterThan(at.icon.left + at.icon.width / 2);
-  expect(at.badge.right, 'inside the rail').toBeLessThan(at.rail.right);
+  // The font of the app, and a wide one, such as a PC without it can use.
+  for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+    await badge.evaluate((el, font) => { (el as HTMLElement).style.fontFamily = font; }, font);
+    await settled(app);
+    const at = await app.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      return { badge: box('.nav .badge'), icon: box('.nav:has(.badge) svg'), rail: box('.rail') };
+    });
+    expect(at.badge.left, `most of the icon shows (${font})`).toBeGreaterThan(at.icon.left + at.icon.width / 2);
+    expect(at.badge.right, `inside the rail (${font})`).toBeLessThan(at.rail.right);
+  }
 });
 
 test('Mark all as read takes in every one of more than 999 emails, beyond the page showing', async ({ app }) => {

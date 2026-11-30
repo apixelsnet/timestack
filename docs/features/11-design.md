@@ -205,10 +205,11 @@ Verified: e2e on the sample (`ui/e2e/mail-read-all.spec.ts`).
 Not verified: screenshots in light, dark and black; with a screen reader.
 
 ## Result (2026-11-30) — the count on the Mail button
-Code: `.nav .badge` in `ui/src/styles/app.css`; `ui/src/App.svelte`.
-- The count is placed from its left edge (33 px), so a wide one grows away from the icon. Above 999 it is 999+. One digit stays where it was.
+Code: `.nav .badgeat` and `.nav .badge` in `ui/src/styles/app.css`; `ui/src/App.svelte`.
+- The count starts 33 px from the button's left edge, so a wide one grows away from the icon. Above 999 it is 999+, with 2 px at its sides and slightly tighter letters. One too wide for the rail starts further left. One digit stays where it was.
+- Found by the checks on GitHub, whose font is wider: 999+ went 5 px past the rail. Reproduced on this PC with Verdana.
 
-Verified: e2e on the sample (`ui/e2e/mail-counts.spec.ts`: 999+ leaves more than half of the icon visible and stays inside the rail).
+Verified: e2e on the sample (`ui/e2e/mail-counts.spec.ts`: with the app's font and a wide one, 999+ leaves more than half of the icon visible and stays inside the rail).
 Not verified: black background; text scaling; with a screen reader.
 
 ## Result (2026-11-30) — the dialog for older email

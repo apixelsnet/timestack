@@ -104,8 +104,11 @@ button{cursor:pointer}
 .nav:hover{background:var(--sunken); color:var(--fg)}
 .nav[aria-current="page"]{background:var(--sunken); color:var(--fg)}
 .nav[aria-current="page"] svg{color:var(--accent)}
-/* Placed from its left edge, so a wide count grows away from the icon. */
-.nav .badge{position:absolute; top:4px; left:33px; min-width:17px; height:17px; border-radius:4px; background:var(--life); color:var(--on-color); font-size:10px; display:grid; place-items:center; padding:0 4px}
+/* The count starts beside the icon. One too wide for the rail, as with another font, starts further left: its space shrinks. */
+.nav .badgeat{position:absolute; top:4px; left:0; right:-6px; display:flex; pointer-events:none}
+.nav .badgeat::before{content:""; flex:0 1 33px}
+.nav .badge.wide{padding:0 2px; letter-spacing:-.3px}
+.nav .badge{position:relative; flex:none; pointer-events:auto; min-width:17px; height:17px; border-radius:4px; background:var(--life); color:var(--on-color); font-size:10px; display:grid; place-items:center; padding:0 4px}
 .nav.add{margin-top:auto; color:var(--fg)}
 .nav.add .plus{width:34px; height:34px; border-radius:4px; display:grid; place-items:center; color:var(--on-color); background:var(--accent)}
 .stage{min-width:0; min-height:0; position:relative; overflow:hidden}
