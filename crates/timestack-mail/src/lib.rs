@@ -38,6 +38,9 @@ pub enum MailError {
     /// A web API refused or failed.
     #[error("{0}")]
     Api(String),
+    /// A web API no longer has what was asked for.
+    #[error("it is no longer on the mail server")]
+    Gone,
     /// The access token was refused; sign in again.
     #[error("sign in again: access to the mailbox was refused")]
     Token,
@@ -83,20 +86,22 @@ pub(crate) async fn read_bytes(mut resp: reqwest::Response, max: usize) -> Resul
     Ok(buf)
 }
 
-pub(crate) async fn json<T: serde::de::DeserializeOwned>(resp: reqwest::Response) -> Result<T> {
+/// An answer whose status says the request was done.
+pub(crate) fn done(resp: reqwest::Response) -> Result<reqwest::Response> {
     match resp.status().as_u16() {
         401 | 403 => Err(MailError::Token),
+        404 | 410 => Err(MailError::Gone),
         s if !(200..300).contains(&s) => Err(MailError::Api(format!("the server answered {s}"))),
-        _ => Ok(serde_json::from_slice(&read_bytes(resp, MAX_JSON_BYTES).await?)?),
+        _ => Ok(resp),
     }
 }
 
+pub(crate) async fn json<T: serde::de::DeserializeOwned>(resp: reqwest::Response) -> Result<T> {
+    Ok(serde_json::from_slice(&read_bytes(done(resp)?, MAX_JSON_BYTES).await?)?)
+}
+
 pub(crate) async fn ok(resp: reqwest::Response) -> Result<()> {
-    match resp.status().as_u16() {
-        401 | 403 => Err(MailError::Token),
-        s if !(200..300).contains(&s) => Err(MailError::Api(format!("the server answered {s}"))),
-        _ => Ok(()),
-    }
+    done(resp).map(|_| ())
 }
 
 /// Result of a mail call.

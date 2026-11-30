@@ -5,7 +5,7 @@
 //! Feature doc: docs/features/14-mail-accounts-and-reading.md, 15-mail-writing.md,
 //! 16-mail-organizing.md, 19-attachments.md
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -18,15 +18,24 @@ use timestack_core::{Account, AccountKind, CalendarId, Id, SpaceId, now_ms};
 use timestack_mail::compose::{self, Draft};
 use timestack_mail::imap::{self, Conn};
 use timestack_mail::parse::{self, Parsed};
-use timestack_mail::{clean, extract, gmail, graph, rules, smtp, stacks};
-use timestack_store::{Outgoing, Place};
+use timestack_mail::{MailError, clean, extract, gmail, graph, rules, smtp, stacks};
+use timestack_store::{Outgoing, Place, Store};
 
 use crate::app::AppState;
 use crate::mark::{self, Copies, Mark};
+use crate::missed::{self, Asked};
 use crate::sync::with_store;
 
 /// The folders TimeStack keeps.
 const ROLES: [&str; 6] = ["inbox", "sent", "drafts", "archive", "trash", "spam"];
+
+/// Emails asked for one at a time, per folder and sync, after the server
+/// refused a batch of them.
+const ONE_BY_ONE: usize = 40;
+/// Failures in a row after which the rest wait for the next sync: the server
+/// is too busy or cannot be reached.
+const STOP_AFTER: u32 = 5;
+const DAY_MS: i64 = 86_400_000;
 
 fn settings(app: &AppHandle) -> serde_json::Value {
     with_store(app, |s| s.settings()).unwrap_or_default()
@@ -168,6 +177,12 @@ fn path_of(app: &AppHandle, account: &Account, role: &str) -> Option<String> {
     folders(app, account).into_iter().find(|(_, r)| r == role).map(|(p, _)| p)
 }
 
+/// The ID of an email here, from its key on the server: the same email at
+/// the same place always gets the same one.
+fn local_id(account: &Account, key: &str) -> Id {
+    Id::from_string(item_id(&CalendarId::new(account.id.as_str()), key))
+}
+
 fn message_from(
     account: &Account,
     role: &str,
@@ -182,7 +197,7 @@ fn message_from(
     let stack = stacks::classify(p);
     let html = if p.html.is_empty() { clean::text_to_html(&p.text) } else { clean::clean(&p.html) };
     let m = Message {
-        id: Id::from_string(item_id(&CalendarId::new(account.id.as_str()), key)),
+        id: local_id(account, key),
         account: account.id.clone(),
         folder: role.to_owned(),
         remote,
@@ -292,9 +307,54 @@ async fn sync_folders(app: &AppHandle, account: &Account, done: &mut Progress) -
     inbox
 }
 
+/// When a sync reads an email.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Read {
+    /// With all the mail that was there before: not announced.
+    First,
+    /// As it arrives.
+    New,
+    /// After an earlier sync did not get it (see `missed`).
+    Late,
+}
+
+impl Read {
+    /// Whether an email of `date` is still news. One read late can be weeks
+    /// old: too late to answer automatically or to announce.
+    const fn is_news(self, date: i64, now: i64) -> bool {
+        !matches!(self, Self::Late) || date > now - DAY_MS
+    }
+}
+
+/// An email as its server sent it.
+struct Sent<'a> {
+    /// What its ID here is made from.
+    key: &'a str,
+    /// Where it is on the server.
+    remote: String,
+    raw: &'a [u8],
+    seen: bool,
+    flagged: bool,
+}
+
+/// Keeps an email a sync read. Returns it when it is to be announced.
+fn keep(app: &AppHandle, account: &Account, role: &str, sent: Sent<'_>, read: Read) -> Result<Option<Message>, String> {
+    let Some(p) = parse::parse(sent.raw) else {
+        // It would be the same the next time, so it is not asked for again.
+        tracing::warn!(account = %account.id, "an email that is not in the email format was left out");
+        return Ok(None);
+    };
+    let (m, html) = message_from(account, role, sent.key, sent.remote, &p, sent.seen, sent.flagged);
+    let news = read.is_news(m.date, now_ms());
+    let (m, actions) = intake(app, account, m, &p, role, news);
+    let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(sent.raw)))?;
+    pending_actions(&account.id, &m.id, actions);
+    Ok((role == "inbox" && news && read != Read::First).then_some(saved))
+}
+
 /// Rules and automatic replies for an incoming message: the message to
-/// store, and the server actions its rules ask for.
-fn intake(app: &AppHandle, account: &Account, mut m: Message, p: &Parsed, role: &str) -> (Box<Message>, Vec<String>) {
+/// store, and the server actions its rules ask for. Only `news` is answered.
+fn intake(app: &AppHandle, account: &Account, mut m: Message, p: &Parsed, role: &str, news: bool) -> (Box<Message>, Vec<String>) {
     let mut actions = Vec::new();
     // A public key the sender sent along (Autocrypt), kept for encrypting replies.
     if let Some(key) = &p.autocrypt
@@ -304,7 +364,9 @@ fn intake(app: &AppHandle, account: &Account, mut m: Message, p: &Parsed, role: 
         crate::secure::remember_autocrypt(app, &m.from.address, key, m.date);
     }
     if role == "inbox" {
-        auto_reply(app, account, &m, p);
+        if news {
+            auto_reply(app, account, &m, p);
+        }
         let rules: Vec<rules::Rule> =
             settings(app).get("mailRules").and_then(|r| serde_json::from_value(r.clone()).ok()).unwrap_or_default();
         let (acts, stack, mute) = rules::apply(&rules, &m);
@@ -331,9 +393,20 @@ fn pending_actions(account: &Id, id: &Id, actions: Vec<String>) {
 async fn run_pending(app: &AppHandle, account: &Id) {
     let list: Vec<(Id, Id, String)> =
         PENDING.lock().map(|mut p| p.extract_if(.., |(of, _, _)| of == account).collect()).unwrap_or_default();
+    // A move gives an email another ID, which the rest of its actions need.
+    let mut now: HashMap<Id, Id> = HashMap::new();
     for (_, id, act) in list {
-        if let Err(e) = action(app, std::slice::from_ref(&id), &act).await {
-            tracing::warn!("rule {act}: {e}");
+        let id = now.get(&id).unwrap_or(&id).clone();
+        match action(app, std::slice::from_ref(&id), &act).await {
+            Ok(moved) => {
+                for m in moved {
+                    for id in now.values_mut().filter(|id| **id == m.was) {
+                        id.clone_from(&m.id);
+                    }
+                    now.insert(m.was, m.id);
+                }
+            }
+            Err(e) => tracing::warn!("rule {act}: {e}"),
         }
     }
 }
@@ -390,8 +463,56 @@ fn mail_since(app: &AppHandle) -> (i64, String) {
     (days, format!("{date}T00:00:00Z"))
 }
 
+/// How a web request for an email went, and how many have failed in a row.
+fn answered<T>(result: &Result<T, MailError>, failed: &mut u32) -> Asked {
+    match result {
+        Ok(_) | Err(MailError::Gone) => {
+            *failed = 0;
+            Asked::Done
+        }
+        Err(e) => {
+            *failed += 1;
+            tracing::warn!("mail sync: an email was not sent: {e}");
+            Asked::Failed
+        }
+    }
+}
+
+/// Which of these server IDs are not kept here.
+fn not_here(s: &Store, account: &Account, ids: &[String]) -> timestack_store::Result<Vec<String>> {
+    let mut out = Vec::new();
+    for id in ids {
+        if s.message(&local_id(account, id))?.is_none() {
+            out.push(id.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Reads an email's labels again and keeps what they say.
+async fn relabel(app: &AppHandle, account: &Account, c: &gmail::Client, gid: &str) -> Result<Result<(), MailError>, String> {
+    let (id, read_at) = (local_id(account, gid), now_ms());
+    let g = match c.labels(gid).await {
+        Ok(g) => g,
+        Err(e) => return Ok(Err(e)),
+    };
+    with_store(app, |s| {
+        // Changed here while its labels were on their way: that change comes with the next sync.
+        if touched_since(&id, read_at) {
+            return Ok(0);
+        }
+        s.change_messages(std::slice::from_ref(&id), |m| {
+            g.folder().clone_into(&mut m.folder);
+            m.unread = g.unread();
+            m.starred = g.starred();
+        })
+    })?;
+    Ok(Ok(()))
+}
+
 /// One sync of a Gmail mailbox: everything from the offline period the first
-/// time, then the changes since the last history ID.
+/// time, then the changes since the last history ID, and the emails that
+/// earlier syncs did not get.
 pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = crate::providers::access_token(app, account).await?;
     let c = gmail::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
@@ -415,52 +536,73 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
             )
         }
     };
-    let local = |gid: &str| Id::from_string(item_id(&CalendarId::new(account.id.as_str()), gid));
-    let mut fresh = Vec::new();
-    for gid in &ids {
-        let Ok((g, raw)) = c.get_raw(gid).await else { continue };
-        let Some(p) = parse::parse(&raw) else { continue };
-        let role = g.folder();
-        let (m, html) = message_from(account, role, gid, gid.clone(), &p, !g.unread(), g.starred());
-        let (m, actions) = intake(app, account, m, &p, role);
-        let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(&raw)))?;
-        if role == "inbox" && !first {
-            fresh.push(saved);
+    let missed_key = format!("gmail-missed:{}", account.id);
+    let mut late = missed::due(app, &missed_key)?;
+    // Once: versions before 1.1.0-beta.9 went past emails Gmail did not send.
+    let checked_key = format!("gmail-checked:{}", account.id);
+    if with_store(app, |s| s.meta(&checked_key))?.is_none() {
+        let all = if first { Ok(Vec::new()) } else { c.list(&format!("newer_than:{}d", mail_since(app).0), 2000).await };
+        match all {
+            Ok(all) => {
+                let skipped = with_store(app, |s| not_here(s, account, &all))?;
+                missed::keep(app, &missed_key, skipped.iter().map(|id| (id.as_str(), Asked::NotYet)))?;
+                with_store(app, |s| s.set_meta(&checked_key, Some("1")))?;
+                late.extend(skipped);
+            }
+            Err(e) => tracing::warn!(account = %account.id, "mail sync: looking for skipped emails: {e}"),
         }
-        pending_actions(&account.id, &m.id, actions);
+    }
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut asked: Vec<(&str, Asked)> = Vec::new();
+    let (mut fresh, mut failed, mut read_late) = (Vec::new(), 0, 0);
+    let when = if first { Read::First } else { Read::New };
+    for (gid, read) in ids.iter().map(|id| (id, when)).chain(late.iter().map(|id| (id, Read::Late))) {
+        if !seen.insert(gid) {
+            continue;
+        }
+        if failed >= STOP_AFTER {
+            asked.push((gid, Asked::NotYet));
+            continue;
+        }
+        // Kept here already: its labels are what was not read.
+        if read == Read::Late && with_store(app, |s| s.message(&local_id(account, gid)))?.is_some() {
+            asked.push((gid, answered(&relabel(app, account, &c, gid).await?, &mut failed)));
+            continue;
+        }
+        let got = c.get_raw(gid).await;
+        asked.push((gid, answered(&got, &mut failed)));
+        if let Ok((g, raw)) = got {
+            let sent = Sent { key: gid, remote: gid.clone(), raw: &raw, seen: !g.unread(), flagged: g.starred() };
+            fresh.extend(keep(app, account, g.folder(), sent, read)?);
+            read_late += usize::from(read == Read::Late);
+        }
     }
     for gid in &deleted {
-        with_store(app, |s| s.delete_message(&local(gid)))?;
+        with_store(app, |s| s.delete_message(&local_id(account, gid)))?;
     }
     for gid in &relabeled {
-        let (id, read_at) = (local(gid), now_ms());
-        let Ok(g) = c.labels(gid).await else { continue };
-        with_store(app, |s| {
-            // Changed here while its labels were on their way: that change comes with the next sync.
-            if touched_since(&id, read_at) {
-                return Ok(0);
-            }
-            s.change_messages(std::slice::from_ref(&id), |m| {
-                g.folder().clone_into(&mut m.folder);
-                m.unread = g.unread();
-                m.starred = g.starred();
-            })
-        })?;
+        let how =
+            if failed >= STOP_AFTER { Asked::NotYet } else { answered(&relabel(app, account, &c, gid).await?, &mut failed) };
+        // Done says nothing about the email itself, which can still be missing.
+        if how != Asked::Done {
+            asked.push((gid, how));
+        }
     }
+    missed::keep(app, &missed_key, asked)?;
     if !next.is_empty() {
         with_store(app, |s| s.set_meta(&key, Some(&next)))?;
     }
     notify_new(app, account, &fresh);
     run_pending(app, &account.id).await;
-    Ok(ids.len() + deleted.len() + relabeled.len())
+    Ok(ids.len() + deleted.len() + relabeled.len() + read_late)
 }
 
-/// One sync of an Outlook mailbox: each well-known folder through its delta link.
+/// One sync of an Outlook mailbox: each well-known folder through its delta
+/// link, and the emails that earlier syncs did not get.
 pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = crate::providers::access_token(app, account).await?;
     let c = graph::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
     let (_, since) = mail_since(app);
-    let local = |oid: &str| Id::from_string(item_id(&CalendarId::new(account.id.as_str()), oid));
     let mut total = 0;
     let mut fresh = Vec::new();
     for (wk, role) in graph::FOLDERS {
@@ -479,11 +621,42 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
             }
         };
         total += delta.changed.len() + delta.removed.len();
+        let missed_key = format!("graphmail-missed:{}:{wk}", account.id);
+        let mut late = missed::due(app, &missed_key)?;
         for oid in &delta.removed {
-            with_store(app, |s| s.delete_message(&local(oid)))?;
+            let id = local_id(account, oid);
+            with_store(app, |s| {
+                // Being moved here: it gets its new ID as soon as Outlook has said it.
+                if moving(&id) {
+                    again = true;
+                    return Ok(());
+                }
+                s.delete_message(&id)
+            })?;
         }
+        // Once: versions before 1.1.0-beta.9 went past emails Outlook did not send. The
+        // link for the next sync stays the one above: only that one tells what was removed.
+        let checked_key = format!("graphmail-checked:{}:{wk}", account.id);
+        if with_store(app, |s| s.meta(&checked_key))?.is_none() {
+            let all = if first { Ok(graph::Delta::default()) } else { c.delta(wk, &since, None).await };
+            match all {
+                Ok(all) => {
+                    let all: Vec<String> = all.changed.into_iter().map(|m| m.id).collect();
+                    let skipped = with_store(app, |s| not_here(s, account, &all))?;
+                    missed::keep(app, &missed_key, skipped.iter().map(|id| (id.as_str(), Asked::NotYet)))?;
+                    with_store(app, |s| s.set_meta(&checked_key, Some("1")))?;
+                    late.extend(skipped);
+                }
+                Err(e) => tracing::warn!(folder = wk, "outlook mail: looking for skipped emails: {e}"),
+            }
+        }
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut asked: Vec<(&str, Asked)> = delta.removed.iter().map(|oid| (oid.as_str(), Asked::Done)).collect();
+        let mut failed = 0;
+        let when = if first { Read::First } else { Read::New };
         for ms in &delta.changed {
-            let id = local(&ms.id);
+            seen.insert(&ms.id);
+            let id = local_id(account, &ms.id);
             let known = with_store(app, |s| {
                 if s.message(&id)?.is_none() {
                     return Ok(false);
@@ -500,18 +673,44 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
                 Ok(true)
             })?;
             if known {
+                asked.push((&ms.id, Asked::Done));
                 continue;
             }
-            let Ok(raw) = c.mime(&ms.id).await else { continue };
-            let Some(p) = parse::parse(&raw) else { continue };
-            let (m, html) = message_from(account, role, &ms.id, ms.id.clone(), &p, ms.is_read, ms.flagged());
-            let (m, actions) = intake(app, account, m, &p, role);
-            let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(&raw)))?;
-            if role == "inbox" && !first {
-                fresh.push(saved);
+            if failed >= STOP_AFTER {
+                asked.push((&ms.id, Asked::NotYet));
+                continue;
             }
-            pending_actions(&account.id, &m.id, actions);
+            let got = c.mime(&ms.id).await;
+            asked.push((&ms.id, answered(&got, &mut failed)));
+            if let Ok(raw) = got {
+                let sent = Sent { key: &ms.id, remote: ms.id.clone(), raw: &raw, seen: ms.is_read, flagged: ms.flagged() };
+                fresh.extend(keep(app, account, role, sent, when)?);
+            }
         }
+        for oid in &late {
+            if failed >= STOP_AFTER {
+                break;
+            }
+            if !seen.insert(oid) {
+                continue;
+            }
+            if with_store(app, |s| s.message(&local_id(account, oid)))?.is_some() {
+                asked.push((oid, Asked::Done));
+                continue;
+            }
+            // Its flags can have changed since the sync that did not get it.
+            let got = match c.state(oid).await {
+                Ok(state) => c.mime(oid).await.map(|raw| (state, raw)),
+                Err(e) => Err(e),
+            };
+            asked.push((oid, answered(&got, &mut failed)));
+            if let Ok((state, raw)) = got {
+                let sent = Sent { key: oid, remote: oid.clone(), raw: &raw, seen: state.is_read, flagged: state.flagged() };
+                fresh.extend(keep(app, account, role, sent, Read::Late)?);
+                total += 1;
+            }
+        }
+        missed::keep(app, &missed_key, asked)?;
         if !again {
             with_store(app, |s| s.set_meta(&key, Some(&delta.link)))?;
         }
@@ -553,8 +752,182 @@ fn touched_since(id: &Id, at: i64) -> bool {
     TOUCHED.lock().is_ok_and(|t| t.since(id.as_str(), at))
 }
 
-/// Reads what is new, changed and gone in a folder. Its place is kept after
-/// each batch, so a sync that ends early goes on from there.
+/// The emails being moved on their server now. They have left their old
+/// place there but still have it here, so a sync must not take them for gone.
+static MOVING: Mutex<Vec<Id>> = Mutex::new(Vec::new());
+
+fn moving(id: &Id) -> bool {
+    MOVING.lock().is_ok_and(|m| m.contains(id))
+}
+
+/// Keeps an email in [`MOVING`] until it is dropped.
+struct Moving(Id);
+
+impl Moving {
+    fn start(id: &Id) -> Self {
+        if let Ok(mut m) = MOVING.lock() {
+            m.push(id.clone());
+        }
+        Self(id.clone())
+    }
+}
+
+impl Drop for Moving {
+    fn drop(&mut self) {
+        if let Ok(mut m) = MOVING.lock()
+            && let Some(at) = m.iter().position(|id| *id == self.0)
+        {
+            m.swap_remove(at);
+        }
+    }
+}
+
+/// A folder that a sync reads.
+struct Reading<'a> {
+    path: &'a str,
+    role: &'a str,
+    /// Where the emails its server did not send are kept.
+    missed: String,
+    /// It is being read for the first time.
+    filling: bool,
+    /// How many emails can still be asked for one at a time.
+    one_by_one: usize,
+}
+
+impl Reading<'_> {
+    /// Which of these emails are not kept here. One kept in another folder was moved, and
+    /// its UID can have gone to another email since.
+    fn not_here(&self, s: &Store, account: &Account, uids: &[u32]) -> timestack_store::Result<Vec<u32>> {
+        let mut out = Vec::new();
+        for uid in uids {
+            let m = s.message(&local_id(account, &format!("{}/{uid}", self.path)))?;
+            if !m.is_some_and(|m| m.folder == self.role && m.remote == format!("{}\n{uid}", self.path)) {
+                out.push(*uid);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Reads a batch of emails. Those the server does not send are kept as missed, and
+    /// the sync goes on without them.
+    async fn batch(
+        &mut self,
+        app: &AppHandle,
+        account: &Account,
+        conn: &mut Conn,
+        uids: &[u32],
+        read: Read,
+        done: &mut Progress,
+    ) -> Result<(), String> {
+        let want = with_store(app, |s| self.not_here(s, account, uids))?;
+        let mut alone: HashSet<u32> = want.iter().copied().collect();
+        let got = match conn.fetch(&want).await {
+            Ok(got) => got,
+            Err(e) if conn.lost() => return Err(e.to_string()),
+            Err(e) => {
+                tracing::warn!(folder = %self.path, emails = want.len(), "mail sync: not sent: {e}");
+                let mut got = Vec::new();
+                if want.len() > 1 {
+                    // One that cannot be read can fail all of them, so each is asked for alone.
+                    alone = want.iter().copied().take(self.one_by_one).collect();
+                    self.one_by_one -= alone.len();
+                    for uid in want.iter().filter(|uid| alone.contains(uid)) {
+                        match conn.fetch(&[*uid]).await {
+                            Ok(one) => got.extend(one),
+                            Err(e) if conn.lost() => return Err(e.to_string()),
+                            Err(e) => tracing::warn!(folder = %self.path, uid, "mail sync: not sent: {e}"),
+                        }
+                    }
+                }
+                got
+            }
+        };
+        let mut left: HashSet<u32> = want.iter().copied().collect();
+        for f in &got {
+            // A server can also tell of other emails, or send only flags.
+            let Some(raw) = f.raw.as_deref().filter(|raw| !raw.is_empty()) else { continue };
+            if !left.remove(&f.uid) {
+                continue;
+            }
+            let key = format!("{}/{}", self.path, f.uid);
+            let remote = format!("{}\n{}", self.path, f.uid);
+            let sent = Sent { key: &key, remote, raw, seen: f.seen, flagged: f.flagged };
+            let read = if self.filling { Read::First } else { read };
+            done.fresh.extend(keep(app, account, self.role, sent, read)?);
+            done.changed += 1;
+        }
+        let asked: Vec<(String, Asked)> = uids
+            .iter()
+            .map(|uid| {
+                let how = match (left.contains(uid), alone.contains(uid)) {
+                    (false, _) => Asked::Done,
+                    (true, true) => Asked::Failed,
+                    (true, false) => Asked::NotYet,
+                };
+                (uid.to_string(), how)
+            })
+            .collect();
+        missed::keep(app, &self.missed, asked.iter().map(|(uid, how)| (uid.as_str(), *how)))
+    }
+
+    /// Reads again what earlier syncs did not get: `late`, and, once, what versions before
+    /// 1.1.0-beta.9 went past. A refusal here does not fail the folder's sync.
+    async fn late(
+        &mut self,
+        app: &AppHandle,
+        account: &Account,
+        conn: &mut Conn,
+        mut late: Vec<u32>,
+        check: Option<(&str, u32)>,
+        done: &mut Progress,
+    ) -> Result<(), String> {
+        let checked_key = format!("imap-checked:{}:{}", account.id, self.path);
+        if with_store(app, |s| s.meta(&checked_key))?.is_none() {
+            let all = match check {
+                Some((since, _)) => conn.uids_since(since).await,
+                None => Ok(Vec::new()),
+            };
+            match all {
+                Ok(mut all) => {
+                    // Those after the place are not skipped: the next sync reads them.
+                    all.retain(|uid| check.is_some_and(|(_, last)| *uid <= last));
+                    let skipped = with_store(app, |s| self.not_here(s, account, &all))?;
+                    let ids: Vec<String> = skipped.iter().map(u32::to_string).collect();
+                    missed::keep(app, &self.missed, ids.iter().map(|id| (id.as_str(), Asked::NotYet)))?;
+                    with_store(app, |s| s.set_meta(&checked_key, Some("1")))?;
+                    late.extend(skipped);
+                }
+                Err(e) if conn.lost() => return Err(e.to_string()),
+                Err(e) => tracing::warn!(folder = %self.path, "mail sync: looking for skipped emails: {e}"),
+            }
+        }
+        late.sort_unstable();
+        late.dedup();
+        let there = match conn.still_there(&late).await {
+            Ok(there) => there,
+            Err(e) if conn.lost() => return Err(e.to_string()),
+            Err(e) => {
+                tracing::warn!(folder = %self.path, "mail sync: looking for missed emails: {e}");
+                return Ok(());
+            }
+        };
+        let gone: Vec<String> = late.iter().filter(|uid| !there.contains(uid)).map(u32::to_string).collect();
+        missed::keep(app, &self.missed, gone.iter().map(|id| (id.as_str(), Asked::Done)))?;
+        for chunk in there.chunks(20) {
+            self.batch(app, account, conn, chunk, Read::Late, done).await?;
+        }
+        Ok(())
+    }
+}
+
+/// Where the emails an IMAP folder's server did not send are kept.
+fn missed_key(account: &Account, path: &str) -> String {
+    format!("imap-missed:{}:{path}", account.id)
+}
+
+/// Reads what is new, changed and gone in a folder, and the emails that
+/// earlier syncs did not get. Its place is kept after each batch, so a sync
+/// that ends early goes on from there.
 async fn sync_folder(
     app: &AppHandle,
     account: &Account,
@@ -585,27 +958,21 @@ async fn sync_folder(
             for p in &places {
                 s.delete_message(&p.id)?;
             }
+            // Their UIDs now name other emails.
+            s.set_meta(&missed_key(account, path), None)?;
             Ok(places.len())
         })?;
     }
     let mut last = stored.filter(|_| !rebuilt).map_or(0, |(_, l)| l);
+    let mut folder = Reading { path, role, missed: missed_key(account, path), filling, one_by_one: ONE_BY_ONE };
+    let late: Vec<u32> = missed::due(app, &folder.missed)?.iter().filter_map(|uid| uid.parse().ok()).collect();
+    // What was read before this sync is all there can be gaps in.
+    let check = (last > 0).then_some((since, last));
     let uids = conn.new_uids(last, since, filling).await.map_err(|e| e.to_string())?;
     for chunk in uids.chunks(20) {
-        for f in conn.fetch(chunk, true).await.map_err(|e| e.to_string())? {
-            last = last.max(f.uid);
-            let Some(raw) = f.raw.as_deref() else { continue };
-            let Some(p) = parse::parse(raw) else { continue };
-            let (m, html) =
-                message_from(account, role, &format!("{path}/{}", f.uid), format!("{path}\n{}", f.uid), &p, f.seen, f.flagged);
-            let (m, actions) = intake(app, account, m, &p, role);
-            let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(raw)))?;
-            if role == "inbox" && !filling {
-                done.fresh.push(saved);
-            }
-            pending_actions(&account.id, &m.id, actions);
-        }
+        folder.batch(app, account, conn, chunk, Read::New, done).await?;
+        last = chunk.iter().copied().fold(last, u32::max);
         with_store(app, |s| s.set_meta(&key, Some(&format!("{validity}|{last}"))))?;
-        done.changed += chunk.len();
     }
     with_store(app, |s| {
         if uids.is_empty() && stored != Some((validity, last)) {
@@ -613,6 +980,7 @@ async fn sync_folder(
         }
         if filling { s.set_meta(&filling_key, None) } else { Ok(()) }
     })?;
+    folder.late(app, account, conn, late, check, done).await?;
     // Flags and removals for what is kept here.
     let places = with_store(app, |s| s.message_places(&account.id, role))?;
     let mine: Vec<(Place, u32, bool)> = places
@@ -634,6 +1002,7 @@ async fn sync_folder(
             let mut n = 0;
             for (p, uid, here) in &mine {
                 match (here, now.get(uid)) {
+                    (false, _) | (true, None) if moving(&p.id) => {}
                     (false, _) | (true, None) => {
                         s.delete_message(&p.id)?;
                         n += 1;
@@ -1090,14 +1459,13 @@ pub(crate) fn change_here(app: &AppHandle, ids: &[Id], change: impl Fn(&mut Mess
     with_store(app, |s| s.change_messages(ids, change)).map(|_| ())
 }
 
-/// What an action changes on a message.
+/// What an action that does not move a message changes on it.
 fn apply(m: &mut Message, act: &str) {
     if let Some(mark) = Mark::named(act) {
         mark.set(m);
         return;
     }
     match act {
-        "archive" | "trash" | "spam" | "inbox" => act.clone_into(&mut m.folder),
         "pin" => m.pinned = true,
         "unpin" => m.pinned = false,
         "mute" => m.muted = true,
@@ -1111,89 +1479,206 @@ fn apply(m: &mut Message, act: &str) {
     }
 }
 
+/// An email that was moved, with what Undo needs to move it back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Moved {
+    /// Its ID before.
+    pub was: Id,
+    /// Its ID now.
+    pub id: Id,
+    /// The folder it was in.
+    pub from: String,
+}
+
 /// Applies an action to messages, here and on the server: `read`, `unread`,
 /// `star`, `unstar`, `archive`, `trash`, `spam`, `inbox`, and the ones kept
 /// in TimeStack: `pin`, `unpin`, `mute`, `unmute`, `snooze:<ms>`, `unsnooze`.
-pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<(), String> {
+/// Returns the emails it moved, which can have another ID now.
+pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<Vec<Moved>, String> {
     if let Some(mark) = Mark::named(act) {
-        return mark::mark(app, ids, mark, Copies::Along).await?.error.map_or(Ok(()), Err);
+        return mark::mark(app, ids, mark, Copies::Along).await?.error.map_or(Ok(Vec::new()), Err);
     }
     // The copies of an email delivered more than once follow the one shown.
     let ids = with_store(app, |s| s.with_copies(ids))?;
-    let moves = matches!(act, "archive" | "trash" | "spam" | "inbox");
-    if !moves {
-        return change_here(app, &ids, |m| apply(m, act));
+    if matches!(act, "archive" | "trash" | "spam" | "inbox") {
+        return move_emails(app, &ids, act).await;
     }
+    change_here(app, &ids, |m| apply(m, act))?;
+    Ok(Vec::new())
+}
+
+/// Moves emails back to the folders they were in (Undo). Their copies were
+/// moved with them, so they are among these emails.
+pub async fn move_back(app: &AppHandle, moved: &[Moved]) -> Result<(), String> {
+    let mut by_folder: BTreeMap<&str, Vec<Id>> = BTreeMap::new();
+    let mut missing = 0;
+    for m in moved {
+        if !ROLES.contains(&m.from.as_str()) {
+            return Err(format!("{} is not a folder emails can be moved back to.", m.from));
+        }
+        match with_store(app, |s| s.message(&m.id))? {
+            Some(_) => by_folder.entry(&m.from).or_default().push(m.id.clone()),
+            None => missing += 1,
+        }
+    }
+    let mut problem = None;
+    for (folder, ids) in by_folder {
+        // One folder's problem does not keep the others from going back.
+        if let Err(e) = move_emails(app, &ids, folder).await {
+            problem.get_or_insert(e);
+        }
+    }
+    match problem {
+        Some(e) => Err(e),
+        None if missing > 0 => Err(format!(
+            "{missing} of {} emails could not be moved back. Use Refresh in Mail, then move them from the folder they are in.",
+            moved.len()
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Moves emails to a folder (one of [`ROLES`]), here and on their servers.
+async fn move_emails(app: &AppHandle, ids: &[Id], to: &str) -> Result<Vec<Moved>, String> {
     let mut by_account: HashMap<String, Vec<Message>> = HashMap::new();
-    for id in &ids {
+    for id in ids {
         if let Some(m) = with_store(app, |s| s.message(id))? {
             by_account.entry(m.account.to_string()).or_default().push(m);
         }
     }
+    if by_account.is_empty() && !ids.is_empty() {
+        return Err("This email is no longer here. Use Refresh in Mail, then try again.".to_owned());
+    }
     let accounts = with_store(app, |s| s.accounts())?;
-    for (acct, msgs) in by_account {
+    let mut moved = Vec::new();
+    for (acct, mut msgs) in by_account {
         let Some(account) = accounts.iter().find(|a| a.id.as_str() == acct) else { continue };
+        // Those there already stay: moved again, they would only get another place.
+        msgs.retain(|m| m.folder != to);
         // Imported mail lives only on this PC.
         let (local, msgs): (Vec<Message>, Vec<Message>) = msgs.into_iter().partition(|m| m.remote.is_empty());
         for m in &local {
-            apply_local(app, m, act)?;
+            moved.extend(move_local(app, m, to)?);
         }
         if msgs.is_empty() {
             continue;
         }
         if matches!(account.kind, AccountKind::Google | AccountKind::Microsoft) {
-            web_action(app, account, &msgs, act).await?;
+            moved.extend(move_web(app, account, &msgs, to).await?);
             continue;
         }
-        let target = path_of(app, account, act).ok_or_else(|| format!("{} has no {act} folder.", account.name))?;
+        let target = path_of(app, account, to).ok_or_else(|| format!("{} has no {to} folder.", account.name))?;
         let mut conn = connect(app, account).await?;
         for m in &msgs {
-            let (path, uid) = mark::imap_place(&m.remote).ok_or_else(|| "An email has no place on the server.".to_owned())?;
-            select_known(app, account, &mut conn, path).await?;
-            conn.move_to(uid, &target).await.map_err(|e| e.to_string())?;
-            change_here(app, std::slice::from_ref(&m.id), |m| apply(m, act))?;
+            moved.push(move_imap(app, account, &mut conn, m, to, &target).await?);
         }
         conn.logout().await;
     }
-    Ok(())
+    Ok(moved)
 }
 
-/// Folder changes for Gmail and Outlook mail.
-async fn web_action(app: &AppHandle, account: &Account, msgs: &[Message], act: &str) -> Result<(), String> {
+/// Keeps a move here once its server has made it. `place` is the email's
+/// new key and place there, when they changed and the server said them.
+fn moved_here(
+    app: &AppHandle,
+    account: &Account,
+    m: &Message,
+    to: &str,
+    place: Option<(String, String)>,
+) -> Result<Moved, String> {
+    let id = if let Some((key, remote)) = place {
+        let id = local_id(account, &key);
+        touch(&[m.id.clone(), id.clone()]);
+        with_store(app, |s| s.move_message(&m.id, &id, &remote, to))?;
+        id
+    } else {
+        change_here(app, std::slice::from_ref(&m.id), |m| to.clone_into(&mut m.folder))?;
+        m.id.clone()
+    };
+    Ok(Moved { was: m.id.clone(), id, from: m.folder.clone() })
+}
+
+/// Moves an email on its IMAP server, and finds out where it went.
+async fn move_imap(
+    app: &AppHandle,
+    account: &Account,
+    conn: &mut Conn,
+    m: &Message,
+    to: &str,
+    target: &str,
+) -> Result<Moved, String> {
+    let (path, uid) = mark::imap_place(&m.remote).ok_or_else(|| "An email has no place on the server.".to_owned())?;
+    let (path, uid) = match path_of(app, account, &m.folder).filter(|home| home != path) {
+        // Moved there before, by a version or on a server that did not say its new UID.
+        Some(home) => {
+            let found = conn.find(&home, &m.message_id).await.map_err(|e| e.to_string())?;
+            let uid =
+                found.ok_or_else(|| format!("“{}” was not found in {home}. Use Refresh in Mail, then try again.", m.subject))?;
+            (home, uid)
+        }
+        None => {
+            select_known(app, account, conn, path).await?;
+            (path.to_owned(), uid)
+        }
+    };
+    let _moving = Moving::start(&m.id);
+    let new = match conn.move_to(uid, target).await.map_err(|e| e.to_string())? {
+        Some(new) => Some(new),
+        // The server does not say it. Not finding it leaves the email to the next sync.
+        None => conn.find(target, &m.message_id).await.unwrap_or_else(|e| {
+            tracing::warn!(folder = %target, "mail: looking for a moved email: {e}");
+            None
+        }),
+    };
+    if m.folder == "archive" {
+        // Gmail's All Mail keeps an email that is moved out of it: then it is read there again.
+        missed::keep(app, &missed_key(account, &path), [(uid.to_string().as_str(), Asked::NotYet)])?;
+    }
+    moved_here(app, account, m, to, new.map(|uid| (format!("{target}/{uid}"), format!("{target}\n{uid}"))))
+}
+
+/// Moves Gmail and Outlook emails.
+async fn move_web(app: &AppHandle, account: &Account, msgs: &[Message], to: &str) -> Result<Vec<Moved>, String> {
     let token = crate::providers::access_token(app, account).await?;
     let base = crate::providers::mail_base(account.kind);
+    let mut moved = Vec::new();
     for m in msgs {
         let id = m.remote.as_str();
-        let result = if account.kind == AccountKind::Google {
+        let _moving = Moving::start(&m.id);
+        let place = if account.kind == AccountKind::Google {
             let c = gmail::Client::with_http(crate::net::mail(app), &token, &base);
-            match act {
-                "archive" => c.modify(id, &[], &["INBOX"]).await,
+            // Folders are labels, and the ID stays. Sent and drafts keep theirs in Trash.
+            let done = match to {
                 "trash" => c.trash(id).await,
-                "spam" => c.modify(id, &["SPAM"], &["INBOX"]).await,
-                _ => c.modify(id, &["INBOX"], &["TRASH", "SPAM"]).await,
-            }
+                "spam" => c.modify(id, &["SPAM"], &["INBOX", "TRASH"]).await,
+                "inbox" => c.modify(id, &["INBOX"], &["TRASH", "SPAM"]).await,
+                _ => c.modify(id, &[], &["INBOX", "TRASH", "SPAM"]).await,
+            };
+            done.map_err(|e| e.to_string())?;
+            None
         } else {
             let c = graph::Client::with_http(crate::net::mail(app), &token, &base);
-            match act {
-                "archive" => c.move_to(id, "archive").await,
-                "trash" => c.move_to(id, "deleteditems").await,
-                "spam" => c.move_to(id, "junkemail").await,
-                _ => c.move_to(id, "inbox").await,
-            }
+            let (folder, _) = graph::FOLDERS
+                .iter()
+                .find(|(_, role)| *role == to)
+                .ok_or_else(|| format!("{} has no {to} folder.", account.name))?;
+            // Outlook gives a moved email another ID.
+            c.move_to(id, folder).await.map_err(|e| e.to_string())?.map(|new| (new.clone(), new))
         };
-        result.map_err(|e| e.to_string())?;
-        apply_local(app, m, act)?;
+        moved.push(moved_here(app, account, m, to, place)?);
     }
-    Ok(())
+    Ok(moved)
 }
 
-/// Folder changes on this PC only.
-fn apply_local(app: &AppHandle, m: &Message, act: &str) -> Result<(), String> {
-    // A draft kept on this PC is removed, not moved to Trash.
-    if act == "trash" && m.remote.is_empty() && open_draft(app, &m.id)?.is_some() {
-        return delete_draft(app, &m.id);
+/// Moves an email that lives only on this PC. A draft kept here is removed
+/// instead of moved to Trash, so there is nothing to move back.
+fn move_local(app: &AppHandle, m: &Message, to: &str) -> Result<Option<Moved>, String> {
+    if to == "trash" && open_draft(app, &m.id)?.is_some() {
+        delete_draft(app, &m.id)?;
+        return Ok(None);
     }
-    change_here(app, std::slice::from_ref(&m.id), |m| apply(m, act))
+    change_here(app, std::slice::from_ref(&m.id), |m| to.clone_into(&mut m.folder))?;
+    Ok(Some(Moved { was: m.id.clone(), id: m.id.clone(), from: m.folder.clone() }))
 }
 
 /// Answers an invitation by email and, for yes or maybe, adds it to the calendar.
@@ -1435,7 +1920,42 @@ pub fn thunderbird() -> Vec<TbProfile> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Touched, same_uids};
+    use timestack_core::Id;
+    use timestack_mail::MailError;
+
+    use super::{Asked, DAY_MS, Moving, Read, Touched, answered, moving, same_uids};
+
+    #[test]
+    fn an_email_read_late_is_news_for_a_day() {
+        let now = 10 * DAY_MS;
+        for read in [Read::First, Read::New] {
+            assert!(read.is_news(0, now), "its age does not matter ({read:?})");
+        }
+        assert!(Read::Late.is_news(now - DAY_MS + 1, now), "read a little late");
+        assert!(!Read::Late.is_news(now - DAY_MS, now), "too old to announce or answer");
+    }
+
+    #[test]
+    fn only_an_email_that_is_gone_is_not_asked_for_again() {
+        let mut failed = 0;
+        for e in [MailError::Token, MailError::Api("the server answered 429".into())] {
+            assert_eq!(answered::<()>(&Err(e), &mut failed), Asked::Failed, "busy or refused");
+        }
+        assert_eq!(failed, 2, "failures in a row");
+        assert_eq!(answered::<()>(&Err(MailError::Gone), &mut failed), Asked::Done, "gone from the server");
+        assert_eq!(failed, 0, "which is an answer");
+    }
+
+    #[test]
+    fn an_email_is_being_moved_until_every_move_of_it_ends() {
+        let id = Id::from_string("being-moved");
+        let first = Moving::start(&id);
+        let second = Moving::start(&id);
+        drop(first);
+        assert!(moving(&id), "the second move is still on its way");
+        drop(second);
+        assert!(!moving(&id), "both have ended");
+    }
 
     #[test]
     fn uids_of_a_rebuilt_folder_are_not_used() {

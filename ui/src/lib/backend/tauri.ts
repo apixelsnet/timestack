@@ -49,6 +49,7 @@ export function tauriBackend(): Backend {
     mailCounts: (accounts) => invoke('mail_counts', { accounts }),
     mailBody: (id) => invoke('mail_body', { id }),
     mailAction: (ids, action) => invoke('mail_action', { ids, action }),
+    mailMoveBack: (moved) => invoke('mail_move_back', { moved }),
     mailReadAll: (filter) => invoke('mail_read_all', { ...filter }),
     mailMark: (ids, read, copies) => invoke('mail_mark', { ids, read, copies }),
     onMarking: (handler) => { void listen<[number, number]>('mail-marking', (e) => handler(...e.payload)); },

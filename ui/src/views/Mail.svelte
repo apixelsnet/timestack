@@ -320,7 +320,12 @@
     } catch (e) { fail(e); }
   }
   async function unsubscribe(m: Message) {
-    try { toast(await backend.mailUnsubscribe(m.id)); await loadMail(); } catch (e) { fail(e); }
+    try {
+      toast(await backend.mailUnsubscribe(m.id));
+      // It is archived, where it can have another ID: what is shown would act on the old one.
+      if (app.mail.sel === m.id) { app.mail.sel = null; app.mail.open = null; app.mail.body = null; }
+      await loadMail();
+    } catch (e) { fail(e); }
   }
   async function toTask(m: Message) {
     try { await backend.mailToTask(m.id); await refresh(); await loadMail(); toast(`Added “Reply: ${m.subject}” to today’s tasks.`); } catch (e) { fail(e); }

@@ -256,6 +256,38 @@ impl Store {
         Ok(n)
     }
 
+    /// Gives a message that was moved its new folder and place at the provider, and the
+    /// ID a sync gives an email at that place, so the next sync knows it there. When a
+    /// sync has already read it there, that record stays, with what the person set on
+    /// either (pinned, muted, snoozed, task made). One that is gone is left alone.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn move_message(&mut self, old: &Id, new: &Id, remote: &str, folder: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        let Some(mut m) = read_message(&tx, old)? else { return Ok(()) };
+        if new != old {
+            if let Some(there) = read_message(&tx, new)? {
+                tx.execute("DELETE FROM messages WHERE id=?1", [old.as_str()])?;
+                m = Message {
+                    pinned: there.pinned || m.pinned,
+                    muted: there.muted || m.muted,
+                    snoozed: there.snoozed.or(m.snoozed),
+                    tasked: there.tasked || m.tasked,
+                    ..there
+                };
+            } else {
+                tx.execute("UPDATE messages SET id=?2 WHERE id=?1", [old.as_str(), new.as_str()])?;
+            }
+        }
+        m.id = new.clone();
+        remote.clone_into(&mut m.remote);
+        folder.clone_into(&mut m.folder);
+        write_flags(&tx, &m)?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// One message.
     ///
     /// # Errors
@@ -864,6 +896,34 @@ mod tests {
         let q = MailQuery { folder: "inbox".into(), plan: true, limit: 50, ..MailQuery::default() };
         let listed = s.messages(&q).unwrap();
         assert_eq!(listed.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["dated"], "only the one with a date");
+    }
+
+    #[test]
+    fn a_moved_email_keeps_what_was_set_on_it_under_its_new_id() {
+        let mut s = Store::open_in_memory().unwrap();
+        let id = Id::from_string;
+        let mut m = msg("old", "inbox", "Harbor", 5);
+        (m.pinned, m.snoozed) = (true, Some(99));
+        s.put_message(&m, "<p>boats</p>", "boats", Some(b"raw")).unwrap();
+        s.move_message(&id("old"), &id("new"), "Archive\n9", "archive").unwrap();
+        assert_eq!(s.message(&id("old")).unwrap(), None, "no longer under its old ID");
+        let moved = Message { id: id("new"), folder: "archive".into(), remote: "Archive\n9".into(), ..m.clone() };
+        assert_eq!(s.message(&id("new")).unwrap(), Some(moved.clone()), "all else is kept");
+        assert_eq!(s.message_raw(&id("new")).unwrap().as_deref(), Some(&b"raw"[..]), "its raw form too");
+        let search = MailQuery { query: "boats".into(), limit: 5, ..MailQuery::default() };
+        assert_eq!(s.messages(&search).unwrap(), [moved], "the search still finds it");
+
+        // A sync read it in the inbox, with newer flags, before the move back was kept here.
+        let mut read = msg("again", "inbox", "Harbor", 5);
+        (read.remote, read.unread) = ("INBOX\n12".into(), false);
+        s.put_message(&read, "<p>boats</p>", "boats", Some(b"raw")).unwrap();
+        s.move_message(&id("new"), &id("again"), "INBOX\n12", "inbox").unwrap();
+        assert_eq!(s.message(&id("new")).unwrap(), None, "one record is left");
+        let both = Message { pinned: true, snoozed: Some(99), ..read };
+        assert_eq!(s.message(&id("again")).unwrap(), Some(both), "its flags, and what was set on the other");
+        assert_eq!(s.messages(&search).unwrap().len(), 1, "found once");
+        s.move_message(&id("gone"), &id("again"), "x", "trash").unwrap();
+        assert_eq!(s.message(&id("again")).unwrap().unwrap().folder, "inbox", "one that is gone changes nothing");
     }
 
     #[test]

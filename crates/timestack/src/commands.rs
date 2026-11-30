@@ -579,8 +579,14 @@ pub async fn mail_mark(app: tauri::AppHandle, ids: Vec<Id>, read: bool, copies: 
 }
 
 #[tauri::command]
-pub async fn mail_action(app: tauri::AppHandle, ids: Vec<Id>, action: String) -> Res<()> {
+pub async fn mail_action(app: tauri::AppHandle, ids: Vec<Id>, action: String) -> Res<Vec<crate::mail::Moved>> {
     crate::mail::action(&app, &ids, &action).await
+}
+
+/// Moves emails back to the folders they were in (Undo of a move).
+#[tauri::command]
+pub async fn mail_move_back(app: tauri::AppHandle, moved: Vec<crate::mail::Moved>) -> Res<()> {
+    crate::mail::move_back(&app, &moved).await
 }
 
 #[tauri::command]
