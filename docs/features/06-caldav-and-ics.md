@@ -71,5 +71,5 @@ Code: `start`, `sync_each`, `SLOTS` and `sync_account` in `crates/timestack/src/
 - A sync writes only its time and problem, on the account as it is then. Before, it wrote back the account as it was when the sync began, so a change made meanwhile (its space, its addresses) was lost.
 - Copies in other calendars (docs/features/24, 25) run one at a time: two runs at once would each have written the same new copies. Actions from mail rules run with their own account's sync.
 
-Verified: the remote build; `e2e:app` on a release exe built before the change in docs/features/43 (2026-11-30), which does not touch syncs (65 pass, among them two mailboxes syncing at the same time).
+Verified: the remote build; `e2e:app` on its exe (65 pass, among them two mailboxes syncing at the same time).
 Not verified: syncs at the same time with real accounts; a change to an account during its sync.
