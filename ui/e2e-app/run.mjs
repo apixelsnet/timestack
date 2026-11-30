@@ -89,6 +89,7 @@ const mock = createServer((req, res) => {
     if (u.pathname === '/gmail/messages' && req.method === 'GET') return json({ messages: [{ id: 'gm1', threadId: 'gt1' }] });
     if (u.pathname === '/gmail/messages/gm1' && req.method === 'GET') return json({ id: 'gm1', threadId: 'gt1', labelIds: ['INBOX', 'UNREAD'], raw: Buffer.from(mime('Gmail Sender <gs@example.com>', 'Gmail e2e message')).toString('base64url') });
     if (u.pathname.startsWith('/gmail/')) return json({});
+    if (u.pathname === '/graph/$batch' && req.method === 'POST') return json({ responses: JSON.parse(body || '{}').requests.map((r) => ({ id: r.id, status: 200 })) });
     if (u.pathname === '/graph/me/mailFolders/inbox/messages/delta') return json({ value: [{ id: 'om1', isRead: false }], '@odata.deltaLink': `${base}graph/mdelta2` });
     if (u.pathname.includes('/mailFolders/') || u.pathname === '/graph/mdelta2') return json({ value: [], '@odata.deltaLink': `${base}graph/mdelta2` });
     if (u.pathname === '/graph/me/messages/om1/$value') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(mime('Outlook Sender <os@example.com>', 'Outlook e2e message')); }
@@ -245,8 +246,22 @@ try {
   await page.locator('.msg', { hasText: 'Gmail e2e message' }).click();
   await page.locator('.mread-bar').getByRole('button', { name: /Star/ }).click();
   await page.waitForTimeout(800);
-  check('Gmail star and read go to Gmail', seen.some((l) => l.startsWith('POST /gmail/messages/gm1/modify') && l.includes('STARRED')) && seen.some((l) => l.includes('/gmail/messages/gm1/modify') && l.includes('UNREAD')));
+  // What was asked of a server in one batch, and how the email is kept here after it.
+  const batches = (path) => seen.filter((l) => l.startsWith(`POST ${path} `)).map((l) => JSON.parse(l.slice(`POST ${path} `.length)));
+  const keptAs = async (subject) => (await call(page, 'mail_list', { folder: 'inbox', accounts: [], unread: false, starred: false, files: false, query: '', offset: 0 })).find((m) => m.subject === subject);
+  {
+    const sent = batches('/gmail/messages/batchModify');
+    const has = (key, label) => sent.some((b) => JSON.stringify(b.ids) === '["gm1"]' && JSON.stringify(b[key]) === JSON.stringify([label]));
+    const m = await keptAs('Gmail e2e message');
+    check('Gmail star and read go to Gmail', has('addLabelIds', 'STARRED') && has('removeLabelIds', 'UNREAD') && m?.starred === true && m?.unread === false, JSON.stringify({ sent, starred: m?.starred, unread: m?.unread }));
+  }
   await page.locator('.msg', { hasText: 'Outlook e2e message' }).click();
+  await page.waitForTimeout(800);
+  {
+    const asked = batches('/graph/$batch').flatMap((b) => b.requests);
+    const m = await keptAs('Outlook e2e message');
+    check('Outlook read goes to Outlook', asked.some((r) => r.method === 'PATCH' && r.url === '/me/messages/om1' && r.body?.isRead === true && r.headers?.['Content-Type'] === 'application/json') && m?.unread === false, JSON.stringify({ asked, unread: m?.unread }));
+  }
   await page.locator('.mread-bar').getByRole('button', { name: 'Archive' }).click();
   await page.waitForTimeout(800);
   check('Outlook archive goes to Outlook', seen.some((l) => l.startsWith('POST /graph/me/messages/om1/move') && l.includes('archive')));
