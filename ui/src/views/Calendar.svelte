@@ -7,7 +7,7 @@
     toggleDone, inSpace, saveCountdown, toast, fail, aiRun, openSource, busySpans,
   } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import { stacks, freeGaps, loadWord } from '../lib/day';
+  import { stacks, freeGaps, loadWord, type Placed, type Span } from '../lib/day';
   import { DOW, MON, MONL, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
   import type { AiAnswer, Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
@@ -73,6 +73,36 @@
     const from = k === app.today ? Math.max(480, Math.ceil(app.now / 15) * 15) : 480;
     return freeGaps(busy, from, 1260, 60);
   }
+
+  // An item is drawn at least half an hour tall, so a short one has room for its title. Lanes and
+  // free time go by what is drawn, so nothing covers another item's text.
+  const SHORT = 30;
+  type Shown = { it: Item; mode: 'full' | 'busy' };
+  function box(it: Item): Span {
+    const from = Math.min(Math.max(it.start ?? 0, H0 * 60), H1 * 60 - SHORT);
+    return { from, to: Math.max(it.end ?? 0, from + SHORT) };
+  }
+  const px = (m: number) => (m / 60) * ROW;
+  const heightOf = (b: Span) => px(b.to - b.from) - (b.to - b.from <= SHORT ? 2 : 4);
+  /** Under this many pixels there is room for one line only. */
+  const TIGHT = 38;
+  /** Lines a title may take and still leave room for the times under it. */
+  const linesFor = (height: number) => Math.max(1, Math.floor((height - 26) / 15.6));
+  /** Whether items of a group overlap in time, not only as drawn: only those are stacked. */
+  const clash = (cl: Placed<Shown>[]) => stacks(cl, (p) => ({ from: p.x.it.start ?? 0, to: p.x.it.end ?? 0 })).some((g) => g.length > 1);
+  /** Free time of a day, and where its label goes: under a short item drawn past its end. */
+  const freeFor = (k: string, list: Shown[]) => gapsFor(k).map((g) => ({ ...g, at: Math.max(g.from, ...list.map((x) => box(x.it)).filter((b) => b.from <= g.from).map((b) => b.to)) }));
+  const tip = (it: Item) => [it.title, it.start !== null ? `${t(it.start)}–${t(it.end ?? it.start)}` : 'All day', it.location].filter(Boolean).join('\n');
+
+  /** Notes as text: calendars such as Google's may keep theirs as HTML, which is parsed but never shown as HTML. */
+  function plain(notes: string): string {
+    if (!/<(a|b|br|div|i|li|ol|p|span|u|ul)\b[^>]*>/i.test(notes)) return notes;
+    const doc = new DOMParser().parseFromString(notes.replace(/\r?\n/g, '<br>'), 'text/html');
+    doc.querySelectorAll('script,style').forEach((e) => e.remove());
+    doc.querySelectorAll('br').forEach((e) => e.replaceWith('\n'));
+    doc.querySelectorAll('div,li,ol,p,ul').forEach((e) => e.append('\n'));
+    return (doc.body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim();
+  }
   const hourLabel = (hr: number) => (h12 ? `${((hr + 11) % 12) + 1} ${hr < 12 ? 'AM' : 'PM'}` : t(hr * 60));
   const tz2Offset = $derived.by(() => {
     if (!app.settings.tz2) return null;
@@ -99,7 +129,14 @@
 
   // drag to move (docs/features/20-event-editing-and-quick-add.md)
   let drag = $state<{ id: string; x: number; y: number; dx: number; dy: number; w: number; moved: boolean; resize: boolean } | null>(null);
+  // The press that just ended moved or resized the item, so its click does not open the details too.
+  let dragged = false;
+  /** Opens an item's details, also for one that cannot be moved (a subscribed calendar, a series kept elsewhere). */
+  function pick(e: MouseEvent, it: Item) {
+    if (!dragged || e.detail === 0) app.cal.sel = it.id;
+  }
   function down(e: PointerEvent, it: Item) {
+    dragged = false;
     if (e.button !== 0 || calById(it.calendar)?.readOnly || it.remote?.recurring) return;
     const el = e.currentTarget as HTMLElement, col = el.parentElement;
     const resize = e.clientY > el.getBoundingClientRect().bottom - 7;
@@ -114,8 +151,8 @@
   // The card takes its new place in the same frame the drag ends, so it never jumps back while saving.
   async function up(it: Item) {
     const d = drag; drag = null;
-    if (!d) return;
-    if (!d.moved) { app.cal.sel = it.id; return; }
+    if (!d?.moved) return;
+    dragged = true;
     const dMin = Math.round(((d.dy / ROW) * 60) / 15) * 15, dDay = app.cal.view === 'day' ? 0 : Math.round(d.dx / d.w);
     const before = { date: it.date, start: it.start, end: it.end };
     let next: Pick<Item, 'date' | 'start' | 'end'>, message: string;
@@ -223,28 +260,28 @@
         {#each days as k (k)}
           {@const list = shown(k).filter((x) => x.it.start !== null)}
           <div class="dcol {k === app.today ? 'today' : ''}" role="grid" tabindex="-1" style="height:{(H1 - H0) * ROW}px" ondblclick={(e) => onColDbl(e, k)} onpointermove={move}>
-            {#each gapsFor(k) as g (g.from)}
-              <button class="freeblk" style="top:{((g.from - H0 * 60) / 60) * ROW + 2}px;height:{((g.to - g.from) / 60) * ROW - 5}px" title="Plan something here" onclick={() => newAt(k, g.from)}>Free {fmtDur(g.to - g.from)}</button>
+            {#each freeFor(k, list) as g (g.from)}
+              <button class="freeblk" class:tight={px(g.to - g.at) < 22} style="top:{px(g.at - H0 * 60) + 2}px;height:{px(g.to - g.at) - 5}px" title="Plan something here" onclick={() => newAt(k, g.from)}>Free {fmtDur(g.to - g.from)}</button>
             {/each}
-            {#each stacks(list, (x) => ({ from: x.it.start ?? 0, to: x.it.end ?? 0 })) as cl, ci (ci)}
+            {#each stacks(list, (x) => box(x.it)) as cl, ci (ci)}
               {@const cs = Math.min(...cl.map((p) => p.x.it.start ?? 0))}{@const ce = Math.max(...cl.map((p) => p.x.it.end ?? 0))}{@const ck = k + '|' + cs}
-              {#if cl.length > 1 && cl.every((p) => p.x.mode === 'full') && !app.cal.expanded.includes(ck)}
-                {@const sp = spaceOf(cl[0].x.it)}
-                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" class:settle={settled === ck} style="top:{((cs - H0 * 60) / 60) * ROW + 1}px;height:{((ce - cs) / 60) * ROW - 4}px;left:2px;width:calc(100% - 5px)" aria-label="Stack of {cl.length} items. Open it" onclick={() => fan(ck, true)}><span class="n">Stack · {cl.length}</span><span class="lst">{#each cl as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}</span></button>
+              {#if cl.length > 1 && cl.every((p) => p.x.mode === 'full') && !app.cal.expanded.includes(ck) && clash(cl)}
+                {@const sp = spaceOf(cl[0].x.it)}{@const all = cl.map((p) => box(p.x.it))}{@const b = { from: Math.min(...all.map((x) => x.from)), to: Math.max(...all.map((x) => x.to)) }}{@const ht = heightOf(b) - 1}
+                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" class:settle={settled === ck} class:tight={ht < TIGHT} title={cl.map((p) => `${t(p.x.it.start ?? 0)} ${p.x.it.title}`).join('\n')} style="--h:{ht}px;top:{px(b.from - H0 * 60) + 1}px;height:{ht}px;left:2px;width:calc(100% - 5px)" aria-label="Stack of {cl.length} items. Open it" onclick={() => fan(ck, true)}><span class="n">Stack · {cl.length}</span><span class="lst">{#each cl as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}</span></button>
               {:else}
                 {#each cl as p, pi (p.x.it.id)}
-                  {@const it = p.x.it}{@const [ds, de] = dragTimes(it)}{@const top = ((Math.max(it.start ?? 0, H0 * 60) - H0 * 60) / 60) * ROW + 1}{@const ht = Math.max((((it.end ?? 0) - Math.max(it.start ?? 0, H0 * 60)) / 60) * ROW - 4, 20)}{@const w = 100 / p.lanes}
+                  {@const it = p.x.it}{@const [ds, de] = dragTimes(it)}{@const b = box(it)}{@const top = px(b.from - H0 * 60) + 1}{@const ht = heightOf(b)}{@const w = 100 / p.lanes}
                   {#if p.x.mode === 'full' && it.travel && it.start !== null && it.start - it.travel >= H0 * 60}
                     <div class="travelblk" aria-hidden="true" style="top:{((it.start - it.travel - H0 * 60) / 60) * ROW + 1}px;height:{Math.max((it.travel / 60) * ROW - 2, 6)}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><Icon name="travel" size={10} />{it.travel} min</div>
                   {/if}
                   {#if p.x.mode === 'busy'}
-                    <div class="ev busy" class:fan={fanned === ck} style="--i:{pi};top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>Busy · {spaceName(spaceOf(it))}</span></span></div>
+                    <div class="ev busy" class:fan={fanned === ck} class:tight={ht < TIGHT} style="--i:{pi};--h:{ht}px;top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>Busy · {spaceName(spaceOf(it))}</span></span></div>
                   {:else}
-                    <button class="ev sp-{spaceOf(it)} {it.kind === 'focus' ? 'focus' : ''} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''} {app.cal.sel === it.id ? 'sel' : ''} {drag?.id === it.id && drag.moved ? 'dragging' : ''}" class:fan={fanned === ck}
-                      style="--i:{pi};top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id, ht)}"
+                    <button class="ev sp-{spaceOf(it)} {it.kind === 'focus' ? 'focus' : ''} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''} {app.cal.sel === it.id ? 'sel' : ''} {drag?.id === it.id && drag.moved ? 'dragging' : ''}" class:fan={fanned === ck} class:tight={ht < TIGHT} class:tall={linesFor(ht) > 1} title={tip(it)}
+                      style="--i:{pi};--h:{ht}px;--lines:{linesFor(ht)};top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id, ht)}"
                       aria-label="{it.title}, {t(it.start ?? 0)} to {t(it.end ?? 0)}"
-                      onpointerdown={(e) => down(e, it)} onpointermove={move} onpointerup={() => up(it)} onkeydown={(e) => { if (e.key === 'Enter') app.cal.sel = it.id; }}>
-                      <span class="t"><Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} /><span>{it.title}</span></span><span class="w">{t(ds)}–{t(de)}</span><span class="grip" aria-hidden="true"></span></button>
+                      onpointerdown={(e) => down(e, it)} onpointermove={move} onpointerup={() => up(it)} onclick={(e) => pick(e, it)}>
+                      <span class="t">{#if it.kind === 'task' || app.cal.view === 'day' || (ht >= TIGHT && p.lanes === 1)}<Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} />{/if}<span>{it.title}</span></span><span class="w">{t(ds)}–{t(de)}</span><span class="grip" aria-hidden="true"></span></button>
                   {/if}
                 {/each}
                 {#if cl.length > 1 && app.cal.expanded.includes(ck)}<button class="collapse-btn" style="top:{Math.max(0, ((cs - H0 * 60) / 60) * ROW - 9)}px;right:6px" onclick={() => fan(ck, false)}>Stack them</button>{/if}
@@ -301,7 +338,7 @@
           {#if it.location}<div class="row"><span>Where</span><span>{it.location}</span></div>{/if}
           {#if it.travel && it.start !== null}<div class="row"><span>Travel</span><span>{it.travel} minutes · leave at {t(Math.max(0, it.start - it.travel))}</span></div>{/if}
           {#if it.meetingNew && !it.meeting}<div class="row"><span>Meeting</span><span>{it.meetingNew === 'meet' ? 'Google Meet' : 'Teams'} makes the link when the event reaches its calendar.</span></div>{/if}
-          {#if it.notes}<div class="row"><span>Notes</span><span>{it.notes}</span></div>{/if}
+          {#if it.notes}<div class="row"><span>Notes</span><span class="notes">{plain(it.notes)}</span></div>{/if}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? 'Mark not done' : 'Mark done'}</button>{/if}
