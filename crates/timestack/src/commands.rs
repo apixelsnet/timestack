@@ -490,12 +490,14 @@ pub async fn mail_list(
     unread: bool,
     starred: bool,
     files: bool,
+    plan: Option<bool>,
     query: String,
     offset: u32,
     limit: Option<u32>,
 ) -> Res<Vec<timestack_core::mail::Message>> {
     let limit = limit.unwrap_or(PAGE_MAX).clamp(1, PAGE_MAX);
-    let q = timestack_store::MailQuery { folder, accounts, unread, starred, files, query, limit, offset };
+    let plan = plan.unwrap_or(false);
+    let q = timestack_store::MailQuery { folder, accounts, unread, starred, files, plan, query, limit, offset };
     with_state(app, move |state| store(state)?.messages(&q).map_err(msg)).await
 }
 
@@ -548,16 +550,32 @@ fn mail_body_now(app: &tauri::AppHandle, id: &Id) -> Res<MailBody> {
     Ok(MailBody { html, text, thread, secure })
 }
 
-/// Marks every unread email of a list read (Mark all as read): the same lists and
-/// filters as `mail_list`, beyond the page shown. Returns how many.
+/// Marks every unread email of a list read (Mark all as read), in the background: the
+/// same list and every filter of `mail_list`, also beyond the pages shown.
 #[tauri::command]
-pub async fn mail_read_all(app: tauri::AppHandle, folder: String, accounts: Vec<String>, query: String) -> Res<usize> {
-    let q = timestack_store::MailQuery { folder, accounts, unread: true, query, limit: 10_000, ..Default::default() };
-    let ids: Vec<Id> =
-        with_state(app.clone(), move |state| Ok(store(state)?.messages(&q).map_err(msg)?.into_iter().map(|m| m.id).collect()))
-            .await?;
-    crate::mail::action(&app, &ids, "read").await?;
-    Ok(ids.len())
+pub async fn mail_read_all(
+    app: tauri::AppHandle,
+    folder: String,
+    accounts: Vec<String>,
+    starred: bool,
+    files: bool,
+    plan: bool,
+    query: String,
+) -> Res<crate::mark::Marked> {
+    let q = timestack_store::MailQuery { folder, accounts, starred, files, plan, query, ..Default::default() };
+    crate::mark::read_all(&app, q).await
+}
+
+/// Marks these emails read or unread and says what changed. `copies`: also the other
+/// copies of an email delivered more than once; not for Undo, which puts back only
+/// what was changed.
+#[tauri::command]
+pub async fn mail_mark(app: tauri::AppHandle, ids: Vec<Id>, read: bool, copies: bool) -> Res<crate::mark::Marked> {
+    use crate::mark::{Copies, Mark};
+    let mark = if read { Mark::Read } else { Mark::Unread };
+    let copies = if copies { Copies::Along } else { Copies::Left };
+    // A task of its own: it goes on when the window is closed or reloaded.
+    tauri::async_runtime::spawn(async move { crate::mark::mark(&app, &ids, mark, copies).await }).await.map_err(msg)?
 }
 
 #[tauri::command]

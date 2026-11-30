@@ -65,7 +65,11 @@ export interface Message {
   protection?: 'plain' | 'signed' | 'encrypted';
 }
 /** A page of a mail list: `limit` emails (at most 200; 200 when left out) from `offset`. */
-export interface MailQuery { folder: string; accounts: string[]; unread: boolean; starred: boolean; files: boolean; query: string; offset: number; limit?: number }
+export interface MailQuery extends MailFilter { unread: boolean; offset: number; limit?: number }
+/** Which emails a list holds, read or not. `plan`: only those with a date found in them. */
+export interface MailFilter { folder: string; accounts: string[]; starred: boolean; files: boolean; plan: boolean; query: string }
+/** What marking emails read or unread did: how many of those asked for, every one changed (for Undo), and what failed. */
+export interface Marked { emails: number; changed: string[]; failed: number; error: string | null }
 export interface MailBody { html: string; text: string; thread: Message[]; secure?: Opened | null }
 /** A signature's result. */
 export type SigState = { state: 'none' } | { state: 'verified'; fingerprint: string } | { state: 'unknown' } | { state: 'bad' };

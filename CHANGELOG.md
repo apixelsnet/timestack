@@ -8,6 +8,15 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. The senders you trust are listed under Settings › Mail › Block remote images, each with **Remove**.
 
 ### Fixed
+- **Mark all as read marks only what the list holds.** With **Starred**, **Attachments**, **Has a date** or the "need you" filter on, it marked every unread email of the folder. It also waits for a search you just typed, and cannot be started twice.
+- **Marking email as read no longer holds up the app.** It runs in the background and in batches, with its progress in place of the button, and goes on when you change lists or close the window. Many emails go in one request to the mail server. TimeStack looks up copies of an email through an index instead of reading the mailbox for each one, and no longer writes the whole email, attachments included, to mark it. Opening an email does not wait for its server either.
+- **Mark all as read has Undo**, which marks unread again only the emails it changed. When some could not be marked, it says how many and why, and they stay unread.
+- When a mail server refuses to mark or star an email, TimeStack says so. Before, it showed the change, and the next sync took it back.
+- An email you star, archive or move while its server is still being asked for another change keeps both changes. Marks you make during a Gmail or Outlook sync are no longer put back.
+- When a mail server has renumbered a folder, marking, moving and deleting stop and say so, instead of possibly changing other emails.
+- **Has a date** finds emails beyond the page showing.
+- The "need you" filter stays in the inbox. Before, it also narrowed other lists, where it could not be turned off.
+- Pin, Mute and Snooze work on imported email.
 - **Clicking any event in the calendar opens its details**, also one on a subscribed calendar or in a series kept elsewhere. Before, a click on those did nothing. Notes that a calendar keeps as HTML show as text.
 - **Event titles in the calendar are no longer covered.** The label of the free time after a short event sat on top of its title; it now starts below the event. Short meetings back to back sit side by side, titles wrap where there is room, and pointing at an event shows its title, times and place. Today's column lines up with the other days.
 - **A dropped IMAP connection no longer passes for a finished sync.** TimeStack connects again once and goes on from where it stopped; if that fails too, the account shows why. A mailbox's first download goes on from its last 20 emails instead of starting over.

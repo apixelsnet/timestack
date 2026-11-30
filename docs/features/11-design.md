@@ -196,3 +196,10 @@ Code: `.ev.tight`, `.ev.tall`, `.ev.stackcard.tight`, `.freeblk` and `.todaypage
 
 Verified: as in docs/features/08 (2026-11-30).
 Not verified: screenshots in light and black.
+
+## Result (2026-11-30) — progress of Mark all as read
+Code: `.btn.marking` in `ui/src/styles/app.css`; `ui/src/views/Mail.svelte`.
+- While emails are marked, a status takes the place of the **Mark all as read** button: the turning `refresh` icon (13 px) and "Marking 1,200 of 4,500…" in the muted color and tabular figures. It is not a button, so a screen reader reads it out.
+
+Verified: e2e on the sample (`ui/e2e/mail-read-all.spec.ts`).
+Not verified: screenshots in light, dark and black; with a screen reader.

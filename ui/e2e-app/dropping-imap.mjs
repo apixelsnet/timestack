@@ -10,9 +10,13 @@ import { createServer } from 'node:net';
  *
  * `bodies` is the UIDs sent with their body, `searches` what was searched for,
  * and `together` the most sign-ins that waited for the folder list at one time.
+ * `stores` is the flag changes asked for: they take `slow` ms, and are answered
+ * NO with `refuse`. `validity` is the folder's UIDVALIDITY.
  */
 export async function droppingServer(count) {
-  const seen = { mode: 'drop', bodies: [], searches: [], together: 0 };
+  const seen = { mode: 'drop', bodies: [], searches: [], together: 0, stores: [], slow: 0, refuse: false, validity: 7 };
+  const read = new Set();
+  const flags = (uid) => (read.has(uid) ? '\\Seen' : '');
   let batches = 0, waiting = 0;
   const all = Array.from({ length: count }, (_, i) => i + 1);
   const raw = (uid) => Buffer.from(`From: Ana <ana@e2e.example>\r\nTo: me@e2e.example\r\nSubject: Batch message ${uid}\r\nMessage-ID: <batch${uid}@e2e>\r\nDate: ${new Date(Date.now() - (count - uid) * 60_000).toUTCString()}\r\n\r\nNumber ${uid}.\r\n`);
@@ -32,7 +36,7 @@ export async function droppingServer(count) {
     }
     if (cmd === 'SELECT') {
       if (seen.mode === 'end') return s.end();
-      return s.write(`* ${count} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n${tag} OK done\r\n`);
+      return s.write(`* ${count} EXISTS\r\n* OK [UIDVALIDITY ${seen.validity}] ok\r\n${tag} OK done\r\n`);
     }
     if (cmd === 'UID' && rest.startsWith('SEARCH ')) {
       const query = rest.slice(7);
@@ -44,14 +48,26 @@ export async function droppingServer(count) {
       const body = rest.includes('BODY.PEEK[]');
       if (body && ++batches === 2 && seen.mode === 'drop') return s.destroy();
       for (const uid of pick(rest.split(' ')[1])) {
-        if (!body) { s.write(`* ${uid} FETCH (UID ${uid} FLAGS ())\r\n`); continue; }
+        if (!body) { s.write(`* ${uid} FETCH (UID ${uid} FLAGS (${flags(uid)}))\r\n`); continue; }
         const text = raw(uid);
         seen.bodies.push(uid);
-        s.write(`* ${uid} FETCH (UID ${uid} FLAGS () BODY[] {${text.length}}\r\n`);
+        s.write(`* ${uid} FETCH (UID ${uid} FLAGS (${flags(uid)}) BODY[] {${text.length}}\r\n`);
         s.write(text);
         s.write(')\r\n');
       }
       return s.write(`${tag} OK done\r\n`);
+    }
+    if (cmd === 'UID' && rest.startsWith('STORE ')) {
+      seen.stores.push(rest);
+      const [, set, change] = rest.split(' ');
+      const refuse = seen.refuse;
+      setTimeout(() => {
+        if (s.destroyed) return;
+        if (refuse) { s.write(`${tag} NO not now\r\n`); return; }
+        if (rest.includes('Seen')) for (const uid of pick(set)) { if (change.startsWith('+')) read.add(uid); else read.delete(uid); }
+        s.write(`${tag} OK done\r\n`);
+      }, seen.slow);
+      return undefined;
     }
     if (cmd === 'LOGOUT') return s.end(`* BYE\r\n${tag} OK done\r\n`);
     return s.write(`${tag} OK done\r\n`);

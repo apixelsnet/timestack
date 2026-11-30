@@ -780,6 +780,8 @@ html,body{margin:0; overflow:hidden}
 /* Check for new mail: the arrow turns while mail is checked. */
 @media (prefers-reduced-motion: no-preference){ .app:not(.reduce) .btn.spin svg{animation:spin 1s linear infinite} }
 @keyframes spin{to{transform:rotate(360deg)}}
+/* How far Mark all as read is: in the button's place, but not to be clicked. */
+.btn.marking{pointer-events:none; color:var(--muted); font-variant-numeric:tabular-nums}
 @keyframes tip-in{from{opacity:0}}
 .ev.dragging{box-shadow:var(--shadow); cursor:grabbing; filter:none}
 .modal-f{display:flex; gap:8px; justify-content:flex-end; align-items:center; padding:12px 20px 16px}

@@ -27,6 +27,9 @@ use crate::{MailError, Result};
 /// Past this the call fails, so a stalled server cannot hold a sync forever.
 const QUIET: Duration = Duration::from_secs(120);
 
+/// The most messages one flag change names.
+pub const BATCH: usize = 200;
+
 /// Said when the server stopped answering; see [`QUIET`].
 pub(crate) const STOPPED: &str = "the mail server stopped answering for 2 minutes";
 
@@ -456,16 +459,20 @@ impl Conn {
         Ok(all.into_iter().filter(|f| f.uid >= from).collect())
     }
 
-    /// Adds or removes a flag such as `\Seen`.
+    /// Adds or removes a flag such as `\Seen` on messages of the selected
+    /// folder, in one command. At most [`BATCH`] at a time, so the command
+    /// stays short enough for every server.
     ///
     /// # Errors
-    /// When the server refuses.
-    pub async fn set_flag(&mut self, uid: u32, add: bool, flag: &str) -> Result<()> {
-        let q = format!("{}FLAGS ({flag})", if add { "+" } else { "-" });
-        with_session!(self, s => {
-            let _: Vec<Fetch> = s.uid_store(uid.to_string(), q).await?.try_collect().await?;
-            Ok(())
-        })
+    /// When the server refuses. async-imap's own `uid_store` leaves out the
+    /// server's answer, so a refused change looked like one that was made.
+    pub async fn set_flags(&mut self, uids: &[u32], add: bool, flag: &str) -> Result<()> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let command = format!("UID STORE {set} {}FLAGS.SILENT ({flag})", if add { "+" } else { "-" });
+        with_session!(self, s => Ok(s.run_command_and_check_ok(&command).await?))
     }
 
     /// Moves a message to another folder (MOVE, or COPY and delete).
@@ -476,7 +483,7 @@ impl Conn {
         with_session!(self, s => {
             if s.uid_mv(uid.to_string(), to).await.is_err() {
                 s.uid_copy(uid.to_string(), to).await?;
-                let _: Vec<Fetch> = s.uid_store(uid.to_string(), "+FLAGS (\\Deleted)").await?.try_collect().await?;
+                s.run_command_and_check_ok(&format!("UID STORE {uid} +FLAGS.SILENT (\\Deleted)")).await?;
                 let _: Vec<_> = s.uid_expunge(uid.to_string()).await?.try_collect().await?;
             }
             Ok(())
@@ -553,8 +560,8 @@ mod tests {
     }
 
     /// A server on this PC for one session: signs in, has 3 messages in each
-    /// folder but refuses to list them, refuses the folder `Locked`, and ends
-    /// the session on `Gone`, saying `last_words` first.
+    /// folder but refuses to list or change them, refuses the folder `Locked`,
+    /// and ends the session on `Gone`, saying `last_words` first.
     async fn ending_server(last_words: &'static str) -> Server {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -573,7 +580,7 @@ mod tests {
                 if line.contains("SELECT") {
                     stream.write_all(b"* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n").await.unwrap();
                 }
-                let refused = line.contains("Locked") || line.contains("FETCH");
+                let refused = ["Locked", "FETCH", "STORE"].iter().any(|c| line.contains(c));
                 let said = if refused { "NO not this one" } else { "OK done" };
                 stream.write_all(format!("{tag} {said}\r\n").as_bytes()).await.unwrap();
                 line.clear();
@@ -591,6 +598,8 @@ mod tests {
             let mut conn = connect(&server, "ana", &password).await.unwrap();
             assert_eq!(conn.select("INBOX").await.unwrap(), 7, "selected");
             assert!(conn.flags_from(1).await.is_err(), "refused flags are not an empty folder");
+            assert!(conn.set_flags(&[1, 2], true, "\\Seen").await.is_err(), "a refused change is not a change made");
+            assert!(conn.set_flags(&[], true, "\\Seen").await.is_ok(), "nothing to change, nothing sent");
             assert!(conn.select("Locked").await.is_err(), "the folder is refused");
             assert!(!conn.lost(), "a refusal leaves the connection as it was");
             assert!(conn.select("Gone").await.is_err(), "the session ends ({last_words:?})");

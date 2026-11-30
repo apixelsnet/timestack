@@ -55,6 +55,41 @@ struct Page {
     delta: Option<String>,
 }
 
+/// The most messages Graph changes in one request.
+pub const BATCH: usize = 20;
+/// How often a change is sent in all while the server is too busy for it.
+const TRIES: u32 = 4;
+/// The longest wait before asking again, in seconds, whatever the server says.
+const MAX_WAIT: u64 = 10;
+
+/// The answers to the requests of one batch.
+#[derive(Deserialize)]
+struct Answers {
+    #[serde(default)]
+    responses: Vec<Answer>,
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    id: String,
+    status: u16,
+    #[serde(default)]
+    headers: std::collections::HashMap<String, String>,
+}
+
+impl Answer {
+    /// How long the server asks to wait, in seconds: 2 when it does not say.
+    fn wait(&self) -> u64 {
+        let said = self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("retry-after"));
+        said.and_then(|(_, v)| v.trim().parse().ok()).unwrap_or(2).min(MAX_WAIT)
+    }
+}
+
+/// Whether a status means to ask again later.
+const fn busy(status: u16) -> bool {
+    matches!(status, 429 | 503 | 504)
+}
+
 /// Changes in one folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Delta {
@@ -166,6 +201,59 @@ impl Client {
         ok(self.req(reqwest::Method::PATCH, &format!("me/messages/{id}")).json(body).send().await?).await
     }
 
+    /// Changes up to [`BATCH`] messages (read, flag) in one request, and sends
+    /// those the server was too busy for again. Returns for each message, in
+    /// order, `None` when it was changed, or the status the server answered
+    /// (0: it did not answer for that message).
+    ///
+    /// # Errors
+    /// When the token or the whole first request is refused.
+    pub async fn patch_batch(&self, ids: &[&str], body: &serde_json::Value) -> Result<Vec<Option<u16>>> {
+        let mut out: Vec<Option<u16>> = vec![Some(0); ids.len()];
+        for attempt in 1..=TRIES {
+            let requests: Vec<serde_json::Value> = ids
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| attempt == 1 || out[*i].is_some_and(busy))
+                .map(|(i, id)| {
+                    serde_json::json!({
+                        "id": i.to_string(),
+                        "method": "PATCH",
+                        "url": format!("/me/messages/{id}"),
+                        "headers": { "Content-Type": "application/json", "Prefer": "return=minimal" },
+                        "body": body,
+                    })
+                })
+                .collect();
+            if requests.is_empty() {
+                break;
+            }
+            let answers: Answers = match self.batch(&requests).await {
+                Ok(a) => a,
+                Err(e) if attempt == 1 => return Err(e),
+                // What was changed before stays reported as changed.
+                Err(_) => break,
+            };
+            let mut wait = 0;
+            for a in &answers.responses {
+                if let Some(state) = a.id.parse::<usize>().ok().and_then(|i| out.get_mut(i)) {
+                    *state = if (200..300).contains(&a.status) { None } else { Some(a.status) };
+                    if busy(a.status) {
+                        wait = wait.max(a.wait());
+                    }
+                }
+            }
+            if attempt < TRIES && out.iter().flatten().any(|s| busy(*s)) {
+                tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+            }
+        }
+        Ok(out)
+    }
+
+    async fn batch(&self, requests: &[serde_json::Value]) -> Result<Answers> {
+        json(self.req(reqwest::Method::POST, "$batch").json(&serde_json::json!({ "requests": requests })).send().await?).await
+    }
+
     /// Moves a message to a well-known folder; it gets a new ID there.
     ///
     /// # Errors
@@ -265,6 +353,40 @@ mod tests {
         let log = seen.lock().unwrap().join("\n");
         assert!(log.contains(r#"{"destinationId":"archive"}"#), "move body");
         assert!(log.contains("cmF3"), "send body is base64");
+    }
+
+    #[tokio::test]
+    async fn a_batch_reports_each_message_and_sends_only_the_busy_ones_again() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            // Changed, too busy, gone, and one it says nothing about; then the busy one is changed.
+            let answers = [
+                r#"{"responses":[{"id":"2","status":404},{"id":"0","status":200},{"id":"1","status":429,"headers":{"Retry-After":"0"}}]}"#,
+                r#"{"responses":[{"id":"1","status":204}]}"#,
+            ];
+            for (stream, body) in listener.incoming().zip(answers) {
+                let mut s = stream.unwrap();
+                let mut buf = vec![0u8; 65536];
+                let mut n = 0;
+                // Headers and body may come apart: read until the JSON is whole.
+                while !String::from_utf8_lossy(&buf[..n]).ends_with("]}") {
+                    n += s.read(&mut buf[n..]).unwrap();
+                }
+                log.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).to_string());
+                let resp = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                s.write_all(resp.as_bytes()).unwrap();
+            }
+        });
+        let c = Client::new("t", &base).unwrap();
+        let out = c.patch_batch(&["a", "b", "c", "d"], &serde_json::json!({"isRead": true})).await.unwrap();
+        assert_eq!(out, [None, None, Some(404), Some(0)], "each message's outcome, in order");
+        let log = seen.lock().unwrap();
+        assert_eq!(log.len(), 2, "two requests for four messages");
+        assert!(log[0].starts_with("POST /$batch ") && log[0].contains("/me/messages/d"), "all four at first");
+        assert!(log[1].contains("/me/messages/b") && !log[1].contains("/me/messages/a"), "only the busy one again");
     }
 
     #[tokio::test]

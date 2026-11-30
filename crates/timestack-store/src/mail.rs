@@ -4,9 +4,9 @@
 //!
 //! Feature doc: docs/features/14-mail-accounts-and-reading.md
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use rusqlite::{OptionalExtension, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use serde::Serialize;
 use timestack_core::mail::Message;
 use timestack_core::{Id, now_ms};
@@ -18,6 +18,10 @@ use timestack_core::{Id, now_ms};
 /// every column the check reads: without it each row read its whole folder, and a list
 /// or a count took minutes in a large mailbox (docs/features/16-mail-organizing.md).
 const ONE_COPY: &str = "NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.folder=m.folder AND d.id<m.id)";
+
+/// The copies of an email, itself included. As in [`ONE_COPY`], `d.message_id<>''` lets
+/// SQLite use `messages_by_mid`: without it, each email read its whole mailbox.
+const COPIES: &str = "SELECT d.id FROM messages m JOIN messages d ON d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' WHERE m.id=?1 AND m.message_id<>'' ORDER BY d.id";
 
 use crate::{Result, Store, read_all};
 
@@ -34,6 +38,8 @@ pub struct MailQuery {
     pub starred: bool,
     /// Only with attachments.
     pub files: bool,
+    /// Only with a date found in them (Has a date).
+    pub plan: bool,
     /// Words to search for.
     pub query: String,
     /// At most this many.
@@ -74,6 +80,72 @@ pub struct Place {
     pub unread: bool,
     /// Starred.
     pub starred: bool,
+}
+
+/// The columns [`stored`] reads. Read and starred come from their own columns, never
+/// from `data`: see [`write_change`].
+const STORED: &str = "m.data, m.unread, m.starred";
+
+/// A message's record, and whether it is unread and starred.
+type Stored = (String, bool, bool);
+
+fn stored(r: &Row<'_>) -> rusqlite::Result<Stored> {
+    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+}
+
+fn message_of((data, unread, starred): Stored) -> Result<Message> {
+    let mut m: Message = serde_json::from_str(&data)?;
+    (m.unread, m.starred) = (unread, starred);
+    Ok(m)
+}
+
+fn read_message(conn: &Connection, id: &Id) -> Result<Option<Message>> {
+    let row = conn
+        .prepare_cached(&format!("SELECT {STORED} FROM messages m WHERE m.id=?1"))?
+        .query_row([id.as_str()], stored)
+        .optional()?;
+    row.map(message_of).transpose()
+}
+
+/// Writes what changed on a message.
+///
+/// Read and starred alone are written to their columns only. That leaves the row as
+/// long as it was, so SQLite changes the one page they are on. Written to `data` too,
+/// "true" became "false", the row one byte longer, and SQLite wrote all of it again:
+/// the bodies, the raw form and its attachments, for each email marked.
+fn write_change(conn: &Connection, old: &Message, new: &Message) -> Result<()> {
+    let marks_only = Message { unread: new.unread, starred: new.starred, ..old.clone() } == *new;
+    if !marks_only {
+        return write_flags(conn, new);
+    }
+    conn.prepare_cached("UPDATE messages SET unread=?2, starred=?3 WHERE id=?1")?.execute(params![
+        new.id.as_str(),
+        new.unread,
+        new.starred
+    ])?;
+    Ok(())
+}
+
+/// Writes a message's flags and folder.
+fn write_flags(conn: &Connection, m: &Message) -> Result<()> {
+    let data = serde_json::to_string(m)?;
+    conn.prepare_cached(
+        "UPDATE messages SET folder=?2, unread=?3, starred=?4, pinned=?5, muted=?6, stack=?7, screened=?8, snoozed=?9, needs_reply=?10, data=?11 WHERE id=?1",
+    )?
+    .execute(params![
+        m.id.as_str(),
+        m.folder,
+        m.unread,
+        m.starred,
+        m.pinned,
+        m.muted,
+        m.stack.name(),
+        false,
+        m.snoozed,
+        m.needs_reply,
+        data
+    ])?;
+    Ok(())
 }
 
 fn people(m: &Message) -> String {
@@ -136,35 +208,52 @@ impl Store {
     /// When SQLite fails.
     pub fn with_copies(&self, ids: &[Id]) -> Result<Vec<Id>> {
         let mut out: Vec<Id> = Vec::new();
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT d.id FROM messages m JOIN messages d ON d.account=m.account AND d.message_id=m.message_id
-             WHERE m.id=?1 AND m.message_id<>'' ORDER BY d.id",
-        )?;
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut stmt = self.conn.prepare_cached(COPIES)?;
         for id in ids {
-            if !out.contains(id) {
+            if seen.insert(id.to_string()) {
                 out.push(id.clone());
             }
             for copy in stmt.query_map([id.as_str()], |r| r.get::<_, String>(0))? {
-                let copy = Id::from_string(copy?);
-                if !out.contains(&copy) {
-                    out.push(copy);
+                let copy = copy?;
+                if seen.insert(copy.clone()) {
+                    out.push(Id::from_string(copy));
                 }
             }
         }
         Ok(out)
     }
 
-    /// Writes a message's flags and folder (not its body).
+    /// Writes a message's flags and folder (not its body). The message must have been
+    /// read in the same call on the store: after waiting on anything else, use
+    /// [`Store::change_messages`], which keeps what changed meanwhile.
     ///
     /// # Errors
     /// When SQLite fails.
     pub fn update_message(&mut self, m: &Message) -> Result<()> {
-        let data = serde_json::to_string(m)?;
-        self.conn.execute(
-            "UPDATE messages SET folder=?2, unread=?3, starred=?4, pinned=?5, muted=?6, stack=?7, screened=?8, snoozed=?9, needs_reply=?10, data=?11 WHERE id=?1",
-            params![m.id.as_str(), m.folder, m.unread, m.starred, m.pinned, m.muted, m.stack.name(), false, m.snoozed, m.needs_reply, data],
-        )?;
-        Ok(())
+        write_flags(&self.conn, m)
+    }
+
+    /// Changes the flags or folder of messages, each as it is now, in one transaction:
+    /// all of them or none. Those that are gone, or stay the same, are left alone.
+    /// Returns how many changed.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn change_messages(&mut self, ids: &[Id], change: impl Fn(&mut Message)) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        let mut n = 0;
+        for id in ids {
+            let Some(old) = read_message(&tx, id)? else { continue };
+            let mut new = old.clone();
+            change(&mut new);
+            if new != old {
+                write_change(&tx, &old, &new)?;
+                n += 1;
+            }
+        }
+        tx.commit()?;
+        Ok(n)
     }
 
     /// One message.
@@ -172,9 +261,7 @@ impl Store {
     /// # Errors
     /// When SQLite fails or the record cannot be read.
     pub fn message(&self, id: &Id) -> Result<Option<Message>> {
-        let data: Option<String> =
-            self.conn.query_row("SELECT data FROM messages WHERE id=?1", [id.as_str()], |r| r.get(0)).optional()?;
-        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+        read_message(&self.conn, id)
     }
 
     /// A message's cleaned HTML and text.
@@ -264,6 +351,9 @@ impl Store {
         if q.files {
             w.push("m.has_files=1".into());
         }
+        if q.plan {
+            w.push("json_extract(m.data,'$.suggestion') IS NOT NULL".into());
+        }
         // One email per Message-ID in a mailbox and folder: the copies of an email delivered more than once.
         w.push(ONE_COPY.to_owned());
         (w.join(" AND "), p)
@@ -274,6 +364,20 @@ impl Store {
     /// # Errors
     /// When SQLite fails or a record cannot be read.
     pub fn messages(&self, q: &MailQuery) -> Result<Vec<Message>> {
+        self.list(q, STORED, stored)?.into_iter().map(message_of).collect()
+    }
+
+    /// The IDs of a list's messages, in its order: the same emails as
+    /// [`Store::messages`], without reading them.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn message_ids(&self, q: &MailQuery) -> Result<Vec<Id>> {
+        Ok(self.list(q, "m.id", |r| r.get::<_, String>(0))?.into_iter().map(Id::from_string).collect())
+    }
+
+    /// Some columns of a list's messages: every caller gets the same emails.
+    fn list<T>(&self, q: &MailQuery, columns: &str, read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>) -> Result<Vec<T>> {
         let (mut clause, mut p) = Self::where_clause(q, now_ms());
         let terms: Vec<String> = q
             .query
@@ -290,13 +394,13 @@ impl Store {
             "messages_fts f JOIN messages m ON m.rowid=f.rowid".to_owned()
         };
         let sql = format!(
-            "SELECT m.data FROM {from} WHERE {clause} ORDER BY m.pinned DESC, m.date DESC LIMIT {} OFFSET {}",
+            "SELECT {columns} FROM {from} WHERE {clause} ORDER BY m.pinned DESC, m.date DESC LIMIT {} OFFSET {}",
             q.limit.max(1),
             q.offset
         );
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(params_from_iter(p.iter()), |r| r.get::<_, String>(0))?;
-        read_all(rows)
+        let rows = stmt.query_map(params_from_iter(p.iter()), read)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Unread counts by list: `inbox`, `stack:<name>`, and every folder.
@@ -367,9 +471,9 @@ impl Store {
     /// # Errors
     /// When SQLite fails or a record cannot be read.
     pub fn thread(&self, thread: &str) -> Result<Vec<Message>> {
-        let mut stmt = self.conn.prepare_cached("SELECT data FROM messages m WHERE thread=?1 AND NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.thread=m.thread AND d.id<m.id) ORDER BY date")?;
-        let rows = stmt.query_map([thread], |r| r.get::<_, String>(0))?;
-        read_all(rows)
+        let mut stmt = self.conn.prepare_cached("SELECT m.data, m.unread, m.starred FROM messages m WHERE thread=?1 AND NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.thread=m.thread AND d.id<m.id) ORDER BY date")?;
+        let rows = stmt.query_map([thread], stored)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter().map(message_of).collect()
     }
 
     /// Removes the bodies and raw form of mail older than `before` (Unix ms),
@@ -635,6 +739,8 @@ mod tests {
             "SELECT data FROM messages m WHERE thread='t' AND NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.thread=m.thread AND d.id<m.id)",
         );
         assert!(thread.contains("messages_by_mid"), "conversation copy check by index: {thread}");
+        let copies = plan(&s, &COPIES.replace("?1", "'x'"));
+        assert!(copies.contains("messages_by_mid (account=? AND message_id=?)"), "an email's copies by index: {copies}");
     }
 
     #[test]
@@ -658,6 +764,106 @@ mod tests {
                 assert!(list.contains(index) && !list.contains("TEMP B-TREE"), "{folder}, {mailboxes} mailboxes: {list}");
             }
         }
+    }
+
+    /// What Mark all as read takes in: the unread email of the list, and the copies of those.
+    #[test]
+    fn unread_newsletters_are_only_newsletters() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut put = |id: &str, stack: Stack, mid: &str, folder: &str, account: &str| {
+            let mut m = msg(id, folder, "Weekly", 5);
+            (m.stack, m.message_id, m.account) = (stack, mid.into(), Id::from_string(account));
+            s.put_message(&m, "", "", None).unwrap();
+        };
+        put("n1", Stack::Newsletters, "n1@x", "inbox", "A");
+        put("n2", Stack::Newsletters, "", "inbox", "B");
+        put("p1", Stack::People, "p1@x", "inbox", "A");
+        put("p2", Stack::People, "", "inbox", "B");
+        put("u1", Stack::Updates, "u1@x", "inbox", "A");
+        // Not in the list: the same stack in another folder, and the same email in another mailbox.
+        put("n3", Stack::Newsletters, "n3@x", "archive", "A");
+        put("n4", Stack::People, "n1@x", "inbox", "B");
+        let q = MailQuery {
+            folder: "stack:newsletters".into(),
+            accounts: vec!["A".into(), "B".into()],
+            unread: true,
+            limit: 1000,
+            ..MailQuery::default()
+        };
+        let mut ids: Vec<Id> = s.messages(&q).unwrap().into_iter().map(|m| m.id).collect();
+        ids.sort();
+        assert_eq!(ids.iter().map(Id::as_str).collect::<Vec<_>>(), ["n1", "n2"], "only the inbox's newsletters");
+        let mut all = s.with_copies(&ids).unwrap();
+        all.sort();
+        assert_eq!(all, ids, "no email of another list or mailbox comes along");
+    }
+
+    /// A record read before a slow request and written back after it must not undo what
+    /// happened meanwhile.
+    #[test]
+    fn a_late_write_keeps_changes_made_meanwhile() {
+        let mut s = Store::open_in_memory().unwrap();
+        let read_early = s.put_message(&msg("1", "inbox", "Harbor", 5), "", "", None).unwrap();
+        let mut meanwhile = read_early.clone();
+        (meanwhile.starred, meanwhile.folder) = (true, "archive".into());
+        s.update_message(&meanwhile).unwrap();
+        let ids = [read_early.id, Id::from_string("gone")];
+        assert_eq!(s.change_messages(&ids, |m| m.unread = false).unwrap(), 1, "one changed, the one that is gone left alone");
+        let now = s.message(&ids[0]).unwrap().unwrap();
+        assert_eq!(
+            (now.unread, now.starred, now.folder.as_str()),
+            (false, true, "archive"),
+            "read, and still starred and archived"
+        );
+        assert_eq!(s.change_messages(&ids, |m| m.unread = false).unwrap(), 0, "already read: nothing written");
+        assert!(!s.mail_counts(&[]).unwrap().contains_key("archive"), "the indexed column changed too");
+    }
+
+    /// Marking an email writes its marks, not its attachments again; and every reader
+    /// sees the marks, also after a later change that writes the whole record.
+    #[test]
+    fn marking_writes_little_and_every_reader_sees_it() {
+        let dir = std::env::temp_dir().join(format!("timestack-test-{}", Id::generate().unwrap()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = Store::open(&dir.join("t.db")).unwrap();
+        s.put_message(&msg("big", "inbox", "Scans", 5), "", "", Some(&vec![7u8; 4 * 1024 * 1024])).unwrap();
+        s.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).unwrap();
+        let id = Id::from_string("big");
+        s.change_messages(std::slice::from_ref(&id), |m| (m.unread, m.starred) = (false, true)).unwrap();
+        let written = std::fs::metadata(dir.join("t.db-wal")).map_or(0, |m| m.len());
+        assert!(written < 200_000, "{written} bytes written to mark an email of 4 MB");
+        assert_eq!(s.message_raw(&id).unwrap().map(|r| r.len()), Some(4 * 1024 * 1024), "its raw form whole");
+        let marks = |m: &Message| (m.unread, m.starred);
+        let q = MailQuery { folder: "inbox".into(), limit: 50, ..MailQuery::default() };
+        assert_eq!(s.message(&id).unwrap().as_ref().map(marks), Some((false, true)), "one email");
+        assert_eq!(s.messages(&q).unwrap().iter().map(marks).collect::<Vec<_>>(), [(false, true)], "a list");
+        assert_eq!(s.thread("t-big").unwrap().iter().map(marks).collect::<Vec<_>>(), [(false, true)], "a conversation");
+        s.change_messages(std::slice::from_ref(&id), |m| m.pinned = true).unwrap();
+        let now = s.message(&id).unwrap().unwrap();
+        assert_eq!((now.pinned, now.unread, now.starred), (true, false, true), "marks kept by a later change");
+        drop(s);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn has_a_date_is_a_filter_of_its_own() {
+        let mut s = Store::open_in_memory().unwrap();
+        let mut dated = msg("dated", "inbox", "Dinner on Friday", 5);
+        dated.suggestion = Some(timestack_core::mail::Suggestion {
+            kind: "due".into(),
+            title: "Dinner".into(),
+            date: "2026-12-04".into(),
+            start: None,
+            end: None,
+            location: String::new(),
+            uid: String::new(),
+            organizer: String::new(),
+        });
+        s.put_message(&dated, "", "", None).unwrap();
+        s.put_message(&msg("plain", "inbox", "Hello", 6), "", "", None).unwrap();
+        let q = MailQuery { folder: "inbox".into(), plan: true, limit: 50, ..MailQuery::default() };
+        let listed = s.messages(&q).unwrap();
+        assert_eq!(listed.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["dated"], "only the one with a date");
     }
 
     #[test]
