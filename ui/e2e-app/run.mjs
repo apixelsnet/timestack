@@ -12,8 +12,10 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { connect as tcp, createServer as tcpServer } from 'node:net';
 import { droppingServer } from './dropping-imap.mjs';
+import { foldersServer } from './folders-imap.mjs';
 
 const dropping = await droppingServer(45);
+const folders = await foldersServer(45);
 
 // An IMAP server that signs in and lists INBOX, then never answers SELECT: a
 // server that stopped answering mid-sync (docs/features/14, a stalled IMAP server).
@@ -58,6 +60,8 @@ const port = 9333;
 const link = process.env.TIMESTACK_E2E_ICS ?? 'https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics';
 // A mock of Google's and Microsoft's sign-in and calendar APIs.
 const seen = [];
+/** Whether Gmail and Outlook send gm2 and om2; until then they are too busy for them. */
+let sendsLate = false;
 const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const mock = createServer((req, res) => {
@@ -86,13 +90,19 @@ const mock = createServer((req, res) => {
     const mime = (from, subject) => `From: ${from}\r\nTo: e2e@example.com\r\nSubject: ${subject}\r\nDate: ${new Date().toUTCString()}\r\nMessage-ID: <${subject.replace(/\W/g, '')}@e2e>\r\n\r\nHello from the mock.\r\n`;
     if (u.pathname === '/gmail/profile') return json({ emailAddress: 'e2e@example.com', historyId: '500' });
     if (u.pathname === '/gmail/history') return json({ history: [], historyId: '501' });
-    if (u.pathname === '/gmail/messages' && req.method === 'GET') return json({ messages: [{ id: 'gm1', threadId: 'gt1' }] });
+    if (u.pathname === '/gmail/messages' && req.method === 'GET') return json({ messages: [{ id: 'gm1', threadId: 'gt1' }, { id: 'gm2', threadId: 'gt2' }] });
+    if (u.pathname === '/gmail/messages/gm2' && req.method === 'GET') return sendsLate ? json({ id: 'gm2', threadId: 'gt2', labelIds: ['INBOX', 'UNREAD'], raw: Buffer.from(mime('Gmail Sender <gs@example.com>', 'Gmail late message')).toString('base64url') }) : json({}, 503);
     if (u.pathname === '/gmail/messages/gm1' && req.method === 'GET') return json({ id: 'gm1', threadId: 'gt1', labelIds: ['INBOX', 'UNREAD'], raw: Buffer.from(mime('Gmail Sender <gs@example.com>', 'Gmail e2e message')).toString('base64url') });
     if (u.pathname.startsWith('/gmail/')) return json({});
     if (u.pathname === '/graph/$batch' && req.method === 'POST') return json({ responses: JSON.parse(body || '{}').requests.map((r) => ({ id: r.id, status: 200 })) });
-    if (u.pathname === '/graph/me/mailFolders/inbox/messages/delta') return json({ value: [{ id: 'om1', isRead: false }], '@odata.deltaLink': `${base}graph/mdelta2` });
+    if (u.pathname === '/graph/me/mailFolders/inbox/messages/delta') return json({ value: [{ id: 'om1', isRead: false }, { id: 'om2', isRead: false }], '@odata.deltaLink': `${base}graph/mdelta2` });
     if (u.pathname.includes('/mailFolders/') || u.pathname === '/graph/mdelta2') return json({ value: [], '@odata.deltaLink': `${base}graph/mdelta2` });
     if (u.pathname === '/graph/me/messages/om1/$value') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(mime('Outlook Sender <os@example.com>', 'Outlook e2e message')); }
+    if (u.pathname === '/graph/me/messages/om2/$value') { res.writeHead(sendsLate ? 200 : 503, { 'Content-Type': 'text/plain' }); return res.end(sendsLate ? mime('Outlook Sender <os@example.com>', 'Outlook late message') : ''); }
+    if (u.pathname === '/graph/me/messages/om2') return json({ id: 'om2', isRead: false });
+    // Outlook gives an email another ID in each folder, and no longer knows the old one.
+    if (u.pathname === '/graph/me/messages/om1/move') return json({ id: 'om1-archived' });
+    if (u.pathname === '/graph/me/messages/om1-archived/move') return json({ id: 'om1-back' });
     if (u.pathname.startsWith('/graph/me/messages/')) return json({});
     if (u.pathname === '/graph/me') return json({ mail: 'e2e@contoso.com' });
     if (u.pathname === '/graph/me/calendars') return json({ value: [{ id: 'C1', name: 'Outlook e2e', canEdit: true }] });
@@ -265,6 +275,23 @@ try {
   await page.locator('.mread-bar').getByRole('button', { name: 'Archive' }).click();
   await page.waitForTimeout(800);
   check('Outlook archive goes to Outlook', seen.some((l) => l.startsWith('POST /graph/me/messages/om1/move') && l.includes('archive')));
+  {
+    await page.locator('.toast:not([inert])', { hasText: 'Archived.' }).getByRole('button', { name: 'Undo' }).click({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    const moves = seen.filter((l) => l.startsWith('POST /graph/me/messages/om1') && l.includes('/move'));
+    const m = await keptAs('Outlook e2e message');
+    check('Undo of Archive in Outlook uses the new ID of the email', moves.length === 2 && moves[1].startsWith('POST /graph/me/messages/om1-archived/move') && moves[1].includes('"inbox"') && m?.folder === 'inbox', moves.join(' | '));
+    // Emails Gmail and Outlook were too busy to send (14) come with the next sync.
+    const late = async () => [await keptAs('Gmail late message'), await keptAs('Outlook late message')];
+    const before = await late();
+    sendsLate = true;
+    const idle = async () => { for (let i = 0; i < 60 && (await call(page, 'accounts')).some((a) => a.syncing); i++) await page.waitForTimeout(500); };
+    await idle();
+    await call(page, 'sync_now');
+    await idle();
+    const after = await late();
+    check('emails Gmail and Outlook did not send come with the next sync', before.every((x) => !x) && after.every((x) => x?.unread === true), `${before.filter(Boolean).length} before, ${after.filter(Boolean).length} of 2 after`);
+  }
   await page.locator('.rail .nav', { hasText: 'Settings' }).click();
   await page.locator('.snav button', { hasText: 'Accounts' }).click();
   await page.getByLabel('Copy space').selectOption({ label: 'Life' });
@@ -456,7 +483,7 @@ try {
   // accounts sync at the same time.
   {
     const { seen } = dropping;
-    const add = (name) => call(page, 'add_imap', { mailbox: { name, address: `${name.toLowerCase()}@e2e.example`, password: 'any', imap: `imap+plain://127.0.0.1:${dropping.port}`, smtp: 'smtp+plain://127.0.0.1:3025', space: null } });
+    const add = (name, at = dropping.port) => call(page, 'add_imap', { mailbox: { name, address: `${name.toLowerCase()}@e2e.example`, password: 'any', imap: `imap+plain://127.0.0.1:${at}`, smtp: 'smtp+plain://127.0.0.1:3025', space: null } });
     const state = async (id) => (await call(page, 'accounts')).find((a) => a.id === id);
     const kept = async (id) => (await call(page, 'mail_list', { folder: 'inbox', accounts: [id], unread: false, starred: false, files: false, query: '', offset: 0, limit: 100 })).length;
     // A sync the app started itself may be running: wait for it, then sync again.
@@ -528,6 +555,57 @@ try {
     await sync(two.id);
     check('accounts sync at the same time', seen.together >= 2, `${seen.together} together`);
     for (const a of [one, two]) await call(page, 'remove_account', { id: a.id });
+
+    // Emails a server does not send (14): the others come, and these are asked for again.
+    const server = folders.state;
+    server.refuse.add(7);
+    server.bare.add(30);
+    const three = await add('Folders', folders.port);
+    for (let i = 0; i < 60 && !(await state(three.id)).synced; i++) await page.waitForTimeout(500);
+    const inFolder = (folder) => call(page, 'mail_list', { folder, accounts: [three.id], unread: false, starred: false, files: false, query: '', offset: 0, limit: 100 });
+    const find = async (n, folder) => (await inFolder(folder)).filter((m) => m.subject === `Folder message ${n}`);
+    const firstRead = (await inFolder('inbox')).map((m) => m.subject);
+    check('one email a server does not send does not hold back the others', firstRead.length === 43 && !firstRead.includes('Folder message 7') && !firstRead.includes('Folder message 30'), `${firstRead.length} of 43`);
+    for (let i = 0; i < 60 && (await state(three.id)).syncing; i++) await page.waitForTimeout(500);
+    server.refuse.clear();
+    server.bare.clear();
+    server.fetched.length = 0;
+    const caughtUp = await sync(three.id);
+    check('the next sync reads what the server did not send, and nothing else again', !caughtUp.error && (await kept(three.id)) === 45 && server.fetched.join(' ') === '7,30', `${await kept(three.id)} of 45; asked for ${server.fetched.join(' ')}`);
+
+    // Undo of a move (16): on the server too, whether or not it says the new UID.
+    await page.locator('.spaces .spc', { hasText: 'All' }).click();
+    await page.locator('.rail .nav', { hasText: 'Mail' }).click();
+    for (const [n, says] of [[45, true], [44, false]]) {
+      server.says = says;
+      await page.locator('.fold', { hasText: 'All inboxes' }).click();
+      await page.locator('.msg', { hasText: `Folder message ${n}` }).click();
+      await page.locator('.mread-bar').getByRole('button', { name: 'Archive' }).click();
+      const undo = page.locator('.toast:not([inert])', { hasText: 'Archived.' }).last().getByRole('button', { name: 'Undo' });
+      await undo.waitFor({ timeout: 5000 }).catch(() => {});
+      const archived = server.where(n);
+      await undo.click({ timeout: 3000 }).catch(() => {});
+      for (let i = 0; i < 20 && server.where(n) !== 'INBOX'; i++) await page.waitForTimeout(250);
+      const there = server.where(n);
+      await sync(three.id);
+      const now = [(await find(n, 'inbox')).length, (await find(n, 'archive')).length];
+      check(`Undo of Archive moves the email back on the server${says ? '' : ' that does not say its new UID'}`, archived === 'Archive' && there === 'INBOX' && now.join() === '1,0', `${archived}, then ${there}; here ${now[0]} in the inbox, ${now[1]} in Archive`);
+    }
+    server.says = true;
+    const [pinned] = await find(43, 'inbox');
+    await call(page, 'mail_action', { ids: [pinned.id], action: 'pin' });
+    const toArchive = await call(page, 'mail_action', { ids: [pinned.id], action: 'archive' });
+    await sync(three.id);
+    const archivedHere = await find(43, 'archive');
+    const toTrash = await call(page, 'mail_action', { ids: toArchive.map((m) => m.id), action: 'trash' });
+    const inTrash = server.where(43);
+    await call(page, 'mail_move_back', { moved: toTrash });
+    const fromTrash = server.where(43);
+    const stale = await call(page, 'mail_move_back', { moved: toTrash }).then(() => 'moved', (e) => String(e?.message ?? e));
+    check('an email keeps its pin and one record through a move and a sync', archivedHere.length === 1 && archivedHere[0].pinned && archivedHere[0].id === toArchive[0]?.id, `${archivedHere.length} in Archive, pinned ${archivedHere[0]?.pinned}`);
+    check('Undo of Delete in Archive moves it back to Archive', toTrash[0]?.from === 'archive' && inTrash === 'Trash' && fromTrash === 'Archive', `${inTrash}, then ${fromTrash}`);
+    check('Undo says when the email is no longer there', stale.includes('could not be moved back'), stale);
+    await call(page, 'remove_account', { id: three.id });
   }
 
   if (mailHost) {
@@ -699,6 +777,7 @@ try {
   await browser?.close().catch(() => {});
   stalled.close();
   dropping.server.close();
+  folders.server.close();
   app.kill();
   try { execFileSync('taskkill', ['/F', '/IM', 'timestack.exe'], { stdio: 'ignore' }); } catch { /* already gone */ }
 }

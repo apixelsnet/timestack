@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 
-use crate::{MailError, Result, USER_AGENT, b64, json, ok};
+use crate::{MailError, Result, USER_AGENT, b64, done, json, ok};
 
 /// The API's base address; tests point it at a mock server.
 pub const BASE: &str = "https://graph.microsoft.com/v1.0/";
@@ -180,17 +180,21 @@ impl Client {
         }
     }
 
+    /// A message's read state and flag.
+    ///
+    /// # Errors
+    /// When the token is refused or the message is gone.
+    pub async fn state(&self, id: &str) -> Result<MsMail> {
+        json(self.req(reqwest::Method::GET, &format!("me/messages/{id}?$select=id,isRead,flag")).send().await?).await
+    }
+
     /// A message as MIME.
     ///
     /// # Errors
     /// When the token is refused or the message is gone.
     pub async fn mime(&self, id: &str) -> Result<Vec<u8>> {
         let resp = self.req(reqwest::Method::GET, &format!("me/messages/{id}/$value")).send().await?;
-        match resp.status().as_u16() {
-            401 | 403 => Err(MailError::Token),
-            s if !(200..300).contains(&s) => Err(MailError::Api(format!("the server answered {s}"))),
-            _ => crate::read_bytes(resp, crate::MAX_MIME_BYTES).await,
-        }
+        crate::read_bytes(done(resp)?, crate::MAX_MIME_BYTES).await
     }
 
     /// Changes a message (read, flag).
@@ -254,17 +258,21 @@ impl Client {
         json(self.req(reqwest::Method::POST, "$batch").json(&serde_json::json!({ "requests": requests })).send().await?).await
     }
 
-    /// Moves a message to a well-known folder; it gets a new ID there.
+    /// Moves a message to a well-known folder. Returns the new ID it gets
+    /// there; `None` when the message was moved but the answer has no ID.
     ///
     /// # Errors
-    /// When the token is refused.
-    pub async fn move_to(&self, id: &str, folder: &str) -> Result<()> {
-        ok(self
-            .req(reqwest::Method::POST, &format!("me/messages/{id}/move"))
-            .json(&serde_json::json!({ "destinationId": folder }))
-            .send()
-            .await?)
-        .await
+    /// When the token is refused or the message is gone.
+    pub async fn move_to(&self, id: &str, folder: &str) -> Result<Option<String>> {
+        let moved = done(
+            self.req(reqwest::Method::POST, &format!("me/messages/{id}/move"))
+                .json(&serde_json::json!({ "destinationId": folder }))
+                .send()
+                .await?,
+        )?;
+        // It is moved from here on, whether or not the answer can be read.
+        let new = json::<MsMail>(moved).await.map(|m| m.id).unwrap_or_default();
+        Ok(Some(new).filter(|id| !id.is_empty()))
     }
 
     /// Sends a MIME message; Outlook keeps the sent copy.
@@ -331,12 +339,15 @@ mod tests {
                 } else if line.contains("/page2") {
                     r#"{"value":[{"id":"o2","@removed":{"reason":"changed"}}],"@odata.deltaLink":"https://graph/delta?t=1"}"#
                         .to_owned()
+                } else if line.contains("/o1/move ") || line.contains("/o1?$select=") {
+                    r#"{"id":"o1-moved","isRead":false}"#.to_owned()
                 } else if line.contains("$value") {
                     "From: b@x.com\r\nSubject: Outlook\r\n\r\nHi".to_owned()
                 } else {
                     String::new()
                 };
-                let resp = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let status = if line.contains("/gone/") { "404 Not Found" } else { "200 OK" };
+                let resp = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 s.write_all(resp.as_bytes()).unwrap();
             }
         });
@@ -348,7 +359,11 @@ mod tests {
         assert_eq!(d.link, "https://graph/delta?t=1", "next link");
         assert!(String::from_utf8(c.mime("o1").await.unwrap()).unwrap().contains("Subject: Outlook"), "mime");
         c.patch("o1", &serde_json::json!({"isRead": true})).await.unwrap();
-        c.move_to("o1", "archive").await.unwrap();
+        assert_eq!(c.move_to("o1", "archive").await.unwrap().as_deref(), Some("o1-moved"), "its new ID");
+        assert_eq!(c.move_to("o3", "archive").await.unwrap(), None, "moved, without its new ID");
+        assert!(matches!(c.move_to("gone", "archive").await, Err(MailError::Gone)), "no longer there");
+        assert!(matches!(c.mime("gone").await, Err(MailError::Gone)), "nor to read");
+        assert!(!c.state("o1").await.unwrap().is_read, "its read state");
         c.send_mime(b"raw").await.unwrap();
         let log = seen.lock().unwrap().join("\n");
         assert!(log.contains(r#"{"destinationId":"archive"}"#), "move body");

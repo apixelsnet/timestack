@@ -70,6 +70,8 @@ export interface MailQuery extends MailFilter { unread: boolean; offset: number;
 export interface MailFilter { folder: string; accounts: string[]; starred: boolean; files: boolean; plan: boolean; query: string }
 /** What marking emails read or unread did: how many of those asked for, every one changed (for Undo), and what failed. */
 export interface Marked { emails: number; changed: string[]; failed: number; error: string | null }
+/** An email that was moved: its ID before and now, and the folder it was in, for Undo. */
+export interface Moved { was: string; id: string; from: string }
 export interface MailBody { html: string; text: string; thread: Message[]; secure?: Opened | null }
 /** A signature's result. */
 export type SigState = { state: 'none' } | { state: 'verified'; fingerprint: string } | { state: 'unknown' } | { state: 'bad' };

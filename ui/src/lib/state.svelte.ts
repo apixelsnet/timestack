@@ -754,12 +754,14 @@ export async function mailDo(ids: string[], action: string, message?: string) {
   }
   const plainInbox = moving && app.mail.folder === 'inbox' && !app.mail.chips.length && !app.mail.q && app.mail.list.length > 0;
   try {
-    await backend.mailAction(ids, action);
+    const moved = await backend.mailAction(ids, action);
     await loadMail();
-    const undo = { archive: 'inbox', trash: 'inbox', spam: 'inbox', star: 'unstar', pin: 'unpin', mute: 'unmute' }[action];
+    const opposite = { star: 'unstar', pin: 'unpin', mute: 'unmute' }[action];
+    // Emails go back to the folders they were in, under the IDs they have now. A removed draft does not.
+    const undo = moved.length ? () => backend.mailMoveBack(moved) : opposite ? () => backend.mailAction(ids, opposite) : null;
     const cleared = plainInbox && app.mail.list.length === 0 && celebrating();
     if (plainInbox && app.mail.list.length === 0) cheer();
-    if (message) toast(cleared ? `${message} Inbox empty.` : message, undo ? { action: 'Undo', fn: () => { void backend.mailAction(ids, undo).then(loadMail); } } : {});
+    if (message) toast(cleared ? `${message} Inbox empty.` : message, undo ? { action: 'Undo', fn: () => { void undo().catch(fail).then(loadMail).catch(fail); } } : {});
   } catch (e) { fail(e); await loadMail(); }
 }
 

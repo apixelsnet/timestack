@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { MailFilter, Marked, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
+import type { MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -396,15 +396,32 @@ export function sampleBackend(): Backend {
     mailReadAll: async (filter) => markMail(filter.accounts.length ? listed(filter).filter((m) => m.unread).map((m) => m.id) : [], true, true),
     mailMark: async (ids, read, copies) => markMail(ids, read, copies),
     mailAction: async (ids, action) => {
+      const moved: Moved[] = [];
       if (action === 'trash') db.mail = db.mail.filter((x) => !(ids.includes(x.id) && x.draft));
       for (const m of db.mail.filter((x) => withCopies(ids).includes(x.id))) {
         if (action === 'read') m.unread = false; else if (action === 'unread') m.unread = true;
         else if (action === 'star') m.starred = true; else if (action === 'unstar') m.starred = false;
-        else if (['archive', 'trash', 'spam', 'inbox'].includes(action)) { m.folder = action; }
+        else if (['archive', 'trash', 'spam', 'inbox'].includes(action)) {
+          if (m.folder === action) continue;
+          // A moved email gets another ID, as it does on IMAP and Outlook.
+          const now = `${m.id.replace(/@.*$/, '')}@${id()}`;
+          moved.push({ was: m.id, id: now, from: m.folder });
+          m.id = now;
+          m.folder = action;
+        }
         else if (action === 'pin') m.pinned = true; else if (action === 'unpin') m.pinned = false;
         else if (action === 'mute') m.muted = true; else if (action === 'unmute') m.muted = false;
         else if (action === 'unsnooze') m.snoozed = null;
         else if (action.startsWith('snooze:')) m.snoozed = Number(action.slice(7));
+      }
+      save();
+      return moved;
+    },
+    mailMoveBack: async (moved) => {
+      for (const { id: mid, from } of moved) {
+        const m = db.mail.find((x) => x.id === mid);
+        if (!m) throw new Error('An email could not be moved back. Use Refresh in Mail, then move it from the folder it is in.');
+        m.folder = from;
       }
       save();
     },

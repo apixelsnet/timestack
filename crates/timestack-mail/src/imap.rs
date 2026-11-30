@@ -15,7 +15,9 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use async_imap::Session;
-use async_imap::types::{Fetch, Flag, NameAttribute};
+use async_imap::imap_proto::rfc4315::UidSetMember;
+use async_imap::imap_proto::{AttributeValue, MailboxDatum, Response, ResponseCode, Status};
+use async_imap::types::NameAttribute;
 use futures_util::TryStreamExt;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
@@ -29,6 +31,9 @@ const QUIET: Duration = Duration::from_secs(120);
 
 /// The most messages one flag change names.
 pub const BATCH: usize = 200;
+
+/// Said when an email is no longer in the folder TimeStack has it in.
+const NOT_THERE: &str = "This email is no longer where TimeStack last saw it. Use Refresh in Mail, then try again.";
 
 /// Said when the server stopped answering; see [`QUIET`].
 pub(crate) const STOPPED: &str = "the mail server stopped answering for 2 minutes";
@@ -243,6 +248,8 @@ pub struct Conn {
     lost: bool,
     /// Messages in the selected folder when it was selected.
     exists: u32,
+    /// The server says which UID a moved message got (UIDPLUS, RFC 4315).
+    says_uid: bool,
 }
 
 enum Sess {
@@ -295,7 +302,7 @@ async fn connect_quiet(server: &Server, user: &str, password: &str, quiet: Durat
     } else {
         Sess::Plain(login(Open(tcp), user, password).await?)
     };
-    Ok(Conn { session, stalled, lost: false, exists: 0 })
+    Ok(Conn { session, stalled, lost: false, exists: 0, says_uid: false })
 }
 
 fn role(path: &str, attrs: &[NameAttribute<'_>]) -> String {
@@ -362,14 +369,81 @@ fn new_mail_query(last: u32, since: &str, filling: bool) -> String {
     }
 }
 
-fn fetched(f: &Fetch, with_body: bool) -> Option<Fetched> {
-    let flags: Vec<Flag<'_>> = f.flags().collect();
-    Some(Fetched {
-        uid: f.uid?,
-        seen: flags.iter().any(|x| matches!(x, Flag::Seen)),
-        flagged: flags.iter().any(|x| matches!(x, Flag::Flagged)),
-        raw: if with_body { f.body().map(<[u8]>::to_vec) } else { None },
-    })
+/// Runs a command, hands each answer to `each`, and checks how the server
+/// ended it. async-imap's own fetch and search leave that out, so a refusal
+/// looked like an answer with nothing in it.
+async fn run<T, F>(s: &mut Session<T>, command: &str, mut each: F) -> Result<()>
+where
+    T: AsyncRead + AsyncWrite + Unpin + Debug + Send,
+    F: FnMut(&Response<'_>) + Send,
+{
+    let id = s.run_command(command).await?;
+    while let Some(data) = s.read_response().await? {
+        let answer = data.parsed();
+        each(answer);
+        if let Response::Done { tag, status, outcome } = answer
+            && *tag == id
+        {
+            return match status {
+                Status::Ok => Ok(()),
+                _ => Err(MailError::Imap(outcome.information.as_deref().unwrap_or("it refused the request").to_owned())),
+            };
+        }
+    }
+    Err(MailError::Io(ended()))
+}
+
+fn fetched(attrs: &[AttributeValue<'_>]) -> Option<Fetched> {
+    let mut uid = None;
+    let mut f = Fetched { uid: 0, seen: false, flagged: false, raw: None };
+    for a in attrs {
+        match a {
+            AttributeValue::Uid(u) => uid = Some(*u),
+            AttributeValue::Flags(flags) => {
+                f.seen = flags.iter().any(|x| x.eq_ignore_ascii_case("\\Seen"));
+                f.flagged = flags.iter().any(|x| x.eq_ignore_ascii_case("\\Flagged"));
+            }
+            AttributeValue::BodySection { section: None, data: Some(raw), .. } | AttributeValue::Rfc822(Some(raw)) => {
+                f.raw = Some(raw.to_vec());
+            }
+            _ => {}
+        }
+    }
+    Some(Fetched { uid: uid?, ..f })
+}
+
+/// The UID one moved or copied message got, from the server's COPYUID.
+fn copied_to(answer: &Response<'_>) -> Option<u32> {
+    let (Response::Done { outcome, .. } | Response::Data { outcome, .. }) = answer else { return None };
+    match &outcome.code {
+        Some(ResponseCode::CopyUid(_, _, to)) => match to.as_slice() {
+            [UidSetMember::Uid(uid)] => Some(*uid),
+            [UidSetMember::UidRange(r)] if r.start() == r.end() => Some(*r.start()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A folder's name as a quoted string (RFC 3501 4.3). One with a line break
+/// is refused: the rest of it would be sent as another command.
+fn quoted(name: &str) -> Result<String> {
+    if name.contains(['\r', '\n', '\0']) {
+        return Err(MailError::Format("the folder's name has a line break".into()));
+    }
+    Ok(format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\"")))
+}
+
+/// The search for a Message-ID. The sender of an email chooses it, so one
+/// that could end the quoted string or the command is not searched for.
+fn message_id_query(message_id: &str) -> Option<String> {
+    let safe = |c: char| c.is_ascii_graphic() && !matches!(c, '"' | '\\');
+    (!message_id.is_empty() && message_id.len() <= 500 && message_id.chars().all(safe))
+        .then(|| format!("HEADER Message-ID \"{message_id}\" UNDELETED"))
+}
+
+fn uid_set(uids: &[u32]) -> String {
+    uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",")
 }
 
 impl Conn {
@@ -389,10 +463,14 @@ impl Conn {
     /// Selectable folders with their roles.
     ///
     /// # Errors
-    /// When the server refuses.
+    /// When the server refuses, or lists none: every account has an INBOX,
+    /// and async-imap answers a refusal with nothing.
     pub async fn folders(&mut self) -> Result<Vec<Folder>> {
         with_session!(self, s => {
             let names: Vec<_> = s.list(Some(""), Some("*")).await?.try_collect().await?;
+            if names.is_empty() {
+                return Err(MailError::Imap("it did not list the mailbox's folders".into()));
+            }
             Ok(names
                 .iter()
                 .filter(|n| !n.attributes().iter().any(|a| matches!(a, NameAttribute::NoSelect)))
@@ -411,6 +489,25 @@ impl Conn {
         Ok(folder.uid_validity.unwrap_or(0))
     }
 
+    /// UIDs in the selected folder that match a search, in order.
+    async fn search(&mut self, query: &str) -> Result<Vec<u32>> {
+        let command = format!("UID SEARCH {query}");
+        let mut uids = Vec::new();
+        let found = with_session!(self, s => run(s, &command, |answer| {
+            if let Response::MailboxData(MailboxDatum::Search(some)) = answer {
+                uids.extend(some);
+            }
+        }).await);
+        match found {
+            // Some servers refuse a search in a folder that has no messages.
+            Err(MailError::Imap(_)) if self.exists == 0 => return Ok(Vec::new()),
+            other => other?,
+        }
+        uids.sort_unstable();
+        uids.dedup();
+        Ok(uids)
+    }
+
     /// UIDs after `last`, in order. Only those since `since` (such as
     /// `01-Nov-2026`) when `last` is 0, and while the folder is still being
     /// read for the first time (`filling`).
@@ -418,41 +515,78 @@ impl Conn {
     /// # Errors
     /// When the server refuses.
     pub async fn new_uids(&mut self, last: u32, since: &str, filling: bool) -> Result<Vec<u32>> {
-        let query = new_mail_query(last, since, filling);
-        with_session!(self, s => {
-            let mut uids: Vec<u32> = s.uid_search(&query).await?.into_iter().filter(|u| *u > last).collect();
-            uids.sort_unstable();
-            Ok(uids)
-        })
+        let mut uids = self.search(&new_mail_query(last, since, filling)).await?;
+        uids.retain(|u| *u > last);
+        Ok(uids)
     }
 
-    /// Messages by UID, with their raw form when `body`.
+    /// UIDs of every message since a day. Those marked as deleted are left
+    /// out: some servers keep them in the folder until it is cleaned up.
     ///
     /// # Errors
     /// When the server refuses.
-    pub async fn fetch(&mut self, uids: &[u32], body: bool) -> Result<Vec<Fetched>> {
+    pub async fn uids_since(&mut self, since: &str) -> Result<Vec<u32>> {
+        self.search(&format!("SINCE {since} UNDELETED")).await
+    }
+
+    /// Which of these messages are still in the folder, and not marked as deleted.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn still_there(&mut self, uids: &[u32]) -> Result<Vec<u32>> {
+        let mut there = Vec::new();
+        for some in uids.chunks(BATCH) {
+            there.extend(self.search(&format!("UID {} UNDELETED", uid_set(some))).await?);
+        }
+        Ok(there)
+    }
+
+    /// The newest message with this Message-ID in another folder, which
+    /// becomes the selected one. `None` when there is none, or when the
+    /// Message-ID is not one to search for.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn find(&mut self, path: &str, message_id: &str) -> Result<Option<u32>> {
+        let Some(query) = message_id_query(message_id) else { return Ok(None) };
+        self.select(path).await?;
+        Ok(self.search(&query).await?.last().copied())
+    }
+
+    /// Messages by UID, with their flags and raw form. A server can leave
+    /// some out, or send them without their raw form.
+    ///
+    /// # Errors
+    /// When the server refuses, even if only for one of them.
+    pub async fn fetch(&mut self, uids: &[u32]) -> Result<Vec<Fetched>> {
         if uids.is_empty() {
             return Ok(Vec::new());
         }
-        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-        let query = if body { "(UID FLAGS BODY.PEEK[])" } else { "(UID FLAGS)" };
-        with_session!(self, s => {
-            let all: Vec<Fetch> = s.uid_fetch(&set, query).await?.try_collect().await?;
-            Ok(all.iter().filter_map(|f| fetched(f, body)).collect())
-        })
+        self.fetch_all(&format!("UID FETCH {} (UID FLAGS BODY.PEEK[])", uid_set(uids))).await
+    }
+
+    async fn fetch_all(&mut self, command: &str) -> Result<Vec<Fetched>> {
+        let mut all = Vec::new();
+        with_session!(self, s => run(s, command, |answer| {
+            if let Response::Fetch(_, attrs) = answer {
+                all.extend(fetched(attrs));
+            }
+        }).await)?;
+        Ok(all)
     }
 
     /// Flags of every message from `from` on, to notice changes and removals.
     ///
     /// # Errors
     /// When the server refuses, or lists nothing in a folder that has messages:
-    /// the range always takes in the last one (RFC 3501 6.4.8), and async-imap
-    /// answers a refusal with nothing, which would read as all of them removed.
+    /// the range always takes in the last one (RFC 3501 6.4.8), and nothing
+    /// would read as all of them removed.
     pub async fn flags_from(&mut self, from: u32) -> Result<Vec<Fetched>> {
-        let all: Vec<Fetched> = with_session!(self, s => {
-            let all: Vec<Fetch> = s.uid_fetch(format!("{}:*", from.max(1)), "(UID FLAGS)").await?.try_collect().await?;
-            Ok(all.iter().filter_map(|f| fetched(f, false)).collect())
-        })?;
+        let all = match self.fetch_all(&format!("UID FETCH {}:* (UID FLAGS)", from.max(1))).await {
+            // Some servers refuse this in a folder that has no messages.
+            Err(MailError::Imap(_)) if self.exists == 0 => Vec::new(),
+            other => other?,
+        };
         if all.is_empty() && self.exists > 0 {
             return Err(MailError::Imap("it did not list the folder's messages".into()));
         }
@@ -470,24 +604,48 @@ impl Conn {
         if uids.is_empty() {
             return Ok(());
         }
-        let set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let set = uid_set(uids);
         let command = format!("UID STORE {set} {}FLAGS.SILENT ({flag})", if add { "+" } else { "-" });
         with_session!(self, s => Ok(s.run_command_and_check_ok(&command).await?))
     }
 
-    /// Moves a message to another folder (MOVE, or COPY and delete).
+    /// Moves a message of the selected folder to another one (MOVE, or COPY
+    /// and delete). Returns its UID there, when the server says it.
     ///
     /// # Errors
-    /// When the server refuses.
-    pub async fn move_to(&mut self, uid: u32, to: &str) -> Result<()> {
-        with_session!(self, s => {
-            if s.uid_mv(uid.to_string(), to).await.is_err() {
-                s.uid_copy(uid.to_string(), to).await?;
-                s.run_command_and_check_ok(&format!("UID STORE {uid} +FLAGS.SILENT (\\Deleted)")).await?;
-                let _: Vec<_> = s.uid_expunge(uid.to_string()).await?.try_collect().await?;
+    /// When the server refuses, or the message is not in the folder: a
+    /// server answers OK to moving one that is not there (RFC 3501 6.4.8).
+    pub async fn move_to(&mut self, uid: u32, to: &str) -> Result<Option<u32>> {
+        let to = quoted(to)?;
+        let not_there = || MailError::Format(NOT_THERE.into());
+        // A server that says the new UID says none when nothing was moved, so it is not asked first.
+        if !self.says_uid && self.search(&format!("UID {uid}")).await?.is_empty() {
+            return Err(not_there());
+        }
+        let mut new = None;
+        match self.run_move(&format!("UID MOVE {uid} {to}"), &mut new).await {
+            Err(MailError::Imap(_)) => {
+                self.run_move(&format!("UID COPY {uid} {to}"), &mut new).await?;
+                if self.says_uid && new.is_none() {
+                    return Err(not_there());
+                }
+                self.set_flags(&[uid], true, "\\Deleted").await?;
+                // Without UIDPLUS the message stays, marked as deleted.
+                match self.run_move(&format!("UID EXPUNGE {uid}"), &mut None).await {
+                    Err(MailError::Imap(_)) => {}
+                    other => other?,
+                }
             }
-            Ok(())
-        })
+            other => other?,
+        }
+        if self.says_uid && new.is_none() { Err(not_there()) } else { Ok(new) }
+    }
+
+    /// Runs a command that moves one message, and keeps the UID it got.
+    async fn run_move(&mut self, command: &str, new: &mut Option<u32>) -> Result<()> {
+        with_session!(self, s => run(s, command, |answer| *new = copied_to(answer).or(*new)).await)?;
+        self.says_uid |= new.is_some();
+        Ok(())
     }
 
     /// Adds a raw message to a folder (a sent copy, a draft).
@@ -559,6 +717,98 @@ mod tests {
         assert_eq!(new_mail_query(40, "01-Nov-2026", false), "UID 41:*", "everything new after the first read");
     }
 
+    #[test]
+    fn names_and_message_ids_cannot_add_a_command() {
+        assert_eq!(quoted(r#"Old "mail" \ 2026"#).unwrap(), r#""Old \"mail\" \\ 2026""#, "quotes and backslashes");
+        assert!(quoted("a\r\nA1 DELETE INBOX").is_err(), "a line break is refused");
+        let query = message_id_query("a.b+c@example.com").unwrap();
+        assert_eq!(query, r#"HEADER Message-ID "a.b+c@example.com" UNDELETED"#, "an ordinary one");
+        let long = "a".repeat(501);
+        for bad in ["", "a\" UNSEEN", "a\\", "a b", "a\r\nA1 DELETE INBOX", "caf\u{e9}@x", long.as_str()] {
+            assert_eq!(message_id_query(bad), None, "{bad:?} is not searched for");
+        }
+    }
+
+    /// A session with a server on this PC that has 3 messages in each folder.
+    /// `answer` gives what it says to a command before its tagged answer, and
+    /// that answer without its tag.
+    async fn scripted(answer: impl Fn(&str) -> (String, &'static str) + Send + 'static) -> Conn {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut stream = BufReader::new(stream);
+            stream.write_all(b"* OK ready\r\n").await.unwrap();
+            let mut line = String::new();
+            while stream.read_line(&mut line).await.unwrap_or(0) > 0 {
+                let (tag, command) = line.trim_end().split_once(' ').unwrap();
+                let (first, last) = if command.starts_with("SELECT") {
+                    ("* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n".to_owned(), "OK done")
+                } else {
+                    answer(command)
+                };
+                stream.write_all(format!("{first}{tag} {last}\r\n").as_bytes()).await.unwrap();
+                line.clear();
+            }
+        });
+        // The server takes any password, so each session gets a random one.
+        let password = timestack_core::Id::generate().unwrap().to_string();
+        let mut conn = connect(&Server { host: "127.0.0.1".into(), port, tls: false }, "ana", &password).await.unwrap();
+        conn.select("INBOX").await.unwrap();
+        conn
+    }
+
+    #[tokio::test]
+    async fn emails_come_with_flags_and_a_partial_refusal_is_an_error() {
+        let mut conn = scripted(|command| {
+            let one = "* 1 FETCH (UID 1 FLAGS (\\Seen \\Flagged) BODY[] {2}\r\nHi)\r\n";
+            match command {
+                c if c.starts_with("UID FETCH 1,2 ") => (one.to_owned(), "NO some could not be read"),
+                c if c.starts_with("UID FETCH 1 ") => (one.to_owned(), "OK done"),
+                c if c.starts_with("UID FETCH 2 ") => ("* 2 FETCH (UID 2 FLAGS () BODY[] NIL)\r\n".to_owned(), "OK done"),
+                "UID SEARCH UID 1,2 UNDELETED" => ("* SEARCH 2\r\n".to_owned(), "OK done"),
+                _ => (String::new(), "OK done"),
+            }
+        })
+        .await;
+        let e = conn.fetch(&[1, 2]).await.unwrap_err().to_string();
+        assert!(e.contains("some could not be read"), "the server's reason: {e}");
+        assert!(!conn.lost(), "the connection goes on");
+        let one = Fetched { uid: 1, seen: true, flagged: true, raw: Some(b"Hi".to_vec()) };
+        assert_eq!(conn.fetch(&[1]).await.unwrap(), [one], "the email alone");
+        let bare = Fetched { uid: 2, seen: false, flagged: false, raw: None };
+        assert_eq!(conn.fetch(&[2]).await.unwrap(), [bare], "an email sent without its raw form");
+        assert_eq!(conn.still_there(&[1, 2]).await.unwrap(), [2], "those not deleted");
+    }
+
+    #[tokio::test]
+    async fn a_move_says_where_the_email_went_or_that_it_was_not_there() {
+        // Says the new UID in an answer of its own (RFC 6851), as most servers do.
+        let mut conn = scripted(|command| match command {
+            "UID SEARCH UID 5" => ("* SEARCH 5\r\n".to_owned(), "OK done"),
+            r#"UID MOVE 5 "Archive""# => ("* OK [COPYUID 7 5 90] moved\r\n* 1 EXPUNGE\r\n".to_owned(), "OK done"),
+            _ => (String::new(), "OK done"),
+        })
+        .await;
+        assert!(conn.move_to(6, "Archive").await.is_err(), "not in the folder, before the server has said a UID");
+        assert_eq!(conn.move_to(5, "Archive").await.unwrap(), Some(90), "its UID in the other folder");
+        assert!(conn.move_to(6, "Archive").await.is_err(), "not in the folder, after it");
+
+        // Knows neither MOVE nor UIDPLUS: the email is found by its Message-ID.
+        let mut conn = scripted(|command| match command {
+            "UID SEARCH UID 5" => ("* SEARCH 5\r\n".to_owned(), "OK done"),
+            c if c.starts_with("UID MOVE") || c.starts_with("UID EXPUNGE") => (String::new(), "BAD unknown command"),
+            r#"UID SEARCH HEADER Message-ID "a@x" UNDELETED"# => ("* SEARCH 12 90\r\n".to_owned(), "OK done"),
+            _ => (String::new(), "OK done"),
+        })
+        .await;
+        assert_eq!(conn.move_to(5, "Archive").await.unwrap(), None, "moved, without saying where");
+        assert!(conn.move_to(6, "Archive").await.is_err(), "not in the folder");
+        assert_eq!(conn.find("Archive", "a@x").await.unwrap(), Some(90), "the newest with its Message-ID");
+        assert_eq!(conn.find("Archive", "a\" x").await.unwrap(), None, "not searched for");
+    }
+
     /// A server on this PC for one session: signs in, has 3 messages in each
     /// folder but refuses to list or change them, refuses the folder `Locked`,
     /// and ends the session on `Gone`, saying `last_words` first.
@@ -580,7 +830,7 @@ mod tests {
                 if line.contains("SELECT") {
                     stream.write_all(b"* 3 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n").await.unwrap();
                 }
-                let refused = ["Locked", "FETCH", "STORE"].iter().any(|c| line.contains(c));
+                let refused = ["Locked", "LIST", "FETCH", "SEARCH", "STORE"].iter().any(|c| line.contains(c));
                 let said = if refused { "NO not this one" } else { "OK done" };
                 stream.write_all(format!("{tag} {said}\r\n").as_bytes()).await.unwrap();
                 line.clear();
@@ -597,7 +847,10 @@ mod tests {
             let password = timestack_core::Id::generate().unwrap().to_string();
             let mut conn = connect(&server, "ana", &password).await.unwrap();
             assert_eq!(conn.select("INBOX").await.unwrap(), 7, "selected");
+            assert!(conn.folders().await.is_err(), "a refused list is not a mailbox without folders");
             assert!(conn.flags_from(1).await.is_err(), "refused flags are not an empty folder");
+            assert!(conn.fetch(&[1, 2]).await.is_err(), "refused emails are not emails that are gone");
+            assert!(conn.new_uids(1, "01-Nov-2026", false).await.is_err(), "a refused search is not one without new mail");
             assert!(conn.set_flags(&[1, 2], true, "\\Seen").await.is_err(), "a refused change is not a change made");
             assert!(conn.set_flags(&[], true, "\\Seen").await.is_ok(), "nothing to change, nothing sent");
             assert!(conn.select("Locked").await.is_err(), "the folder is refused");
