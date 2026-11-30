@@ -39,15 +39,20 @@ pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(3)).await;
         loop {
-            let due: Vec<Account> =
-                with_store(&app, |s| s.accounts()).unwrap_or_default().into_iter().filter(|a| a.sync_due(now_ms())).collect();
-            let any = !due.is_empty();
-            for account in due {
-                let _ = sync_account(&app, account).await;
-            }
-            if any {
-                let _ = crate::mirror::run(&app).await;
-                let _ = crate::mail::free_space(&app);
+            let due: Vec<Account> = with_store(&app, |s| s.accounts())
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|a| a.sync_due(now_ms()) && !is_syncing(a.id.as_str()))
+                .collect();
+            if !due.is_empty() {
+                // A round of its own: an account that takes minutes does not
+                // keep the others from their next sync.
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = sync_each(&app, due).await;
+                    let _ = crate::mirror::run(&app).await;
+                    let _ = crate::mail::free_space(&app);
+                });
             }
             crate::backup::run_if_due(&app);
             tokio::time::sleep(Duration::from_secs(60)).await;
@@ -57,16 +62,23 @@ pub fn start(app: AppHandle) {
 
 /// Syncs every account now.
 pub async fn sync_all(app: &AppHandle) -> Vec<String> {
-    let mut problems = Vec::new();
-    for account in with_store(app, |s| s.accounts()).unwrap_or_default() {
-        let name = account.name.clone();
-        if let Err(e) = sync_account(app, account).await {
-            problems.push(format!("{name}: {e}"));
-        }
-    }
+    let mut problems = sync_each(app, with_store(app, |s| s.accounts()).unwrap_or_default()).await;
     problems.extend(crate::mirror::run(app).await);
     problems
 }
+
+/// Syncs these accounts together, so a slow server does not hold up the
+/// others. Returns the problems in the accounts' order.
+async fn sync_each(app: &AppHandle, accounts: Vec<Account>) -> Vec<String> {
+    let syncs = accounts.into_iter().map(|account| async move {
+        let name = account.name.clone();
+        sync_account(app, account).await.err().map(|e| format!("{name}: {e}"))
+    });
+    futures_util::future::join_all(syncs).await.into_iter().flatten().collect()
+}
+
+/// Room for four syncs at the same time; more wait their turn.
+static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
 /// Accounts being synced now.
 static SYNCING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -96,13 +108,14 @@ impl Drop for InFlight {
 /// Syncs one account, records the result on it and tells the window.
 /// An account already syncing (a new account's first sync takes minutes,
 /// and the loop finds it due meanwhile) is skipped, not read twice.
-pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize, String> {
+pub async fn sync_account(app: &AppHandle, account: Account) -> Result<usize, String> {
     let Some(busy) = InFlight::take(account.id.as_str()) else { return Ok(0) };
     // A first sync can take minutes: the window shows it as syncing meanwhile,
     // not as waiting for one. Later syncs are short and say nothing at the start.
     if account.synced == 0 {
         let _ = app.emit("accounts-changed", ());
     }
+    let slot = SLOTS.acquire().await.map_err(|e| e.to_string())?;
     let result = match account.kind {
         AccountKind::Ics => sync_ics(app, &account).await,
         AccountKind::CalDav => sync_caldav(app, &account).await,
@@ -110,15 +123,19 @@ pub async fn sync_account(app: &AppHandle, mut account: Account) -> Result<usize
         AccountKind::Microsoft => crate::providers::sync_microsoft(app, &account).await,
         AccountKind::Imap => crate::mail::sync_imap(app, &account).await,
     };
+    drop(slot);
     let first = account.synced == 0;
     let error = result.as_ref().err().cloned();
     let status_changed = account.error != error;
-    account.synced = now_ms();
-    account.error = error;
     if let Err(e) = &result {
         tracing::warn!(account = %account.name, "sync failed: {e}");
     }
-    let saved = with_store(app, |s| s.set_account_status(&account));
+    // Only the status is written, on the account as it is now: what was
+    // changed on it during the sync (its space, its addresses) stays.
+    let saved = with_store(app, |s| match s.accounts()?.into_iter().find(|a| a.id == account.id) {
+        Some(now) => s.set_account_status(&Account { synced: now_ms(), error, ..now }),
+        None => Ok(()),
+    });
     // No longer syncing before the window rereads the account, or it would
     // keep showing "Syncing…" after the sync has ended.
     drop(busy);

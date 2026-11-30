@@ -12,7 +12,7 @@ mod mail;
 mod schema;
 
 pub use crypt::{DbKey, FileState};
-pub use mail::{MailQuery, Outgoing};
+pub use mail::{MailQuery, Outgoing, Place};
 pub use schema::Upgrade;
 
 use std::path::Path;

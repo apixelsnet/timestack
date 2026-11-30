@@ -64,3 +64,12 @@ Code: `normalize`, `calendar_file`, `not_shared` in `crates/timestack-calendar/s
 
 Verified: Rust tests `pages_for_viewing_become_calendar_files`, `a_refused_link_says_the_calendar_is_private`; the remote build.
 Not verified: the owner's calendar (a work Google calendar, likely not public: its secret iCal address, or adding the Google account, is needed).
+
+## Result (2026-11-30) — accounts sync at the same time
+Code: `start`, `sync_each`, `SLOTS` and `sync_account` in `crates/timestack/src/sync.rs`; `RUNNING` in `crates/timestack/src/mirror.rs`; `PENDING` in `crates/timestack/src/mail.rs`.
+- Accounts synced one after another, so a server that did not answer held up the others. Up to four now sync at the same time, in the scheduled syncs, after **Sync now** and for new mail; more wait their turn. A scheduled round no longer holds up the next one, and accounts still syncing are left out of it.
+- A sync writes only its time and problem, on the account as it is then. Before, it wrote back the account as it was when the sync began, so a change made meanwhile (its space, its addresses) was lost.
+- Copies in other calendars (docs/features/24, 25) run one at a time: two runs at once would each have written the same new copies. Actions from mail rules run with their own account's sync.
+
+Verified: fmt, clippy (Linux and Windows), all Rust tests and the docs on the build server.
+Not verified: the release build (`cargo deny` stops it on RUSTSEC-2026-0620, in `curve25519-dalek` through `pgp`, which main has too); syncs at the same time, on the release exe (the new check in `ui/e2e-app/run.mjs` has not been run) or with real accounts.

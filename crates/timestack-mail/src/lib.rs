@@ -107,6 +107,7 @@ impl From<async_imap::error::Error> for MailError {
         match e {
             // The network failed or the server stopped answering: not something the server said.
             async_imap::error::Error::Io(io) => Self::Io(io),
+            async_imap::error::Error::ConnectionLost => Self::Io(imap::ended()),
             other => Self::Imap(other.to_string()),
         }
     }

@@ -64,8 +64,12 @@ pub async fn create_calendar(app: &AppHandle, account: &Account, name: &str) -> 
     }
 }
 
+/// One run at a time: two at once would both write the same new copies.
+static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Brings every mirror up to date. Returns the problems.
 pub async fn run(app: &AppHandle) -> Vec<String> {
+    let _one = RUNNING.lock().await;
     let mut problems = Vec::new();
     for m in mirrors(app) {
         if let Err(e) = run_one(app, &m).await {
