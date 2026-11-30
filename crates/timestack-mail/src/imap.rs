@@ -586,7 +586,9 @@ mod tests {
     async fn a_dropped_connection_is_lost_and_a_refusal_is_not() {
         for last_words in ["", "* BYE System Error\r\n"] {
             let server = ending_server(last_words).await;
-            let mut conn = connect(&server, "ana", "pw").await.unwrap();
+            // The server takes any password, so each session gets a random one.
+            let password = timestack_core::Id::generate().unwrap().to_string();
+            let mut conn = connect(&server, "ana", &password).await.unwrap();
             assert_eq!(conn.select("INBOX").await.unwrap(), 7, "selected");
             assert!(conn.flags_from(1).await.is_err(), "refused flags are not an empty folder");
             assert!(conn.select("Locked").await.is_err(), "the folder is refused");

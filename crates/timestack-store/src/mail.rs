@@ -644,7 +644,8 @@ mod tests {
             plan(&s, "UPDATE messages SET raw=NULL, body_html='', body_text='' WHERE date<5 AND raw IS NOT NULL AND pinned=0");
         assert!(prune.contains("messages_prune (date<?)"), "only old mail with a body: {prune}");
         for (folder, index) in [("starred", "messages_starred"), ("files", "messages_files")] {
-            for accounts in [vec![], vec!["A".to_owned(), "B".to_owned()]] {
+            for mailboxes in [0, 2] {
+                let accounts = (0..mailboxes).map(|i| format!("A{i}")).collect();
                 let q = MailQuery { folder: folder.into(), accounts, ..MailQuery::default() };
                 let (clause, _) = Store::where_clause(&q, 0);
                 let list = plan(
@@ -654,7 +655,7 @@ mod tests {
                         clause.replace('?', "'x'")
                     ),
                 );
-                assert!(list.contains(index) && !list.contains("TEMP B-TREE"), "{folder} {:?}: {list}", q.accounts);
+                assert!(list.contains(index) && !list.contains("TEMP B-TREE"), "{folder}, {mailboxes} mailboxes: {list}");
             }
         }
     }
