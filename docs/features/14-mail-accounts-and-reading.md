@@ -211,3 +211,33 @@ Code: Accounts and `removeAccount` in `ui/src/views/Settings.svelte`, `ui/src/vi
 Verified: e2e (`ui/e2e/settings-pages.spec.ts`: Cancel and Remove; `accounts-repeat.spec.ts`, `status.spec.ts`, `mail.spec.ts`).
 Verified in the release exe: `e2e:app` (94 pass, none failed; on this PC, the backup, app lock and AI key checks are skipped) removes an account after the question.
 Not verified: whether imported email comes back when its account is added again.
+
+## Result (2026-12-01) — removing an account deletes its email
+Code: `crates/timestack-store/src/removed.rs`, `delete_account` in its `lib.rs`, `crates/timestack/src/erase.rs`; `removeAccount` in `ui/src/lib/state.svelte.ts`, Accounts and Storage in `ui/src/views/Settings.svelte`.
+- Seen in a run of `e2e:app`: the email of removed accounts stayed in the database. No list showed it, but address suggestions used it, it took space, and nothing removed it.
+- **Remove account** says what is deleted, and that it cannot be undone. In one transaction, the account and its calendars are marked as removed, its events and follow-ups as deleted, what it had to send is canceled, its sync positions go, and an order to delete its email is kept (`erase-mail:<account>` in `meta`). From then on, no list, count, conversation or address suggestion uses its email, and the one open in the reader closes.
+- The email is deleted in the background, also after a restart. Drafts kept only here go too. Storage shows how many are left. Nothing is deleted on the mail server.
+- Only an account whose own record says it was removed counts, and this is looked up for each batch. One that is not in the list of accounts is not enough: a record that cannot be read empties that list. An account that is added again with the same ID takes its order back.
+- Nothing comes back: email and email to send of a removed account are refused, so a sync or a download that still runs ends. A renewed sign-in is saved only while the account is there, and **Edit addresses** changes the account as it is now. Both could bring back what was removed.
+- Email of accounts removed with earlier versions has no order. Accounts points to Storage, which names the accounts and the number of emails. **Delete email** asks first, and deletes only the email of the accounts it named.
+- An email that could not be sent was taken out of the outbox and put back for the next try. One of a removed account was tried every minute, without an end. Now only its time changes, so one that was canceled meanwhile does not come back.
+- What stays: the records of the account and its calendars, and its events, marked as deleted; Contacts; OpenPGP keys; backups; and copies of the data folder (`TimeStack` beside `TimeStack Preview`, `.previous`), which are separate databases. The file keeps its size, and its space is used again. Giving it back would copy all of the database, with everything waiting. SQLite is built to write zeros over what is deleted (`SQLITE_SECURE_DELETE`, checked in a test). The write-ahead log, encrypted like the database, can hold older pages until they are written over.
+
+How it stays quick. Email is deleted for about 15 ms at a time, with pauses of 35 ms. That was not enough: a connection copies the write-ahead log into the file after a write, and waits for the disk with the database held. A connection of its own does this now (`LogCopier`). The log starts over with a small write when all of it was copied and nothing was written since. Otherwise only the deletion waits, and tries again. A last copy with the database held took 2 to 4 seconds, however little was left, so there is none. The database copies its log itself again once it has started over, and in any case from 256 MB on.
+
+Measured on a server with a slow disk, with an encrypted database of 2,001 emails to delete (one of 25 MB) and 1,000 to keep, while someone opens lists and reads counts all the time, marks an email as read every 2 seconds, and a sync saves 5 emails every 13. Slowest times, with the wait for the database:
+
+| | No deletion | Log copied by the database | Now |
+|---|---|---|---|
+| Open a list | 1 ms | 3,232 ms | 139 ms |
+| Unread counts | 1 ms | 1,379 ms | 59 ms |
+| Mark as read | 440 ms | 278 ms | 43 ms |
+| Save an email | 535 ms | 993 ms | 9 ms |
+| 1 second or more | none | 13 times | none |
+| Log, at most | 4 MB | 25 MB | 73 MB |
+
+Verified: Rust tests (only the email asked for, one at a time; nothing comes back; email of earlier versions only when asked; an account whose record cannot be read keeps its email; after the database is opened again; the log, encrypted and not, with SQLite's integrity checks). e2e on the sample (`ui/e2e/removed-mail.spec.ts`), which failed before. The exe on this PC, on made-up email in a scratch data folder:
+- `ui/e2e-app/run.mjs`, with its steps for this: 120 checks passed (backup and app lock are left out on this PC). 460 emails, 400 of them with an attachment of about 115 KB, were deleted in 2 seconds. The slowest list, count, save and opening of an email meanwhile took 73 ms. The log had at most 42 MB.
+- A test that is not in the repository, with the published 1.1.0-beta.14 and then this version on the same data folder: 15 checks passed. 460 emails of a mailbox removed in beta.14 were still there after the update, in no list, search or suggestion. **Cancel** deleted none, and **Delete email** only those; the 860 and 80 of two other mailboxes stayed. Then the one with 860 was removed, and the program was ended by force while it deleted them. Started again, it deleted the rest by itself. The last mailbox was unchanged, with the text of its emails, the mail servers still had everything, a sync brought nothing back, and beta.14 could still open the database.
+
+Not verified: real mailboxes; a database as large as that of a mailbox used for years, in the exe; writes that never pause for as long as one copy takes (the deletion waits, and from 256 MB on the database copies its log itself, with a wait); a full disk.

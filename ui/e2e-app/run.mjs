@@ -7,7 +7,7 @@
 // Feature docs: 03-window-shell, 06-caldav-and-ics, 20-event-editing-and-quick-add.
 import { chromium } from '@playwright/test';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { connect as tcp, createServer as tcpServer } from 'node:net';
@@ -856,7 +856,67 @@ try {
     await page.waitForTimeout(1000);
     const stays = server.where(59) === 'INBOX' && (await textOf(title)).includes('Folder message 59');
     check('S, U and E change the selected emails, not the open one', starred && marked && archived && stays, `starred: ${starred}; read: ${marked}; archived: ${archived}; the open one stays: ${stays}`);
-    await call(page, 'remove_account', { id: box.id });
+
+    // Removing a mailbox (14): its email shows nowhere at once and is deleted in the background, with
+    // everything else as quick as before. 400 emails of about 120 KB are imported into it first.
+    {
+      const words = (n, count) => Array.from({ length: count }, (_, i) => `w${(n * 31 + i * 17) % 20000}`).join(' ').replace(/(.{70}) /g, '$1\n');
+      const file = Array.from({ length: 76 }, (_, i) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef'[i % 32]).join('');
+      const large = (n) => `From big@e2e Tue Nov 24 10:00:00 2026\nFrom: Big Sender <big@e2e.example>\nTo: me@e2e.example\nSubject: Large ${n}\nMessage-ID: <large${n}@e2e>\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=part\n\n--part\nContent-Type: text/plain\n\n${words(n, 900)}\n--part\nContent-Type: application/octet-stream; name=a.bin\nContent-Disposition: attachment; filename=a.bin\nContent-Transfer-Encoding: base64\n\n${`${file}\n`.repeat(1500)}--part--\n\n`;
+      writeFileSync(join(tbProfile, 'Mail', 'Local Folders', 'Large'), Array.from({ length: 400 }, (_, n) => large(n)).join(''));
+      const path = (await call(page, 'thunderbird_scan')).flatMap((x) => x.folders).find(([name]) => name === 'Large')?.[1];
+      const [added] = await call(page, 'import_mail_path', { account: box.id, path });
+      const removed = () => call(page, 'mail_removed');
+      const earlier = await until(async () => !(await removed()).length, 480);
+      check('the email of the mailboxes removed above is deleted', earlier, JSON.stringify((await removed()).map((r) => r.emails)));
+      const stored = async () => (await call(page, 'mail_storage'))[0];
+      const known = async () => (await call(page, 'people_suggest', { query: 'big@e2e' })).length;
+      const one = (await list({ folder: 'archive', accounts: [box.id], query: 'Large' }))[0];
+      const total = await stored(), knew = await known();
+      const others = boxes.filter((id) => id !== box.id);
+      const wal = () => { try { return Math.round(statSync(join(data, 'timestack.db-wal')).size / 1e6); } catch { return 0; } };
+
+      await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+      await page.locator('.snav button', { hasText: 'Accounts' }).click();
+      const account = page.locator('.acct-row', { hasText: 'Picks' });
+      await account.getByRole('button', { name: /^More for/ }).click();
+      await page.getByRole('menuitem', { name: 'Remove' }).click();
+      const asked = await textOf(page.getByRole('dialog'));
+      const at = Date.now();
+      await page.getByRole('dialog').getByRole('button', { name: 'Remove account' }).click();
+      await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
+      const closed = Date.now() - at;
+      const first = await removed();
+      const hidden = (await known()) === 0 && !(await list()).some((m) => m.account === box.id) && !(await list({ folder: 'archive' })).some((m) => m.account === box.id);
+      check('removing a mailbox says its email is deleted, and it shows nowhere at once', asked.includes('its email are deleted from this PC') && added === 400 && knew === 1 && hidden && closed < 3000, `${added} imported, suggested ${knew} time before, hidden: ${hidden}, the window closed after ${closed} ms`);
+
+      // Meanwhile: lists, counts, saving, and an email opened in the window.
+      const took = { list: 0, counts: 0, save: 0, open: 0 };
+      let samples = 0, most = wal();
+      const timed = async (what, work) => { const t = Date.now(); await work(); took[what] = Math.max(took[what], Date.now() - t); };
+      const note = await call(page, 'save_item', { item: { id: await call(page, 'new_id'), kind: 'task', title: 'E2E meanwhile', calendar: 'local', space: null, date: tomorrow, start: null, end: null, icon: 'task' } });
+      await page.locator('.rail .nav', { hasText: 'Mail' }).click();
+      await page.locator('.fold', { hasText: 'All inboxes' }).click();
+      for (let left = first; left.some((r) => r.deleting) && Date.now() - at < 120000; left = await removed()) {
+        samples += 1;
+        most = Math.max(most, wal());
+        await timed('list', () => list({ accounts: others }));
+        await timed('counts', () => call(page, 'mail_counts', { accounts: others }));
+        await timed('save', () => call(page, 'save_item', { item: { ...note, title: `E2E meanwhile ${samples}` } }));
+        if (samples % 5 === 1) {
+          const subject = samples % 10 === 1 ? 'Gmail e2e message' : 'Outlook e2e message';
+          await timed('open', async () => { await click(page.locator('.mlist .msg', { hasText: subject })); await shows(title.filter({ hasText: subject }), 10000); });
+        }
+        await page.waitForTimeout(20);
+      }
+      const gone = await until(async () => !(await removed()).length, 240);
+      const deleted = total - (await stored());
+      const body = await call(page, 'mail_body', { id: one?.id ?? '' }).then((b) => `${b.html}${b.text}`.trim(), () => '');
+      check('its email is deleted from this PC', gone && deleted === 460 && !!one && !body, `${deleted} of 460 deleted in ${Math.round((Date.now() - at) / 1000)} s; its text is ${body ? 'still there' : 'gone'}`);
+      check('lists, counts, saving and opening an email stay quick meanwhile', samples >= 5 && Object.values(took).every((ms) => ms < 1000), `${samples} times; slowest list ${took.list}, counts ${took.counts}, save ${took.save}, open ${took.open} ms`);
+      check('the write-ahead log stays small', most < 150, `at most ${most} MB`);
+      await call(page, 'delete_item', { id: note.id });
+    }
   }
 
   // Countdowns (07): added in the window, kept through a reload, and drawn for how near their day is.

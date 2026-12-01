@@ -3,7 +3,7 @@
 // Feature doc: docs/features/03-window-shell.md
 import { tick as settled } from 'svelte';
 import { backend } from './backend';
-import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type Marked, type Message, type OutboxItem, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -84,6 +84,8 @@ class AppState {
   cheering = $state(false);
   /** The downloads of older email (docs/features/29-storage-backup-and-import.md). */
   older = $state<OlderStatus[]>([]);
+  /** Removed accounts with email on this PC (docs/features/14-mail-accounts-and-reading.md). */
+  removed = $state<RemovedMail[]>([]);
   mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false,
     /** The list on screen, and how far Mark all as read is while it runs. */
     key: '', marking: null as { done: number; total: number } | null });
@@ -187,6 +189,8 @@ export async function load() {
     backend.onMarking((done, total) => { const now = app.mail.marking; if (now && total >= now.total) app.mail.marking = { done, total }; });
     backend.onOlder(() => void loadOlder());
     void loadOlder();
+    backend.onRemoved(() => void loadRemoved());
+    void loadRemoved();
     backend.onMail((ev, detail) => {
       void loadMail();
       if (ev === 'sent') toast('Sent.');
@@ -689,6 +693,18 @@ export const emails = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? '
 export const OFFLINE: [string, string][] = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All mail']];
 /** A size such as "411.4 MB" or "2.1 GB". */
 export const fileSize = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`);
+/** Reads which removed accounts have email on this PC. */
+export async function loadRemoved() {
+  try { app.removed = await backend.mailRemoved(); } catch { /* the next change reads it again */ }
+}
+/** Removes an account. Its email shows nowhere after this, and is deleted from this PC in the background. */
+export async function removeAccount(id: string) {
+  await backend.removeAccount(id);
+  const shown = app.mail.list.find((m) => m.id === app.mail.sel) ?? app.mail.open;
+  if (shown?.account === id) { app.mail.sel = null; app.mail.open = null; app.mail.body = null; }
+  await reloadData();
+  await Promise.all([loadMail(), loadRemoved()]);
+}
 /** Opens Settings › Storage, with the downloads of older email. */
 export function showOlder() { app.nav = 'settings'; app.section = 'storage'; app.setq = ''; saveUi(); }
 /** What the title bar says of the downloads of older email that have not ended; nothing when there are none. */

@@ -182,7 +182,12 @@ pub async fn access_token(app: &AppHandle, account: &Account) -> Result<String, 
     })?;
     let state = app.state::<AppState>();
     if let Some(r) = &tokens.refresh_token {
-        state.secrets.set(&account.secret_key(), r).map_err(|e| e.to_string())?;
+        // With the database held, as it is while an account is removed: the
+        // sign-in of a removed account is not saved again.
+        let store = state.store.lock().map_err(|_| "The database is not available.".to_owned())?;
+        if store.accounts().map_err(|e| e.to_string())?.iter().any(|a| a.id == account.id) {
+            state.secrets.set(&account.secret_key(), r).map_err(|e| e.to_string())?;
+        }
     }
     if let Ok(mut t) = state.tokens.lock() {
         t.insert(key, (tokens.access_token.clone(), now_ms() + tokens.expires_in.unwrap_or(3000) * 1000));

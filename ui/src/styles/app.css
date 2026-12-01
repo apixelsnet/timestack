@@ -67,8 +67,8 @@ button{cursor:pointer}
 .btn.ghost:hover{background:var(--sunken)}
 .btn.sm{padding:4px 9px; font-size:12px}
 .btn.icon{padding:6px 8px}
-.btn.tint{background:color-mix(in srgb, var(--c) 12%, var(--surface)); border-color:color-mix(in srgb, var(--c) 28%, transparent); color:color-mix(in srgb, var(--c) 70%, var(--fg))}
-.btn.tint:hover{background:color-mix(in srgb, var(--c) 20%, var(--surface))}
+.btn.tint{background:color-mix(in srgb, var(--c,var(--muted)) 12%, var(--surface)); border-color:color-mix(in srgb, var(--c,var(--muted)) 28%, transparent); color:color-mix(in srgb, var(--c,var(--muted)) 70%, var(--fg))}
+.btn.tint:hover{background:color-mix(in srgb, var(--c,var(--muted)) 20%, var(--surface))}
 .seg{display:inline-flex; background:var(--sunken); border-radius:4px; padding:3px; gap:2px}
 .seg button{border:0; background:transparent; padding:5px 11px; font-size:13px; font-weight:600; color:var(--muted); border-radius:4px}
 .seg button[aria-pressed="true"]{background:var(--surface); color:var(--fg); box-shadow:var(--shadow-sm)}
@@ -136,8 +136,8 @@ button{cursor:pointer}
 .card h3{margin:0 0 12px; font-size:13px; font-weight:600; color:var(--muted); display:flex; align-items:center; gap:8px; letter-spacing:.01em}
 .next{display:flex; gap:14px; align-items:center; flex-wrap:wrap; border-radius:var(--r-md); padding:16px; color:var(--fg);
   background:var(--surface); border:1px solid var(--line)}
-.next .ico{width:44px; height:44px; border-radius:4px; display:grid; place-items:center; background:var(--c); color:var(--on-color); flex:none}
-.next .k{font-size:12px; font-weight:600; color:color-mix(in srgb, var(--c) 75%, var(--fg))}
+.next .ico{width:44px; height:44px; border-radius:4px; display:grid; place-items:center; background:var(--c,var(--muted)); color:var(--on-color); flex:none}
+.next .k{font-size:12px; font-weight:600; color:color-mix(in srgb, var(--c,var(--muted)) 75%, var(--fg))}
 .next .t{font-family:var(--font-display); font-size:20px; font-weight:600; letter-spacing:-.3px; line-height:1.2}
 .next .w{font-size:12.5px; color:var(--muted)}
 .tl{display:flex; flex-direction:column}
@@ -146,20 +146,20 @@ button{cursor:pointer}
 .tl-rail{position:relative}
 .tl-rail::before{content:""; position:absolute; left:8px; top:0; bottom:0; width:2px; background:var(--line)}
 .tl-rail i{position:absolute; left:3px; top:14px; width:12px; height:12px; border-radius:50%; background:var(--surface); border:2.5px solid var(--c,var(--line-strong))}
-.tl-row.past .tl-rail i{background:var(--c); border-color:var(--c)}
+.tl-row.past .tl-rail i{background:var(--c,var(--muted)); border-color:var(--c,var(--muted))}
 .tl-row.nowrow{min-height:26px}
 .tl-row.nowrow .tl-time{color:var(--danger); padding-top:4px}
 .tl-row.nowrow .tl-rail i{top:6px; background:var(--danger); border-color:var(--danger)}
 .nowline{align-self:center; height:2px; background:var(--danger)}
-.tl-card{margin:4px 0; border-radius:8px; padding:9px 12px; display:flex; gap:10px; align-items:center; text-align:left; width:100%; border:1px solid color-mix(in srgb, var(--c) 24%, transparent); background:color-mix(in srgb, var(--c) 9%, var(--surface)); color:var(--fg)}
-.tl-card:hover{background:color-mix(in srgb, var(--c) 15%, var(--surface))}
-.tl-card .ic{width:30px; height:30px; border-radius:4px; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 20%, var(--surface)); color:color-mix(in srgb, var(--c) 85%, var(--fg)); flex:none}
+.tl-card{margin:4px 0; border-radius:8px; padding:9px 12px; display:flex; gap:10px; align-items:center; text-align:left; width:100%; border:1px solid color-mix(in srgb, var(--c,var(--muted)) 24%, transparent); background:color-mix(in srgb, var(--c,var(--muted)) 9%, var(--surface)); color:var(--fg)}
+.tl-card:hover{background:color-mix(in srgb, var(--c,var(--muted)) 15%, var(--surface))}
+.tl-card .ic{width:30px; height:30px; border-radius:4px; display:grid; place-items:center; background:color-mix(in srgb, var(--c,var(--muted)) 20%, var(--surface)); color:color-mix(in srgb, var(--c,var(--muted)) 85%, var(--fg)); flex:none}
 .tl-card .tt{font-weight:600; font-size:13.5px; line-height:1.25}
 .tl-card .ww{font-size:12px; color:var(--muted)}
 .tl-card .meta{min-width:0; flex:1}
 .tl-row.past .tl-card{opacity:.55; filter:saturate(.6)}
 .tl-row.past .tl-card .tt{text-decoration:line-through; text-decoration-thickness:1.5px; text-decoration-color:color-mix(in srgb, var(--fg) 35%, transparent)}
-.tl-card.stack{flex-direction:column; align-items:stretch; gap:6px; box-shadow:0 4px 0 -1px var(--surface), 0 4px 0 0 color-mix(in srgb, var(--c) 24%, transparent), 0 8px 0 -2px var(--surface), 0 8px 0 -1px color-mix(in srgb, var(--c) 18%, transparent); margin-bottom:12px}
+.tl-card.stack{flex-direction:column; align-items:stretch; gap:6px; box-shadow:0 4px 0 -1px var(--surface), 0 4px 0 0 color-mix(in srgb, var(--c,var(--muted)) 24%, transparent), 0 8px 0 -2px var(--surface), 0 8px 0 -1px color-mix(in srgb, var(--c,var(--muted)) 18%, transparent); margin-bottom:12px}
 .tl-card.stack .hd{display:flex; gap:10px; align-items:center}
 .tl-card.stack .lst{display:flex; flex-direction:column; gap:2px; padding-left:40px; font-size:12.5px; color:var(--muted)}
 .free{margin:4px 0; border-radius:8px; padding:9px 12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; border:1.5px dashed color-mix(in srgb, var(--free) 45%, transparent); background:color-mix(in srgb, var(--free) 6%, var(--surface))}
@@ -167,8 +167,8 @@ button{cursor:pointer}
 .free span{font-size:12.5px; color:var(--muted)}
 .task{display:flex; gap:10px; align-items:center; padding:7px 4px; border-radius:8px; width:100%; border:0; background:transparent; text-align:left}
 .task:hover{background:var(--sunken)}
-.task .box{width:20px; height:20px; border-radius:4px; border:2px solid var(--c); display:grid; place-items:center; flex:none; color:var(--on-color)}
-.task.done .box{background:var(--c)}
+.task .box{width:20px; height:20px; border-radius:4px; border:2px solid var(--c,var(--muted)); display:grid; place-items:center; flex:none; color:var(--on-color)}
+.task.done .box{background:var(--c,var(--muted))}
 .task .tt{flex:1; font-weight:600; font-size:13.5px}
 .task.done .tt{color:var(--faint); text-decoration:line-through}
 .task small{font-size:11.5px; color:var(--faint)}
@@ -198,7 +198,7 @@ button{cursor:pointer}
 .cal{display:flex; align-items:center; gap:8px; padding:4px 8px; border-radius:4px; font-size:13px; position:relative; cursor:pointer}
 .cal:hover{background:var(--sunken)}
 .cal input{position:absolute; opacity:0; pointer-events:none}
-.cal .box{width:15px; height:15px; border-radius:4px; border:2px solid var(--c); background:var(--c); flex:none; display:grid; place-items:center}
+.cal .box{width:15px; height:15px; border-radius:4px; border:2px solid var(--c,var(--muted)); background:var(--c,var(--muted)); flex:none; display:grid; place-items:center}
 .cal input:not(:checked)+.box{background:transparent}
 .cal input:not(:checked)+.box svg{opacity:0}
 .cal input:focus-visible+.box{outline:2px solid var(--focus); outline-offset:2px}
@@ -246,13 +246,13 @@ button{cursor:pointer}
 .ev .t span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .ev .w{font-size:10.5px; opacity:.85; font-weight:600}
 .ev svg{flex:none}
-.ev.focus{background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 10%, var(--surface)) 0 7px, color-mix(in srgb, var(--c) 18%, var(--surface)) 7px 14px)}
+.ev.focus{background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--c,var(--work)) 10%, var(--surface)) 0 7px, color-mix(in srgb, var(--c,var(--work)) 18%, var(--surface)) 7px 14px)}
 .ev.task{border-style:dashed}
 .ev.done .t span{text-decoration:line-through; opacity:.6}
 .ev.past{opacity:.5; filter:saturate(.55)}
 .ev.busy{color:var(--muted); background:repeating-linear-gradient(135deg, var(--hatch) 0 5px, transparent 5px 10px), var(--sunken); border:1px dashed var(--line-strong)}
 .ev.sel{box-shadow:0 0 0 2px var(--accent); z-index:2}
-.ev.stackcard{box-shadow:0 3px 0 -1px var(--surface), 0 3px 0 0 color-mix(in srgb, var(--c) 30%, transparent), 0 6px 0 -2px var(--surface), 0 6px 0 -1px color-mix(in srgb, var(--c) 22%, transparent)}
+.ev.stackcard{box-shadow:0 3px 0 -1px var(--surface), 0 3px 0 0 color-mix(in srgb, var(--c,var(--work)) 30%, transparent), 0 6px 0 -2px var(--surface), 0 6px 0 -1px color-mix(in srgb, var(--c,var(--work)) 22%, transparent)}
 .ev.stackcard .n{font-size:10.5px; font-weight:600; opacity:.8}
 .ev.stackcard .lst{display:flex; flex-direction:column; margin-top:2px; font-weight:600; font-size:11.5px; opacity:.9}
 .ev.stackcard .lst span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -277,7 +277,7 @@ button{cursor:pointer}
 .ag-it{display:grid; grid-template-columns:96px 28px minmax(0,1fr) auto; gap:10px; align-items:center; border:0; background:transparent; text-align:left; padding:5px 8px; border-radius:4px}
 .ag-it:hover{background:var(--sunken)}
 .ag-it .w{color:var(--muted); font-size:12px; font-weight:600}
-.ag-it .ic{width:26px; height:26px; border-radius:8px; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 16%, var(--surface)); color:color-mix(in srgb, var(--c) 85%, var(--fg))}
+.ag-it .ic{width:26px; height:26px; border-radius:8px; display:grid; place-items:center; background:color-mix(in srgb, var(--c,var(--muted)) 16%, var(--surface)); color:color-mix(in srgb, var(--c,var(--muted)) 85%, var(--fg))}
 .ag-it .ttl{font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .ag-it .src{font-size:11.5px; color:var(--faint)}
 @media (max-width:560px){ .ag-it{grid-template-columns:78px 28px minmax(0,1fr)} .ag-it .src{display:none} }
@@ -290,6 +290,7 @@ button{cursor:pointer}
 .rows{display:flex; flex-direction:column; border-top:1px solid var(--line)}
 .row{display:grid; grid-template-columns:96px minmax(0,1fr); gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px}
 .row > span:first-child{color:var(--faint); font-size:12px; font-weight:600}
+.linkbtn{border:0; background:none; padding:0; color:var(--accent); font:inherit; cursor:pointer; text-decoration:underline; text-align:left}
 .callout{font-size:12.5px; color:var(--muted); background:var(--sunken); border-radius:4px; padding:10px 12px; margin:0}
 
 /* ---------- Mail ---------- */
@@ -306,13 +307,14 @@ button{cursor:pointer}
 .mlistcol{width:380px; flex:none; border-right:1px solid var(--line); display:flex; flex-direction:column; min-width:0}
 .mlist-h{padding:12px 14px 8px; display:flex; flex-direction:column; gap:8px; border-bottom:1px solid var(--line)}
 .mlist-h .ttl{display:flex; align-items:center; gap:8px}
-.mlist-h h2{margin:0; font-family:var(--font-display); font-size:20px; letter-spacing:-.4px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.mlist-h h2{margin:0; flex:1; min-width:0; font-family:var(--font-display); font-size:20px; line-height:1.25; letter-spacing:-.4px; font-weight:600; overflow-wrap:anywhere}
+.mlist-act{display:flex; flex-wrap:wrap; align-items:center; gap:6px}
 .mlist{flex:1; overflow:auto}
 .msg{display:grid; grid-template-columns:36px minmax(0,1fr); gap:10px; padding:10px 14px; border:0; border-bottom:1px solid var(--line); cursor:pointer; background:var(--surface); position:relative; width:100%; text-align:left}
 .msg:hover{background:var(--raised)}
-.msg[aria-current="true"]{background:color-mix(in srgb, var(--c) 8%, var(--surface))}
-.msg[aria-current="true"]::before{content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--c)}
-.av{width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-size:12.5px; font-weight:600; color:var(--on-color); background:var(--c)}
+.msg[aria-current="true"]{background:color-mix(in srgb, var(--c,var(--muted)) 8%, var(--surface))}
+.msg[aria-current="true"]::before{content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--c,var(--muted))}
+.av{width:34px; height:34px; border-radius:50%; display:grid; place-items:center; font-size:12.5px; font-weight:600; color:var(--on-color); background:var(--c,var(--muted))}
 .msg .l1{display:flex; gap:8px; align-items:baseline; min-width:0}
 .msg .from{font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .msg.unread .from,.msg.unread .subj{font-weight:600}
@@ -335,8 +337,8 @@ button{cursor:pointer}
 .mread-bar{display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--surface)}
 .mread-scroll{flex:1; overflow:auto; padding:18px 22px 22px; display:flex; flex-direction:column; gap:12px; min-height:0}
 .mread h2{margin:0; font-family:var(--font-display); font-size:23px; letter-spacing:-.5px; line-height:1.2; font-weight:600; text-wrap:balance}
-.banner{border-radius:8px; padding:12px 14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; border:1px solid color-mix(in srgb, var(--c) 30%, transparent); background:color-mix(in srgb, var(--c) 9%, var(--surface))}
-.banner .ic{width:34px; height:34px; border-radius:4px; display:grid; place-items:center; background:var(--c); color:var(--on-color); flex:none}
+.banner{border-radius:8px; padding:12px 14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; border:1px solid color-mix(in srgb, var(--c,var(--muted)) 30%, transparent); background:color-mix(in srgb, var(--c,var(--muted)) 9%, var(--surface))}
+.banner .ic{width:34px; height:34px; border-radius:4px; display:grid; place-items:center; background:var(--c,var(--muted)); color:var(--on-color); flex:none}
 .banner .tx{flex:1; min-width:180px}
 .banner .tx b{display:block; font-size:13.5px}
 .banner .tx span{font-size:12.5px; color:var(--muted)}
@@ -460,11 +462,11 @@ button{cursor:pointer}
 .pill{background:var(--sunken); color:var(--fg)}
 .hero .sum span{background:var(--sunken); border-color:var(--sunken)}
 .next{background:var(--surface); border:1px solid var(--line)}
-.next .ico{background:var(--c); color:var(--on-color)}
+.next .ico{background:var(--c,var(--muted)); color:var(--on-color)}
 .next .k{color:var(--muted)}
 .tl-card{background:var(--surface); border:1px solid var(--line)}
 .tl-card:hover{background:var(--sunken)}
-.tl-card .ic{background:var(--c); color:var(--on-color)}
+.tl-card .ic{background:var(--c,var(--muted)); color:var(--on-color)}
 .tl-row.past .tl-card{opacity:1; filter:none; background:var(--raised)}
 .tl-row.past .tl-card .ic{background:var(--sunken); color:var(--faint)}
 .tl-row.past .tl-card .tt{color:var(--muted); text-decoration-color:var(--faint)}
@@ -477,16 +479,16 @@ button{cursor:pointer}
 .ev{background:var(--c,var(--work)); border:1px solid var(--c,var(--work)); color:var(--on-color)}
 .ev:hover{background:var(--c,var(--work)); filter:brightness(1.08)}
 .ev .w{opacity:.9}
-.ev.focus{background:var(--surface); color:var(--fg); border:2px solid var(--c)}
-.ev.task{background:var(--surface); color:var(--fg); border:1px dashed var(--c)}
-.ev.stackcard{background:var(--c); color:var(--on-color); box-shadow:3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--c), 6px 6px 0 -2px var(--surface), 6px 6px 0 -1px var(--c)}
+.ev.focus{background:var(--surface); color:var(--fg); border:2px solid var(--c,var(--work))}
+.ev.task{background:var(--surface); color:var(--fg); border:1px dashed var(--c,var(--work))}
+.ev.stackcard{background:var(--c,var(--work)); color:var(--on-color); box-shadow:3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--c,var(--work)), 6px 6px 0 -2px var(--surface), 6px 6px 0 -1px var(--c,var(--work))}
 .ev.past{opacity:1; filter:none; background:var(--sunken); border:1px solid var(--line); color:var(--muted); box-shadow:none}
 .ev.sel{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--accent)}
 /* A short event shows its title on one line; its times follow only when both fit (else they wrap out of sight). */
 .ev.tight{flex-direction:row; flex-wrap:wrap; align-content:flex-start; gap:40px 6px; padding:0 7px; font-size:11.5px; line-height:min(calc(var(--h) - 4px),18px)}
 .ev.tight .t{max-width:100%}
 .ev.tight .w{white-space:nowrap}
-.ev.stackcard.tight{box-shadow:3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--c)}
+.ev.stackcard.tight{box-shadow:3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--c,var(--work))}
 .ev.stackcard.tight .lst{display:none}
 .ev.tall .t{align-items:flex-start}
 .ev.tall .t svg{margin-top:2px}
@@ -497,11 +499,11 @@ button{cursor:pointer}
 .freeblk{left:auto; right:4px; height:auto !important; background:var(--surface); border:1px dashed var(--free); color:var(--free); opacity:1; padding:1px 6px; line-height:15px; white-space:nowrap}
 .freeblk.tight{padding:0 6px; line-height:11px; font-size:10.5px}
 .freeblk:hover{background:var(--sunken)}
-.ag-it .ic{background:var(--c); color:var(--on-color)}
+.ag-it .ic{background:var(--c,var(--muted)); color:var(--on-color)}
 .msg[aria-current="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
 .msg[aria-current="true"]::before{display:none}
 .banner{background:var(--surface); border:1px solid var(--line)}
-.banner .ic{background:var(--c); color:var(--on-color)}
+.banner .ic{background:var(--c,var(--muted)); color:var(--on-color)}
 .banner.warn{border-color:var(--danger)}
 .toast button{background:transparent; border:1px solid currentColor}
 .ph{background:var(--sunken); color:var(--fg)}
@@ -677,7 +679,7 @@ svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
 .palette.cmd .ci:hover{background:var(--sunken)}
 .palette.cmd .ci[aria-selected="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
 .palette.cmd .ci .ico{width:28px; height:28px; border-radius:4px; display:grid; place-items:center; background:var(--sunken); color:var(--muted); flex:none}
-.palette.cmd .ci.sp .ico{background:var(--c); color:var(--onc)}
+.palette.cmd .ci.sp .ico{background:var(--c,var(--muted)); color:var(--onc)}
 .palette.cmd .ci .t{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .palette.cmd .ci small{color:var(--muted); font-size:12px; white-space:nowrap}
 .palette.cmd .none{padding:18px; color:var(--muted); font-size:13px}
@@ -698,19 +700,19 @@ svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
 .habit .hn b{font-weight:400; font-size:14px}
 .habit .hn > span{font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px}
 .habit .hbtns{display:flex; align-items:center; gap:4px}
-.hbox{width:20px; height:20px; border-radius:4px; border:2px solid var(--c); background:transparent; display:grid; place-items:center; color:var(--onc); padding:0; cursor:pointer}
-.hbox[aria-pressed="true"]{background:var(--c)}
+.hbox{width:20px; height:20px; border-radius:4px; border:2px solid var(--c,var(--muted)); background:transparent; display:grid; place-items:center; color:var(--onc); padding:0; cursor:pointer}
+.hbox[aria-pressed="true"]{background:var(--c,var(--muted))}
 .hdots{display:inline-flex; gap:4px}
-.hdots i{width:8px; height:8px; border-radius:50%; border:1.5px solid var(--c); display:block}
-.hdots i.on{background:var(--c)}
+.hdots i{width:8px; height:8px; border-radius:50%; border:1.5px solid var(--c,var(--muted)); display:block}
+.hdots i.on{background:var(--c,var(--muted))}
 /* What is leaving lets clicks through (lib/motion.ts). */
 [inert]{pointer-events:none}
 .cdown{display:grid; grid-template-columns:64px minmax(0,1fr) auto; gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--line)}
 .card h3 + .cdown{border-top:0}
-.cdown .n{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:56px; text-align:center; border-radius:4px; background:var(--sunken); box-shadow:inset 3px 0 0 var(--c)}
+.cdown .n{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:56px; text-align:center; border-radius:4px; background:var(--sunken); box-shadow:inset 3px 0 0 var(--c,var(--muted))}
 .cdown .n b{display:block; font-size:20px; font-weight:600; line-height:1.1}
 .cdown .n span{font-size:11px; color:var(--muted)}
-.cdown.cd-week .n{background:var(--c); color:var(--on-color); box-shadow:none}
+.cdown.cd-week .n{background:var(--c,var(--muted)); color:var(--on-color); box-shadow:none}
 .cdown.cd-week .n span{color:inherit}
 .cdown.cd-today .n span{font-weight:600; font-size:12px}
 .cdown .tx .hdots{margin-top:4px}
@@ -724,11 +726,11 @@ svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
 .pa .pkey i{width:16px; height:8px; border-radius:999px; display:block}
 .pa .pkey .pl{border:1.5px solid var(--muted)} .pa .pkey .ac{background:var(--muted)}
 .pa .row{display:grid; grid-template-columns:80px minmax(0,1fr) auto; gap:10px; align-items:center; font-size:13px}
-.pa .row .dot{background:var(--c)}
+.pa .row .dot{background:var(--c,var(--muted))}
 .pa .bars{display:flex; flex-direction:column; gap:3px}
 .pa .bars i{display:block; height:7px; border-radius:999px; min-width:4px}
-.pa .bars .pl{border:1.5px solid var(--c); box-sizing:border-box}
-.pa .bars .ac{background:var(--c)}
+.pa .bars .pl{border:1.5px solid var(--c,var(--muted)); box-sizing:border-box}
+.pa .bars .ac{background:var(--c,var(--muted))}
 .pa .row small{color:var(--muted); font-size:12px; white-space:nowrap}
 .pa .note{margin:0; font-size:12px; color:var(--muted)}
 .msg.muted{opacity:.6}

@@ -23,7 +23,8 @@ const ONE_COPY: &str = "NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<
 /// SQLite use `messages_by_mid`: without it, each email read its whole mailbox.
 const COPIES: &str = "SELECT d.id FROM messages m JOIN messages d ON d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' WHERE m.id=?1 AND m.message_id<>'' ORDER BY d.id";
 
-use crate::{Result, Store, read_all};
+use crate::removed::KEPT;
+use crate::{Result, Store, StoreError, read_all};
 
 /// What a mail list shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -157,8 +158,11 @@ impl Store {
     /// TimeStack (pinned, muted, snoozed, task made).
     ///
     /// # Errors
-    /// When SQLite fails.
+    /// When its account was removed or SQLite fails.
     pub fn put_message(&mut self, m: &Message, html: &str, text: &str, raw: Option<&[u8]>) -> Result<Message> {
+        if self.is_removed(m.account.as_str())? {
+            return Err(StoreError::Removed);
+        }
         let mut m = m.clone();
         if let Some(old) = self.message(&m.id)? {
             m.pinned = old.pinned;
@@ -385,6 +389,8 @@ impl Store {
             let account = if matches!(f, "starred" | "files") { "+m.account" } else { "m.account" };
             w.push(format!("{account} IN ({})", vec!["?"; q.accounts.len()].join(",")));
             p.extend(q.accounts.iter().map(|a| V::Text(a.clone())));
+        } else {
+            w.push(KEPT.to_owned());
         }
         if q.unread {
             w.push("m.unread=1".into());
@@ -454,7 +460,7 @@ impl Store {
     pub fn mail_counts(&self, accounts: &[String]) -> Result<HashMap<String, i64>> {
         let mut out = HashMap::new();
         let filter = if accounts.is_empty() {
-            String::new()
+            format!(" AND {KEPT}")
         } else {
             format!(" AND account IN ({})", vec!["?"; accounts.len()].join(","))
         };
@@ -486,9 +492,9 @@ impl Store {
     pub fn mail_people(&self, query: &str, limit: usize) -> Result<Vec<(String, String, usize)>> {
         let q = query.trim().to_lowercase();
         let like = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-        let mut stmt = self
-            .conn
-            .prepare_cached("SELECT data FROM messages WHERE people LIKE ?1 ESCAPE '\\' ORDER BY date DESC LIMIT 2000")?;
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT m.data FROM messages m WHERE m.people LIKE ?1 ESCAPE '\\' AND {KEPT} ORDER BY m.date DESC LIMIT 2000"
+        ))?;
         let rows = stmt.query_map([like], |r| r.get::<_, String>(0))?;
         let msgs: Vec<Message> = read_all(rows)?;
         let mut seen: HashMap<String, (String, usize)> = HashMap::new();
@@ -515,7 +521,7 @@ impl Store {
     /// # Errors
     /// When SQLite fails or a record cannot be read.
     pub fn thread(&self, thread: &str) -> Result<Vec<Message>> {
-        let mut stmt = self.conn.prepare_cached("SELECT m.data, m.unread, m.starred FROM messages m WHERE thread=?1 AND NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.thread=m.thread AND d.id<m.id) ORDER BY date")?;
+        let mut stmt = self.conn.prepare_cached(&format!("SELECT m.data, m.unread, m.starred FROM messages m WHERE thread=?1 AND NOT EXISTS (SELECT 1 FROM messages d WHERE m.message_id<>'' AND d.account=m.account AND d.message_id=m.message_id AND d.message_id<>'' AND d.thread=m.thread AND d.id<m.id) AND {KEPT} ORDER BY date"))?;
         let rows = stmt.query_map([thread], stored)?.collect::<rusqlite::Result<Vec<_>>>()?;
         rows.into_iter().map(message_of).collect()
     }
@@ -565,8 +571,11 @@ impl Store {
     /// Puts a message in the outbox.
     ///
     /// # Errors
-    /// When SQLite fails.
+    /// When its account was removed or SQLite fails.
     pub fn queue_mail(&mut self, o: &Outgoing) -> Result<()> {
+        if self.is_removed(&o.account)? {
+            return Err(StoreError::Removed);
+        }
         self.conn.execute(
             "INSERT INTO outbox(id,account,send_at,raw,sender,recipients,draft) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![o.id, o.account, o.send_at, o.raw, o.sender, o.recipients.join("\n"), o.draft],
@@ -608,6 +617,15 @@ impl Store {
             self.conn.prepare_cached("SELECT id,account,send_at,raw,sender,recipients,draft FROM outbox ORDER BY send_at")?;
         let rows = stmt.query_map([], Self::outgoing)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Sets when a message in the outbox is sent. Returns whether it was still
+    /// there: one that was taken out meanwhile does not come back.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn reschedule_mail(&mut self, id: &str, at: i64) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE outbox SET send_at=?2 WHERE id=?1", params![id, at])? > 0)
     }
 
     /// Takes a message out of the outbox; returns it when it was still there.

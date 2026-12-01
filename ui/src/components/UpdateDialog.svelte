@@ -31,7 +31,7 @@
         <div class="notes">{#each offer.notes as n, i (i)}{#if n.kind === 'heading'}<b>{n.text}</b>{:else}<p>• {n.text}</p>{/if}{/each}</div>
         {#if offer.more}<p class="more">And {offer.more} more {offer.more === 1 ? 'change' : 'changes'}.</p>{/if}
       {/if}
-      {#if offer.changelog}<button class="linkbtn" onclick={() => backend.openUrl(offer.changelog ?? '').catch(() => {})}>See the full changelog</button>{/if}
+      {#if offer.changelog}<button type="button" class="linkbtn" onclick={() => backend.openUrl(offer.changelog ?? '').catch(() => {})}>See the full changelog</button>{/if}
       {#if err}<p class="callout" role="alert">{err}</p>{/if}
     </div>
     <div class="modal-f">
