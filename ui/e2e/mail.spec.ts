@@ -247,6 +247,33 @@ test('Today lists email that needs you', async ({ app }) => {
   await expect(app.locator('#cSubj')).toHaveValue('Re: Lunch on Friday?');
 });
 
+test('an email opened from Today, or marked as read there, no longer needs you', async ({ app }) => {
+  const needs = (subject: string) => app.locator('.fe', { hasText: subject });
+  // Mail still shows a search that does not find it.
+  await nav(app, 'Mail');
+  await app.getByLabel('Search mail').fill('Tokyo');
+  await expect(app.locator('.msg', { hasText: 'Q4 numbers' })).toHaveCount(0);
+  await nav(app, 'Today');
+  await needs('Q4 numbers').getByRole('button', { name: 'Open' }).click();
+  await expect(app.locator('.mread h2')).toContainText('Q4 numbers');
+  await nav(app, 'Today');
+  await expect(needs('Lunch on Friday?')).toBeVisible();
+  await expect(needs('Q4 numbers')).toHaveCount(0);
+  await needs('Lunch on Friday?').getByRole('button', { name: 'Mark as read' }).click();
+  await expect(needs('Lunch on Friday?')).toHaveCount(0);
+  await app.locator('.toast:not([inert])', { hasText: 'Marked as read.' }).getByRole('button', { name: 'Undo' }).click();
+  await expect(needs('Lunch on Friday?')).toBeVisible();
+});
+
+test('the notification of one email opens it, and of several the inbox', async ({ app }) => {
+  await app.goto('/?cmd=mail:m1');
+  await expect(app.locator('.mread h2')).toContainText('Lunch on Friday?');
+  await expect(app.locator('.msg', { hasText: 'Lunch on Friday?' })).not.toHaveClass(/unread/);
+  await app.goto('/?cmd=inbox');
+  await expect(app.locator('.mlist-h h2')).toHaveText('All inboxes');
+  await expect(app.locator('.msg', { hasText: 'Q4 numbers' })).toBeVisible();
+});
+
 test('a mailbox can be added', async ({ app }) => {
   await settings(app, 'Accounts');
   await app.getByRole('button', { name: 'Add account' }).click();

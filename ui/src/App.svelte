@@ -30,6 +30,7 @@
   const settingsPage = () => import('./views/Settings.svelte');
   const FORMS: Record<string, () => Promise<{ default: Component }>> = {
     rule: () => import('./views/settings/RuleDialog.svelte'),
+    sound: () => import('./views/settings/SoundDialog.svelte'),
     clock: () => import('./views/settings/ClockDialog.svelte'),
     copy: () => import('./views/settings/CopyDialog.svelte'),
     tasks: () => import('./views/settings/ImportTasksDialog.svelte'),

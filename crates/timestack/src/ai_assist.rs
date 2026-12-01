@@ -26,8 +26,9 @@ pub enum Ctx {
     /// Numbered emails, in the order sent.
     Mail(Vec<Message>),
     /// Numbered unread emails and what TimeStack knows of each, for What needs me,
-    /// with the whole thread of each one to read again (index, text).
-    Triage(Vec<Message>, Vec<timestack_ai::Facts>, Vec<(usize, String)>),
+    /// with the whole thread of each one to read again (index, text), and the
+    /// one-time codes, which are marked here and not sent.
+    Triage(Vec<Message>, Vec<timestack_ai::Facts>, Vec<(usize, String)>, Vec<Id>),
     /// Numbered tasks, their lengths and today's free time.
     Plan(Vec<Item>, Vec<u16>, Vec<Span>),
     /// The days of the numbered times for a habit, and how many to choose.
@@ -163,6 +164,8 @@ fn person_name(st: &Value, account: &Account) -> String {
         .map_or_else(|| timestack_ai::name_from_address(&account.user), str::to_owned)
 }
 
+/// How many emails What needs me reads, newest first.
+const TRIAGED: u32 = 30;
 /// How much of each email's text What needs me sends in its list.
 const SNIPPET: usize = 240;
 /// At most this many emails cut short are read again whole, newest first.
@@ -172,7 +175,7 @@ const READ_AGAIN: usize = 10;
 /// list, then each email it reads again whole, which go one request each.
 pub fn shown(text: String, ctx: &Ctx) -> String {
     match ctx {
-        Ctx::Triage(_, _, again) if !again.is_empty() => {
+        Ctx::Triage(_, _, again, _) if !again.is_empty() => {
             let whole: Vec<&str> = again.iter().map(|(_, t)| t.as_str()).collect();
             format!(
                 "{text}\n\nThen, one request each, the whole of {} cut short above:\n\n{}",
@@ -356,10 +359,13 @@ pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) ->
         }
         "triage" => {
             let accounts = mail_accounts(s, st)?;
-            let q = MailQuery { folder: "inbox".into(), accounts, unread: true, limit: 30, ..MailQuery::default() };
-            let mail = s.messages(&q).map_err(err)?;
+            let q = MailQuery { folder: "inbox".into(), accounts, unread: true, limit: 2 * TRIAGED, ..MailQuery::default() };
+            let (codes, mut mail): (Vec<Message>, Vec<Message>) =
+                s.messages(&q).map_err(err)?.into_iter().partition(|m| crate::needs::is_code(s, m));
+            mail.truncate(TRIAGED as usize);
             if mail.is_empty() {
-                return Err("No unread email in your inbox.".to_owned());
+                let only = "Your unread email has only one-time codes. They are not sent to AI.";
+                return Err(if codes.is_empty() { "No unread email in your inbox." } else { only }.to_owned());
             }
             // The model gets only the sender, subject and start of the text: measured
             // with a small local model, more lines (who it was sent to, automatic or
@@ -390,7 +396,7 @@ pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) ->
                 ));
                 facts.push(triage_facts(s, st, &all, m)?);
             }
-            Ok((out, Ctx::Triage(mail, facts, again)))
+            Ok((out, Ctx::Triage(mail, facts, again, codes.into_iter().map(|m| m.id).collect())))
         }
         "askmail" => {
             let question = note.trim();
@@ -586,7 +592,7 @@ pub async fn run(app: &AppHandle, kind: &str, id: Option<&Id>, note: &str) -> Re
                 timestack_ai::quick_event(&answer, today).ok_or("The model could not read a day from that. Try other words.")?;
             serde_json::to_value(event).map_err(err)
         }
-        ("triage", Ctx::Triage(mail, facts, again)) => {
+        ("triage", Ctx::Triage(mail, facts, again, codes)) => {
             let answer = ai.complete(timestack_ai::TRIAGE, &text, 2_000).await.map_err(said)?;
             let mut marks: Vec<_> = timestack_ai::triage(&answer, mail.len());
             if marks.is_empty() {
@@ -609,9 +615,9 @@ pub async fn run(app: &AppHandle, kind: &str, id: Option<&Id>, note: &str) -> Re
                 })
                 .collect();
             marks.sort_by_key(|(i, need, _)| (*need, *i));
-            Ok(json!(
-                marks.into_iter().map(|(i, need, why)| json!({ "id": mail[i].id, "need": need, "why": why })).collect::<Vec<_>>()
-            ))
+            let codes = codes.iter().map(|id| json!({ "id": id, "need": timestack_ai::Need::Skip, "why": "One-time code" }));
+            let marks = marks.into_iter().map(|(i, need, why)| json!({ "id": mail[i].id, "need": need, "why": why }));
+            Ok(json!(marks.chain(codes).collect::<Vec<_>>()))
         }
         ("askmail" | "prep", Ctx::Mail(mail)) => {
             let system = if kind == "prep" { timestack_ai::PREP } else { timestack_ai::ASK_MAIL };

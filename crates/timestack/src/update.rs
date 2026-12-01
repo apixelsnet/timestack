@@ -274,6 +274,10 @@ async fn daily(app: &AppHandle) {
     if mode == "off" || jiff::Timestamp::now().as_millisecond() - last < update::CHECK_EVERY_MS {
         return;
     }
+    // A check can end in a notification: it waits for the end of the Do not disturb hours.
+    if mode != "install" && crate::notices::quiet(app) {
+        return;
+    }
     match check(&state.store, None).await {
         Ok(Some(offer)) if mode == "install" && !busy(app) => match install(None).await {
             Ok(_) => relaunch(app),

@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { OlderStatus, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
+import type { NoticeKind, OlderStatus, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -105,6 +105,7 @@ const SAMPLE_OFFER = {
 };
 
 const sampleKeys: Record<string, string> = {};
+const sampleSounds: Partial<Record<NoticeKind, string>> = {};
 type AiSet = { aiOn?: boolean; aiProvider?: string; aiModel?: Record<string, string> };
 function sampleAiReady(st: AiSet) {
   if (!st.aiOn) throw new Error('Turn on AI features in Settings › AI first.');
@@ -348,6 +349,12 @@ export function sampleBackend(): Backend {
       save(); return problems;
     },
     testReminder: async () => {},
+    ownSounds: async () => ({ can: true, kept: Object.keys(sampleSounds) as NoticeKind[] }),
+    keepOwnSound: async (event, data) => {
+      if (data !== null && !atob(data).startsWith('RIFF')) throw new Error('The file is not a complete .wav file. Choose another one.');
+      if (data === null) delete sampleSounds[event]; else sampleSounds[event] = data;
+    },
+    testSound: async () => {},
     signIn: async (provider, space) => {
       await wait(300);
       const aid = id(), google = provider === 'google', user = google ? 'ana.sample@gmail.com' : 'ana@contoso.com';
@@ -378,6 +385,12 @@ export function sampleBackend(): Backend {
     mailList: async (q) => listed(q).filter((m) => !q.unread || m.unread)
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date)
       .slice(q.offset, q.offset + Math.min(Math.max(q.limit ?? 200, 1), 200)),
+    // As crates/timestack/src/needs.rs does, which also leaves out one-time codes and events that are over.
+    mailNeeds: async (accounts) => listed({ folder: 'inbox', accounts, starred: false, files: false, plan: false, query: '' })
+      .filter((m) => m.unread && !m.muted)
+      .map((m) => ({ ...m, needsReply: m.needsReply && !db.mail.some((x) => x.folder === 'sent' && x.thread === m.thread && x.account === m.account && x.date > m.date) }))
+      .filter((m) => m.needsReply || (m.suggestion && !m.tasked))
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date).slice(0, 3),
     mailCounts: async (accounts) => {
       const out: Record<string, number> = {}, now = Date.now();
       for (const m of db.mail) {

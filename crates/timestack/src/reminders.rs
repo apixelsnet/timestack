@@ -13,9 +13,11 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Manager};
 use timestack_core::reminders::{self, Due};
 use timestack_core::settings::AgentSettings;
+use timestack_core::sounds::Event;
 use timestack_core::{Item, now_ms};
 
 use crate::app::AppState;
+use crate::notices::{self, Notice};
 use crate::quick::hhmm;
 use crate::sync::with_store;
 
@@ -50,32 +52,9 @@ pub fn start(app: AppHandle) {
     });
 }
 
-pub(crate) fn show(app: &AppHandle, xml: String) {
-    let _ = app.run_on_main_thread(move || {
-        #[cfg(windows)]
-        if let Err(e) = timestack_win::toast::show(&xml) {
-            tracing::warn!("notification: {e}");
-        }
-        #[cfg(not(windows))]
-        {
-            // Elsewhere the "XML" is "title: line" (see `timestack_win_xml`).
-            let (title, body) = xml.split_once(": ").unwrap_or((xml.as_str(), ""));
-            #[cfg(target_os = "linux")]
-            let shown = timestack_linux::notify(title, body);
-            #[cfg(target_os = "macos")]
-            let shown = timestack_mac::notify(title, body);
-            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-            let shown: Result<(), String> = Err(format!("{title}: {body}"));
-            if let Err(e) = shown {
-                tracing::warn!("notification: {e}");
-            }
-        }
-    });
-}
-
-/// A toast for one item.
+/// Shows the reminder of one item.
 /// `minutes` count to the start, or to the time to leave when the item has travel time.
-pub fn item_toast(item: &Item, minutes: i32, sound: bool) -> String {
+fn remind(app: &AppHandle, item: &Item, minutes: i32) {
     let key = reminders::key(item);
     let when = item.start.zip(item.end).map(|(s, e)| format!("{}–{}", hhmm(s), hhmm(e))).unwrap_or_default();
     let place = if item.location.is_empty() { String::new() } else { format!(" · {}", item.location) };
@@ -89,42 +68,31 @@ pub fn item_toast(item: &Item, minutes: i32, sound: bool) -> String {
     }
     actions.push(("Snooze 10 minutes", snooze.as_str()));
     let open = format!("timestack://open/{}", item.series.as_ref().unwrap_or(&item.id));
-    timestack_win_xml(&item.title, &line, &open, &actions, !sound)
-}
-
-#[cfg(windows)]
-pub(crate) fn timestack_win_xml(title: &str, line: &str, launch: &str, actions: &[(&str, &str)], silent: bool) -> String {
-    timestack_win::toast::xml(title, line, launch, actions, silent)
-}
-
-#[cfg(not(windows))]
-pub(crate) fn timestack_win_xml(title: &str, line: &str, _launch: &str, _actions: &[(&str, &str)], _silent: bool) -> String {
-    format!("{title}: {line}")
+    notices::show(app, &Notice { event: Event::Reminder, title: &item.title, line: &line, open: &open, actions: &actions });
 }
 
 /// Tells that a newer TimeStack is available (Updates: Ask before installing).
 pub fn notify_update(app: &AppHandle, version: &str) {
-    let xml = timestack_win_xml(
-        &format!("TimeStack {version} is available"),
-        "See what's new and install it from TimeStack.",
-        "timestack://update",
-        &[],
-        false,
-    );
-    show(app, xml);
+    let notice = Notice {
+        event: Event::Update,
+        title: &format!("TimeStack {version} is available"),
+        line: "See what's new and install it from TimeStack.",
+        open: "timestack://update",
+        actions: &[],
+    };
+    notices::show(app, &notice);
 }
 
 /// Shows a sample reminder.
 pub fn test(app: &AppHandle) {
-    let s = app.state::<AppState>().agent_settings();
-    let xml = timestack_win_xml(
-        "Design review",
-        "In 10 minutes · 14:00–15:00 · Room 4",
-        "timestack://open/",
-        &[("Snooze 10 minutes", "timestack://snooze/test")],
-        !s.sound,
-    );
-    show(app, xml);
+    let notice = Notice {
+        event: Event::Reminder,
+        title: "Design review",
+        line: "In 10 minutes · 14:00–15:00 · Room 4",
+        open: "timestack://open/",
+        actions: &[("Snooze 10 minutes", "timestack://snooze/test")],
+    };
+    notices::show(app, &notice);
 }
 
 fn tick(app: &AppHandle) {
@@ -141,8 +109,8 @@ fn tick(app: &AppHandle) {
         return;
     };
     update_tray(app, &items, minute);
-    crate::people::check(app, s.sound);
     let quiet = s.quiet && reminders::in_quiet(minute, s.quiet_from, s.quiet_to);
+    crate::people::check(app, quiet);
     let mut newly: Vec<String> = Vec::new();
     if s.remind {
         let due: Vec<Due> = reminders::due(&items, today, minute, s.lead, |k| fired.contains(k), |_| false);
@@ -153,14 +121,14 @@ fn tick(app: &AppHandle) {
             if quiet && !(is_call && d.minutes <= 1) {
                 continue;
             }
-            show(app, item_toast(it, d.minutes, s.sound));
+            remind(app, it, d.minutes);
             newly.push(reminders::key(it));
         }
     }
     for key in snoozed_due() {
         if let Some(it) = items.iter().find(|i| reminders::key(i) == key) {
             let minutes = i32::from(it.start.unwrap_or(minute)) - i32::from(it.travel_minutes()) - i32::from(minute);
-            show(app, item_toast(it, minutes, s.sound));
+            remind(app, it, minutes);
         }
     }
     let digest_key = format!("digest:{today}");
@@ -168,7 +136,8 @@ fn tick(app: &AppHandle) {
         let sent = with_store(app, |st| st.meta(&digest_key)).ok().flatten().is_some();
         if !sent {
             if let Some((title, line)) = reminders::digest(&items, today, hhmm) {
-                show(app, timestack_win_xml(&title, &line, "timestack://today", &[], !s.sound));
+                let open = "timestack://today";
+                notices::show(app, &Notice { event: Event::Digest, title: &title, line: &line, open, actions: &[] });
             }
             let _ = with_store(app, |st| st.set_meta(&digest_key, Some("1")));
         }

@@ -409,10 +409,12 @@ fn keep(app: &AppHandle, account: &Account, role: &str, sent: Sent<'_>, read: Re
     let news = read.is_news(m.date, now_ms());
     let (m, actions) = intake(app, account, m, &p, role, news);
     let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(sent.raw)))?;
+    // A rule is about to take it out of the inbox, or to mark it as read.
+    let handled = actions.iter().any(|a| matches!(a.as_str(), "archive" | "read" | "trash"));
     if read != Read::Older {
         pending_actions(&account.id, &m.id, actions);
     }
-    Ok((role == "inbox" && news && read != Read::First).then_some(saved))
+    Ok((role == "inbox" && news && !handled && read != Read::First).then_some(saved))
 }
 
 /// Rules and automatic replies for an incoming message: the message to
@@ -1136,32 +1138,29 @@ async fn sync_folder(
     Ok(())
 }
 
+/// Announces new email, as chosen for the space of its mailbox.
 fn notify_new(app: &AppHandle, account: &Account, fresh: &[Message]) {
+    if fresh.is_empty() {
+        return;
+    }
     let s = settings(app);
-    let agent = app.state::<AppState>().agent_settings();
     let space = account.space.as_ref().map_or("", SpaceId::as_str);
-    let rule = s.get("mailNotify").and_then(|m| m.get(space)).and_then(|v| v.as_str()).unwrap_or("All email").to_owned();
-    if rule == "Off" {
+    let rule = s.get("mailNotify").and_then(|m| m.get(space)).and_then(|v| v.as_str()).unwrap_or("All email");
+    if rule == "Off" || crate::notices::quiet(app) {
         return;
     }
-    let now = jiff::ZonedDateTime::now();
-    let minute = u16::try_from(i32::from(now.hour()) * 60 + i32::from(now.minute())).unwrap_or(0);
-    if agent.quiet && timestack_core::reminders::in_quiet(minute, agent.quiet_from, agent.quiet_to) {
-        return;
-    }
-    for m in fresh.iter().filter(|m| m.unread && !m.muted).take(3) {
-        if rule == "Important people only" && m.stack != timestack_core::mail::Stack::People {
-            continue;
-        }
-        let xml = crate::reminders::timestack_win_xml(
-            m.from.label(),
-            &m.subject,
-            &format!("timestack://mail/{}", m.id),
-            &[],
-            !agent.sound,
-        );
-        crate::reminders::show(app, xml);
-    }
+    let people = rule == "Important people only";
+    let mail = fresh
+        .iter()
+        .filter(|m| m.unread && !m.muted && (!people || m.stack == timestack_core::mail::Stack::People))
+        .map(|m| timestack_core::mailnotify::NewMail {
+            id: m.id.clone(),
+            from: m.from.label().to_owned(),
+            subject: m.subject.clone(),
+            date: m.date,
+        })
+        .collect();
+    crate::notices::new_mail(mail);
 }
 
 static WATCHING: Mutex<Option<HashSet<String>>> = Mutex::new(None);

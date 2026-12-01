@@ -250,6 +250,13 @@ export interface Settings {
   quietFrom: number;
   quietTo: number;
   sound: boolean;
+  /** The sound of each kind of notification; Windows' own for those not here. */
+  sounds: Partial<Record<NoticeKind, string>>;
+  /** The names of the sound files chosen. */
+  soundNames: Partial<Record<NoticeKind, string>>;
+  /** At least this many minutes between two notifications of new email; 0 as it arrives. */
+  mailEvery: number;
+  /** By space: 'All email', 'Important people only' or 'Off'. */
   mailNotify: Record<string, string>;
   blockImages: boolean;
   /** Senders whose remote images always show while images are blocked (lowercase addresses). */
@@ -353,6 +360,11 @@ export interface BackupStatus { dir: string; hasPassword: boolean; last: number 
 
 export interface Mirror { id: string; kind: 'live' | 'busy'; space: string; account: string; calendar: string; name: string }
 
+/** A kind of notification with a sound of its own. */
+export type NoticeKind = 'reminder' | 'mail' | 'followUp' | 'digest' | 'update';
+/** Whether sound files can be chosen on this PC, and the kinds of notification that have one. */
+export interface OwnSounds { can: boolean; kept: NoticeKind[] }
+
 /** A mail rule. While it is off, `then` starts with `off:`, which older versions do nothing for either. */
 export interface MailRule { field: 'from' | 'subject'; contains: string; then: string; name?: string }
 
@@ -363,7 +375,7 @@ export function defaultSettings(): Settings {
     theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
-    quietTo: 7, sound: true, mailNotify: {}, blockImages: true, imagesFrom: [], mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
+    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiOpening: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,

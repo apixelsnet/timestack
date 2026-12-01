@@ -757,6 +757,82 @@ try {
       arrived = (await page.locator('.msg', { hasText: 'First contact' }).count()) > 0;
     }
     check('new mail arrives by IDLE, from a new sender straight into the inbox', arrived);
+
+    // Notifications and Today's Email that needs you (docs/features/07, 26).
+    {
+      const box = (await call(page, 'bootstrap')).accounts.find((a) => a.user === me)?.id;
+      const inbox = () => call(page, 'mail_list', { folder: 'inbox', accounts: [box], unread: true, starred: false, files: false, query: '', offset: 0 });
+      const until = async (done, tries = 30) => { for (let i = 0; i < tries; i++) { if (await done()) return true; await page.waitForTimeout(1000); } return false; };
+      // How many emails each notification was for.
+      const told = () => {
+        const logs = join(data, 'logs');
+        return readdirSync(logs).sort().flatMap((f) => [...readFileSync(join(logs, f), 'utf8').replace(/\x1b\[[0-9;]*m/g, '').matchAll(/new email announced count=(\d+)/g)].map((m) => Number(m[1])));
+      };
+      const section = async (name) => {
+        await page.locator('.rail .nav', { hasText: 'Settings' }).click();
+        await page.locator('.snav button', { hasText: name }).click();
+      };
+      await section('Notifications');
+      const hours = page.getByLabel('Do not disturb hours', { exact: true });
+      if (await hours.isChecked()) await hours.uncheck();
+      await page.waitForTimeout(6000);
+      const before = told().length;
+      for (let i = 1; i <= 5; i++) await smtpSend(`sender${i}@example.test`, me, `Burst ${i}`, 'Hello.');
+      const all = await until(async () => (await inbox()).filter((m) => m.subject.startsWith('Burst')).length === 5);
+      await page.waitForTimeout(6000);
+      const early = told().slice(before);
+      // What is held comes at once when the time between notifications gets shorter.
+      await page.getByLabel('New email', { exact: true }).selectOption('0');
+      const sum = () => told().slice(before).reduce((x, y) => x + y, 0);
+      await until(() => sum() >= 5, 40);
+      const late = told().slice(before);
+      check('five emails bring at most one notification at first, and none is lost', all && early.length <= 1 && late.length <= 2 && sum() >= 5, `${early.join('+') || 'none'}, then ${late.join('+')}`);
+
+      const code = 'Partner Center - Action Center - Email Address Verification OTP';
+      await smtpSend('verify@example.test', me, code, 'Your code is 123456. Questions?');
+      await smtpSend('links@example.test', me, 'E2E link', 'The photos: https://example.test/?id=1');
+      await smtpSend('asks@example.test', me, 'E2E question', 'Can you send me the plan?');
+      await until(async () => { const s = (await inbox()).map((m) => m.subject); return [code, 'E2E link', 'E2E question'].every((x) => s.includes(x)); });
+      const needs = async () => (await call(page, 'mail_needs', { accounts: [box] })).map((m) => m.subject);
+      const asked = await needs();
+      check('a question needs you, a one-time code and a link do not', asked.join() === 'E2E question', asked.join(', '));
+      const question = (await inbox()).find((m) => m.subject === 'E2E question');
+      execFileSync(exe, ['--uri', `timestack://mail/${question?.id}`], { env });
+      const opened = await page.locator('.mread h2', { hasText: 'E2E question' }).waitFor({ timeout: 10000 }).then(() => true, () => false);
+      const gone = await until(async () => (await needs()).length === 0, 10);
+      check('the link of a notification opens its email, which then no longer needs you', opened && gone, `${opened}, ${gone}`);
+
+      // A sound file: refused, then kept, played (it is silent) and removed.
+      const refused = await call(page, 'keep_own_sound', { event: 'mail', data: btoa('ID3 song') }).catch((e) => String(e));
+      const outside = await call(page, 'keep_own_sound', { event: '../mail', data: null }).catch((e) => String(e));
+      const kept = join(data, 'sounds', 'mail.wav');
+      check('only a .wav file is kept, under a known name', String(refused).includes('.wav') && String(outside).includes('Unknown') && !existsSync(kept), `${refused} | ${outside}`);
+      if ((await call(page, 'own_sounds')).can) {
+        const wav = Buffer.alloc(44 + 1600);
+        wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+        wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+        wav.write('data', 36); wav.writeUInt32LE(1600, 40);
+        await section('Notifications');
+        await page.getByRole('button', { name: 'Manage: Sounds' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Change sound' });
+        const change = async (sound) => {
+          await page.getByRole('button', { name: 'Change: New email' }).click();
+          await dialog.getByLabel(sound).check();
+          if (sound === 'Your own sound') await dialog.locator('input[type=file]').setInputFiles({ name: 'silence.wav', mimeType: 'audio/wav', buffer: wav });
+          await dialog.getByRole('button', { name: 'Save changes' }).click();
+          await dialog.waitFor({ state: 'detached', timeout: 10000 });
+        };
+        await change('Your own sound');
+        const same = existsSync(kept) && readFileSync(kept).equals(wav);
+        await page.getByRole('button', { name: 'Test: New email' }).click();
+        await page.waitForTimeout(2000);
+        const logs = join(data, 'logs');
+        const problem = readdirSync(logs).map((f) => readFileSync(join(logs, f), 'utf8')).join().match(/notification: .*/)?.[0] ?? '';
+        await change('Windows default');
+        check('a sound file is kept, used without a problem and removed', same && !problem && !existsSync(kept), problem || `${same}, ${existsSync(kept)}`);
+      } else console.log('SKIP sound file: this version of Windows does not tell when Do Not Disturb is on');
+      await page.locator('.rail .nav', { hasText: 'Mail' }).click();
+    }
     await page.locator('.fold', { hasText: 'All inboxes' }).click();
     await page.getByRole('button', { name: 'New mail' }).click();
     await page.locator('#cFrom').selectOption({ label: `Test mail · ${me}` });

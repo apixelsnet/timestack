@@ -19,7 +19,7 @@
   import { setReplies } from '../lib/replies';
   import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, SUBPAGES, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
   import { fmtT, nowMinutes, zoneName, zones } from '../lib/time';
-  import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
+  import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
   import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type OlderStatus, type TbProfile, type Keys, type Tone } from '../lib/types';
 
@@ -36,6 +36,8 @@
 
   // ---------------- pages opened from a page, each loaded when it is opened (docs/features/03-window-shell.md)
   const PAGES: Record<string, () => Promise<{ default: Component }>> = {
+    'notice-mail': () => import('./settings/MailNotices.svelte'),
+    'notice-sounds': () => import('./settings/NoticeSounds.svelte'),
     'mail-images': () => import('./settings/ImageSenders.svelte'),
     'mail-rules': () => import('./settings/MailRules.svelte'),
     'mail-names': () => import('./settings/MailNames.svelte'),
@@ -404,11 +406,18 @@
       <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join. Missed while the PC slept: shown for 10 minutes after.</span></div><div class="ctl"><select class="ssel" value={remindValue(S)} onchange={(e) => { setRemind(app.settings, Number((e.target as HTMLSelectElement).value)); changed(); }} aria-label="Event reminders">{#each LEADS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" value={digestValue(S)} onchange={(e) => { setDigest(app.settings, (e.target as HTMLSelectElement).value); changed(); }} aria-label="Morning digest">{#each DIGESTS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
     </div>
+    <div class="sgroup"><h3>Email</h3>
+      <div class="srow"><div class="tx"><b>New email</b><span>Emails that arrive close together become one notification, such as “5 new emails”. A longer time means fewer interruptions.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.mailEvery} onchange={changed} aria-label="New email">{#each MAIL_EVERY as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      {@render more('notice-mail', 'Get notifications for all email, only people, or none.')}
+    </div>
     <div class="sgroup"><h3>Do not disturb</h3>
       <div class="srow"><div class="tx"><b>Do not disturb hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}.` : 'Turn on to pick the hours.'}</span></div><div class="ctl">
         {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label="Do not disturb from">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:12.5px">to</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label="Do not disturb until">{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
         <input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Do not disturb hours" /></div></div>
-      <div class="srow"><div class="tx"><b>Sound</b></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.sound} onchange={changed} aria-label="Sound" /></div></div>
+    </div>
+    <div class="sgroup"><h3>Sound</h3>
+      <div class="srow"><div class="tx"><b>Notification sounds</b><span>When off, notifications show without a sound.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.sound} onchange={changed} aria-label="Notification sounds" /></div></div>
+      {@render more('notice-sounds', 'Give reminders, email and other notifications a sound from Windows or your own.')}
       <div class="srow"><div class="tx"><b>Try it</b><span>Shows a sample reminder the way Windows will.</span></div><div class="ctl"><button type="button" class="btn" onclick={() => backend.testReminder().then(() => toast('Sent a test reminder.')).catch(fail)}>Send a test reminder</button></div></div>
     </div>
   {:else if app.section === 'spaces'}

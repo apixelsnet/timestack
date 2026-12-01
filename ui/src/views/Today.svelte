@@ -9,10 +9,17 @@
     celebrating, saveUi, refresh, toast, toastMore, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
-  import type { AiPlanned, Habit, Item } from '../lib/types';
+  import type { AiPlanned, Habit, Item, Message } from '../lib/types';
   import { backend } from '../lib/backend';
   import { flip, rise, fade, check } from '../lib/motion';
   import { joinLink, joinLabel } from '../lib/mailtools';
+
+  /** Takes an email off the card at once. Its server can take a while, and Undo waits for it. */
+  function markRead(m: Message) {
+    app.mail.needs = app.mail.needs.filter((x) => x.id !== m.id);
+    const done = backend.mailAction([m.id], 'read').catch(fail).then(loadMail);
+    toast('Marked as read.', { action: 'Undo', fn: () => { void done.then(() => backend.mailAction([m.id], 'unread')).then(loadMail).catch(fail); } });
+  }
 
   // World clocks (docs/features/42-world-clock.md): the time now in each zone of Settings › Calendar.
   let clockNow = $state(Date.now());
@@ -314,8 +321,8 @@
       {#each app.mail.needs as m (m.id)}
         {@const a = app.accounts.find((x) => x.id === m.account)}
         <div class="fe"><div class="row1"><span class="dot {a?.space ? 'sp-' + a.space : ''}"></span><b>{m.from.name || m.from.address}</b><span>{a?.name}</span></div><div class="s">{m.subject}</div>
-          <div class="acts"><button class="btn sm ghost" onclick={() => { app.nav = 'mail'; app.mail.folder = 'inbox'; void loadMail().then(() => openMail(m.id)); }}>Read</button>{#if m.needsReply}<button class="btn sm ghost" onclick={() => { void openMail(m.id).then(() => replyTo(m, 'reply')); }}>Reply</button>{/if}</div></div>
-      {:else}<p class="empty" style="padding:12px">{app.accounts.some((a) => a.mail) ? 'All caught up.' : 'No mailbox yet. Email that needs a reply shows here once one is connected.'}</p>{/each}
+          <div class="acts"><button class="btn sm ghost" onclick={() => { app.nav = 'mail'; app.mail.folder = 'inbox'; void loadMail().then(() => openMail(m.id)).catch(fail); }}>Open</button>{#if m.needsReply}<button class="btn sm ghost" onclick={() => { void openMail(m.id).then(() => replyTo(m, 'reply')); }}>Reply</button>{/if}<button class="btn sm ghost" onclick={() => markRead(m)}>Mark as read</button></div></div>
+      {:else}<p class="empty" style="padding:12px">{app.accounts.some((a) => a.mail) ? 'All caught up.' : 'No mailbox yet. Unread email that needs you shows here once one is connected.'}</p>{/each}
     </div>
 
     <div class="card">
