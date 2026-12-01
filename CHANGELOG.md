@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **TimeStack in the Microsoft Store.** New releases are available there first. In the GitHub version, Settings › About has a link to the Store and a guide for switching. The Store version is a purchase and requires Windows 11. The GitHub version remains free, and preview builds are available only there.
 - **Countdowns change as the day comes near.** In the last 7 days, they have the color of their space and a dot for each day. On the day, they have a star and, when an event that day has the same name, say when it starts or ends.
 - **Fewer notifications of new email.** Emails that arrive close together are one notification, such as "5 new emails", and the next one comes at least 5 minutes later. **New email** in Settings › Notifications changes that, from as it arrives to once an hour.
 - **Email by space.** Choose all email, people only or no notifications for each space.
@@ -20,6 +21,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. **Manage** next to **Trusted senders** in Settings › Mail lists them, each with **Remove**, which has Undo.
 
 ### Fixed
+- **A new copy of TimeStack makes no automatic backup before it has something to back up.** If the backup password was still on the PC, an empty backup could be the newest one after a new install or a switch to the Microsoft Store version. The backups of the Microsoft Store version have their own name, so it and the GitHub version do not delete each other's.
 - **Removing an account deletes its email from this PC.** Earlier versions kept it, and address suggestions used it. TimeStack now says what is deleted, and deletes it in the background while you go on working, also after a restart. Nothing is deleted from your mail server.
 - **You decide about email of accounts you removed earlier.** Settings › Storage shows it, and **Delete email** asks first.
 - Emails waiting to be sent from a removed account are canceled. They were tried again every minute. An email you take back while it is being sent no longer comes back to be sent.

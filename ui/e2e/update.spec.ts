@@ -26,6 +26,33 @@ test('the Microsoft Store copy leaves updates to the Store and asks for no donat
   await expect(app.getByLabel('Get preview builds')).toHaveCount(0);
   await expect(app.getByRole('button', { name: 'Support' })).toHaveCount(0);
   await expect(app.getByRole('button', { name: 'Star on GitHub' })).toBeVisible();
+  await expect(app.getByRole('button', { name: 'View in Microsoft Store' }), 'it is not offered what it is').toHaveCount(0);
+  await expect(app.getByText('Switch to the Microsoft Store version')).toHaveCount(0);
+});
+
+test('a copy from GitHub points to the Microsoft Store, says it is a purchase, and how to switch', async ({ app }) => {
+  // What each button opens.
+  await app.evaluate(() => { window.open = (url) => { document.body.dataset.opened = String(url); return null; }; });
+  const opened = () => app.evaluate(() => document.body.dataset.opened);
+  await settings(app, 'About');
+  const store = app.getByRole('group', { name: 'TimeStack in the Microsoft Store' });
+  await expect(store).toContainText('New releases are available there first');
+  await expect(store).toContainText('Your purchase supports its development. The Store version requires Windows 11.');
+  await expect(app.locator('.sbody .btn.primary'), 'the only primary button of the page').toHaveText('View in Microsoft Store');
+  await store.getByRole('button', { name: 'View in Microsoft Store' }).click();
+  expect(await opened()).toBe('ms-windows-store://pdp/?ProductId=9N7JBBP5X65G');
+  const row = app.locator('.srow', { hasText: 'Switch to the Microsoft Store version' });
+  await expect(row).toContainText('It keeps its own data on this PC.');
+  await expect(row).toContainText('The GitHub version remains free, and preview builds are available only there.');
+  await row.getByRole('button', { name: 'View guide' }).click();
+  expect(await opened()).toBe('https://github.com/apixelsnet/timestack/blob/main/docs/SETUP.md#switch-to-the-microsoft-store-version');
+  // The last one is the smallest window.
+  for (const [width, height] of [[1280, 800], [900, 700], [760, 520]]) {
+    await app.setViewportSize({ width, height });
+    expect(await app.locator('.sbody').evaluate((el) => el.scrollWidth <= el.clientWidth), `fits at ${width} px`).toBe(true);
+    await store.getByRole('button').scrollIntoViewIfNeeded();
+    await expect(store.getByRole('button')).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('a copy from GitHub says which build it is', async ({ app }) => {

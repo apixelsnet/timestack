@@ -17,7 +17,7 @@
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
   import { setReplies } from '../lib/replies';
-  import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, SUBPAGES, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
+  import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, SUBPAGES, PROVIDERS, PALETTE, REPO, STORE, SUPPORT } from '../lib/settings-index';
   import { fmtT, nowMinutes, zoneName, zones } from '../lib/time';
   import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
@@ -584,6 +584,10 @@
   {:else if app.section === 'about'}
     <h2>About</h2>
     <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>Version {app.version} · {app.store ? 'Microsoft Store' : app.version.includes('-') ? 'Preview build' : 'Release'} · Windows 11, 64-bit</span><span>All your calendars and mail, sorted into spaces.</span></div><button class="btn" onclick={() => open(REPO + '/blob/main/CHANGELOG.md')}><Icon name="ext" size={14} />What’s new</button></div></div>
+    {#if !app.store}<div class="sgroup"><h3>Microsoft Store</h3>
+      <div class="banner assist" role="group" aria-label="TimeStack in the Microsoft Store"><span class="ic"><Icon name="download" size={18} /></span><div class="tx"><b>Get TimeStack from the Microsoft Store</b><span>New releases are available there first, and the Store keeps TimeStack up to date. Your purchase supports its development. The Store version requires Windows 11.</span></div><button type="button" class="btn primary" onclick={() => open(STORE)}><Icon name="ext" size={14} />View in Microsoft Store</button></div>
+      <div class="srow"><div class="tx"><b>Switch to the Microsoft Store version</b><span>It keeps its own data on this PC. The guide shows what you can bring with you and what to check before you uninstall this version. The GitHub version remains free, and preview builds are available only there.</span></div><div class="ctl"><button type="button" class="btn" onclick={() => open(REPO + '/blob/main/docs/SETUP.md#switch-to-the-microsoft-store-version')}><Icon name="ext" size={14} />View guide</button></div></div>
+    </div>{/if}
     {#if app.store}<div class="sgroup"><h3>Updates</h3>
       <div class="srow"><div class="tx"><b>Updates</b><span>The Microsoft Store keeps TimeStack up to date. Updates never touch your settings, mail or calendars.</span></div><div class="ctl"><button class="btn" onclick={() => open('ms-windows-store://downloadsandupdates')}><Icon name="ext" size={14} />Open the Store</button></div></div>
     </div>{:else}
@@ -595,7 +599,7 @@
     </div>{/if}
     <div class="sgroup"><h3>Support TimeStack</h3>
       <div class="srow"><div class="tx"><b>Star on GitHub</b><span>Stars help other people find TimeStack.</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO)}><Icon name="starO" size={14} />Star on GitHub</button></div></div>
-      {#if !app.store}<div class="srow"><div class="tx"><b>Buy me a coffee</b><span>TimeStack is free, with every feature.</span></div><div class="ctl"><button class="btn primary" onclick={() => open(SUPPORT)}><Icon name="heart" size={14} />Support</button></div></div>{/if}
+      {#if !app.store}<div class="srow"><div class="tx"><b>Buy me a coffee</b><span>This version is free, with every feature.</span></div><div class="ctl"><button class="btn" onclick={() => open(SUPPORT)}><Icon name="heart" size={14} />Support</button></div></div>{/if}
       <div class="srow"><div class="tx"><b>Report a problem or suggest a feature</b><span>Opens a new issue on GitHub. Nothing is sent by itself.</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO + '/issues/new/choose')}><Icon name="ext" size={14} />Open an issue</button></div></div>
     </div>
     <div class="sgroup"><h3>Details</h3>

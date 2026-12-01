@@ -44,7 +44,7 @@ export const SET_INDEX: [string, string][] = [
   ['AI features', 'ai'], ['AI provider, Claude, OpenAI, Gemini, Mistral', 'ai'], ['API key', 'ai'], ['AI model', 'ai'], ['Local model, Ollama, LM Studio', 'ai'], ['AI per space', 'ai'], ['Suggest as I write, autocomplete, Write with AI', 'ai'],
   ['Storage, database size', 'storage'], ['Offline mail, download older email, all mail', 'storage'], ['Attachments download', 'storage'],
   ['Backup', 'backup'], ['Restore a backup', 'backup-restore'], ['Export settings, import settings, new PC, another PC', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],
-  ['Version', 'about'], ['Check for updates', 'about'], ['Automatic updates', 'about'], ['Preview builds, beta', 'about'], ['Star on GitHub', 'about'], ['Donate, buy me a coffee, support', 'about'], ['Report a problem', 'about'], ['License', 'about'], ['Your data', 'about'], ['Reset settings', 'about'],
+  ['Version', 'about'], ['Check for updates', 'about'], ['Microsoft Store', 'about'], ['Automatic updates', 'about'], ['Preview builds, beta', 'about'], ['Star on GitHub', 'about'], ['Donate, buy me a coffee, support', 'about'], ['Report a problem', 'about'], ['License', 'about'], ['Your data', 'about'], ['Reset settings', 'about'],
 ];
 
 export const PROVIDERS = [
@@ -60,4 +60,6 @@ export const PROVIDERS = [
 
 export const PALETTE = ['#C4314B', '#E3008C', '#881798', '#5C2E91', '#4F6BED', '#0F6CBD', '#038387', '#498205', '#C19C00', '#CA5010', '#986F0B', '#7A7574'];
 export const REPO = 'https://github.com/apixelsnet/timestack';
+/** TimeStack's page in the Microsoft Store, opened in the Store app. */
+export const STORE = 'ms-windows-store://pdp/?ProductId=9N7JBBP5X65G';
 export const SUPPORT = 'https://buymeacoffee.com/pixelsthecoder';

@@ -1,0 +1,78 @@
+# Publishes a release on GitHub after the Microsoft Store offers it: the files
+# that its Release run built and signed, with the same program as in the Store
+# package. Nothing is built again. A pre-release does not need this: its
+# Release run publishes it.
+#
+# Actions > Publish on GitHub > Run workflow, on the main branch, with the
+# number of the Release run (its summary shows it).
+#
+# Feature docs: docs/features/44-microsoft-store.md, 30-packaging-and-updates.md
+name: Publish on GitHub
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The number of the Release run. Its summary shows it, and so does its address (actions/runs/<number>).
+        type: string
+        required: true
+      live:
+        description: I checked that customers can get this version from the Microsoft Store. Certification alone is not enough.
+        type: boolean
+        default: false
+
+# Not together with a Release run.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history and its tags, to check the run's commit.
+          fetch-depth: 0
+
+      - name: Check the Release run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+          LIVE: ${{ inputs.live }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          [ "$GITHUB_REF_NAME" = main ] || fail "Run this from the main branch."
+          [ "$LIVE" = true ] || fail "Releases come to the Microsoft Store first. Check that the Store offers this version, then tick the box."
+          [[ $RUN =~ ^[0-9]+$ ]] || fail "Enter the number of the Release run."
+          IFS=$'\t' read -r path conclusion sha < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.path, .conclusion, .head_sha] | @tsv')
+          [ "${path%%@*}" = .github/workflows/release.yml ] || fail "Run $RUN is not a Release run."
+          [ "$conclusion" = success ] || fail "Run $RUN did not succeed ($conclusion)."
+          git merge-base --is-ancestor "$sha" HEAD || fail "Run $RUN did not build a commit of main."
+          echo "RUN_SHA=$sha" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: timestack-github
+          path: files
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIMESTACK_UPDATE_KEY: ${{ vars.TIMESTACK_UPDATE_KEY }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          version=$(tr -d '\r' < files/release.toml | sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p')
+          [ -n "$version" ] || fail "The files are not of a release."
+          # The tag that the Release run made is on the commit it built.
+          [ "$(git rev-parse -q --verify "refs/tags/v$version^{commit}")" = "$RUN_SHA" ] || fail "v$version is not on the commit that run built."
+          sudo apt-get install -y -qq minisign >/dev/null
+          bash build/publish.sh files "$RUN_SHA"
+          echo "### [TimeStack $version]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$version) is on GitHub" >> "$GITHUB_STEP_SUMMARY"

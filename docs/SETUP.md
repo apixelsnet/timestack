@@ -257,6 +257,28 @@ To ask for your Windows PIN, fingerprint or face before TimeStack shows anything
 
 TimeStack then locks when you close it to the tray, after that time away, or when you choose **Lock now**. Reminders still arrive while it is locked.
 
+### Switch to the Microsoft Store version
+
+The Microsoft Store version requires Windows 11 and is a purchase. New releases are available there first, and the Store keeps it up to date. The GitHub version remains free, and preview builds are available only there.
+
+The two versions keep separate data, even on the same PC. A backup moves your settings, spaces and contacts, and TimeStack's own events, tasks, habits, countdowns and focus sessions. Your accounts are added again, and their mail and calendars sync again.
+
+> [!IMPORTANT]
+> **On a preview build?** The Microsoft Store version does not list backups made by a preview build. First update the GitHub version to a release, not a preview build. It continues with the data of your preview build. Then make the backup below.
+
+1. In the GitHub version, open **Settings › Backup and restore**. If there is no **Backup password** yet, set one and keep it safe. Then use **Back up now**, and note the **Backup folder** and the time.
+2. Get TimeStack from the Microsoft Store and open it.
+3. Choose **I already use TimeStack**, then **Restore a backup**. **Backup and restore** opens. If its **Backup folder** is not the one from step 1, change it. Choose **View backups**, and restore the backup from step 1: its name begins with **TimeStack backup** and has the date and time. Backups that begin with **TimeStack Store backup** are from the Microsoft Store version.
+4. Add your accounts in **Settings › Accounts**.
+5. Check that everything you need is there.
+
+> [!IMPORTANT]
+> **Before you uninstall the GitHub version:** a backup does not have drafts kept only on this PC, emails waiting to be sent, email you imported from files, snoozed emails, follow-ups or your OpenPGP keys. Send the emails, or copy the drafts. Keep the files that you imported email from. Save a copy of your own OpenPGP keys under **Settings › Mail › Encryption**: without them, you cannot read email encrypted to you.
+
+On the same PC, both versions use the same backup password, and the same AI keys. If you change or remove one, it changes in both. Each version deletes only its own old backups.
+
+While both versions run, both can notify you of the same events and email. In the GitHub version, turn off **Start with Windows**, then quit it from its tray icon. Once you have everything in the Microsoft Store version, you can uninstall the GitHub version. Leave **Also delete my TimeStack data** unticked until you are sure that you no longer need that data.
+
 ---
 
 ## 10. AI features (optional)
