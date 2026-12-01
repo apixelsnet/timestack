@@ -86,3 +86,19 @@ Code: `olderNow`, `showOlder` and `loadOlder` in `ui/src/lib/state.svelte.ts`; t
 Seen on the owner's PC, in 1.1.0-beta.10: the owner saw 7 unread for the last 90 days both in Gmail and in TimeStack (IMAP), and that the cost was shown. After the download started, that inbox had 1,206 unread, which its stacks add up to, and the Mail button showed 999+. The database had grown from 438 MB to 811 MB when last looked at, and was still growing. The log had no problem with the download.
 Verified: e2e on the sample (`settings-pages.spec.ts`: the title bar on Today, Calendar and Mail, the progress bar, Stop, and the message at the start). `e2e:app` on the release exe (98 pass), with a local IMAP server: the title bar shows the download, opens the progress bar in Settings › Storage (of all 29 emails), and no longer shows it after Stop.
 Not verified: the message at the end; the title bar's other texts; the end of the owner's download, and its size and time against the estimate.
+
+## Result (2026-12-01) — the password and folder of backups in windows
+Code: `BackupPasswordDialog` and `BackupFolderDialog` in `ui/src/views/settings/`, `ui/src/components/NewPassword.svelte`.
+- **Set password** or **Change password** opens a window where the password is typed twice. The folder shows in full, and **Change** opens a window for its path; left empty, it is the default folder. The page reads the backups again once the new folder is saved, not after a fixed 0.6 s. How backups are made and locked did not change.
+
+Verified: e2e (`ui/e2e/backup.spec.ts`, `status.spec.ts`, `settings-pages.spec.ts`).
+Not verified: the exe (the backup steps of `e2e:app` are updated, but are skipped on this PC); a USB drive or shared folder.
+
+## Result (2026-12-01) — restoring in a window, and the setup's password typed twice
+Code: `RestoreBackup` and `RestoreDialog` in `ui/src/views/settings/`, `ui/src/components/Welcome.svelte`, Import in `Settings.svelte`.
+- **Restore** opens a window that says what is replaced and asks for the password. A wrong one is said there and cleared.
+- The first-start setup asks for a new backup password twice too.
+- The mailbox for imported email has a row of its own, as Local Folders from Thunderbird use it too.
+
+Verified: e2e (`ui/e2e/backup.spec.ts`, `welcome.spec.ts`).
+Not verified: the exe (its backup steps are skipped on this PC).

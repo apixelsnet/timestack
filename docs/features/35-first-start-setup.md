@@ -33,3 +33,8 @@ Event reminders and Morning digest are one dropdown each (Never, Off), as in Set
 ## Result (2026-11-25) — Back in Add account
 Code: `ui/src/components/Dialogs.svelte`. A choice in Calendars and mail opens Add account straight on its form, and that form has no Back (it used to lead to a second copy of the list behind it); Cancel returns to the setup. Back now goes to the screen you came from inside the dialog, and shows only when there is one.
 Verified: e2e on the sample (iCloud, Fastmail or another CalDAV server from the setup: no Back, Cancel returns to Calendars and mail; Settings › Accounts › Add account still goes back to its list).
+
+## Result (2026-12-01) — the new design
+The spaces step uses the new list (doc 09), with **New space** as a standard button, as **Next** is the primary one. The backup step has its labels above its fields, and its password is typed twice (doc 29).
+
+Verified: e2e (`ui/e2e/welcome.spec.ts`).

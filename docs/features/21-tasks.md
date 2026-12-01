@@ -18,3 +18,11 @@ Code: `crates/timestack-calendar/src/tasks.rs` (Google Tasks, Microsoft To Do th
 - Decided: one-way and one-time, as the plan says "import"; nothing is changed at the provider. Google and Microsoft use the account's sign-in (new read-only scopes `tasks.readonly` and `Tasks.Read`, so accounts added earlier sign in again); the Todoist API token is pasted, used once and not kept.
 Verified: Rust test with a mock server (two pages each from Google and Todoist, completed and empty tasks skipped, To Do fields, a refused token); e2e (a wrong Todoist token, import, importing again skips, the task checks off from Today; Google Tasks through the account); the release exe imports one task each from mock Google Tasks, To Do and Todoist into the database.
 Not verified: real Google Tasks, To Do and Todoist accounts.
+
+## Result (2026-12-01) — imports in a window
+Code: `ui/src/views/settings/ImportTasksDialog.svelte`; the row in `ui/src/views/Settings.svelte`.
+- Settings › Accounts has one row, **Import tasks**, which opens a window: where from, the Todoist API token (only for Todoist) and the space. Errors show in the window. The token is cleared after every try, also one that failed.
+
+Verified: e2e (`ui/e2e/tasks-import.spec.ts`: a refused token, an import, the same import again, Google Tasks).
+Verified in the release exe: `e2e:app` (94 pass, none failed; on this PC, the backup, app lock and AI key checks are skipped) imports from mock Google Tasks, To Do and Todoist through the window.
+Not verified: real accounts.

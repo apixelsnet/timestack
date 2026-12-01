@@ -33,7 +33,7 @@ test('habits log and new habits are saved', async ({ app }) => {
   await app.getByRole('button', { name: 'New habit' }).click();
   await app.locator('#h-name').fill('Stretch');
   await app.locator('#h-per').selectOption('7');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.habit', { hasText: 'Stretch' })).toContainText('Every day');
   await app.reload();
   await expect(app.locator('.habit', { hasText: 'Stretch' })).toBeVisible();
@@ -43,7 +43,7 @@ test('countdowns can be added', async ({ app }) => {
   await app.locator('.card', { hasText: 'Countdowns' }).getByRole('button', { name: 'Add' }).click();
   await app.locator('#c-name').fill('Launch party');
   await app.locator('#c-date').fill('2026-12-04');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.cdown', { hasText: 'Launch party' })).toContainText('10');
 });
 

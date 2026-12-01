@@ -139,6 +139,8 @@ const creds = () => new Set(execFileSync('cmdkey', ['/list']).toString().split(/
 const credsBefore = creds();
 const backupDir = mkdtempSync(join(tmpdir(), 'timestack-backup-'));
 const canBackup = !credsBefore.has('TimeStack/backup-password');
+// A key already saved for this provider is neither replaced nor sent to the mock server.
+const canAi = !credsBefore.has('TimeStack/ai-custom');
 
 // Start with autostart off, so the run leaves nothing in the Run key.
 execFileSync(exe, ['agenda'], { env });
@@ -169,11 +171,18 @@ try {
   // First-start setup (35): a fresh data folder opens on it.
   await page.getByRole('heading', { name: 'Welcome to TimeStack' }).waitFor({ timeout: 10000 });
   await page.getByRole('button', { name: 'Set up TimeStack' }).click();
-  await page.getByLabel('Name of Studio').fill('E2E Studio');
-  await page.getByLabel('Name of Studio').press('Tab');
-  await page.getByLabel('Name of E2E Studio').waitFor();
-  await page.getByRole('button', { name: 'Add Health' }).click();
-  await page.getByLabel('Name of Health').waitFor();
+  const spaceBox = page.getByRole('dialog', { name: /^(New|Edit) space$/ });
+  await page.getByRole('button', { name: 'More for Studio' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await spaceBox.getByLabel('Name').fill('E2E Studio');
+  await spaceBox.getByRole('button', { name: 'Save changes' }).click();
+  await spaceBox.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'More for E2E Studio' }).waitFor();
+  await page.getByRole('button', { name: 'New space' }).click();
+  await spaceBox.getByLabel('Name').fill('Health');
+  await spaceBox.getByRole('button', { name: 'Create space' }).click();
+  await spaceBox.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'More for Health' }).waitFor();
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('heading', { name: 'Calendars and mail' }).waitFor();
   await page.getByRole('button', { name: 'Skip for now' }).click();
@@ -228,7 +237,7 @@ try {
   await page.locator('#ed-title').fill('E2E standup');
   await page.locator('#ed-from').selectOption({ index: 36 });
   await page.locator('#ed-repeat').selectOption({ index: 1 });
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await page.waitForTimeout(500);
   const times = await page.locator('button.ev', { hasText: 'E2E standup' }).count();
   check('daily repeat expands in the week', times >= 1, `${times} times`);
@@ -249,7 +258,7 @@ try {
   await page.locator('.ag-it', { hasText: 'Google e2e meeting' }).click();
   await page.locator('.detail').getByRole('button', { name: 'Edit' }).click();
   await page.locator('#ed-title').fill('Google e2e meeting (moved)');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await page.waitForTimeout(800);
   check('edit goes to Google', seen.some((l) => l.startsWith('PATCH /google/calendars/') && l.includes('(moved)')));
   await page.locator('.rail .nav', { hasText: 'Mail' }).click();
@@ -296,25 +305,30 @@ try {
   }
   await page.locator('.rail .nav', { hasText: 'Settings' }).click();
   await page.locator('.snav button', { hasText: 'Accounts' }).click();
-  await page.getByRole('button', { name: 'Open: Copies in other calendars' }).click();
+  await page.getByRole('button', { name: 'Manage: Copies in other calendars' }).click();
+  await page.getByRole('button', { name: 'New copy' }).click();
   await page.getByLabel('Copy space').selectOption({ label: 'Life' });
   await page.getByLabel('Copy target').selectOption(await page.getByLabel('Copy target').locator('option', { hasText: /New “TimeStack · Life” at Google/ }).first().getAttribute('value'));
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'Create copy' }).click();
   await page.locator('.toast', { hasText: 'Life is copied to' }).waitFor({ timeout: 20000 }).catch(() => {});
   check('live sync makes the calendar and copies the space', seen.some((l) => l.startsWith('POST /google/calendars ') && l.includes('TimeStack · Life')) && seen.some((l) => l.startsWith('POST /google/calendars/mirror-cal/events') && l.includes('E2E lunch')));
-  await page.getByLabel('Copy kind').selectOption('busy');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'New copy' }).click();
+  await page.getByRole('radio', { name: /^Busy times only/ }).check();
   await page.getByLabel('Copy space').selectOption({ label: 'Life' });
   await page.getByLabel('Copy target').selectOption(await page.getByLabel('Copy target').locator('option', { hasText: /Outlook e2e/ }).first().getAttribute('value'));
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'Create copy' }).click();
   await page.locator('.toast', { hasText: 'shows as busy' }).waitFor({ timeout: 20000 }).catch(() => {});
   const hold = seen.find((l) => l.startsWith('POST /graph/me/calendars/C1/events')) ?? '';
   check('busy hold goes to Outlook without details', hold.includes('"Busy"') && !hold.includes('E2E lunch'), hold.slice(0, 120));
   await page.getByRole('button', { name: 'Back to Accounts' }).click();
   const imports = [];
   for (const from of [/^Google Tasks/, /^Microsoft To Do/, /^Todoist/]) {
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Import tasks', exact: true }).click();
     await page.getByLabel('Import from', { exact: true }).selectOption(await page.getByLabel('Import from', { exact: true }).locator('option', { hasText: from }).first().getAttribute('value'));
     if (String(from).includes('Todoist')) await page.getByLabel('Todoist API token').fill('todo-e2e');
-    await page.getByRole('button', { name: 'Import tasks', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Import tasks' }).click();
     imports.push((await page.locator('.toast', { hasText: 'Imported' }).last().textContent({ timeout: 15000 }).catch(() => '')) ?? '');
     await page.waitForTimeout(300);
   }
@@ -334,11 +348,16 @@ try {
   if (canBackup) {
     await page.locator('.rail .nav', { hasText: 'Settings' }).click();
     await page.locator('.snav button', { hasText: 'Backup' }).click();
-    await page.getByLabel('Backup folder', { exact: true }).fill(backupDir);
-    await page.getByLabel('Backup folder', { exact: true }).press('Tab');
+    await page.getByRole('button', { name: 'Change the backup folder' }).click();
+    await page.getByRole('dialog').getByLabel('Backup folder', { exact: true }).fill(backupDir);
+    await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
     await page.waitForTimeout(1000);
-    await page.getByLabel('New backup password').fill('e2e backup pass');
     await page.getByRole('button', { name: 'Set password' }).click();
+    await page.getByLabel('New backup password').fill('e2e backup pass');
+    await page.getByLabel('Repeat the password').fill('e2e backup pass');
+    await page.getByRole('dialog').getByRole('button', { name: 'Set password' }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
     await page.waitForTimeout(500);
     await page.getByRole('button', { name: 'Back up now' }).click();
     await page.locator('.toast', { hasText: 'Backed up to' }).waitFor({ timeout: 15000 }).catch(() => {});
@@ -374,16 +393,20 @@ try {
     const mockBase = `http://127.0.0.1:${mock.address().port}/openai/v1`;
     await page.locator('.rail .nav', { hasText: 'Settings' }).click();
     await page.locator('.snav').getByRole('button', { name: 'AI', exact: true }).click();
+    await page.getByLabel('Local MCP server', { exact: true }).check();
+    await page.waitForTimeout(1200);
+    if (canAi) {
     await page.getByLabel('AI features').check();
     await page.getByLabel('AI provider').selectOption('custom');
     await page.getByLabel('Server address', { exact: true }).fill(mockBase);
     await page.getByLabel('Server address', { exact: true }).press('Tab');
     await page.getByLabel('Model', { exact: true }).fill('e2e-model');
     await page.getByLabel('Model', { exact: true }).press('Tab');
+    await page.getByRole('button', { name: 'Add key' }).click();
     await page.getByLabel('API key', { exact: true }).fill('e2e-key');
-    await page.getByLabel('API key', { exact: true }).press('Tab');
+    await page.getByRole('button', { name: 'Save key' }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
     await page.getByLabel('Show what will be sent').uncheck();
-    await page.getByLabel('Local MCP server', { exact: true }).check();
     await page.waitForTimeout(1200);
     await page.getByRole('button', { name: 'Check connection' }).click();
     const conn = page.locator('.srow', { hasText: 'Check connection' });
@@ -395,6 +418,7 @@ try {
     await page.getByRole('button', { name: 'Summarize' }).click();
     const sum = await page.locator('.aibox').textContent({ timeout: 15000 }).catch(() => '');
     check('AI summarizes an email with the stored key', (sum ?? '').includes('E2E summary from the mock model.'), (sum ?? '').slice(0, 80));
+    } else console.log('SKIP AI: this PC already has a key for the provider the run uses, which the run leaves alone');
 
     // Habits (23, 31): its time of day and the habit of a session are kept; AI gets no names of events, and an answer it cannot use is refused.
     {
@@ -405,11 +429,13 @@ try {
       const session = await call(page, 'save_item', { item: { id: await call(page, 'new_id'), kind: 'event', title: 'E2E secret session', calendar: 'local', space, date: tomorrow, start: 1110, end: 1140, icon: 'star', habit: habit.id } });
       const kept = (await call(page, 'items_between', { from: tomorrow, to: tomorrow })).find((x) => x.id === session.id)?.habit;
       check('a habit keeps its time of day, and a session its habit', part === 'evening' && kept === habit.id, `${part}, ${kept === habit.id}`);
+      if (canAi) {
       const note = JSON.stringify({ need: 1, planned: [], options: [{ date: tomorrow, start: 1200, load: 30 }, { date: tomorrow, start: 1260, load: 30 }] });
       const text = await call(page, 'ai_preview', { kind: 'habit', id: habit.id, draft: null, note });
       const answer = await call(page, 'ai_do', { kind: 'habit', id: habit.id, note }).then(() => 'used', (e) => String(e?.message ?? e));
       check('AI gets a habit and its free times, without the names of events', text.includes('Habit: E2E habit, 30 minutes, 2 times a week') && text.includes('20:00–20:30, a free day') && !text.includes('secret'), text.slice(0, 160));
       check('an answer that does not fit the free times is not used', answer.includes('did not fit the free times'), answer);
+      }
       await call(page, 'delete_item', { id: session.id });
       await call(page, 'delete_habit', { id: habit.id });
     }
@@ -496,7 +522,9 @@ try {
     // A sync that has ended no longer reads "Syncing…" (the window is told after the account is free).
     const others = await page.locator('.acct-row', { hasNotText: 'Stalled mail' }).locator('.stat').allTextContents();
     check('accounts whose sync ended do not show Syncing…', others.length > 0 && !others.some((t) => t.includes('Syncing')), others.join(', '));
-    await row.getByRole('button', { name: 'Remove' }).click();
+    await row.getByRole('button', { name: /^More for/ }).click();
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove account' }).click();
     await row.waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
   }
 
@@ -890,13 +918,15 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
     await p2.locator('.welcome').waitFor({ state: 'detached' });
     await p2.locator('.rail .nav', { hasText: 'Settings' }).click();
     await p2.locator('.snav button', { hasText: 'Backup' }).click();
-    await p2.getByLabel('Backup folder', { exact: true }).fill(backupDir);
-    await p2.getByLabel('Backup folder', { exact: true }).press('Tab');
-    await p2.getByRole('button', { name: 'Show backups: Restore a backup' }).click();
+    await p2.getByRole('button', { name: 'Change the backup folder' }).click();
+    await p2.getByRole('dialog').getByLabel('Backup folder', { exact: true }).fill(backupDir);
+    await p2.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+    await p2.getByRole('dialog').waitFor({ state: 'detached' });
+    await p2.getByRole('button', { name: 'View backups: Restore a backup' }).click();
     await p2.locator('.bkrow').first().waitFor({ timeout: 10000 });
-    await p2.locator('.bkrow').first().getByRole('button', { name: 'Restore…' }).click();
-    await p2.locator('.bkrow').first().locator('input').fill('e2e backup pass');
-    await p2.locator('.bkrow').first().getByRole('button', { name: 'Restore', exact: true }).click();
+    await p2.locator('.bkrow').first().getByRole('button', { name: /^Restore/ }).click();
+    await p2.getByRole('dialog').getByLabel('Backup password').fill('e2e backup pass');
+    await p2.getByRole('dialog').getByRole('button', { name: 'Restore backup' }).click();
     await p2.locator('.toast', { hasText: 'Restored' }).waitFor({ timeout: 15000 }).catch(() => {});
     await p2.waitForTimeout(500);
     const back = (await titlesLike(p2, 'E2E', (t) => t === 'E2E lunch' || t === 'E2E standup')).length;

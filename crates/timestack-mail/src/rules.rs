@@ -13,7 +13,9 @@ pub struct Rule {
     pub field: String,
     /// Words the field contains (any case).
     pub contains: String,
-    /// `archive`, `read`, `star`, `mute`, `trash`, or `stack:<name>`.
+    /// `archive`, `read`, `star`, `mute`, `trash`, or `stack:<name>`. With
+    /// `off:` before it, the rule is off. Versions that do not know this do
+    /// nothing for it either, so going back to one never runs such a rule.
     pub then: String,
 }
 
@@ -102,5 +104,11 @@ mod tests {
         assert_eq!(actions, ["read"], "only matching rules");
         assert_eq!(stack, Some(Stack::Newsletters), "stack changed");
         assert!(!mute, "not muted");
+        let off = ["archive", "read", "star", "mute", "trash", "stack:receipts"].map(|then| Rule {
+            field: "subject".into(),
+            contains: "sale".into(),
+            then: format!("off:{then}"),
+        });
+        assert_eq!(apply(&off, &m), (Vec::new(), None, false), "rules that are off do nothing");
     }
 }

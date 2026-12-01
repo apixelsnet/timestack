@@ -353,7 +353,8 @@ export interface BackupStatus { dir: string; hasPassword: boolean; last: number 
 
 export interface Mirror { id: string; kind: 'live' | 'busy'; space: string; account: string; calendar: string; name: string }
 
-export interface MailRule { field: 'from' | 'subject'; contains: string; then: string }
+/** A mail rule. While it is off, `then` starts with `off:`, which older versions do nothing for either. */
+export interface MailRule { field: 'from' | 'subject'; contains: string; then: string; name?: string }
 
 export const KEY_DEFAULTS: Keys = { palette: 'Ctrl+K', quick: 'N', global: 'Ctrl+Alt+Space' };
 

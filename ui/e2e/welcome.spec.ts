@@ -15,18 +15,30 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
 
   // Spaces: rename Work, delete Studio, add two, set a color, and drag Reading to the top.
   await expect(page.getByText('Step 1 of 4')).toBeVisible();
-  await page.getByLabel('Name of Work').fill('Job');
-  await page.getByLabel('Name of Work').press('Tab');
-  await expect(page.getByLabel('Name of Job')).toBeVisible();
-  await page.getByRole('button', { name: 'Delete Studio' }).click();
-  await page.getByRole('button', { name: 'Add Health' }).click();
-  await expect(page.getByRole('button', { name: 'Add Health' })).toHaveCount(0);
-  await page.getByLabel('New space name').fill('Reading');
-  await page.getByRole('button', { name: 'Add space' }).click();
-  await expect(page.getByLabel('Name of Reading')).toBeVisible();
-  await page.getByRole('button', { name: 'Change the color of Reading' }).click();
-  await page.getByRole('button', { name: 'Color #498205' }).click();
-  await expect(page.getByRole('button', { name: 'Color #498205' })).toHaveAttribute('aria-pressed', 'true');
+  const space = page.getByRole('dialog', { name: /^(New|Edit) space$/ }), rows = page.locator('.welcome .glist .srow');
+  const menu = async (name: string, item: string) => {
+    await page.getByRole('button', { name: `More for ${name}` }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  await menu('Work', 'Edit');
+  await space.getByLabel('Name').fill('Job');
+  await space.getByRole('button', { name: 'Save changes' }).click();
+  await expect(rows.filter({ hasText: 'Job' })).toBeVisible();
+  await expect(space).toHaveCount(0);
+  await menu('Studio', 'Delete');
+  await page.getByRole('button', { name: 'New space' }).click();
+  await space.getByRole('button', { name: 'Health' }).click();
+  await space.getByRole('button', { name: 'Create space' }).click();
+  await expect(rows.filter({ hasText: 'Health' })).toBeVisible();
+  await expect(space).toHaveCount(0);
+  await page.getByRole('button', { name: 'New space' }).click();
+  await expect(space.getByRole('button', { name: 'Health' }), 'offered only once').toHaveCount(0);
+  await space.getByLabel('Name').fill('Reading');
+  await space.getByRole('button', { name: 'Color #498205' }).click();
+  await expect(space.getByRole('button', { name: 'Color #498205' })).toHaveAttribute('aria-pressed', 'true');
+  await space.getByRole('button', { name: 'Create space' }).click();
+  await expect(rows.filter({ hasText: 'Reading' })).toBeVisible();
+  await expect(space).toHaveCount(0);
   await page.getByRole('button', { name: 'Reorder Reading' }).scrollIntoViewIfNeeded();
   const from = await page.getByRole('button', { name: 'Reorder Reading' }).boundingBox();
   const to = await page.getByRole('button', { name: 'Reorder Life' }).boundingBox();
@@ -35,7 +47,7 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + 4, { steps: 12 });
   await page.mouse.up();
-  await expect(page.locator('.sname').first()).toHaveValue('Reading');
+  await expect(rows.first()).toContainText('Reading');
   await page.getByRole('button', { name: 'Next' }).click();
 
   // Accounts: a calendar link through the usual dialog.
@@ -63,10 +75,13 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   await page.getByRole('button', { name: 'Next' }).click();
 
   // Backups: too short a password is refused, then backups turn on.
+  const on = page.getByRole('button', { name: 'Turn on backups' });
   await page.getByLabel('Backup password', { exact: true }).fill('short');
-  await page.getByRole('button', { name: 'Turn on backups' }).click();
-  await expect(page.locator('.toast:not([inert])')).toContainText('at least 8 characters');
+  await page.getByLabel('Repeat the password').fill('short');
+  await expect(on, 'at least 8 characters').toBeDisabled();
   await page.getByLabel('Backup password', { exact: true }).fill('a long backup password');
+  await expect(on, 'typed twice').toBeDisabled();
+  await page.getByLabel('Repeat the password').fill('a long backup password');
   await page.getByRole('button', { name: 'Turn on backups' }).click();
   await expect(page.getByText(/Backups are on/)).toBeVisible();
   await page.getByRole('button', { name: 'Next' }).click();
@@ -80,7 +95,7 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
   for (const name of ['Job', 'Health', 'Reading']) await expect(spaces).toContainText(name);
   await expect(spaces).not.toContainText('Studio');
   await settings(page, 'Spaces');
-  await expect(page.locator('.sname').first()).toHaveValue('Reading');
+  await expect(page.locator('.sbody .glist .srow').first()).toContainText('Reading');
   await settings(page, 'General');
   await expect(page.getByLabel('Start with Windows')).not.toBeChecked();
   await settings(page, 'Notifications');
@@ -96,9 +111,12 @@ test('a new user goes through spaces, accounts, reminders and backups', async ({
 
 test('the last space cannot be deleted', async ({ page }) => {
   await page.getByRole('button', { name: 'Set up TimeStack' }).click();
-  for (const name of ['Life', 'Work', 'Studio']) await page.getByRole('button', { name: `Delete ${name}` }).click();
+  for (const name of ['Life', 'Work', 'Studio']) {
+    await page.getByRole('button', { name: `More for ${name}` }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+  }
   await expect(page.getByText('Keep at least one space.')).toBeVisible();
-  await expect(page.locator('.welcome .spacerow')).toHaveCount(1);
+  await expect(page.locator('.welcome .glist .srow')).toHaveCount(1);
 });
 
 test('someone with another PC imports their settings, then signs in to accounts', async ({ page }) => {

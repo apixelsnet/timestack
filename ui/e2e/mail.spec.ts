@@ -300,13 +300,14 @@ test('a mailbox takes other addresses in bulk and sends from them', async ({ app
   await expect(row).toContainText('2 other addresses');
 
   // Paste a longer list later; a mistake is named and nothing is saved.
-  await row.getByRole('button', { name: 'Addresses' }).click();
+  await row.getByRole('button', { name: /^More for/ }).click();
+  await app.getByRole('menuitem', { name: 'Edit addresses' }).click();
   await expect(app.locator('#ad-list')).toHaveValue('hello@own-domain.example\nsales@own-domain.example');
   await app.locator('#ad-list').fill('hello@own-domain.example\nsales@own-domain.example\nbilling@own-domain.example; support@own-domain.example\nnot-an-address');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.modal [role=alert]')).toContainText('not-an-address');
   await app.locator('#ad-list').fill('hello@own-domain.example\nsales@own-domain.example\nbilling@own-domain.example; support@own-domain.example\npixels@own-domain.example');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(row).toContainText('4 other addresses');
 
   // A name to send with, and the Mail list names every address of the mailbox.
@@ -350,7 +351,7 @@ test('images can always show from one sender, and that is undone in Settings', a
   await app.locator('.mread-bar').getByRole('button', { name: 'Reply', exact: true }).click();
   await expect(app.locator('#cBody img')).toHaveCount(1);
   await app.getByRole('button', { name: 'Discard' }).click();
-  await subpage(app, 'Mail', 'Senders whose images always show');
+  await subpage(app, 'Mail', 'Trusted senders');
   await app.getByRole('button', { name: 'Block images from news@weekly.example again' }).click();
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'This week in Rust' }).click();
@@ -419,19 +420,32 @@ test('unsubscribe archives the newsletter', async ({ app }) => {
 
 test('rules and automatic replies are kept in Settings › Mail', async ({ app }) => {
   await subpage(app, 'Mail', 'Rules');
+  await app.getByRole('button', { name: 'New rule' }).click();
   await app.getByLabel('Rule words').fill('github.com');
-  await app.getByLabel('Rule action').selectOption('stack:updates');
-  await app.getByRole('button', { name: 'Add rule' }).click();
-  await expect(app.locator('.srow', { hasText: 'When the sender contains “github.com”' })).toContainText('Put it in Updates');
+  await app.getByRole('button', { name: 'Create rule' }).click();
+  await expect(app.locator('.srow', { hasText: 'Sender contains “github.com”' })).toContainText('Move to Updates');
   await settings(app, 'Mail');
   await expect(app.locator('.provnote', { hasText: 'Away for Tokyo' })).toBeVisible();
   await app.getByRole('button', { name: 'Use those dates' }).click();
-  await app.getByLabel('Automatic replies').check();
-  await expect(app.locator('.srow', { hasText: 'Automatic replies' }).first()).toContainText('Gmail and Outlook answer on their servers');
+  await app.getByRole('button', { name: 'Edit automatic replies' }).click();
+  const box = app.getByRole('dialog'), last = await box.getByLabel('Away until').inputValue();
+  expect(last, 'the dates of the trip').not.toBe('');
+  await box.getByLabel('Away until').fill('2026-01-01');
+  await expect(box.getByRole('alert')).toContainText('before the first day');
+  await expect(box.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await box.getByLabel('Away until').fill(last);
+  await box.getByLabel('Automatic reply message').fill('Back soon.');
+  await box.getByRole('button', { name: 'Save changes' }).click();
+  await app.getByRole('switch', { name: 'Automatic replies' }).check();
+  await expect(app.locator('.srow', { hasText: 'Automatic replies' }).first()).toContainText('Gmail and Outlook reply from their servers');
   await app.clock.runFor(1000);
   await app.reload();
   await settings(app, 'Mail');
-  await expect(app.getByLabel('Automatic replies')).toBeChecked();
+  await expect(app.getByRole('switch', { name: 'Automatic replies' })).toBeChecked();
+  await app.getByRole('button', { name: 'Edit automatic replies' }).click();
+  await expect(app.getByLabel('Automatic reply message')).toHaveValue('Back soon.');
+  await app.keyboard.press('Escape');
+  await expect(app.getByRole('dialog')).toHaveCount(0);
   await subpage(app, 'Mail', 'Rules');
   await expect(app.locator('.srow', { hasText: 'github.com' })).toBeVisible();
 });

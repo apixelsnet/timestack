@@ -23,7 +23,7 @@ export async function settled(page: Page) {
 /** Opens a Settings page that is opened from another one. */
 export async function subpage(page: Page, section: string, name: string) {
   await settings(page, section);
-  await page.getByRole('button', { name: new RegExp(`^(Open|Show all|Show backups): ${name}$`) }).click();
+  await page.getByRole('button', { name: new RegExp(`^(Manage|View backups): ${name}$`) }).click();
   await expect(page.locator('.sbody > h2')).toHaveText(name);
 }
 export async function settings(page: Page, section: string) {

@@ -56,3 +56,10 @@ Not verified: in the exe with the reported Life and Project accounts.
 ## Result (2026-11-27) — no active hours in the text
 Code: the Spaces intro in `ui/src/views/Settings.svelte` now reads "Switch space at the top of the window, or with the keys 1 to 9 (0 shows all)." instead of describing active hours; `docs/SETUP.md` describes the current editor (color, drag handle, Delete with Undo); comments in `crates/timestack-core/src/space.rs` and `ui/src/styles/app.css`.
 Verified: `npm run check`; the e2e test "spaces have no active hours to set".
+
+## Result (2026-12-01) — the new design
+Code: `ui/src/components/SpaceEditor.svelte`, `ui/src/views/settings/SpaceDialog.svelte`.
+- **New space** and **Edit** (in **⋯**) open a window with the name, the suggested names and the color. A name that is taken is refused there. The order changes by dragging, with the arrow keys, or with **Move up** and **Move down**. **Delete** still has Undo. The first-start setup uses the same list.
+
+Verified: e2e (`ui/e2e/settings.spec.ts`, `welcome.spec.ts`).
+Verified in the release exe: `e2e:app` (94 pass, none failed; on this PC, the backup, app lock and AI key checks are skipped) edits and adds a space in the first-start setup.

@@ -14,8 +14,10 @@ test('AI stays off until turned on and a key is set; Check connection answers', 
   await turnOn(app);
   await app.getByRole('button', { name: 'Check connection' }).click();
   await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Add an API key in Settings › AI first.');
+  await app.getByRole('button', { name: 'Add key' }).click();
   await app.getByLabel('API key', { exact: true }).fill('sk-ant-sample');
-  await app.getByLabel('API key', { exact: true }).press('Tab');
+  await app.getByRole('button', { name: 'Save key' }).click();
+  await expect(app.getByRole('dialog')).toHaveCount(0);
   await expect(app.locator('.toast:not([inert])')).toContainText('The key is saved.');
   await app.getByRole('button', { name: 'Check connection' }).click();
   await expect(app.locator('.srow', { hasText: 'Check connection' })).toContainText('Claude Opus 5.5 answers.');
@@ -23,8 +25,10 @@ test('AI stays off until turned on and a key is set; Check connection answers', 
 
 test('summarize shows what is sent first, then the summary; draft reply and dates are suggestions', async ({ app }) => {
   await turnOn(app);
+  await app.getByRole('button', { name: 'Add key' }).click();
   await app.getByLabel('API key', { exact: true }).fill('sk-ant-sample');
-  await app.getByLabel('API key', { exact: true }).press('Tab');
+  await app.getByRole('button', { name: 'Save key' }).click();
+  await expect(app.getByRole('dialog')).toHaveCount(0);
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
   await app.getByRole('button', { name: 'Summarize' }).click();

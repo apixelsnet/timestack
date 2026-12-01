@@ -24,10 +24,10 @@ test('senders whose images show are on a page of their own, with a wildcard sear
   const many = Array.from({ length: 120 }, (_, i) => `sender${String(i).padStart(3, '0')}@example.com`);
   await withSettings(app, { imagesFrom: [...many, 'news@weekly.example', 'alerts@news.example'] });
   await settings(app, 'Mail');
-  await expect(app.locator('.srow', { hasText: 'Senders whose images always show' })).toContainText('122 senders');
+  await expect(app.locator('.srow', { hasText: 'Trusted senders' })).toContainText('122 senders');
   await expect(app.getByText('sender000@example.com'), 'not on the Mail page').toHaveCount(0);
-  await app.getByRole('button', { name: 'Show all: Senders whose images always show' }).click();
-  await expect(app.getByRole('heading', { name: 'Senders whose images always show' })).toBeVisible();
+  await app.getByRole('button', { name: 'Manage: Trusted senders' }).click();
+  await expect(app.getByRole('heading', { name: 'Trusted senders' })).toBeVisible();
 
   const rows = app.locator('.sbody .srow');
   const said = app.locator('.slist [role=status]');
@@ -59,7 +59,7 @@ test('senders whose images show are on a page of their own, with a wildcard sear
 
 test('Back returns to the button that opened the page, and its page stays marked in the list of pages', async ({ app }) => {
   await settings(app, 'Mail');
-  const open = app.getByRole('button', { name: 'Open: Rules' });
+  const open = app.getByRole('button', { name: 'Manage: Rules' });
   await open.click();
   const back = app.getByRole('button', { name: 'Back to Mail' });
   await expect(back).toBeFocused();
@@ -73,9 +73,9 @@ test('Back returns to the button that opened the page, and its page stays marked
   await nav(app, 'Settings');
   await expect(app.locator('.sbody > h2')).toHaveText('Rules');
   await app.getByPlaceholder('Find a setting').fill('images from a sender');
-  await expect(app.locator('.sres').first()).toContainText('Mail › Senders whose images always show');
+  await expect(app.locator('.sres').first()).toContainText('Mail › Trusted senders');
   await app.locator('.sres').first().click();
-  await expect(app.locator('.sbody > h2')).toHaveText('Senders whose images always show');
+  await expect(app.locator('.sbody > h2')).toHaveText('Trusted senders');
 });
 
 test('every page opened from a page shows, and its code loads only then', async ({ app }) => {
@@ -90,13 +90,13 @@ test('every page opened from a page shows, and its code loads only then', async 
   await expect(app.locator('.sbody > h2')).toHaveText('Mail');
   expect(has('Settings')).toBe(true);
   for (const [section, name, file] of [
-    ['Mail', 'Senders whose images always show', 'ImageSenders'], ['Mail', 'Rules', 'MailRules'], ['Mail', 'Names and signatures', 'MailNames'],
+    ['Mail', 'Trusted senders', 'ImageSenders'], ['Mail', 'Rules', 'MailRules'], ['Mail', 'Names and signatures', 'MailNames'],
     ['Mail', 'Templates', 'MailTemplates'], ['Mail', 'Encryption', 'EncryptionKeys'], ['Calendar', 'World clock', 'WorldClock'],
     ['Accounts', 'Calendars and spaces', 'CalendarSpaces'], ['Accounts', 'Copies in other calendars', 'CalendarCopies'], ['Backup and restore', 'Restore a backup', 'RestoreBackup'],
   ]) {
     expect(has(file), `${name} is not loaded before`).toBe(false);
     await subpage(app, section, name);
-    await expect(app.locator('.sbody > .sgroup').first(), name).toBeVisible();
+    await expect(app.locator('.sbody').locator('.sgroup, .pagebar, .emptylist, .glist').first(), name).toBeVisible();
     expect(has(file), name).toBe(true);
   }
 });
@@ -120,9 +120,8 @@ test('rules and templates are searched too, and one being edited stays', async (
   await withSettings(app, { mailRules, templates });
   await subpage(app, 'Mail', 'Rules');
   await app.getByLabel('Search rules').fill('delete*');
-  const rule = app.locator('.sbody .srow', { hasText: 'contains “word7”' });
-  await expect(rule).toBeVisible();
-  await rule.getByRole('button', { name: 'Remove' }).click();
+  await app.getByRole('button', { name: 'More for Sender contains “word7”' }).click();
+  await app.getByRole('menuitem', { name: 'Delete' }).click();
   await app.getByLabel('Search rules').fill('');
   await expect(app.locator('.slist [role=status]')).toHaveText('59 rules');
   await app.getByLabel('Search rules').fill('word8');
@@ -130,12 +129,182 @@ test('rules and templates are searched too, and one being edited stays', async (
 
   await subpage(app, 'Mail', 'Templates');
   await app.getByRole('button', { name: 'New template' }).click();
-  await expect(app.locator('.tedit'), 'a new one is shown, also past the first 50').toHaveCount(1);
-  await app.locator('.tedit').getByLabel('Name').fill('Zebra');
-  await app.locator('.tedit').getByLabel('Name').blur();
+  const box = app.getByRole('dialog'), count = app.locator('.slist [role=status]');
+  await expect(box.getByRole('button', { name: 'Create template' }), 'needs a name').toBeDisabled();
+  await app.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(count, 'Cancel adds nothing').toHaveText('60 templates');
+  await app.getByRole('button', { name: 'New template' }).click();
+  await box.getByLabel('Name').fill('Zebra');
+  await box.getByRole('button', { name: 'Create template' }).click();
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Created “Zebra”.');
   await app.getByLabel('Search templates').fill('Reply 5?');
-  await expect(app.locator('.slist [role=status]')).toHaveText('10 of 61 templates');
-  await expect(app.locator('.tedit').getByLabel('Name')).toHaveValue('Zebra');
+  await expect(count).toHaveText('10 of 61 templates');
+  await app.getByLabel('Search templates').fill('zebra');
+  await app.getByRole('button', { name: 'More for Zebra' }).click();
+  await app.getByRole('menuitem', { name: 'Edit' }).click();
+  await box.getByLabel('Name').fill('Zebra 2');
+  await box.getByRole('button', { name: 'Save changes' }).click();
+  await app.getByRole('button', { name: 'More for Zebra 2' }).click();
+  await app.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(count).toHaveText('0 of 60 templates');
+  await app.locator('.toast:not([inert])').last().getByRole('button', { name: 'Undo' }).click();
+  await expect(count).toHaveText('1 of 61 templates');
+});
+
+test('a rule is created with a preview, edited, turned off, moved and deleted with Undo', async ({ app }) => {
+  const saved = () => app.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}').settings.mailRules, KEY);
+  await subpage(app, 'Mail', 'Rules');
+  await expect(app.locator('.emptylist')).toContainText('No rules yet');
+  const add = app.getByRole('button', { name: 'New rule' }), box = app.getByRole('dialog');
+  await add.click();
+  await expect(box.getByLabel('Name'), 'the first field').toBeFocused();
+  await expect(box.getByRole('button', { name: 'Create rule' }), 'needs words').toBeDisabled();
+  await box.getByLabel('Rule words').fill('WEEKLY RUST');
+  await expect(box.getByRole('status')).toContainText('1 email in your inbox would match');
+  await expect(box.getByRole('status')).toContainText('This week in Rust');
+  // In a low window the fields scroll, and the buttons still show.
+  await app.setViewportSize({ width: 900, height: 560 });
+  await expect(box.getByRole('button', { name: 'Create rule' })).toBeInViewport({ ratio: 1 });
+  await app.setViewportSize({ width: 1440, height: 900 });
+  const right = async (l: ReturnType<Page['locator']>) => { const b = (await l.boundingBox())!; return Math.round(b.x + b.width); };
+  expect(await right(add), 'the button ends where the list does').toBe(await right(app.locator('.emptylist')));
+  // The keyboard stays in the window, and goes back to the button.
+  await box.getByRole('button', { name: 'Create rule' }).focus();
+  await app.keyboard.press('Tab');
+  await expect(box.getByLabel('Name')).toBeFocused();
+  await app.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  for (const [name, words] of [['Rust', 'rust'], ['', 'shop']]) {
+    await add.click();
+    await box.getByLabel('Name').fill(name);
+    await box.getByLabel('Rule words').fill(words);
+    await app.keyboard.press('Enter');
+    await expect(box).toHaveCount(0);
+  }
+  const rows = app.locator('.glist .srow');
+  await expect(rows).toHaveText([/Rust\s*Sender contains “rust” → Move to Updates/, /Sender contains “shop”\s*Move to Updates/]);
+  await app.getByRole('button', { name: 'More for Rust' }).click();
+  await expect(app.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
+  await app.keyboard.press('Enter');
+  await box.getByLabel('Delete').check();
+  await box.getByRole('button', { name: 'Save changes' }).click();
+  await expect(rows.first()).toContainText('Delete');
+  await app.getByRole('switch', { name: 'Use Rust' }).uncheck();
+  await app.getByRole('button', { name: 'Reorder Rust' }).press('ArrowDown');
+  await expect(app.getByRole('button', { name: 'Reorder Rust' })).toBeFocused();
+  await app.clock.runFor(1000);
+  expect(await saved(), 'off, and in its new place').toEqual([{ field: 'from', contains: 'shop', then: 'stack:updates' }, { field: 'from', contains: 'rust', then: 'off:trash', name: 'Rust' }]);
+  // A change to a rule that is off leaves it off.
+  await app.getByRole('button', { name: 'More for Rust' }).click();
+  await app.getByRole('menuitem', { name: 'Edit' }).click();
+  await box.getByLabel('Archive').check();
+  await box.getByRole('button', { name: 'Save changes' }).click();
+  await expect(app.getByRole('switch', { name: 'Use Rust' })).not.toBeChecked();
+  // Dragged to the top.
+  const from = (await app.getByRole('button', { name: 'Reorder Rust' }).boundingBox())!;
+  await app.mouse.move(from.x + 8, from.y + 16);
+  await app.mouse.down();
+  await app.mouse.move(from.x + 8, from.y - 30, { steps: 5 });
+  await app.mouse.move(from.x + 8, from.y - 60, { steps: 5 });
+  await app.mouse.up();
+  await expect(rows.first()).toContainText('Rust');
+  await app.getByRole('button', { name: 'More for Rust' }).click();
+  await app.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(rows).toHaveCount(1);
+  await app.locator('.toast:not([inert])').last().getByRole('button', { name: 'Undo' }).click();
+  await expect(rows.first()).toContainText('Rust');
+});
+
+test('a key is deleted only after a question, and a wrong one says why in the window', async ({ app }) => {
+  await subpage(app, 'Mail', 'Encryption');
+  const box = app.getByRole('dialog'), more = app.getByRole('button', { name: /^More for the key for/ });
+  await app.getByRole('button', { name: 'Import key' }).click();
+  await expect(box.getByLabel('Private key')).toBeFocused();
+  await box.getByLabel('Private key').fill('not a key');
+  await box.getByLabel('Passphrase of the key').fill('secret');
+  await box.getByRole('button', { name: 'Import key' }).click();
+  await expect(box.getByRole('alert')).toBeVisible();
+  await expect(box.getByLabel('Private key')).toHaveValue('not a key');
+  await expect(box.getByLabel('Passphrase of the key'), 'not kept').toHaveValue('');
+  await app.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await app.getByRole('button', { name: 'Create key' }).click();
+  await box.getByRole('button', { name: 'Create key' }).click();
+  await expect(box).toHaveCount(0);
+  for (const sure of [false, true]) {
+    await more.click();
+    await app.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(box).toContainText('can no longer be read here');
+    await expect(box.getByRole('button', { name: 'Cancel' }), 'Enter deletes nothing').toBeFocused();
+    await box.getByRole('button', { name: sure ? 'Delete key' : 'Cancel' }).click();
+    await expect(box).toHaveCount(0);
+    await expect(more).toHaveCount(sure ? 0 : 1);
+  }
+  await expect(app.locator('.emptylist')).toContainText('No keys yet');
+});
+
+test('an account and an AI key are removed only after a question, and older windows keep the keyboard', async ({ app }) => {
+  const box = app.getByRole('dialog');
+  await settings(app, 'Accounts');
+  const row = app.locator('.acct-row', { hasText: 'Contoso' }), more = row.getByRole('button', { name: /^More for/ });
+  for (const sure of [false, true]) {
+    await more.click();
+    await app.getByRole('menuitem', { name: 'Remove' }).click();
+    await expect(box).toContainText('Nothing is deleted from the account itself.');
+    await expect(box.getByRole('button', { name: 'Cancel' }), 'Enter removes nothing').toBeFocused();
+    await box.getByRole('button', { name: sure ? 'Remove account' : 'Cancel' }).click();
+    await expect(box).toHaveCount(0);
+    await expect(row).toHaveCount(sure ? 0 : 1);
+  }
+  await app.locator('.snav').getByRole('button', { name: 'AI', exact: true }).click();
+  await app.getByRole('button', { name: 'Add key' }).click();
+  await box.getByLabel('API key').fill('sk-ant-sample');
+  await app.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  await app.getByRole('button', { name: 'More for the API key' }).click();
+  await app.getByRole('menuitem', { name: 'Remove' }).click();
+  await box.getByRole('button', { name: 'Remove key' }).click();
+  await expect(app.getByRole('button', { name: 'Add key' })).toBeVisible();
+
+  // A window made before: Tab stays in it, also after its list of choices goes, and the focus goes back.
+  await settings(app, 'Accounts');
+  const add = app.locator('.pagebar').getByRole('button', { name: 'Add account' });
+  await add.focus();
+  await app.keyboard.press('Enter');
+  await box.getByRole('button', { name: /^Google/ }).press('Enter');
+  for (let i = 0; i < 12; i++) {
+    await app.keyboard.press('Tab');
+    expect(await app.evaluate(() => !!document.activeElement?.closest('[role=dialog]')), `Tab ${i + 1}`).toBe(true);
+  }
+  await app.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(add).toBeFocused();
+});
+
+test('the plain-text signature and the backup folder are changed in a window', async ({ app }) => {
+  const box = app.getByRole('dialog');
+  await subpage(app, 'Mail', 'Names and signatures');
+  const edit = app.getByRole('button', { name: /^Edit the plain-text signature for/ }).first();
+  await edit.click();
+  await box.getByLabel('Signature').fill('Ana\nContoso');
+  await box.getByRole('button', { name: 'Save changes' }).click();
+  await expect(app.locator('.srow', { has: app.getByRole('button', { name: /^Edit the plain-text signature for/ }) }).first()).toContainText('Ana');
+  await expect(box).toHaveCount(0);
+  await settings(app, 'Backup');
+  const folder = app.locator('.srow', { has: app.getByRole('button', { name: 'Change the backup folder' }) });
+  await app.getByRole('button', { name: 'Change the backup folder' }).click();
+  await box.getByLabel('Backup folder').fill('D:\\Backups\\TimeStack');
+  await box.getByRole('button', { name: 'Save changes' }).click();
+  await expect(folder).toContainText('D:\\Backups\\TimeStack');
+  // A signature page with nothing to edit, as after a restart, shows the list.
+  await app.evaluate(() => localStorage.setItem('timestack-ui', JSON.stringify({ section: 'mail-signature' })));
+  await app.addInitScript(() => localStorage.setItem('timestack-ui', JSON.stringify({ section: 'mail-signature' })));
+  await app.reload();
+  await nav(app, 'Settings');
+  await expect(app.locator('.sbody > h2')).toHaveText('Names and signatures');
 });
 
 test('the title bar shows a download on every page, and opens its progress', async ({ app }) => {

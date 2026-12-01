@@ -23,3 +23,8 @@ Code: `Person`, `Birthday`, `read_vcards` and `write_vcards` in `crates/timestac
 
 Verified: Rust tests (`contact.rs`: birthdays, checks, vCard round trip); browser e2e (`ui/e2e/contacts-tools.spec.ts`): add with a bad link refused, year unknown, edit, delete and Undo, import with one new person and one filled in, export; the birthday on the calendar, read-only, opening the person; suggestions in To. Store tests: people in mail (once each, LIKE wildcards as text), backups with Contacts and the birthday back on the calendar. Release exe (`ui/e2e-app/run.mjs`, with a test mail server): a person saved and their birthday on the calendar, the birthday refused by Save, a javascript: link refused, suggestions from mail without your own address, the .vcf file written.
 Not verified: a .vcf file exported from Outlook or Apple Contacts.
+
+## Result (2026-12-01) — the new design
+Code: `ui/src/views/Contacts.svelte`. The labels are above the fields, with **Create person** or **Save changes**.
+
+Verified: e2e (`ui/e2e/contacts-tools.spec.ts`).

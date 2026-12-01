@@ -12,9 +12,9 @@
   }
 </script>
 
-<p class="sintro">A calendar shows in its space, or in every space when it is shared.</p>
+<p class="sintro">Choose the space where each calendar’s events appear. Shared calendars appear in every space.</p>
 <div class="sgroup">
-  <SearchList items={app.calendars} key={(c) => c.id} texts={(c) => [c.name, from(c), c.space ? spaceName(c.space) : '']} noun={['calendar', 'calendars']} none="No calendars yet.">
+  <SearchList items={app.calendars} key={(c) => c.id} texts={(c) => [c.name, from(c), c.space ? spaceName(c.space) : '']} noun={['calendar', 'calendars']} none="No calendars yet." grouped>
     {#snippet row(c: Calendar)}<div class="srow"><span class="dot {c.space ? 'sp-' + c.space : ''}" style={c.color && !c.space ? `--c:${c.color}` : ''}></span><div class="tx"><b>{c.name}</b><span>{from(c)}</span></div><div class="ctl">
       {#if c.source === 'local'}<span style="color:var(--muted);font-size:12.5px">Each event keeps the space it was added in</span>{:else}<select class="ssel" aria-label="Space for {c.name}" value={c.space ?? ''} onchange={(e) => move(c, e.currentTarget.value)}><option value="">Shared (every space)</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>{/if}</div></div>{/snippet}
   </SearchList>

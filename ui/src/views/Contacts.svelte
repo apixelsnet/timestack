@@ -174,7 +174,7 @@
           <small class="hint">Compare the fingerprint with the person, by phone or in person, before you rely on the key.</small>
         </div>
       </div>
-      <div class="pfoot"><span class="grow err-text" role="alert">{err}</span><button type="button" class="btn" onclick={() => (edit = null)}>Cancel</button><button class="btn primary" disabled={saving}>Save</button></div>
+      <div class="pfoot"><span class="grow err-text" role="alert">{err}</span><button type="button" class="btn" onclick={() => (edit = null)}>Cancel</button><button class="btn primary" disabled={saving}>{edit.id ? 'Save changes' : 'Create person'}</button></div>
     </form>
   {:else if sel}
     {@const p = sel}

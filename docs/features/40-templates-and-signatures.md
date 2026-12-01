@@ -25,3 +25,13 @@ Code: `ui/src/lib/mailtools.ts` (`signatureHtml`, `headerHtml`, `footerHtml`, `b
 Verified: browser e2e (`ui/e2e/contacts-tools.spec.ts`): a template and a signature with header and footer made in Settings, the preview, None until an address is given a signature, the blocks in a new email, the blocks removed when From changes to an address without one and back, the template filled in with the first name, the picker removing and putting back the blocks, and the sent HTML holding the signature without marks.
 Release exe with a test mail server (`ui/e2e-app/run.mjs`): an email sent with a signature profile arrives with the name and footer and without the composer's marks.
 Not verified: how Outlook, Gmail and Apple Mail show each layout and the picture.
+
+## Result (2026-12-01) — the new design
+Code: `ui/src/components/MailTemplates.svelte`; `TemplateDialog`, `MailNames`, `SignatureEditor` and `PlainSignatureDialog` in `ui/src/views/settings/`. `SigProfiles.svelte` is gone: its list is in `MailNames`, its editor in `SignatureEditor`.
+- A template is added and edited in a window. Cancel adds nothing; before, **New template** added one at once. A template needs a name, and a subject or text.
+- A signature is edited on a page of its own, beside its preview, and saved as you make changes. Undo of Delete puts a template or signature back in its place.
+- The plain-text signature of a mailbox is edited in a window. What is saved did not change.
+- The page says the signature is left out of what AI gets when it helps you write (`Compose.svelte`). It said "never sent to AI", but an earlier email with a signature can be part of a thread sent to AI.
+
+Verified: e2e (`ui/e2e/contacts-tools.spec.ts`, `settings-pages.spec.ts`).
+Not verified: the exe; Undo of a deleted signature has no test.

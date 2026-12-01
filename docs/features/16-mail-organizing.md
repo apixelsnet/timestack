@@ -96,3 +96,20 @@ The owner tried 1.1.0-beta.8 on real accounts and reported that all three checks
 ## Result (2026-11-30) — Undo of Archive on a real mailbox
 Verified: in the published 1.1.0-beta.9 (the same SHA-256 as the released file), on the owner's Gmail mailbox over IMAP, one test email was archived from the selection bar, which moves it to All Mail. Undo put it back in the inbox list. It was still there after a Refresh in which the mailbox synced.
 Not verified: Undo of Delete or Spam on a real mailbox; Outlook; the email in Gmail's own window.
+
+## Result (2026-12-01) — rules: names, on and off, order and preview
+Code: `ui/src/views/settings/MailRules.svelte` and `RuleDialog.svelte`, `ui/src/lib/mailrules.ts`, `MailRule.name` in `ui/src/lib/types.ts`; `Rule::then` in `crates/timestack-mail/src/rules.rs`.
+- Settings › Mail › Rules is one list in the order the rules run, in the design language of doc 11. **New rule** and **Edit** open a window: an optional name, sender or subject contains, and one action. A rule without a name shows its condition. The categories now include Plans, which rules already supported.
+- The order is changed by dragging or with the arrow keys (up to 8 rules), or with **Move up** and **Move down**. Every matching rule applies; of several categories, the last one does. **Delete** has Undo.
+- The window shows how many of the newest 200 inbox emails would match, and up to three of them. It matches as `rules.rs` does. Rules still act only on new email.
+- Decided: a rule that is off is kept as `off:<action>`. Versions before this one do nothing for an action they do not know, so a Delete rule that is off does not run after going back to one. They may not show its action correctly. They ignore names.
+
+Verified: Rust test `matching_rules_act` (each action does nothing when off); e2e (`ui/e2e/settings-pages.spec.ts`, `mail.spec.ts`).
+Not verified: the exe; real mailboxes; running an older version on these rules (what it does with an unknown action was read in its code).
+
+## Result (2026-12-01) — automatic replies in a window
+Code: `ui/src/views/settings/RepliesDialog.svelte`, `ui/src/lib/replies.ts`.
+- Settings › Mail has one row for them, with **Edit** and the switch. The window has the first and last day, and the message. It needs a message, and a last day that is not before the first. Gmail and Outlook get one change when it is saved, not one for each field.
+
+Verified: e2e (`ui/e2e/mail.spec.ts`: the dates of a trip, dates in the wrong order, a saved message kept after a reload).
+Not verified: the exe; real Gmail and Outlook accounts.

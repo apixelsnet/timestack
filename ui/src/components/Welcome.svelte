@@ -3,6 +3,7 @@
   // until finished or skipped (settings.welcomed); Settings › General › Run setup again.
   // Feature doc: docs/features/35-first-start-setup.md
   import Icon from './Icon.svelte';
+  import NewPassword from './NewPassword.svelte';
   import SpaceEditor from './SpaceEditor.svelte';
   import Help from './Help.svelte';
   import { HELP } from '../lib/help';
@@ -33,11 +34,12 @@
   // ---------------- backups
   let bkDir = $state('');
   let bkPw = $state('');
+  let bkOk = $state(false);
   let bkBusy = $state(false);
   let bkDone = $state('');
   $effect(() => { if (step === 'backup' && !bkDir) void backend.backupStatus().then((b) => { bkDir = app.settings.backupDir || b.dir; }).catch(() => {}); });
   async function turnOnBackups() {
-    if (bkPw.length < 8) { fail('Choose a backup password of at least 8 characters.'); return; }
+    if (!bkOk) return;
     bkBusy = true;
     try {
       app.settings.backupDir = bkDir.trim();
@@ -70,7 +72,7 @@
   function restoreBackup() {
     finish(false);
     app.nav = 'settings'; app.section = 'backup'; saveUi();
-    toast('Choose the folder with your backups, then Show backups.');
+    toast('Choose the folder with your backups, then View backups.');
   }
 
   function finish(toToday = true) {
@@ -164,15 +166,14 @@
         {:else}
           <div class="form">
             <span class="flabel"><label for="w-bkdir">Backup folder</label><Help about="Backup folder" text={HELP.backupFolder} /></span><input id="w-bkdir" class="sinput" bind:value={bkDir} />
-            <span></span><small class="whint">Best on a USB drive, a OneDrive or Dropbox folder, or a shared folder on your home server.</small>
-            <span class="flabel"><label for="w-bkpw">Backup password</label><Help about="Backup password" text={HELP.backupPassword} /></span><input id="w-bkpw" class="sinput" type="password" autocomplete="new-password" bind:value={bkPw} />
-            <span></span><small class="whint">At least 8 characters. Write it down somewhere safe: without it, nobody can open a backup, including you.</small>
+            <small class="whint">Best on a USB drive, a OneDrive or Dropbox folder, or a shared folder on your home server.</small>
           </div>
+          <NewPassword label="Backup password" repeat="Repeat the password" help={HELP.backupPassword} bind:value={bkPw} bind:ok={bkOk} />
         {/if}
       </div>
       <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'startup')}>Back</button><span class="grow"></span>
         {#if bkDone}<button class="btn primary" onclick={() => (step = 'done')}>Next</button>
-        {:else}<button class="btn" onclick={() => (step = 'done')}>Not now</button><button class="btn primary" disabled={bkBusy || !bkDir.trim() || !bkPw} onclick={turnOnBackups}>{bkBusy ? 'Backing up…' : 'Turn on backups'}</button>{/if}
+        {:else}<button class="btn" onclick={() => (step = 'done')}>Not now</button><button class="btn primary" disabled={bkBusy || !bkDir.trim() || !bkOk} onclick={turnOnBackups}>{bkBusy ? 'Backing up…' : 'Turn on backups'}</button>{/if}
       </div>
 
     {:else}

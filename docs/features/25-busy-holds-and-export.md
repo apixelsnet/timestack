@@ -14,3 +14,6 @@ Code: same mirror engine as live sync (`kind: "busy"`), `export` in `crates/time
 - Export .ics writes the current space's events (or all, in All spaces) from a year ago to two years ahead to `Downloads\TimeStack - <space> - <date>.ics` and shows it in File Explorer.
 Verified: Rust test (holds carry no details; a hold is never held again); e2e (busy holds start; export toast); the release exe: a hold posted to the mock Outlook calendar with "Busy" and without the event's title; the .ics file written to Downloads with BEGIN:VCALENDAR (then removed).
 Not verified: holds seen by another person's scheduling assistant.
+
+## Result (2026-12-01) — the new design
+Busy holds are made in the window of **New copy**, as **Busy times only** (doc 24). What they do did not change.

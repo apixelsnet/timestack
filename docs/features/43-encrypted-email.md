@@ -46,3 +46,11 @@ Code: `.cargo/config.toml`; the `compile_error!` in `crates/timestack-mail/src/p
 
 Verified: the full remote build (deny; 165 Rust tests, among them the five in `pgp.rs`, with the serial backend; the Windows exe, 13.00 MB; the packages). On Linux, and for Windows through `cargo xwin` (which keeps the linker flag too), the flags and the build script of `curve25519-dalek` say `serial`. Without the setting, the build stops on both; with `RUSTFLAGS` set, it stops on Linux. On a copy, `cargo deny` fails with an exception that nothing needs, and fails on RUSTSEC-2026-0620 without its exception. `e2e:app` on that exe, with GreenMail (65 pass): an encrypted and signed email arrives with its subject hidden and opens with its subject, its text and a verified signature; a broken private key is refused.
 Not verified: the macOS build; how much slower encrypted email is.
+
+## Result (2026-12-01) — the new design
+Code: `ui/src/components/EncryptionKeys.svelte`; `KeyNewDialog`, `KeyImportDialog`, `KeyCopyDialog` and `KeyDeleteDialog` in `ui/src/views/settings/`. The Rust side did not change.
+- The keys come first, with **Copy public key** on each, and **Save a copy** and **Delete** in **⋯**. **Create key** and **Import key** open windows. Delete asks in a window, with the focus on Cancel.
+- The passphrase of a copy is typed twice, as nobody can reset it. After each try, also one that failed, passphrases are cleared. The text of a private key is cleared once it is imported, and stays when that fails, to be corrected, until the window closes.
+
+Verified: e2e (`ui/e2e/contacts-tools.spec.ts`: create, save a copy; `settings-pages.spec.ts`: a refused import, Cancel and Delete).
+Not verified: the exe; importing a real key from a file in this window.

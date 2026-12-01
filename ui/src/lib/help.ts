@@ -43,14 +43,8 @@ export const HELP = {
     'Saves the events of the space you are in (or of every space, in All) as an .ics file in your Downloads folder. Other calendar apps, such as Outlook or Google Calendar, can import it.',
 
   // Settings › Accounts
-  importFrom:
-    'Where your tasks are now. Google Tasks and Microsoft To Do appear here once their account is added above. For Todoist, paste your API token: a long code that lets TimeStack read your tasks once. Todoist shows it under Settings › Integrations › Developer.',
-  startCopy:
-    'Live sync copies a space’s events into a calendar at Google, Microsoft or a CalDAV account, so they show on your phone.\nBusy holds put “Busy” at the times of a space’s events into another calendar, so people who see it, such as coworkers, know you are not free, without titles or details.\nChoose the kind, the space, and the calendar to copy into, then Start.',
 
   // Settings › Mail
-  newRule:
-    'Sorts new email for you. For example: Sender contains “newsletter@shop.com”, then Put it in Newsletters. It applies to email that arrives after you add the rule.',
 
   // Settings › AI
   aiProvider:

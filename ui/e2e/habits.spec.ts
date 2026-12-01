@@ -147,7 +147,7 @@ test('a habit a few times a week can be edited, with its time of day, and rename
   const edit = app.getByRole('dialog', { name: 'Edit habit' });
   await edit.getByLabel('Best time').selectOption('morning');
   await edit.getByLabel('How often').selectOption('2');
-  await edit.getByRole('button', { name: 'Save' }).click();
+  await edit.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(piano(app)).toContainText('0 of 2 this week');
   await piano(app).getByRole('button', { name: 'Plan', exact: true }).click();
   for (const t of await plan(app).getByLabel(/^Time of session/).all()) {
@@ -156,7 +156,7 @@ test('a habit a few times a week can be edited, with its time of day, and rename
   await plan(app).getByRole('button', { name: 'Add 2 sessions' }).click();
   await piano(app).getByRole('button', { name: 'Edit Practice piano' }).click();
   await edit.getByLabel('Name').fill('Scales');
-  await edit.getByRole('button', { name: 'Save' }).click();
+  await edit.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await app.locator('.habit', { hasText: 'Scales' }).getByRole('button', { name: 'Planned' }).click();
   await expect(app.getByRole('dialog', { name: 'Plan Scales' }).getByRole('button', { name: /^Remove the session/ })).toHaveCount(2);
 });

@@ -13,6 +13,7 @@
   import AiPreview from './components/AiPreview.svelte';
   import Insights from './views/Insights.svelte';
   import Lazy from './components/Lazy.svelte';
+  import type { Component } from 'svelte';
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
   import { app, load, emails, olderNow, showOlder, openQuick, saveUi, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
@@ -27,6 +28,24 @@
   import { toastIn, toastOut } from './lib/motion';
   // Large, and not always opened: its code loads when it is.
   const settingsPage = () => import('./views/Settings.svelte');
+  const FORMS: Record<string, () => Promise<{ default: Component }>> = {
+    rule: () => import('./views/settings/RuleDialog.svelte'),
+    clock: () => import('./views/settings/ClockDialog.svelte'),
+    copy: () => import('./views/settings/CopyDialog.svelte'),
+    tasks: () => import('./views/settings/ImportTasksDialog.svelte'),
+    template: () => import('./views/settings/TemplateDialog.svelte'),
+    plainsig: () => import('./views/settings/PlainSignatureDialog.svelte'),
+    keynew: () => import('./views/settings/KeyNewDialog.svelte'),
+    keyimport: () => import('./views/settings/KeyImportDialog.svelte'),
+    keycopy: () => import('./views/settings/KeyCopyDialog.svelte'),
+    confirm: () => import('./views/settings/ConfirmDialog.svelte'),
+    restore: () => import('./views/settings/RestoreDialog.svelte'),
+    space: () => import('./views/settings/SpaceDialog.svelte'),
+    aikey: () => import('./views/settings/AiKeyDialog.svelte'),
+    replies: () => import('./views/settings/RepliesDialog.svelte'),
+    backuppass: () => import('./views/settings/BackupPasswordDialog.svelte'),
+    backupdir: () => import('./views/settings/BackupFolderDialog.svelte'),
+  };
   import type { Nav, StartupStatus } from './lib/types';
 
   const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox'], ['contacts', 'Contacts', 'people'], ['insights', 'Insights', 'chart']];
@@ -175,7 +194,7 @@
     {#if app.palette}<Palette />{/if}
     {#if app.editor}<EventEditor />{/if}
     <!-- Keyed, so a dialog opened while the last one is still closing starts fresh instead of bringing the old one back. -->
-    {#if app.dialog}{#key app.dialog}{#if app.dialog.kind === 'older'}<OlderMail />{:else if app.dialog.kind === 'plan'}<HabitPlan />{:else}<Dialogs />{/if}{/key}{/if}
+    {#if app.dialog}{#key app.dialog}{#if app.dialog.kind === 'older'}<OlderMail />{:else if app.dialog.kind === 'plan'}<HabitPlan />{:else if FORMS[app.dialog.kind]}<Lazy load={FORMS[app.dialog.kind]} />{:else}<Dialogs />{/if}{/key}{/if}
     {#if app.update}<UpdateDialog />{/if}
     {#if app.aiPreview}<AiPreview />{/if}
     {#if app.compose}<Compose />{/if}

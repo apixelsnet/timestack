@@ -39,10 +39,14 @@
     row: Snippet<[T]>;
     /** An item that always shows, such as one being changed. */
     keep?: (item: T) => boolean;
+    /** Search also in a short list. */
+    always?: boolean;
+    /** One list with lines between its rows, not a card for each. */
+    grouped?: boolean;
   }
-  let { items, key, texts, noun, example = '*word*', none, row, keep = () => false }: Props = $props();
+  let { items, key, texts, noun, example = '*word*', none, row, keep = () => false, always = false, grouped = false }: Props = $props();
 
-  const PAGE = 50;
+  const PAGE = 50, SHORT = 8;
   const hint = $props.id();
   let q = $state('');
   let limit = $state(PAGE);
@@ -55,16 +59,19 @@
 </script>
 
 {#if items.length}
+  {#if always || items.length > SHORT || q}
   <div class="slist">
     <div class="lsearch"><Icon name="search" size={14} /><input class="sinput" type="search" placeholder="Search {noun[1]}" aria-label="Search {noun[1]}" aria-describedby={hint} autocomplete="off" spellcheck="false" bind:value={q} oninput={() => (limit = PAGE)} /></div>
     <span role="status">{q.trim() ? `${found.length.toLocaleString('en-US')} of ${many(items.length)}` : many(items.length)}</span>
   </div>
   <p class="sintro" id={hint}>Use * for any characters and ? for one character, such as {example}.</p>
-  {#each shown as item (key(item))}{@render row(item)}{:else}<p class="sintro">Nothing matches “{q.trim()}”.</p>{/each}
+  {/if}
+  <div class={grouped && shown.length ? 'glist' : 'plain'}>{#each shown as item (key(item))}{@render row(item)}{:else}<p class="sintro">Nothing matches “{q.trim()}”.</p>{/each}</div>
   {#if found.length > limit}<div><button class="btn" onclick={() => (limit += PAGE)}>Show more</button></div>{/if}
 {:else}<p class="sintro">{none}</p>{/if}
 
 <style>
+  .plain{display:contents}
   .slist{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
   .lsearch{position:relative; flex:1; min-width:200px; max-width:420px}
   .lsearch :global(svg){position:absolute; left:10px; top:50%; translate:0 -50%; color:var(--faint); pointer-events:none}

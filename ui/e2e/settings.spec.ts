@@ -18,23 +18,35 @@ test('theme and accent apply right away and persist', async ({ app }) => {
 
 test('spaces: rename, color, add, reorder, delete and undo', async ({ app }) => {
   await settings(app, 'Spaces');
-  const name = app.locator('.sname').nth(2);
-  await name.fill('Music');
-  await name.blur();
+  const rows = app.locator('.sbody .glist .srow'), box = app.getByRole('dialog');
+  const menu = async (name: string, item: string) => {
+    await app.getByRole('button', { name: `More for ${name}` }).click();
+    await app.getByRole('menuitem', { name: item }).click();
+  };
+  await menu('Studio', 'Edit');
+  await box.getByLabel('Name').fill('work');
+  await expect(box.getByRole('alert')).toContainText('There is already a space called work.');
+  await expect(box.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await box.getByLabel('Name').fill('Music');
+  await box.getByRole('button', { name: 'Color #498205' }).click();
+  await box.getByRole('button', { name: 'Save changes' }).click();
   await expect(app.locator('.spc', { hasText: 'Music' })).toBeVisible();
-  await app.locator('.swatchbtn').first().click();
-  await app.getByRole('button', { name: 'Color #498205' }).click();
-  await app.getByLabel('New space name').fill('Health');
-  await app.getByRole('button', { name: 'Add space' }).click();
+  await expect(rows.nth(2).locator('.spcolor')).toHaveCSS('background-color', 'rgb(73, 130, 5)');
+  await expect(box).toHaveCount(0);
+  await app.getByRole('button', { name: 'New space' }).click();
+  await box.getByRole('button', { name: 'Health' }).click();
+  await expect(box.getByLabel('Name')).toHaveValue('Health');
+  await box.getByRole('button', { name: 'Create space' }).click();
   await expect(app.locator('.spc', { hasText: 'Health' })).toBeVisible();
+  await expect(box).toHaveCount(0);
   await app.getByRole('button', { name: 'Reorder Health' }).press('ArrowUp');
-  await expect(app.locator('.sname').nth(2)).toHaveValue('Health');
+  await expect(rows.nth(2)).toContainText('Health');
   await expect(app.getByRole('button', { name: 'Reorder Health' })).toBeFocused();
-  await app.getByRole('button', { name: 'Delete Health' }).click();
+  await menu('Health', 'Delete');
   await expect(app.locator('.spc', { hasText: 'Health' })).toHaveCount(0);
-  await app.locator('.toast:not([inert])').getByRole('button', { name: 'Undo' }).click();
-  await expect(app.locator('.sname').nth(2)).toHaveValue('Health');
-  await app.getByRole('button', { name: 'Delete Health' }).click();
+  await app.locator('.toast:not([inert])').last().getByRole('button', { name: 'Undo' }).click();
+  await expect(rows.nth(2)).toContainText('Health');
+  await menu('Health', 'Delete');
   await expect(app.locator('.spc', { hasText: 'Health' })).toHaveCount(0);
 });
 

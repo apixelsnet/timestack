@@ -56,3 +56,11 @@ Code: `SUBPAGES` in `ui/src/lib/settings-index.ts`; `PAGES`, `sub`, `more` and `
 
 Verified: e2e on the sample (`ui/e2e/settings-pages.spec.ts`: 122 senders, 9 searches with and without wildcards, text with regular expression characters and a long search with 201 stars, Remove and Undo; Back and the focus; the nine pages each request their code only when opened, and Settings not at the start; the World clock link and an unknown kept page; 60 rules and 60 templates, where removing a found rule removes that one, and a new template stays while it is edited). 10 older tests open the new pages. Of all 152 e2e tests, 151 passed. The other, `startup.spec.ts` (a long upgrade), missed its step of 0.4 s; it fails at times without this change too (5 of 75 runs on `main` before it). Screenshots in black: Mail, Storage, the senders, and calendars. The remote build. `e2e:app` on the release exe (98 pass): Settings loads in the app, under its content policy; copies are started on their page, and Back to Accounts leads to Import tasks there. Its first run stopped because the test did not go back before that; the app was not changed. The backup and app lock checks were skipped on this PC, as before.
 Not verified: restoring a backup from its page in the real app; the other pages in it, except copies; the Settings button on an encrypted email (its page has a test); a failed load of a page; with a screen reader; thousands of rows.
+
+## Result (2026-12-01) — a Settings page two levels down, and windows loaded when opened
+Code: `mail-signature` in `SUBPAGES`; `top`, `parentName` and `back` in `ui/src/views/Settings.svelte`; `sigId` in `ui/src/lib/state.svelte.ts`; `FORMS` in `ui/src/App.svelte`.
+- **Edit signature** is opened from Names and signatures, which is opened from Mail. Back names the page it goes to. The buttons that open pages are now **Manage** and **View backups**, and Senders whose images always show is **Trusted senders**.
+- The windows with forms (doc 11) load when they open.
+
+Verified: e2e (Back, the focus, the page marked at the left, and opening at a signature page with nothing to edit).
+Not verified: the exe.
