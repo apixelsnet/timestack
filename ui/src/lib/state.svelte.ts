@@ -137,10 +137,10 @@ export const isPast = (it: Item) => (it.endDate ?? it.date) < app.today || (it.d
 
 // ------------------------------------------------------------ toast
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function toast(msg: string, opt: { action?: string; fn?: () => void } = {}) {
+export function toast(msg: string, opt: { action?: string; fn?: () => void } = {}, ms = 4500) {
   clearTimeout(toastTimer);
   app.toast = { msg, ...opt, n: Date.now() };
-  toastTimer = setTimeout(() => { app.toast = null; }, 4500);
+  toastTimer = setTimeout(() => { app.toast = null; }, ms);
 }
 /** A progress message: joins the one just shown (such as the day being done and a record) instead of replacing it. */
 export function toastMore(msg: string) {
@@ -734,18 +734,30 @@ async function marking(work: () => Promise<Marked>): Promise<Marked | null> {
 /**
  * Mark all as read (docs/features/16-mail-organizing.md): every unread email the list holds, also beyond
  * the pages shown, or only `ids` when the window narrows the list further. It runs in the background;
- * Undo marks unread again exactly what it changed.
+ * Undo marks unread again exactly what it changed, and shows longer than for one email, as nothing
+ * else keeps which emails were unread. With `ask`, it asks first, as it takes in more than is
+ * seen: `name` is the list, and `count` its unread emails, when known.
  */
-export async function markAllRead(ids: string[] | null) {
+export async function markAllRead(ids: string[] | null, ask: { name: string; count: number | null } | null = null) {
   const accounts = spaceMailIds();
   if (!accounts.length || !mailListed()) return;
+  // The list as it is now, also when the answer comes later.
   const filter = listFilter(accounts);
+  if (!ask) return markListRead(ids, filter);
+  app.dialog = {
+    kind: 'confirm', title: ask.count === null ? 'Mark every email in this list as read?' : `Mark ${emails(ask.count)} as read?`, about: ask.name,
+    button: 'Mark as read', working: 'Marking…',
+    text: 'This takes in every unread email in this list, also those not showing yet. It changes them on your mail server too. Undo shows for up to 20 seconds after it ends. After that, TimeStack no longer knows which emails were unread.',
+    run: async () => { void markListRead(ids, filter); },
+  };
+}
+async function markListRead(ids: string[] | null, filter: MailFilter) {
   const r = await marking(() => (ids ? backend.mailMark(ids, true, true) : backend.mailReadAll(filter)));
   if (!r) return;
   const undo = r.changed.length ? { action: 'Undo', fn: () => { void undoRead(r.changed); } } : {};
   const done = r.emails ? `Marked ${emails(r.emails)} as read.` : '';
-  if (r.failed) toast(`${done} ${emails(r.failed)} could not be marked. ${r.error ?? ''}`.trim(), undo);
-  else toast(done || 'Nothing here is unread.', undo);
+  if (r.failed) toast(`${done} ${emails(r.failed)} could not be marked. ${r.error ?? ''}`.trim(), undo, 20_000);
+  else toast(done || 'Nothing here is unread.', undo, r.changed.length ? 20_000 : undefined);
 }
 async function undoRead(ids: string[]) {
   const r = await marking(() => backend.mailMark(ids, false, false));
@@ -810,14 +822,18 @@ export async function openMail(id: string) {
   }
 }
 
+/** The emails the list shows, set while Mail is open: "need you" shows fewer than are loaded. */
+export const mailShown = { ids: null as (() => string[]) | null };
+
 export async function mailDo(ids: string[], action: string, message?: string) {
   if (!ids.length) return;
   const moving = ['archive', 'trash', 'spam', 'inbox'].includes(action) || action.startsWith('snooze:');
   if (moving && ids.includes(app.mail.sel ?? '')) {
-    const i = app.mail.list.findIndex((m) => m.id === app.mail.sel);
-    const next = app.mail.list.filter((m) => !ids.includes(m.id))[Math.max(0, i)] ?? null;
-    app.mail.sel = next?.id ?? null;
-    app.mail.body = next ? await backend.mailBody(next.id) : null;
+    // The next email comes from those that show: the keys then act on it.
+    const rows = mailShown.ids?.() ?? app.mail.list.map((m) => m.id);
+    const next = rows.filter((id) => !ids.includes(id))[Math.max(0, rows.indexOf(app.mail.sel ?? ''))] ?? null;
+    app.mail.sel = next;
+    app.mail.body = next ? await backend.mailBody(next) : null;
   }
   const plainInbox = moving && app.mail.folder === 'inbox' && !app.mail.chips.length && !app.mail.q && app.mail.list.length > 0;
   try {

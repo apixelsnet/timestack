@@ -48,11 +48,11 @@ export const standard = bezier(0.8, 0, 0.2, 1);
 export const MS = { fast: 83, normal: 167, slow: 250, slower: 333 } as const;
 
 const none: TransitionConfig = { duration: 0 };
-const letClicksThrough = (node: Element) => { if (node instanceof HTMLElement) node.style.pointerEvents = 'none'; };
+// Clicks pass through what is leaving: Svelte makes it inert, and takes that back when it returns before it
+// has gone ([inert] in app.css). A style set here stayed, and what returned could not be clicked.
 
 /** The dimmed backdrop behind a dialog. Clicks pass through it while it leaves. */
-export function scrim(node: Element, { out = false }: { out?: boolean } = {}): TransitionConfig {
-  if (out) letClicksThrough(node);
+export function scrim(_node: Element, { out = false }: { out?: boolean } = {}): TransitionConfig {
   if (still()) return none;
   return { duration: out ? 120 : MS.normal, easing: out ? accelerate : decelerate, css: (t) => `opacity:${t}` };
 }
@@ -64,8 +64,7 @@ export function dialog(_node: Element): TransitionConfig {
 }
 
 /** Rises from below and fades in, or sinks and fades out. x and y are the distances in px. */
-export function rise(node: Element, { x = 0, y = 8, duration = MS.normal, delay = 0, out = false }: { x?: number; y?: number; duration?: number; delay?: number; out?: boolean } = {}): TransitionConfig {
-  if (out) letClicksThrough(node);
+export function rise(_node: Element, { x = 0, y = 8, duration = MS.normal, delay = 0, out = false }: { x?: number; y?: number; duration?: number; delay?: number; out?: boolean } = {}): TransitionConfig {
   if (still()) return none;
   return { duration, delay, easing: out ? accelerate : decelerate, css: (t, u) => `opacity:${t};transform:translate(${u * x}px, ${u * y}px)` };
 }
@@ -83,8 +82,7 @@ export function check(_node: Element): TransitionConfig {
 }
 
 /** Fades only: for things that change in place. */
-export function fade(node: Element, { duration = MS.normal, out = false }: { duration?: number; out?: boolean } = {}): TransitionConfig {
-  if (out) letClicksThrough(node);
+export function fade(_node: Element, { duration = MS.normal, out = false }: { duration?: number; out?: boolean } = {}): TransitionConfig {
   if (still()) return none;
   return { duration: out ? MS.fast : duration, easing: out ? accelerate : decelerate, css: (t) => `opacity:${t}` };
 }
@@ -95,8 +93,7 @@ export function toastIn(_node: Element): TransitionConfig {
   return { duration: MS.slow, easing: decelerate, css: (t, u) => `opacity:${t};transform:translate(-50%, ${u * 16}px)` };
 }
 /** …and while it sinks away. One replaced by a newer toast leaves at once, so only one ever shows. */
-export function toastOut(node: Element): TransitionConfig {
-  letClicksThrough(node);
+export function toastOut(_node: Element): TransitionConfig {
   if (still() || app.toast) return none;
   return { duration: MS.normal, easing: accelerate, css: (t, u) => `opacity:${t};transform:translate(-50%, ${u * 8}px)` };
 }

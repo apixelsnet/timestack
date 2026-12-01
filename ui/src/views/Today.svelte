@@ -9,10 +9,25 @@
     celebrating, saveUi, refresh, toast, toastMore, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
-  import type { AiPlanned, Habit, Item, Message } from '../lib/types';
+  import type { AiPlanned, Countdown, Habit, Item, Message } from '../lib/types';
   import { backend } from '../lib/backend';
   import { flip, rise, fade, check } from '../lib/motion';
   import { joinLink, joinLabel } from '../lib/mailtools';
+
+  // ---------------- countdowns (docs/features/07-today.md)
+  /** The last days of a countdown have the color of its space and a dot for each day. */
+  const WEEK = 7;
+  /** What the day itself says: how far its event is, when one today has its name. */
+  function dayText(c: Countdown): string {
+    const same = app.items.filter((i) => i.date === c.date && i.title === c.title && i.start !== null);
+    const it = same.find((i) => spaceOf(i) === c.space) ?? same[0];
+    if (!it || it.start === null) return 'It’s today';
+    if (it.done) return 'Done';
+    const end = it.end ?? it.start;
+    if (app.now < it.start) return `Starts in ${fmtDur(it.start - app.now)}, at ${fmtT(it.start, app.settings.h12)}`;
+    if (app.now < end) return `Now, until ${fmtT(end, app.settings.h12)}`;
+    return `Ended at ${fmtT(end, app.settings.h12)}`;
+  }
 
   /** Takes an email off the card at once. Its server can take a while, and Undo waits for it. */
   function markRead(m: Message) {
@@ -282,7 +297,10 @@
     {#if countdowns.length || true}
       <div class="card"><h3><Icon name="snooze" size={15} />Countdowns<span class="grow"></span><button class="btn ghost sm" onclick={addCountdown}>Add</button></h3>
         {#each countdowns as c (c.id)}
-          <div class="cdown sp-{c.space}"><div class="n"><b>{c.n === 0 ? 'Today' : c.n}</b><span>{c.n === 0 ? '' : c.n === 1 ? 'day' : 'days'}</span></div><div class="tx"><b>{c.title}</b><span>{fmtDayKey(c.date)} · {spaceName(c.space)}</span></div>
+          <div class="cdown sp-{c.space}" class:cd-week={c.n <= WEEK} class:cd-today={c.n === 0}>
+            <div class="n">{#if c.n === 0}<Icon name="star" size={20} /><span>Today</span>{:else}<b>{c.n}</b><span>{c.n === 1 ? 'day' : 'days'}</span>{/if}</div>
+            <div class="tx"><b>{c.title}</b><span>{c.n === 0 ? `${dayText(c)} · ${spaceName(c.space)}` : `${c.n === 1 ? 'Tomorrow' : fmtDayKey(c.date)} · ${spaceName(c.space)}`}</span>
+              {#if c.n <= WEEK}<span class="hdots" aria-hidden="true">{#each Array.from({ length: WEEK }, (_, i) => i) as i (i)}<i class={i < WEEK - c.n ? 'on' : ''}></i>{/each}</span>{/if}</div>
             <button class="btn ghost sm" onclick={() => (app.dialog = { kind: 'countdown', countdown: { ...c } })}>Edit</button></div>
         {:else}<p class="empty" style="padding:12px">Count down to a trip, a launch or a deadline.</p>{/each}
       </div>

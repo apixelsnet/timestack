@@ -81,9 +81,10 @@ test('What needs me marks unread email beyond the first page, and lists it', asy
   const needs = app.getByRole('button', { name: /need(s)? you$/ });
   await expect(needs).toHaveText('2 need you');
   await expect(app.locator('.mlist .msg', { hasText: 'Lunch on Friday?' }).locator('.pill.need')).toContainText('Needs a reply');
-  await needs.click();
   await expect(rows).toHaveCount(2);
   await expect(app.locator('.msg:not(:has(.pill.need))')).toHaveCount(0);
+  // The short list does not load the rest of the inbox.
+  await expect(app.locator('.mlist .more')).toHaveCount(0);
 });
 
 test('Settings › Accounts keeps sync, the accounts and the calendars in groups of their own', async ({ app }) => {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailListed, emails, tally, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, tally, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
@@ -227,8 +227,9 @@
   let triaged = '';
   const unreadKey = $derived(app.mail.folder === 'inbox' ? app.mail.list.filter((m) => m.unread).map((m) => m.id).sort().join() : '');
   const needCount = $derived(app.mail.list.filter((m) => marks[m.id]?.need === 'reply' || marks[m.id]?.need === 'act').length);
-  // Its button is only in the inbox, and only while emails need you: elsewhere it could not be turned off.
-  const needsOn = $derived(needsOnly && app.mail.folder === 'inbox' && needCount > 0);
+  // Its button is only in the inbox, with AI on: elsewhere it could not be turned off. It stays on when the
+  // last email that needs you goes. Otherwise, the whole inbox would show, and Mark all as read would mean all of it.
+  const needsOn = $derived(needsOnly && app.mail.folder === 'inbox' && app.settings.aiOn);
   const shown = $derived(needsOn ? app.mail.list.filter((m) => marks[m.id]?.need === 'reply' || marks[m.id]?.need === 'act') : app.mail.list);
   // The list comes a page at a time (docs/features/14-mail-accounts-and-reading.md): the next
   // page loads as the end of the list comes near. The observer is made again for each page
@@ -256,13 +257,15 @@
     const ids = shown.map((x) => x.id), a = ids.indexOf(lastPick), b = ids.indexOf(id);
     if (range && a >= 0 && b >= 0) {
       const [from, to] = a < b ? [a, b] : [b, a];
-      picked = [...new Set([...picked, ...ids.slice(from, to + 1)])];
-    } else picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+      picked = [...new Set([...chosen, ...ids.slice(from, to + 1)])];
+    } else picked = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id];
     lastPick = id;
   }
-  const allPicked = $derived(shown.length > 0 && shown.every((x) => picked.includes(x.id)));
+  /** Those still in the list: an email hidden by "need you", or moved away, is not acted on. */
+  const chosen = $derived.by(() => { const now = new Set(shown.map((x) => x.id)); return picked.filter((id) => now.has(id)); });
+  const allPicked = $derived(shown.length > 0 && shown.every((x) => chosen.includes(x.id)));
   async function bulk(action: string, said?: string) {
-    const ids = picked;
+    const ids = chosen;
     picked = [];
     await mailDo(ids, action, said);
   }
@@ -271,8 +274,17 @@
   const counted = $derived(!app.mail.chips.length && !app.mail.q.trim() && !['starred', 'snoozed', ''].includes(app.mail.folder));
   const anyUnread = $derived(shown.some((x) => x.unread) || (!needsOn && (counted ? (app.mail.counts[app.mail.folder] ?? 0) > 0 : app.mail.more)));
   const markingText = $derived(!app.mail.marking ? '' : app.mail.marking.total ? `Marking ${app.mail.marking.done.toLocaleString('en-US')} of ${app.mail.marking.total.toLocaleString('en-US')}…` : 'Marking…');
-  /** With "need you" on, only the emails it shows; else all the list holds. */
-  const readAll = () => markAllRead(needsOn ? shown.filter((x) => x.unread).map((x) => x.id) : null);
+  // Also for what happens outside this view, such as which email opens after one is archived.
+  $effect(() => { mailShown.ids = () => shown.map((x) => x.id); return () => { mailShown.ids = null; }; });
+  const shownUnread = $derived(shown.filter((x) => x.unread).map((x) => x.id));
+  /** How many emails Mark all as read takes without asking: about a page, which can be looked through. */
+  const ASK_FROM = 50;
+  /** With "need you" on, only the emails it shows; else all the list holds, after a question when that is more than is seen. */
+  function readAll() {
+    if (needsOn) return markAllRead(shownUnread);
+    const count = counted ? (app.mail.counts[app.mail.folder] ?? 0) : app.mail.more ? null : shownUnread.length;
+    return markAllRead(null, count === null || count > ASK_FROM ? { name: title, count } : null);
+  }
   // An email with no words of its own and nothing drawn (a report that is only an attachment) shows no empty frame.
   function blank(b: MailBody): boolean {
     if (b.text.trim()) return false;
@@ -286,7 +298,7 @@
     triaged = unreadKey;
     try {
       const got = auto ? await backend.aiDo('triage', null, '') : await aiRun('triage', null, () => backend.aiDo('triage', null, ''));
-      if (got) { marks = { ...marks, ...Object.fromEntries(got.map((x) => [x.id, x])) }; if (!auto && !got.some((x) => x.need === 'reply' || x.need === 'act')) toast('Nothing in your unread email needs you.'); }
+      if (got) { marks = { ...marks, ...Object.fromEntries(got.map((x) => [x.id, x])) }; if (!auto) { if (got.some((x) => x.need === 'reply' || x.need === 'act')) needsOnly = true; else toast('Nothing in your unread email needs you.'); } }
     } catch (e) { if (!auto) fail(e); } finally { triBusy = false; }
   }
   $effect(() => {
@@ -347,14 +359,23 @@
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
   function keys(e: KeyboardEvent) {
     // Esc clears a selection of emails, also from its check boxes.
-    if (e.key === 'Escape' && picked.length && app.nav === 'mail' && !app.palette && !app.compose && !app.dialog) { e.preventDefault(); picked = []; return; }
+    if (e.key === 'Escape' && chosen.length && app.nav === 'mail' && !app.palette && !app.compose && !app.dialog) { e.preventDefault(); picked = []; return; }
     if (app.nav !== 'mail' || app.palette || app.compose || app.dialog || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
-    const list = app.mail.list, i = list.findIndex((m) => m.id === app.mail.sel);
+    // Only among the emails that show: opening one marks it as read.
+    const list = shown, i = list.findIndex((m) => m.id === app.mail.sel);
     const m = sel;
     const k = e.key;
     if (k === 'j' || k === 'ArrowDown') { const n = list[i + 1] ?? list[0]; if (n) void openMail(n.id); e.preventDefault(); }
     else if (k === 'k' || k === 'ArrowUp') { const n = list[i - 1]; if (n) void openMail(n.id); e.preventDefault(); }
     else if (k === 'c') { newMail(); e.preventDefault(); }
+    // With emails selected, the keys of the bar change those, not the open one.
+    else if (chosen.length && ['e', '#', 'Delete', 's', 'u'].includes(k)) {
+      const all = shown.filter((x) => chosen.includes(x.id));
+      if (k === 'e') void bulk('archive', `Archived ${emails(all.length)}.`);
+      else if (k === 's') void bulk(all.every((x) => x.starred) ? 'unstar' : 'star');
+      else if (k === 'u') void bulk(all.some((x) => x.unread) ? 'read' : 'unread');
+      else void bulk('trash', `Deleted ${emails(all.length)}.`);
+    }
     else if (!m) return;
     else if (k === 'e') void mailDo([m.id], 'archive', 'Archived.');
     else if (k === '#' || k === 'Delete') void mailDo([m.id], 'trash', 'Moved to Trash.');
@@ -399,22 +420,22 @@
 
   <div class="mlistcol">
     <div class="mlist-h">
-      <div class="ttl"><h2>{title}</h2><span class="grow"></span>{#if app.settings.aiOn && app.mail.folder === 'inbox'}{#if needCount}<button class="btn sm" aria-pressed={needsOn} onclick={() => (needsOnly = !needsOn)}><Icon name="spark" size={13} />{needCount} {needCount === 1 ? 'needs' : 'need'} you</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? 'Sorting…' : 'What needs me'}</button>{/if}{/if}<button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
+      <div class="ttl"><h2>{title}</h2><span class="grow"></span>{#if app.settings.aiOn && app.mail.folder === 'inbox'}{#if needCount || needsOn}<button class="btn sm" aria-pressed={needsOn} onclick={() => (needsOnly = !needsOn)}><Icon name="spark" size={13} />{needCount} {needCount === 1 ? 'needs' : 'need'} you</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? 'Sorting…' : 'What needs me'}</button>{/if}{/if}<button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
       <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:value={app.mail.q} oninput={search} onkeydown={(e) => { if (e.key === 'Enter' && question) { e.preventDefault(); void askMail(); } }} placeholder={app.settings.aiOn ? 'Search all mail, or ask a question' : 'Search all mail'} autocomplete="off" /></label>
       {#if question}<button class="aiaskmail" disabled={askBusy} onclick={askMail}><Icon name="spark" size={14} /><span>{askBusy ? 'Reading your email…' : `Ask AI: ${app.mail.q.trim()}`}</span><span class="grow"></span><span class="kbd">Enter</span></button>{/if}
-      {#if picked.length}
+      {#if chosen.length}
         <div class="bulk" role="toolbar" aria-label="Selected emails">
           <input type="checkbox" class="mpick-all" aria-label={allPicked ? 'Select none' : 'Select all'} checked={allPicked} indeterminate={!allPicked} onchange={() => (picked = allPicked ? [] : shown.map((x) => x.id))} />
-          <span class="bulk-n" role="status">{picked.length} selected</span><span class="grow"></span>
+          <span class="bulk-n" role="status">{chosen.length} selected</span><span class="grow"></span>
           <button class="btn ghost icon" title="Mark read" aria-label="Mark read" onclick={() => bulk('read')}><Icon name="check" size={15} /></button>
           <button class="btn ghost icon" title="Mark unread" aria-label="Mark unread" onclick={() => bulk('unread')}><Icon name="unread" size={15} /></button>
           <button class="btn ghost icon" title="Star" aria-label="Star" onclick={() => bulk('star')}><Icon name="starO" size={15} /></button>
-          <button class="btn ghost icon" title="Archive" aria-label="Archive" onclick={() => bulk('archive', `Archived ${emails(picked.length)}.`)}><Icon name="archive" size={15} /></button>
-          <button class="btn ghost icon" title="Delete" aria-label="Delete" onclick={() => bulk('trash', `Deleted ${emails(picked.length)}.`)}><Icon name="trash" size={15} /></button>
+          <button class="btn ghost icon" title="Archive" aria-label="Archive" onclick={() => bulk('archive', `Archived ${emails(chosen.length)}.`)}><Icon name="archive" size={15} /></button>
+          <button class="btn ghost icon" title="Delete" aria-label="Delete" onclick={() => bulk('trash', `Deleted ${emails(chosen.length)}.`)}><Icon name="trash" size={15} /></button>
           <button class="btn ghost sm" onclick={() => (picked = [])}>Cancel</button>
         </div>
       {:else}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{l}</button>{/each}<span class="grow"></span>{#if app.mail.marking}<span class="btn ghost sm spin marking" role="status"><Icon name="refresh" size={13} />{markingText}</span>{:else if anyUnread && !['files', 'followups'].includes(app.mail.folder)}<button class="btn ghost sm" disabled={!mailListed()} onclick={readAll}><Icon name="check" size={13} />Mark all as read</button>{/if}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{l}</button>{/each}<span class="grow"></span>{#if app.mail.marking}<span class="btn ghost sm spin marking" role="status"><Icon name="refresh" size={13} />{markingText}</span>{:else if anyUnread && !['files', 'followups'].includes(app.mail.folder)}<button class="btn ghost sm" disabled={!mailListed()} title={needsOn ? 'Marks only the emails showing' : `Marks every unread email in ${title}`} onclick={readAll}><Icon name="check" size={13} />{needsOn ? `Mark ${shownUnread.length} as read` : 'Mark all as read'}</button>{/if}</div>
       {/if}
     </div>
     <div class="mlist" role="list" aria-label="Messages">
@@ -470,8 +491,8 @@
         {/if}
         {#each shown as m (m.id)}
           {@const sp = acct(m.account)?.space}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
-          <div class="mrow" role="listitem" class:picked={picked.includes(m.id)} class:picking={picked.length > 0} animate:flip in:rise={{ y: -8 }} out:rise={{ x: -24, y: 0, out: true }}>
-          <input type="checkbox" class="mpick" aria-label="Select the email from {m.from.name || m.from.address}: {m.subject}" checked={picked.includes(m.id)} onclick={(e) => pick(m.id, e.shiftKey)} />
+          <div class="mrow" role="listitem" class:picked={chosen.includes(m.id)} class:picking={chosen.length > 0} animate:flip in:rise={{ y: -8 }} out:rise={{ x: -24, y: 0, out: true }}>
+          <input type="checkbox" class="mpick" aria-label="Select the email from {m.from.name || m.from.address}: {m.subject}" checked={chosen.includes(m.id)} onclick={(e) => pick(m.id, e.shiftKey)} />
           <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" aria-current={app.mail.sel === m.id} onclick={() => openRow(m)}>
             <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || 'You') : (m.from.name || m.from.address))}</span>
             <span style="min-width:0"><span class="l1"><span class="from">{out ? 'To: ' + m.to.map((c) => c.name || c.address).join(', ') : (m.from.name || m.from.address)}</span><span class="tm">{rel(m.date)}</span></span>
@@ -488,8 +509,8 @@
                 {#if m.snoozed && m.snoozed > Date.now()}<span class="pill" style="--c:var(--shared)"><Icon name="snooze" size={11} /> {new Date(m.snoozed).toLocaleString('en-US', { weekday: 'short', hour: 'numeric' })}</span>{/if}
               </span></span></button>
           </div>
-        {:else}{#if !(asked && asked.q === app.mail.q.trim())}<p class="empty">{!spaceMailIds().length ? `No mailbox belongs to ${spaceName(app.space)}.` : app.mail.q.trim() ?'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/if}{/each}
-        {#if app.mail.more}<div class="more" {@attach nearEnd}><button class="btn sm ghost" onclick={() => void loadMoreMail()}>Show more</button></div>{/if}
+        {:else}{#if !(asked && asked.q === app.mail.q.trim())}<p class="empty">{needsOn ? 'Nothing here needs you now. To see all email, choose “0 need you”.' : !spaceMailIds().length ? `No mailbox belongs to ${spaceName(app.space)}.` : app.mail.q.trim() ?'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/if}{/each}
+        {#if app.mail.more && !needsOn}<div class="more" {@attach nearEnd}><button class="btn sm ghost" onclick={() => void loadMoreMail()}>Show more</button></div>{/if}
       {/if}
       </div>{/key}
     </div>

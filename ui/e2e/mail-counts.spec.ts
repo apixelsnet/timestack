@@ -57,8 +57,27 @@ test('more than 999 unread: exact in the folder list, 999+ on the Mail button, a
 test('Mark all as read takes in every one of more than 999 emails, beyond the page showing', async ({ app }) => {
   await manyUnread(app, 1250);
   await expect(app.locator('.mlist .msg')).toHaveCount(50);
+  const badge = app.locator('.nav .badge');
+  const ask = app.getByRole('dialog', { name: /^Mark 1,2\d\d emails as read\?$/ });
+  // So many are marked only after a question.
   await app.getByRole('button', { name: 'Mark all as read' }).click();
-  await expect(app.locator('.nav .badge')).toHaveCount(0);
+  await expect(ask).toContainText('All inboxes');
+  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(badge).toBeVisible();
+  await app.getByRole('button', { name: 'Mark all as read' }).click();
+  await ask.getByRole('button', { name: 'Mark as read' }).click();
+  await expect(badge).toHaveCount(0);
+  // Undo shows for longer than other messages.
+  const undo = app.locator('.toast:not([inert])', { hasText: /^Marked 1,2\d\d emails as read\./ }).getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible();
+  await app.clock.runFor(15_000);
+  await undo.click();
+  await expect(badge).toBeVisible();
+  await app.getByRole('button', { name: 'Mark all as read' }).click();
+  await ask.getByRole('button', { name: 'Mark as read' }).click();
+  await expect(badge).toHaveCount(0);
   await expect(app.locator('.mnav .fold').filter({ hasText: 'All inboxes' }).locator('small')).toHaveText('');
 });
 
