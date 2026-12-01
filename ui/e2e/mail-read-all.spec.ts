@@ -181,8 +181,8 @@ test('with "need you" on it marks only those, and the filter stays in the inbox'
   await openMail(app);
   const before = await unread(app);
   await app.getByRole('button', { name: 'What needs me' }).click();
-  const needs = app.getByRole('button', { name: /need(s)? you$/ });
-  await needs.click();
+  // Seen: What needs me only added marks, so Mark all as read still meant the whole inbox.
+  await expect(app.getByRole('button', { name: /need(s)? you$/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(app.locator('.msg:not(:has(.pill.need))')).toHaveCount(0);
   const rows = await app.locator('.mlist .msg').count();
   expect(rows).toBeGreaterThan(0);
@@ -192,9 +192,108 @@ test('with "need you" on it marks only those, and the filter stays in the inbox'
   await expect(app.locator('.mlist .msg')).toHaveCount(before.filter((m) => m.stack === 'newsletters').length);
   await app.locator('.fold', { hasText: 'All inboxes' }).click();
   await expect(app.locator('.mlist .msg')).toHaveCount(rows);
-  await button(app).click();
+  await expect(button(app)).toHaveCount(0);
+  await app.getByRole('button', { name: `Mark ${rows} as read` }).click();
   await expect(toast(app)).toContainText(`Marked ${rows} email`);
   expect(await unread(app)).toHaveLength(before.length - rows);
+});
+
+test('"need you" stays on when its last email goes, until it is turned off', async ({ app }) => {
+  await aiOn(app);
+  await openMail(app);
+  const all = (await unread(app)).length;
+  await app.getByRole('button', { name: 'What needs me' }).click();
+  const needs = app.getByRole('button', { name: /need(s)? you$/ });
+  await expect(needs).toHaveText('2 need you');
+  await expect(app.locator('.mlist .msg')).toHaveCount(2);
+  await app.locator('.mlist .mpick').first().check();
+  await app.getByRole('checkbox', { name: 'Select all' }).check();
+  await app.getByRole('toolbar', { name: 'Selected emails' }).getByRole('button', { name: 'Archive' }).click();
+  // The rest of the inbox does not take its place.
+  await expect(needs).toHaveText('0 need you');
+  await expect(app.locator('.mlist .msg')).toHaveCount(0);
+  await expect(app.locator('.mlist')).toContainText('Nothing here needs you now.');
+  await expect(app.getByRole('button', { name: /^Mark .+ as read$/ })).toHaveCount(0);
+  await needs.click();
+  await expect(app.locator('.mlist .msg')).toHaveCount(all - 2);
+  await expect(button(app)).toBeVisible();
+});
+
+test('selected emails that "need you" hides are not changed', async ({ app }) => {
+  await aiOn(app);
+  await openMail(app);
+  const before = await unread(app);
+  await app.getByRole('button', { name: 'What needs me' }).click();
+  const needs = app.getByRole('button', { name: /need(s)? you$/ });
+  await needs.click();
+  await expect(app.locator('.mlist .msg')).toHaveCount(before.length);
+  const bar = app.getByRole('toolbar', { name: 'Selected emails' });
+  await app.locator('.mrow:not(:has(.pill.need)) .mpick').first().check();
+  await expect(bar).toContainText('1 selected');
+  await needs.click();
+  await expect(app.locator('.mlist .msg')).toHaveCount(2);
+  await expect(bar).toHaveCount(0);
+  await app.locator('.mlist .mpick').first().check();
+  await expect(bar).toContainText('1 selected');
+  await bar.getByRole('button', { name: 'Mark read' }).click();
+  await expect.poll(async () => (await unread(app)).length).toBe(before.length - 1);
+  await expect(app.locator('.mlist .msg.unread')).toHaveCount(1);
+});
+
+test('with "need you" on, the keys stay on the emails it shows', async ({ app }) => {
+  await aiOn(app);
+  await openMail(app);
+  const before = await unread(app);
+  await app.getByRole('button', { name: 'What needs me' }).click();
+  await expect(app.locator('.mlist .msg')).toHaveCount(2);
+  const marked = await app.locator('.mlist .msg .subj').allTextContents();
+  const opened = app.locator('.mread h2');
+  // Down past the last one goes back to the first. Opening an email marks it as read.
+  for (const i of [0, 1, 0]) {
+    await app.keyboard.press('j');
+    await expect(opened).toContainText(marked[i]);
+  }
+  await expect.poll(async () => (await unread(app)).length).toBe(before.length - 2);
+  // After Archive, the other one that needs you opens. After the last one, nothing does,
+  // so the same key again changes no other email.
+  await app.keyboard.press('e');
+  await expect(app.locator('.mlist .msg')).toHaveCount(1);
+  await expect(opened).toContainText(marked[1]);
+  await app.keyboard.press('e');
+  await expect(app.locator('.mlist .msg')).toHaveCount(0);
+  await expect(opened).toHaveCount(0);
+  await app.keyboard.press('e');
+  await app.keyboard.press('Delete');
+  await app.keyboard.press('j');
+  await app.clock.runFor(1000);
+  expect(await unread(app)).toHaveLength(before.length - 2);
+  await app.getByRole('button', { name: '0 need you' }).click();
+  await expect(app.locator('.mlist .msg')).toHaveCount(before.length - 2);
+});
+
+test('the keys change the selected emails, not the open one', async ({ app }) => {
+  await openMail(app);
+  const rows = app.locator('.mlist .mrow');
+  const before = await unread(app);
+  await rows.nth(0).locator('.msg').click();
+  await expect(app.locator('.mread h2')).toBeVisible();
+  const open = await app.locator('.mlist .msg[aria-current=true] .subj').textContent();
+  await expect.poll(async () => (await unread(app)).length).toBe(before.length - 1);
+  const bar = app.getByRole('toolbar', { name: 'Selected emails' });
+  const select = async () => {
+    for (const i of [1, 2]) await rows.nth(i).locator('.mpick').check();
+    await expect(bar).toContainText('2 selected');
+    // The keys do not type in a check box.
+    await app.locator('.mread h2').click();
+  };
+  await select();
+  await app.keyboard.press('u');
+  await expect.poll(async () => (await unread(app)).length).toBe(before.length - 3);
+  await expect(bar).toHaveCount(0);
+  await select();
+  await app.keyboard.press('e');
+  await expect(rows).toHaveCount(before.length - 2);
+  await expect(app.locator('.mlist .msg[aria-current=true] .subj')).toHaveText(open ?? '');
 });
 
 test('Has a date finds emails beyond the first page', async ({ app }) => {

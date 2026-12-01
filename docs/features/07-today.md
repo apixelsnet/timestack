@@ -38,3 +38,12 @@ Code: `crates/timestack/src/needs.rs` (`mail_needs`), `Store::answered`, `one_ti
 
 Verified: Rust tests (`needs.rs`, `stacks.rs`, with the subject that was seen); e2e (`ui/e2e/mail.spec.ts`; its test of an email hidden by a search fails without the change). The exe (`e2e:app` with GreenMail): a question is listed, a one-time code and a link with a question mark are not, and the question goes once it is opened.
 Not verified: real mailboxes; codes in other languages than English are not found.
+
+## Result (2026-12-01) — countdowns that change as the day comes near
+Code: `WEEK` and `dayText` in `ui/src/views/Today.svelte`, `.cdown` in `ui/src/styles/app.css`.
+- Seen: on the day, "Today" was wider than its tile, and **Edit** was on a line of its own, as the row had two columns. It has three now, and the tile is 64 px wide.
+- Up to 7 days before, the tile has the solid color of its space, with seven dots that fill one a day. The day before says "Tomorrow".
+- On the day, the tile has a star and "Today", and the name is semibold. When a timed event of that day has the same name (one of the same space first), the line says "Starts in 1 h 51 m, at 16:00", "Now, until 17:00", "Ended at 17:00" or "Done". Otherwise, it says "It’s today". A countdown keeps no link to its event, so a changed name ends this. It is gone the next day, as before.
+
+Verified: e2e (`ui/e2e/today.spec.ts`: each state, and that each row has its place in the list). A first version named a class `now`, which the line of the current time in the calendar has too. That took the rows of the day out of the list, and the checks of their text passed. It was found in the screenshots, and the test now finds it. A one-time check, not kept as a test, looked at six countdowns in light, dark and black, with Segoe UI and Verdana, at 1280, 900 and 760 px: nothing was outside or cut off, **Edit** was beside its tile, and the contrast of the tiles was at least 4.5 with the colors of the sample. Screenshots were looked at in light, dark and black.
+Not verified: the exe; the contrast of custom space colors.

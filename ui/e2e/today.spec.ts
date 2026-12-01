@@ -47,6 +47,54 @@ test('countdowns can be added', async ({ app }) => {
   await expect(app.locator('.cdown', { hasText: 'Launch party' })).toContainText('10');
 });
 
+test('a countdown changes in its last week, and on its day says how far its event is', async ({ app }) => {
+  const add = async (title: string, date: string, space: string) => {
+    await app.locator('.card', { hasText: 'Countdowns' }).getByRole('button', { name: 'Add' }).click();
+    await app.locator('#c-name').fill(title);
+    await app.locator('#c-date').fill(date);
+    await app.locator('#c-sp').selectOption({ label: space });
+    await app.getByRole('button', { name: 'Create countdown' }).click();
+    await expect(app.locator('.modal')).toHaveCount(0);
+  };
+  const row = (title: string) => app.locator('.cdown', { hasText: title });
+  const days = (title: string) => row(title).locator('.hdots i.on');
+  // At 10:40, the design review is from 14:00 to 15:00.
+  await add('Design review', '2026-11-24', 'Work');
+  await add('Anniversary', '2026-11-24', 'Life');
+  await add('Dentist', '2026-11-25', 'Life');
+  await add('Exam', '2026-12-01', 'Studio');
+  await expect(row('Design review')).toContainText('Starts in 3 h 20 m, at 14:00 · Work');
+  await expect(row('Anniversary')).toContainText('It’s today · Life');
+  await expect(row('Dentist')).toContainText('Tomorrow · Life');
+  await expect(days('Design review')).toHaveCount(7);
+  await expect(days('Dentist')).toHaveCount(6);
+  await expect(row('Exam')).toHaveClass(/cd-week/);
+  await expect(days('Exam')).toHaveCount(0);
+  // Further away, it stays plain.
+  await expect(row('Tokyo')).not.toHaveClass(/cd-week/);
+  await expect(row('Tokyo').locator('.hdots')).toHaveCount(0);
+  // Each row has its place under the one before (a style of the same name once took two of them out of the list).
+  const rows = await app.locator('.cdown').all();
+  expect(rows).toHaveLength(6);
+  let end = 0;
+  for (const r of rows) {
+    const b = await r.boundingBox();
+    expect(b && b.height >= 56 && b.y >= end).toBe(true);
+    end = b ? b.y + b.height : 0;
+  }
+  // Seen: "Today" was wider than its box, and Edit was on a line of its own.
+  const tile = row('Design review').locator('.n');
+  expect(await tile.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const [box, edit] = [await tile.boundingBox(), await row('Design review').getByRole('button', { name: 'Edit' }).boundingBox()];
+  expect(box && edit && edit.y >= box.y && edit.y + edit.height <= box.y + box.height).toBe(true);
+  await app.clock.setFixedTime(new Date(2026, 10, 24, 14, 30));
+  await app.clock.runFor(60_000);
+  await expect(row('Design review')).toContainText('Now, until 15:00');
+  await app.clock.setFixedTime(new Date(2026, 10, 24, 15, 5));
+  await app.clock.runFor(60_000);
+  await expect(row('Design review')).toContainText('Ended at 15:00');
+});
+
 test('the focus timer runs, pauses and counts minutes', async ({ app }) => {
   await app.locator('.focuscard').getByRole('button', { name: 'Start' }).click();
   await expect(app.locator('.focuspill')).toBeVisible();

@@ -113,3 +113,17 @@ Code: `ui/src/views/settings/RepliesDialog.svelte`, `ui/src/lib/replies.ts`.
 
 Verified: e2e (`ui/e2e/mail.spec.ts`: the dates of a trip, dates in the wrong order, a saved message kept after a reload).
 Not verified: the exe; real Gmail and Outlook accounts.
+
+## Result (2026-12-01) — only the emails that show are changed
+Code: `needsOn`, `chosen`, `readAll` and `keys` in `ui/src/views/Mail.svelte`; `markAllRead`, `mailShown` and `mailDo` in `ui/src/lib/state.svelte.ts`.
+- Seen on this PC: after **What needs me**, **Mark all as read** marked the whole inbox. Reproduced on the sample: AI found 2 emails, and 8 were marked. **What needs me** only added marks to the emails; the list showed only those after a click on the count. It now turns that filter on when it finds any.
+- With the filter on, the button says how many it marks, such as **Mark 2 as read**. Its tooltip says which emails it takes.
+- The filter stays on when its last email goes, with "Nothing here needs you now." Before, it turned off and the rest of the inbox took its place. Its short list no longer loads the rest of the inbox in the background.
+- More than 50 unread emails, or a list with more than one page where their number is not known, are marked only after a question. Cancel has the focus. The list is the one at the time of the click. Undo shows for up to 20 seconds, not 4.5. A message that comes after it still takes its place, and TimeStack keeps no list of what was unread beyond that.
+- Selected emails that the filter hides, or that are gone, are not changed.
+- J, K and the arrow keys move only through the emails that show. They went through the whole inbox, and opening an email marks it as read. After Archive or Delete, the next email is one that shows; the same key again could change a hidden one.
+- With emails selected, E, Delete, #, S and U change those. They changed only the open email.
+- Why unread once went from over 200 to 0 (above) is not proven, but this can be the cause.
+
+Verified: e2e (`ui/e2e/mail-read-all.spec.ts`, `mail-counts.spec.ts`, `mail-pages.spec.ts`, `ai-assist.spec.ts`). The steps that were seen, the filter that turned off and the hidden selection were reproduced on the sample before the change. The two tests of the keys failed before it.
+Not verified: the exe; real mailboxes; a real AI model.

@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Countdowns change as the day comes near.** In the last 7 days, they have the color of their space and a dot for each day. On the day, they have a star and, when an event that day has the same name, say when it starts or ends.
 - **Fewer notifications of new email.** Emails that arrive close together are one notification, such as "5 new emails", and the next one comes at least 5 minutes later. **New email** in Settings › Notifications changes that, from as it arrives to once an hour.
 - **Email by space.** Choose all email, people only or no notifications for each space.
 - **Each kind of notification can have its own sound**: another sound of Windows, none, or your own .wav file (Windows 11, version 24H2 or later). The Windows default stays until you choose another. Your own sound does not play while Do Not Disturb is on in Windows.
@@ -19,6 +20,11 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. **Manage** next to **Trusted senders** in Settings › Mail lists them, each with **Remove**, which has Undo.
 
 ### Fixed
+- **Mark all as read no longer takes in the whole inbox after What needs me.** **What needs me** now shows only the emails that need you, and the button says how many it marks, such as **Mark 2 as read**. This view stays on until you turn it off, also when its last email goes.
+- **More than 50 unread emails, or an unknown number in a long list, are marked as read only after a question**, and Undo shows for up to 20 seconds.
+- Emails you selected that the view then hides are no longer changed. J, K and the arrow keys stay on the emails that show, and so does the email that opens after Archive or Delete. With emails selected, E, Delete, #, S and U change those, not the open one.
+- Emails could not be clicked after the view was turned on and off quickly.
+- "Today" fits in its countdown, and **Edit** is on the same line.
 - **Email that needs you shows only unread email**, so an email goes once you open it. **Read** is now **Open**, and shows the email also when a search left on in Mail does not find it. One-time codes and sign-in links, email you answered, and events that are over are left out, and a question mark in a link no longer counts as a question. With AI, **What needs me** no longer sends one-time codes.
 - **Clicking the notification of an email opens that email.** It opened Today.
 - With notifications for people only, newsletters that came in at the same time could hide an email from a person.

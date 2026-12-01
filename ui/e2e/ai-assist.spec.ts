@@ -69,7 +69,6 @@ test('with Suggest as I write, reply ideas and what needs you come without a cli
   await app.getByRole('dialog', { name: 'What “What needs me” sends' }).getByRole('button', { name: 'Send' }).click();
   await expect(app.locator('.msg .pill.need').first()).toContainText('Needs a reply');
   const needs = app.getByRole('button', { name: /need(s)? you$/ });
-  await needs.click();
   await expect(needs).toHaveAttribute('aria-pressed', 'true');
   await expect(app.locator('.msg:not(:has(.pill.need))')).toHaveCount(0);
 });
