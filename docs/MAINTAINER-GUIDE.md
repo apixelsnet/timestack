@@ -228,7 +228,7 @@ Once parts 2 to 5 are done, a release is started by hand from GitHub.
    You can choose **patch**, **minor** or **major**, or type an exact version such as `1.0.0`, but only one at least as big as the changes need: a smaller one stops the run in its first minute and says which version is needed. The very first release is the version in `Cargo.toml` (0.1.0).
 
    **A pre-release first.** To let people with **Get preview builds** on try a version before everyone, set **prerelease** to **beta** (or **alpha**, or **rc** for a release candidate). The run then makes the next pre-release of the version the changes need, numbered after the ones already out: `0.2.0-beta.1`, `0.2.0-beta.2`, then `0.2.0-rc.1`. A pre-release comes before its release (`0.2.0-beta.1` < `0.2.0`), is published as a GitHub pre-release, and leaves `CHANGELOG.md` as it is. Going back a stage (a beta after an rc) is refused. When it is ready, run again with **prerelease** at **none** to release `0.2.0` itself.
-5. Leave **Publish the release** ticked. Untick it for a trial run: everything is built, tested and signed, nothing is published, and the installer and portable zip are kept with the run for one day.
+5. Leave the last box, for making the release, ticked. Untick it for a trial run: everything is built, tested and signed, nothing is published, and the installer and portable zip are kept with the run for one day.
 6. Choose the green **Run workflow** button.
 7. Wait for the green check mark. The first run takes about 35 minutes; later runs reuse the build image, downloads and compiled code kept from the run before, and are much quicker. A red cross means something failed: open the run, then the failed step, and read its last lines. A wrong signing key or password fails in the first minute (**Check the signing key**).
 
@@ -237,16 +237,26 @@ The workflow then:
 - builds and tests TimeStack with the new version number;
 - makes the installer and the portable zip;
 - signs the update files with your key;
-- publishes the release (for example `v0.2.0`) with the downloads;
-- updates the fixed **update-channel** release, which installed copies check once a day;
-- attaches winget manifests to the run, for a pull request to the winget catalog.
+- for a **pre-release**, publishes it on GitHub, where copies with **Get preview builds** on find it. The Microsoft Store takes no pre-releases, so nothing else is left to do;
+- for a **release**, makes the Microsoft Store package and tags the version. **It does not publish the release on GitHub yet**: releases come to the Microsoft Store first.
 
-When a release (not a pre-release) is published, the workflow also opens a pull request, `chore(release): <version>`, that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`, and starts **Checks** on it. Merge it once both jobs pass: **main** takes changes only through a pull request whose checks pass (the Protect main ruleset; your admin role can bypass it). If that version was already released, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
+For a release, it also opens a pull request, `chore(release): <version>`, that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`, and starts **Checks** on it. Merge it once both jobs pass: **main** takes changes only through a pull request whose checks pass (the Protect main ruleset; your admin role can bypass it). If that version already has a tag, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
 
-Once the three `STORE_*` variables are set (section 9), the run also packs the release for the Microsoft Store: the workflow's **store** job keeps `TimeStack-<version>-store.msix` as the artifact `timestack-<version>-store` for 30 days. Upload it in Partner Center (the product › **Update** › **Packages**); the Store signs it and updates every installed Store copy once it passes certification.
+### A release: the Microsoft Store first, then GitHub
+
+This needs the three `STORE_*` variables ([section 9](#9-everything-github-stores-at-a-glance)). The summary of the Release run shows what to do next, and its run number.
+
+1. **Submit it to the Microsoft Store.** On the Release run, download **timestack-`<version>`-store** under **Artifacts** and unzip it. In [Partner Center](https://partner.microsoft.com), open TimeStack, put `TimeStack-<version>-store.msix` under **Packages** in a new submission, and submit it. The Store signs it.
+2. **Publish it in the Microsoft Store.** After it passes certification, choose **Publish now** if the submission waits for you.
+3. **Check it in the Microsoft Store.** Certification alone is not enough. Wait until customers can get that version: install or update TimeStack from the Store on a PC, and look at the version in **Settings › About**.
+4. **Publish it on GitHub.** Open **Actions › Publish on GitHub › Run workflow**, enter the number of the Release run, tick the box about the Microsoft Store, and run it. It publishes the files that run signed, with the same program as in the Store package, and builds nothing again. First it checks the signatures, the size and the SHA-256 of the program, and that the tag is on the commit that was built. It also updates the fixed **update-channel** release, which installed copies check once a day.
+
+Do step 4 within 90 days. After that, GitHub has deleted the files. The winget manifests, for a pull request to the winget catalog, are with the Release run too. Use them after step 4.
+
+If the Store refuses a version, fix it and make a new release. It gets a higher version, as a tag is never moved or used twice. Do not publish the refused version on GitHub, and list its changes under the new version in `CHANGELOG.md`.
 
 > [!TIP]
-> You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`. The tag is checked the same way, so a version smaller than the changes need is refused.
+> You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`. The tag is checked the same way, so a version smaller than the changes need is refused. A release still comes to the Microsoft Store first.
 
 ---
 

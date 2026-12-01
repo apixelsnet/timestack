@@ -41,23 +41,34 @@ pub struct AppState {
 }
 
 #[cfg(windows)]
-pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
+fn system_secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_win::CredentialManager)
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
+fn system_secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_linux::SystemSecrets)
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
+fn system_secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_mac::SystemSecrets)
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
+fn system_secrets() -> Box<dyn timestack_os::Secrets> {
     Box::new(timestack_os::MemorySecrets::default())
+}
+
+/// Where passwords, tokens and keys are kept. A test run on a scratch folder
+/// has its own, named after that folder: it never reads, replaces or removes
+/// the real ones.
+pub(crate) fn secrets() -> Box<dyn timestack_os::Secrets> {
+    let system = system_secrets();
+    let Some(dir) = crate::paths::scratch_dir() else { return system };
+    let hash = <sha2::Sha256 as sha2::Digest>::digest(dir.to_string_lossy().as_bytes());
+    let scope = hash.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    Box::new(timestack_os::ScopedSecrets::new(system, scope))
 }
 
 impl AppState {

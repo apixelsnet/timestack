@@ -287,9 +287,11 @@ pub async fn delete_countdown(app: tauri::AppHandle, id: Id) -> Res<()> {
 }
 
 /// Pages TimeStack links to; anything else is refused.
-const LINKS: [&str; 3] = [
+const LINKS: [&str; 4] = [
     "https://github.com/apixelsnet/timestack",
     "https://buymeacoffee.com/pixelsthecoder",
+    // TimeStack in the Microsoft Store (About in a copy from GitHub).
+    "ms-windows-store://pdp/?ProductId=9N7JBBP5X65G",
     // Downloads and updates in the Microsoft Store (the Store copy's About).
     "ms-windows-store://downloadsandupdates",
 ];

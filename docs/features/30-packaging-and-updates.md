@@ -130,3 +130,6 @@ Verified: every YAML file parses; each label the forms add is in `.github/labels
 
 ## Result (2026-12-01) — releases without the AppImage
 Releases no longer make an AppImage, which was never published, and its tool, without a fixed version, no longer runs beside `timestack.exe` before signing. The Windows packages are the same. Details in 34-linux.md (2026-12-01).
+
+## Result (2026-12-01) — releases come to the Microsoft Store first
+The Release workflow no longer publishes a release on GitHub. **Publish on GitHub** (`.github/workflows/publish.yml`) does that once the Microsoft Store offers it, with the files the Release run signed. Pre-releases are published as before. Both use `build/publish.sh`. The winget manifests of a release are kept for 90 days. See 44-microsoft-store.md, also for what was verified.

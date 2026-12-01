@@ -28,14 +28,35 @@ use timestack_core::update::Version;
 /// How many replaced copies of a data folder are kept beside it.
 const KEEP: usize = 3;
 
+/// The scratch folder of a test run (`TIMESTACK_DATA_DIR`). Such a run also
+/// has secrets of its own, and keeps its backups and what it saves for the
+/// person in this folder.
+pub fn scratch_dir() -> Option<PathBuf> {
+    std::env::var_os("TIMESTACK_DATA_DIR").map(PathBuf::from)
+}
+
+/// Where files saved for the person go: Downloads, or the temporary folder
+/// without one. A test run saves them in its scratch folder, as a file with
+/// the same name may be there.
+pub fn downloads() -> PathBuf {
+    if let Some(dir) = scratch_dir() {
+        return dir;
+    }
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(|h| PathBuf::from(h).join("Downloads"))
+        .filter(|d| d.is_dir())
+        .unwrap_or_else(std::env::temp_dir)
+}
+
 /// The data folder: `%LOCALAPPDATA%\TimeStack` (`TimeStack Preview` for a
 /// pre-release); a `data` folder beside the program for a portable copy; the
 /// package's own folder for the Microsoft Store copy ([`store_dir`]); or
 /// `TIMESTACK_DATA_DIR` when set (for tests on a scratch folder). Created
 /// when missing.
 pub fn data_dir() -> Result<PathBuf> {
-    let dir = if let Some(dir) = std::env::var_os("TIMESTACK_DATA_DIR") {
-        PathBuf::from(dir)
+    let dir = if let Some(dir) = scratch_dir() {
+        dir
     } else if let Some(dir) = store_dir()? {
         dir
     } else if let Some(dir) = portable_dir() {
@@ -82,7 +103,7 @@ fn portable_dir() -> Option<PathBuf> {
 /// Whether this is a portable copy: its data folder is beside the program,
 /// to be carried to other PCs.
 pub fn portable() -> bool {
-    std::env::var_os("TIMESTACK_DATA_DIR").is_none() && !store() && portable_dir().is_some()
+    scratch_dir().is_none() && !store() && portable_dir().is_some()
 }
 
 /// The data folder each system expects for a channel: `%LOCALAPPDATA%\\TimeStack`
@@ -143,7 +164,7 @@ pub struct Start {
 /// When the other folder cannot be copied or swapped in; `dir` is then as
 /// it was.
 pub fn carry_over(dir: &Path) -> Result<Start> {
-    if std::env::var_os("TIMESTACK_DATA_DIR").is_some() || portable() || store() {
+    if scratch_dir().is_some() || portable() || store() {
         return Ok(Start { carried: Carried::Own, _lock: None });
     }
     let other = system_dir(Channel::current().other())?;

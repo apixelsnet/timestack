@@ -10,6 +10,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { connect as tcp, createServer as tcpServer } from 'node:net';
 import { droppingServer } from './dropping-imap.mjs';
 import { foldersServer } from './folders-imap.mjs';
@@ -56,6 +57,23 @@ function smtpSend(from, to, subject, text, extra = '') {
 import { join } from 'node:path';
 
 const exe = process.argv[2];
+// Nothing real is used. The program has secrets of its own on a scratch folder, so one made before
+// that is refused: on a PC with a backup password, it made backups with it in the real folder.
+if (!readFileSync(exe).includes('TimeStack Store backup ')) {
+  console.log('This program is too old for this test: it would use the real passwords and keys of this PC.');
+  process.exit(2);
+}
+/** The real backups, and what TimeStack saved in Downloads: names, sizes and times, as one hash. */
+const realHome = process.env.USERPROFILE ?? process.env.HOME ?? '';
+const realFiles = () => {
+  const hash = createHash('sha256');
+  for (const [dir, start] of [[join(realHome, 'Documents', 'TimeStack Backups'), ''], [join(realHome, 'Downloads'), 'TimeStack']]) {
+    const names = existsSync(dir) ? readdirSync(dir).filter((f) => f.startsWith(start)).sort() : [];
+    for (const f of names) { const s = statSync(join(dir, f)); hash.update(`${f} ${s.size} ${s.mtimeMs}\n`); }
+  }
+  return hash.digest('hex');
+};
+const realBefore = realFiles();
 const data = process.argv[3] ?? mkdtempSync(join(tmpdir(), 'timestack-e2e-'));
 const port = 9333;
 const link = process.env.TIMESTACK_E2E_ICS ?? 'https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics';
@@ -147,9 +165,6 @@ const runBefore = (() => {
 const creds = () => new Set(execFileSync('cmdkey', ['/list']).toString().split(/\r?\n/).map((l) => l.match(/target=(TimeStack\/\S+)/)?.[1]).filter(Boolean));
 const credsBefore = creds();
 const backupDir = mkdtempSync(join(tmpdir(), 'timestack-backup-'));
-const canBackup = !credsBefore.has('TimeStack/backup-password');
-// A key already saved for this provider is neither replaced nor sent to the mock server.
-const canAi = !credsBefore.has('TimeStack/ai-custom');
 
 // Start with autostart off, so the run leaves nothing in the Run key.
 execFileSync(exe, ['agenda'], { env });
@@ -176,6 +191,10 @@ try {
   page.on('console', (m) => { if (m.type() === 'error') console.log(`CONSOLE ${m.text().slice(0, 300)}`); });
   await page.waitForSelector('.app', { timeout: 15000 });
   check('window draws from the database', true);
+  {
+    const status = await call(page, 'backup_status');
+    check('it has no backup password or folder of this PC', !status.hasPassword && status.dir.startsWith(data) && !status.files.length, `password: ${status.hasPassword}, its own folder: ${status.dir.startsWith(data)}, ${status.files.length} backups`);
+  }
 
   // First-start setup (35): a fresh data folder opens on it.
   await page.getByRole('heading', { name: 'Welcome to TimeStack' }).waitFor({ timeout: 10000 });
@@ -219,6 +238,14 @@ try {
   const updates = page.getByLabel('Automatic updates', { exact: true });
   await updates.selectOption('off');
   await page.waitForTimeout(600);
+  {
+    // A copy from GitHub points to TimeStack in the Microsoft Store (44), and opens no other product there.
+    const store = page.getByRole('group', { name: 'TimeStack in the Microsoft Store' });
+    const offered = (await store.textContent({ timeout: 3000 }).catch(() => '')) ?? '';
+    const guide = await page.getByRole('button', { name: 'View guide' }).isVisible();
+    const refused = await Promise.all(['ms-windows-store://pdp/?ProductId=9WZDNCRFJ3TJ', 'ms-windows-store://pdp/?ProductId=9N7JBBP5X65G&other=1', 'ms-windows-store://home'].map((url) => call(page, 'open_link', { url }).then(() => false, (e) => String(e).includes('only its own pages'))));
+    check('About points to the Microsoft Store, and other Store links are refused', offered.includes('New releases are available there first') && offered.includes('View in Microsoft Store') && guide && refused.every(Boolean), `offered: ${!!offered}, guide: ${guide}, refused: ${refused}`);
+  }
 
   await page.locator('.rail .nav', { hasText: 'Today' }).click();
   await page.locator('.nav.add').click();
@@ -351,14 +378,13 @@ try {
   await page.getByRole('button', { name: 'Export .ics', exact: true }).click();
   const saved = (await page.locator('.toast', { hasText: 'Saved TimeStack' }).textContent({ timeout: 10000 }).catch(() => '')) ?? '';
   const file = saved.match(/Saved (.+\.ics)/)?.[1];
-  const downloads = join(process.env.USERPROFILE ?? '', 'Downloads');
-  const fp = file ? join(downloads, file) : '';
+  const fp = file ? join(data, file) : '';
   const ok = !!fp && existsSync(fp) && readFileSync(fp, 'utf8').includes('BEGIN:VCALENDAR');
   check('.ics export is written', ok, file);
   if (fp && existsSync(fp)) rmSync(fp);
 
   // Backup (29): a password, a backup in a folder, nothing readable inside.
-  if (canBackup) {
+  {
     await page.locator('.rail .nav', { hasText: 'Settings' }).click();
     await page.locator('.snav button', { hasText: 'Backup' }).click();
     await page.getByRole('button', { name: 'Change the backup folder' }).click();
@@ -377,7 +403,7 @@ try {
     const made = readdirSync(backupDir).filter((f) => f.endsWith('.tsbackup'));
     const body = made[0] ? readFileSync(join(backupDir, made[0])) : Buffer.alloc(0);
     check('backup is written and encrypted', made.length === 1 && body.subarray(0, 4).toString() === 'TSBK' && !body.includes(Buffer.from('E2E lunch')), made.join(', '));
-  } else console.log('SKIP backup: this PC already has a backup password, which the run leaves alone');
+  }
 
   // Import (29): Thunderbird's account and Local Folders, and an .eml file.
   await page.locator('.rail .nav', { hasText: 'Settings' }).click();
@@ -408,7 +434,7 @@ try {
     await page.locator('.snav').getByRole('button', { name: 'AI', exact: true }).click();
     await page.getByLabel('Local MCP server', { exact: true }).check();
     await page.waitForTimeout(1200);
-    if (canAi) {
+    {
     await page.getByLabel('AI features').check();
     await page.getByLabel('AI provider').selectOption('custom');
     await page.getByLabel('Server address', { exact: true }).fill(mockBase);
@@ -431,7 +457,7 @@ try {
     await page.getByRole('button', { name: 'Summarize' }).click();
     const sum = await page.locator('.aibox').textContent({ timeout: 15000 }).catch(() => '');
     check('AI summarizes an email with the stored key', (sum ?? '').includes('E2E summary from the mock model.'), (sum ?? '').slice(0, 80));
-    } else console.log('SKIP AI: this PC already has a key for the provider the run uses, which the run leaves alone');
+    }
 
     // Habits (23, 31): its time of day and the habit of a session are kept; AI gets no names of events, and an answer it cannot use is refused.
     {
@@ -442,7 +468,7 @@ try {
       const session = await call(page, 'save_item', { item: { id: await call(page, 'new_id'), kind: 'event', title: 'E2E secret session', calendar: 'local', space, date: tomorrow, start: 1110, end: 1140, icon: 'star', habit: habit.id } });
       const kept = (await call(page, 'items_between', { from: tomorrow, to: tomorrow })).find((x) => x.id === session.id)?.habit;
       check('a habit keeps its time of day, and a session its habit', part === 'evening' && kept === habit.id, `${part}, ${kept === habit.id}`);
-      if (canAi) {
+      {
       const note = JSON.stringify({ need: 1, planned: [], options: [{ date: tomorrow, start: 1200, load: 30 }, { date: tomorrow, start: 1260, load: 30 }] });
       const text = await call(page, 'ai_preview', { kind: 'habit', id: habit.id, draft: null, note });
       const answer = await call(page, 'ai_do', { kind: 'habit', id: habit.id, note }).then(() => 'used', (e) => String(e?.message ?? e));
@@ -787,7 +813,7 @@ try {
     const back = await until(async () => (await unread()) === before && !seenThere());
     check('after a yes it marks them all, and Undo is still there 8 seconds later', told && allSeen && none && undone && back, `said: ${told}, on the server: ${allSeen}, none unread: ${none}, Undo: ${undone}, unread again: ${back}`);
 
-    if (canAi) {
+    {
       const needs = page.getByRole('button', { name: /needs? you$/ });
       await click(page.getByRole('button', { name: 'What needs me' }));
       await shows(needs, 15000);
@@ -813,8 +839,9 @@ try {
         await page.keyboard.press('j');
         await shows(title.filter({ hasText: `Folder message ${n}` }), 5000);
         opened.push((await textOf(title)).replace('Folder message ', ''));
+        // The title shows before the text. An email left before its text shows was not read, and stays unread.
+        await until(() => server.marked('\\Seen').includes(n));
       }
-      await until(() => server.marked('\\Seen').length >= 3);
       check('J opens only the emails that show, and reads no other', opened.join() === '60,57,52,60' && seenThere() === '52,57,60', `${opened.join()}; read on the server: ${seenThere()}`);
 
       await row(60).locator('.mpick').check({ timeout: 3000 }).catch(() => {});
@@ -1210,7 +1237,7 @@ try {
 }
 
 // Backup (29): restore onto a fresh install, with an empty data folder.
-if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
+if (readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
   const data2 = mkdtempSync(join(tmpdir(), 'timestack-fresh-'));
   const port2 = port + 1;
   const env2 = { ...env, TIMESTACK_DATA_DIR: data2, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port2}` };
@@ -1274,6 +1301,7 @@ if (canBackup && readdirSync(backupDir).some((f) => f.endsWith('.tsbackup'))) {
   check('MCP open_tasks reads the calendar', tasks.includes('E2E Google task'), tasks.slice(0, 80));
 }
 rmSync(backupDir, { recursive: true, force: true });
+check('the real backups and downloads are unchanged', realFiles() === realBefore);
 rmSync(tbRoot, { recursive: true, force: true });
 if (settingsFile) rmSync(settingsFile, { force: true });
 mock.close();

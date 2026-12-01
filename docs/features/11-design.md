@@ -300,3 +300,10 @@ Code: `ui/src/styles/app.css`; the list in `ui/src/views/Mail.svelte`.
 
 Verified: e2e (`ui/e2e/removed-mail.spec.ts`: contrast of at least 4.5 in light, dark and black; titles at six widths, with the font of the app and a wide one; the link), which failed before. Screenshots were looked at in light and black. The exe on this PC, in light: sender initials of a mailbox without a space, **All inboxes** whole, **Mark all as read** on its own line, and the link in Accounts.
 Not verified: **See the full changelog** in the exe's update window; the exe in dark themes; custom space colors.
+
+## Result (2026-12-01) — the Microsoft Store in About
+Code: the Microsoft Store group of About in `ui/src/views/Settings.svelte`.
+- `.banner.assist` in a group of its own: a 34 px accent icon, a title, a short text, and the only primary button of the page. **Support** is a plain button now. A setting row under it opens the guide. It is on this page only and covers nothing, so it has no way to close it.
+
+Verified: e2e on the sample (`ui/e2e/update.spec.ts`), also in the smallest window (760 by 520). Screenshots of the sample were looked at in light, in dark and in the smallest window, and of the Store copy.
+Not verified: black; the exe in a screenshot.
