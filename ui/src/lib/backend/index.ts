@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { OlderCost, OlderStatus, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus } from '../types';
+import type { OlderCost, OlderStatus, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -42,6 +42,11 @@ export interface Backend {
   removeAccount(id: string): Promise<void>;
   syncNow(): Promise<string[]>;
   testReminder(): Promise<void>;
+  ownSounds(): Promise<OwnSounds>;
+  /** Keeps a copy of a sound file (base64) for a kind of notification; null removes it. */
+  keepOwnSound(event: NoticeKind, data: string | null): Promise<void>;
+  /** Shows a notification of a kind, to hear its sound. */
+  testSound(event: NoticeKind): Promise<void>;
   signIn(provider: 'google' | 'microsoft', space: string | null): Promise<Account>;
   /** `login` is the sign-in name when it is not the address; empty otherwise. */
   addImap(name: string, address: string, login: string, password: string, imap: string, smtp: string, space: string | null, aliases: string): Promise<Account>;
@@ -49,6 +54,8 @@ export interface Backend {
   setAliases(id: string, text: string): Promise<Account>;
   mailList(q: MailQuery): Promise<Message[]>;
   mailCounts(accounts: string[]): Promise<Record<string, number>>;
+  /** The emails of Today's Email that needs you, at most three. */
+  mailNeeds(accounts: string[]): Promise<Message[]>;
   mailBody(id: string): Promise<MailBody>;
   /** Returns the emails it moved, with their copies. A moved email can have another ID. */
   mailAction(ids: string[], action: string): Promise<Moved[]>;

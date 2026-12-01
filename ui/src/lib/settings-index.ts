@@ -10,6 +10,8 @@ export const SECTION_GROUPS: [string, [string, string, string][]][] = [
 ];
 /** Pages opened from a page: that page, and their own name. */
 export const SUBPAGES: Record<string, { parent: string; name: string }> = {
+  'notice-mail': { parent: 'notifications', name: 'Email by space' },
+  'notice-sounds': { parent: 'notifications', name: 'Sounds' },
   'mail-images': { parent: 'mailset', name: 'Trusted senders' },
   'mail-rules': { parent: 'mailset', name: 'Rules' },
   'mail-names': { parent: 'mailset', name: 'Names and signatures' },
@@ -33,7 +35,7 @@ export const SET_INDEX: [string, string][] = [
   ['Time format, 12-hour or 24-hour', 'lang'], ['Date format', 'lang'], ['Language', 'lang'],
   ['Keyboard shortcuts', 'keys'], ['Command palette shortcut, Ctrl+K', 'keys'], ['Quick add shortcut', 'keys'],
   ['App lock, Windows Hello, PIN, fingerprint', 'privacy'], ['Lock now', 'privacy'], ['Lock after, away', 'privacy'], ['Encryption, database', 'privacy'],
-  ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['Email notifications', 'notifications'], ['Do not disturb hours, quiet hours', 'notifications'], ['Sound', 'notifications'],
+  ['Event reminders', 'notifications'], ['Reminder time', 'notifications'], ['Morning digest', 'notifications'], ['New email notifications, how often, combine', 'notifications'], ['Email notifications by space, people only', 'notice-mail'], ['Do not disturb hours, quiet hours', 'notifications'], ['Notification sounds on or off', 'notifications'], ['Sounds of notifications, custom sound, .wav file', 'notice-sounds'],
   ['Progress features, motivation', 'progress'], ['Rest days, streaks', 'progress'], ['Records, personal bests', 'progress'], ['Milestones, badges', 'progress'], ['Mosaic', 'progress'], ['Close the day, end of day', 'progress'], ['Celebrations', 'progress'], ['Companion, pet, cat, flower, owl, blob', 'progress'],
   ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Show other spaces as busy', 'spaces'],
   ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'acct-calendars'], ['Copies in other calendars, live sync, busy holds', 'acct-copies'],

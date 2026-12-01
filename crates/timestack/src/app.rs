@@ -206,10 +206,14 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::sync_now,
             commands::sign_in,
             commands::test_reminder,
+            commands::own_sounds,
+            commands::keep_own_sound,
+            commands::test_sound,
             commands::add_imap,
             commands::set_aliases,
             commands::mail_list,
             commands::mail_counts,
+            commands::mail_needs,
             commands::mail_body,
             commands::mail_action,
             commands::mail_move_back,
@@ -402,6 +406,7 @@ fn open_data(app: &AppHandle, begin: Begin) {
 fn start_services(app: &AppHandle, settings: &AgentSettings, start_uri: Option<&str>, open_window: bool) {
     crate::sync::start(app.clone());
     crate::reminders::start(app.clone());
+    crate::notices::start(app.clone());
     crate::mail::start(app.clone());
     crate::update::start(app.clone());
     crate::update::remove_previous();
@@ -580,7 +585,10 @@ pub fn handle_uri(app: &AppHandle, uri: &str) {
     } else if let Some(id) = rest.strip_prefix("open/") {
         let command = format!("open:{id}");
         show_window(app, Some(command.as_str()));
-    } else if matches!(rest, "new-event" | "new-mail" | "focus" | "update" | "followups") {
+    } else if let Some(id) = rest.strip_prefix("mail/") {
+        let command = format!("mail:{id}");
+        show_window(app, Some(command.as_str()));
+    } else if matches!(rest, "new-event" | "new-mail" | "focus" | "update" | "followups" | "inbox") {
         show_window(app, Some(rest));
     } else {
         show_window(app, Some("today"));

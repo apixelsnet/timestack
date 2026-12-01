@@ -455,6 +455,44 @@ pub fn test_reminder(app: tauri::AppHandle) {
     crate::reminders::test(&app);
 }
 
+fn notice_event(name: &str) -> Res<timestack_core::sounds::Event> {
+    timestack_core::sounds::Event::named(name).ok_or_else(|| "Unknown notification.".to_owned())
+}
+
+/// Which notifications have a sound file, and whether one can be chosen.
+#[tauri::command]
+pub async fn own_sounds(app: tauri::AppHandle) -> Res<crate::notices::OwnSounds> {
+    off_ui(app, |app| Ok(crate::notices::own_sounds(app))).await
+}
+
+/// Keeps a copy of a sound file (base64) for a kind of notification, or
+/// removes it.
+#[tauri::command]
+pub async fn keep_own_sound(app: tauri::AppHandle, event: String, data: Option<String>) -> Res<()> {
+    use timestack_core::sounds::{MAX_BYTES, WavError};
+    off_ui(app, move |app| {
+        let event = notice_event(&event)?;
+        let Some(data) = data else { return crate::notices::keep_own(app, event, None) };
+        // Checked before it is decoded: base64 takes 4 characters for 3 bytes.
+        if data.len() > MAX_BYTES / 3 * 4 + 8 {
+            return Err(WavError::Large.to_string());
+        }
+        let bytes = timestack_mail::b64::decode(&data).ok_or_else(|| WavError::Format.to_string())?;
+        crate::notices::keep_own(app, event, Some(&bytes))
+    })
+    .await
+}
+
+/// Shows a notification of a kind, to hear its sound.
+#[tauri::command]
+pub async fn test_sound(app: tauri::AppHandle, event: String) -> Res<()> {
+    off_ui(app, move |app| {
+        crate::notices::test(app, notice_event(&event)?);
+        Ok(())
+    })
+    .await
+}
+
 // ------------------------------------------------------------ mail (docs/features/14-19)
 
 /// Sets the other addresses a mailbox sends from, from a typed or pasted
@@ -499,6 +537,18 @@ pub async fn mail_list(
     let plan = plan.unwrap_or(false);
     let q = timestack_store::MailQuery { folder, accounts, unread, starred, files, plan, query, limit, offset };
     with_state(app, move |state| store(state)?.messages(&q).map_err(msg)).await
+}
+
+/// The emails of Today's **Email that needs you**.
+#[tauri::command]
+pub async fn mail_needs(app: tauri::AppHandle, accounts: Vec<String>) -> Res<Vec<timestack_core::mail::Message>> {
+    with_state(app, move |state| {
+        let now = jiff::ZonedDateTime::now();
+        let minute = u16::try_from(i32::from(now.hour()) * 60 + i32::from(now.minute())).unwrap_or(0);
+        let s = store(state)?;
+        crate::needs::list(&s, accounts, now.date(), minute).map_err(msg)
+    })
+    .await
 }
 
 /// Unread counts by folder and stack.

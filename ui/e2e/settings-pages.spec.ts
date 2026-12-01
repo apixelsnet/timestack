@@ -339,3 +339,79 @@ test('the message at the start of a download opens its progress', async ({ app }
   await app.locator('.toast:not([inert])').last().getByRole('button', { name: 'Show progress' }).click();
   await expect(app.getByRole('progressbar', { name: 'Download of the older email of Personal' })).toBeVisible();
 });
+
+test('how often new email notifies, and which email does in each space', async ({ app }) => {
+  await settings(app, 'Notifications');
+  const often = app.getByLabel('New email', { exact: true });
+  await expect(often).toHaveValue('5');
+  await often.selectOption({ label: 'Every 30 minutes at most' });
+  await subpage(app, 'Notifications', 'Email by space');
+  // Only spaces with a mailbox.
+  await expect(app.locator('.sbody .glist .srow')).toHaveCount(2);
+  const work = app.getByLabel('Email notifications for Work');
+  await expect(work).toHaveValue('All email');
+  await work.selectOption({ label: 'People only' });
+  await app.clock.runFor(1000);
+  await app.reload();
+  await settings(app, 'Notifications');
+  await expect(often).toHaveValue('30');
+  await subpage(app, 'Notifications', 'Email by space');
+  await expect(work).toHaveValue('Important people only');
+  await expect(app.getByLabel('Email notifications for Life')).toHaveValue('All email');
+});
+
+test('each kind of notification has its sound, from Windows or a file', async ({ app }) => {
+  await subpage(app, 'Notifications', 'Sounds');
+  const row = (name: string) => app.locator('.sbody .glist .srow', { hasText: name });
+  await expect(app.locator('.sbody .glist .srow')).toHaveCount(5);
+  await expect(app.locator('.sbody .glist .srow', { hasText: 'Windows default' })).toHaveCount(5);
+  const dialog = app.getByRole('dialog', { name: 'Change sound' });
+  const change = row('New email').getByRole('button', { name: 'Change: New email' });
+  await change.click();
+  await dialog.getByLabel('Windows message').check();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row('New email')).toContainText('Windows message');
+  await expect(change).toBeFocused();
+
+  // A file: needed, refused when it is not a sound, then kept.
+  await change.click();
+  await dialog.getByLabel('Your own sound').check();
+  const save = dialog.getByRole('button', { name: 'Save changes' });
+  await expect(save).toBeDisabled();
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: Buffer.from('ID3 song') });
+  await save.click();
+  await expect(dialog.getByRole('alert')).toContainText('not a complete .wav file');
+  await expect(save).toBeDisabled();
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'long.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(4 * 1024 * 1024 + 1) });
+  await expect(dialog.getByRole('alert')).toContainText('larger than 4 MB');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row('New email')).toContainText('Windows message');
+  await change.click();
+  await dialog.getByLabel('Your own sound').check();
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'ding.wav', mimeType: 'audio/wav', buffer: Buffer.from('RIFF....WAVE') });
+  await expect(dialog).toContainText('ding.wav');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row('New email')).toContainText('ding.wav');
+  await row('New email').getByRole('button', { name: 'Test: New email' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Sent a test notification.');
+
+  // The file is only on the PC it was chosen on (here, until a reload).
+  await app.clock.runFor(1000);
+  await app.reload();
+  await subpage(app, 'Notifications', 'Sounds');
+  await expect(row('New email')).toContainText('The file is not on this PC. The Windows default plays.');
+  await change.click();
+  await dialog.getByLabel('No sound').check();
+  await save.click();
+  await expect(row('New email')).toContainText('No sound');
+  await expect(row('New email')).not.toContainText('ding.wav');
+  await expect(row('Morning digest')).toContainText('Windows default');
+
+  await settings(app, 'Notifications');
+  await app.getByLabel('Notification sounds').uncheck();
+  await subpage(app, 'Notifications', 'Sounds');
+  await expect(app.locator('.sbody')).toContainText('Notification sounds are off.');
+});

@@ -12,11 +12,11 @@ import { sproutStage, type Pose } from './companion';
 import { blocks } from './mailtools';
 import { SECTION_NAME } from './settings-index';
 import type { HabitIn, Slot } from './habits';
-import type { OwnKey, FollowUp, OlderStatus, Person, SigProfile } from './types';
+import type { NoticeKind, OwnKey, FollowUp, OlderStatus, Person, SigProfile } from './types';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -255,11 +255,22 @@ export function runCommand(cmd: string) {
   else if (cmd === 'focus') { app.nav = 'today'; if (!app.focus.on) startFocus(app.settings.focusMin, ''); }
   else if (cmd === 'followups') { app.nav = 'mail'; app.mail.folder = 'followups'; app.mail.sel = null; app.mail.body = null; void loadMail(); }
   else if (cmd === 'contacts') app.nav = 'contacts';
+  else if (cmd === 'inbox') showInbox();
+  else if (cmd.startsWith('mail:')) { showInbox(); void openMail(cmd.slice(5)).catch(fail); }
   else if (cmd.startsWith('open:')) {
     const id = cmd.slice(5);
     const it = app.items.find((i) => i.id === id || i.series === id);
     if (it) openItem(it.id); else app.nav = 'calendar';
   }
+}
+
+/** Shows the whole inbox: what a notification is about can be in any space, and outside the filters. */
+export function showInbox() {
+  app.nav = 'mail';
+  app.space = 'all';
+  Object.assign(app.mail, { folder: 'inbox', chips: [], q: '', sel: null, open: null, body: null });
+  saveUi();
+  void loadMail();
 }
 
 /** Reads accounts, calendars and items again, after a sync. */
@@ -639,10 +650,10 @@ async function loadMailNow() {
   // An empty account list means every account to the backend, so a space with no mailbox of its own shows no mail here.
   if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; app.mail.more = false; app.mail.key = key; return; }
   const count = wanted;
-  const [list, counts, inbox, outbox] = await Promise.all([
+  const [list, counts, needs, outbox] = await Promise.all([
     mailRows(listQuery(accounts), 0, count),
     backend.mailCounts(accounts),
-    backend.mailList({ folder: 'inbox', accounts, unread: false, starred: false, files: false, plan: false, query: '', offset: 0, limit: MAIL_PAGE }),
+    backend.mailNeeds(accounts),
     backend.mailOutbox().catch(() => [] as OutboxItem[]),
   ]);
   // The window moved to another list meanwhile: the load queued behind this one reads it.
@@ -652,7 +663,7 @@ async function loadMailNow() {
   app.mail.key = key;
   app.mail.more = list.length >= count;
   app.mail.counts = counts;
-  app.mail.needs = inbox.filter((m) => !m.muted && (m.needsReply || (m.suggestion && !m.tasked))).slice(0, 3);
+  app.mail.needs = needs;
 }
 
 let loadingMore = false;
@@ -781,11 +792,17 @@ export async function openDraft(id: string): Promise<boolean> {
 
 export async function openMail(id: string) {
   // An email of the thread that is not in this list (one in Sent, say) is kept here to show it.
-  const m = app.mail.list.find((x) => x.id === id) ?? app.mail.body?.thread.find((x) => x.id === id) ?? null;
+  let m = app.mail.list.find((x) => x.id === id) ?? app.mail.body?.thread.find((x) => x.id === id) ?? app.mail.needs.find((x) => x.id === id) ?? null;
   app.mail.sel = id;
   app.mail.open = m;
   app.mail.body = null;
-  app.mail.body = await backend.mailBody(id);
+  const body = await backend.mailBody(id);
+  // Another email was opened meanwhile.
+  if (app.mail.sel !== id) return;
+  app.mail.body = body;
+  // From a notification: before the list is read, or beyond its first page.
+  m ??= body.thread.find((x) => x.id === id) ?? null;
+  app.mail.open ??= m;
   if (m?.unread && app.settings.markRead !== 'Never') {
     const read = async () => { if (app.mail.sel === id) { m.unread = false; await backend.mailAction([id], 'read').catch(fail); void loadMail(); } };
     // In the background: what comes after opening an email, such as a reply, does not wait for its server.

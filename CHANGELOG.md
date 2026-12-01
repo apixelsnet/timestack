@@ -5,6 +5,10 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Fewer notifications of new email.** Emails that arrive close together are one notification, such as "5 new emails", and the next one comes at least 5 minutes later. **New email** in Settings › Notifications changes that, from as it arrives to once an hour.
+- **Email by space.** Choose all email, people only or no notifications for each space.
+- **Each kind of notification can have its own sound**: another sound of Windows, none, or your own .wav file (Windows 11, version 24H2 or later). The Windows default stays until you choose another. Your own sound does not play while Do Not Disturb is on in Windows.
+- **Mark as read** on Today's **Email that needs you**, with Undo.
 - **Rules can be named, edited, reordered and turned off.** A new or edited rule shows which of your newest inbox emails would match, and **Delete** has Undo.
 - **World clocks can be edited.** Time zones can be searched, and **Remove** has Undo.
 - **Plan finds better times for a habit.** It suggests every session left this week, else next week, at most one a day, and adds nothing until you choose **Add**. The times are free, on days without travel, and preferably spread out, in the hours of the habit's space, at your usual days and times, on lighter days, and not right beside something else. You can change or leave out each one, and Undo takes back all that were added. When AI is on, it chooses among those free times, and TimeStack checks its choice. Otherwise, or when its answer cannot be used, the times above stay. **Plan** also lists what is planned already, with **Remove**.
@@ -15,6 +19,12 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. **Manage** next to **Trusted senders** in Settings › Mail lists them, each with **Remove**, which has Undo.
 
 ### Fixed
+- **Email that needs you shows only unread email**, so an email goes once you open it. **Read** is now **Open**, and shows the email also when a search left on in Mail does not find it. One-time codes and sign-in links, email you answered, and events that are over are left out, and a question mark in a link no longer counts as a question. With AI, **What needs me** no longer sends one-time codes.
+- **Clicking the notification of an email opens that email.** It opened Today.
+- With notifications for people only, newsletters that came in at the same time could hide an email from a person.
+- Email that a rule archives, deletes or marks as read no longer brings a notification.
+- **No reply yet** waits until the Do not disturb hours end. So does the daily check for an update, unless updates install on their own. Update notifications are silent when notification sounds are off.
+- A control character in a subject no longer keeps its notification from showing.
 - **Plan no longer puts the sessions of a habit one after another.** It took the first free time from 8:00 each time, and did not count what was planned. Sessions added before count too.
 - A habit a few times a week can be edited and deleted. Only every-day habits had **Edit**.
 - **Change** on the World clock of Today, and **Settings** on an encrypted email that could not be opened, showed an empty page. They open World clock and Encryption. When the Settings page you last used is not in this version, General opens.

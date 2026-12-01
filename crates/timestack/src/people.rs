@@ -171,7 +171,7 @@ static LAST_CHECK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::
 
 /// Moves follow-ups on: a reply closes one, and one whose time is up is
 /// notified once. Runs with the reminders, at most once a minute.
-pub fn check(app: &AppHandle, sound: bool) {
+pub fn check(app: &AppHandle, quiet: bool) {
     let now = now_ms();
     if now - LAST_CHECK.load(std::sync::atomic::Ordering::Relaxed) < 55_000 {
         return;
@@ -185,7 +185,8 @@ pub fn check(app: &AppHandle, sound: bool) {
     for mut f in open {
         let replied = with_store(app, |s| s.has_reply(&f.account, &f.message_id, f.sent)).unwrap_or(false);
         let next = f.next_state(now, replied);
-        let notify = next == FollowState::Due && !f.notified;
+        // In the Do not disturb hours it waits until they end.
+        let notify = !quiet && next == FollowState::Due && !f.notified;
         if next == f.state && !notify {
             continue;
         }
@@ -193,14 +194,14 @@ pub fn check(app: &AppHandle, sound: bool) {
         if notify {
             f.notified = true;
             let to = f.to.first().cloned().unwrap_or_default();
-            let xml = crate::reminders::timestack_win_xml(
-                "No reply yet",
-                &format!("{} · to {to}", f.subject),
-                "timestack://followups",
-                &[],
-                !sound,
-            );
-            crate::reminders::show(app, xml);
+            let notice = crate::notices::Notice {
+                event: timestack_core::sounds::Event::FollowUp,
+                title: "No reply yet",
+                line: &format!("{} · to {to}", f.subject),
+                open: "timestack://followups",
+                actions: &[],
+            };
+            crate::notices::show(app, &notice);
         }
         if with_store(app, |s| s.put_follow_up(&f)).is_ok() {
             changed = true;

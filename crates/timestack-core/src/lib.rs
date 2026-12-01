@@ -14,6 +14,7 @@ pub mod followup;
 pub mod id;
 pub mod item;
 pub mod mail;
+pub mod mailnotify;
 pub mod meeting;
 pub mod mirror;
 pub mod net;
@@ -23,6 +24,7 @@ pub mod recur;
 pub mod reminders;
 pub mod settings;
 pub mod settings_file;
+pub mod sounds;
 pub mod space;
 pub mod update;
 

@@ -296,6 +296,18 @@ impl Store {
         read_message(&self.conn, id)
     }
 
+    /// Whether you wrote in an email's conversation after it.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn answered(&self, m: &Message) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM messages WHERE thread=?1 AND account=?2 AND folder='sent' AND date>?3)",
+            params![m.thread, m.account.as_str(), m.date],
+            |r| r.get(0),
+        )?)
+    }
+
     /// A message's cleaned HTML and text.
     ///
     /// # Errors

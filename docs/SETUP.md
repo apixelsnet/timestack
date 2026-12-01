@@ -351,7 +351,11 @@ Open **Settings › Accounts** and read the message next to the account. Most of
 1. Check **Settings › Notifications** in TimeStack.
 2. Open Windows **Settings › System › Notifications** and make sure notifications are on for TimeStack.
 3. Check that **Do not disturb** is off in Windows.
-4. Check the space's **Hold notifications outside these hours** in **Settings › Spaces**.
+4. For email, check **New email** and **Email by space** in **Settings › Notifications**. With **Every 5 minutes at most**, new email can wait up to 5 minutes for its notification.
+
+#### A notification does not play my own sound
+
+Your own sound does not play while **Do Not Disturb** is on in Windows or an app is full screen. If **Settings › Notifications › Sounds** says that the file is not on this PC, choose **Change**, then **Choose a file** again. Your own sound needs Windows 11, version 24H2 or later.
 
 ### Backups and settings files
 
