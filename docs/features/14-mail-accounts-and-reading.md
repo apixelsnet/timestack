@@ -201,3 +201,13 @@ Code: `ui/src/views/settings/ImageSenders.svelte`; the row in `ui/src/views/Sett
 
 Verified: e2e on the sample (`ui/e2e/settings-pages.spec.ts` with 122 senders; `mail.spec.ts`: a sender trusted from an email is removed there).
 Not verified: the note shown when images are not blocked.
+
+## Result (2026-12-01) — accounts: one list, and Remove asks first
+Code: Accounts and `removeAccount` in `ui/src/views/Settings.svelte`, `ui/src/views/settings/ConfirmDialog.svelte`.
+- **Remove** took an account away at once, without Undo. It now asks, with the focus on Cancel. It says that the calendars, events and mail no longer show, that the saved sign-in is deleted from this PC, that nothing is deleted from the account itself, and that email imported from files may not come back. What Remove does did not change (`remove_account` in `crates/timestack/src/commands.rs`). It leaves the emails in the database, where they no longer show.
+- **Add account** is at the top. **Edit addresses** and **Remove** are in **⋯**.
+- Trusted senders are one list too.
+
+Verified: e2e (`ui/e2e/settings-pages.spec.ts`: Cancel and Remove; `accounts-repeat.spec.ts`, `status.spec.ts`, `mail.spec.ts`).
+Verified in the release exe: `e2e:app` (94 pass, none failed; on this PC, the backup, app lock and AI key checks are skipped) removes an account after the question.
+Not verified: whether imported email comes back when its account is added again.

@@ -3,6 +3,9 @@
   import Lazy from '../components/Lazy.svelte';
   import Icon from '../components/Icon.svelte';
   import SpaceEditor from '../components/SpaceEditor.svelte';
+  import EmptyList from '../components/EmptyList.svelte';
+  import PageBar from '../components/PageBar.svelte';
+  import RowMenu from '../components/RowMenu.svelte';
   import Help from '../components/Help.svelte';
   import Companion from '../components/Companion.svelte';
   import Status from '../components/Status.svelte';
@@ -13,6 +16,7 @@
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
+  import { setReplies } from '../lib/replies';
   import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, SUBPAGES, PROVIDERS, PALETTE, REPO, SUPPORT } from '../lib/settings-index';
   import { fmtT, nowMinutes, zoneName, zones } from '../lib/time';
   import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
@@ -27,11 +31,15 @@
   const go = (sec: string) => { app.section = sec; app.setq = ''; saveUi(); body?.scrollTo(0, 0); };
   const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
+  /** " · 5 senders" after a description; nothing for none. */
+  const tail = (n: number, one: string, many?: string) => (n ? ` · ${count(n, one, many)}` : '');
+
   // ---------------- pages opened from a page, each loaded when it is opened (docs/features/03-window-shell.md)
   const PAGES: Record<string, () => Promise<{ default: Component }>> = {
     'mail-images': () => import('./settings/ImageSenders.svelte'),
     'mail-rules': () => import('./settings/MailRules.svelte'),
     'mail-names': () => import('./settings/MailNames.svelte'),
+    'mail-signature': () => import('./settings/SignatureEditor.svelte'),
     'mail-templates': () => import('../components/MailTemplates.svelte'),
     'mail-encryption': () => import('../components/EncryptionKeys.svelte'),
     'cal-clocks': () => import('./settings/WorldClock.svelte'),
@@ -40,12 +48,19 @@
     'backup-restore': () => import('./settings/RestoreBackup.svelte'),
   };
   const sub = $derived(SUBPAGES[app.section]);
+  /** The page in the list at the left, also from a page two levels down. */
+  const top = $derived(sub ? (SUBPAGES[sub.parent]?.parent ?? sub.parent) : app.section);
+  const parentName = $derived(sub ? (SUBPAGES[sub.parent]?.name ?? SECTION_NAME[sub.parent]) : '');
+  $effect(() => { void app.section; body?.scrollTo(0, 0); });
   /** Back to the page it was opened from, at the button that opened it. */
   async function back() {
     const from = app.section;
     go(sub.parent);
     await tick();
-    document.getElementById(`open-${from}`)?.focus();
+    // A page that is itself opened from a page shows a little later.
+    let el = document.getElementById(`open-${from}`);
+    for (let i = 0; !el && i < 10; i++) { await new Promise((r) => requestAnimationFrame(r)); el = document.getElementById(`open-${from}`); }
+    el?.focus();
   }
   // The button that opened the page goes: the keyboard goes on from Back.
   const focusBack = (el: HTMLElement) => { const at = document.activeElement; if (at === document.body || at?.id.startsWith('open-')) el.focus(); };
@@ -94,7 +109,6 @@
 
   // ---------------- AI
   const prov = $derived(PROVIDERS.find((p) => p.id === app.settings.aiProvider) ?? PROVIDERS[0]);
-  let keyText = $state('');
   // ---------------- settings file (docs/features/29-storage-backup-and-import.md)
   async function exportSettings() {
     try { const p = await backend.exportSettings(); toast(`Saved ${p.split(/[\\/]/).pop()} in Downloads.`); } catch (e) { fail(e); }
@@ -121,11 +135,16 @@
     : conn ? (conn.ok ? `${conn.said} Checked at ${t(new Date(conn.at).getHours() * 60 + new Date(conn.at).getMinutes())}.` : conn.said)
     : app.aiConn ? 'Not checked since the provider, address, model or key changed.' : 'Sends no email or event: it asks the provider about the model.');
   let exePath = $state('timestack.exe');
-  $effect(() => { const id = app.settings.aiProvider; if (app.section === 'ai') void backend.aiHasKey(id).then((h) => (hasKey = h)).catch(() => {}); });
+  $effect(() => { const id = app.settings.aiProvider; if (app.section === 'ai' && !app.dialog) void backend.aiHasKey(id).then((h) => (hasKey = h)).catch(() => {}); });
   $effect(() => { if (app.section === 'ai') void backend.programPath().then((p) => (exePath = p)).catch(() => {}); });
   const mcpConfig = $derived(JSON.stringify({ mcpServers: { timestack: { command: exePath, args: ['mcp'] } } }, null, 2));
-  async function saveKey() {
-    try { await backend.aiKey(app.settings.aiProvider, keyText); hasKey = !!keyText.trim(); app.aiConn = app.aiConn && { ...app.aiConn, sig: '' }; toast(keyText.trim() ? 'The key is saved.' : 'The key is removed.'); keyText = ''; } catch (e) { fail(e); }
+  function removeKey() {
+    const provider = app.settings.aiProvider;
+    app.dialog = {
+      kind: 'confirm', title: 'Remove this API key?', about: prov.name, button: 'Remove key', working: 'Removing…',
+      text: 'AI features that use this provider stop until you add a key again. The key stays valid at the provider.',
+      run: async () => { await backend.aiKey(provider, ''); app.aiConn = app.aiConn && { ...app.aiConn, sig: '' }; toast('The key is removed.'); },
+    };
   }
   async function aiCheckNow() {
     aiChecking = true;
@@ -165,19 +184,11 @@
   const open = (url: string) => { backend.openLink(url).catch(fail); };
   // Reading view (docs/features/14-mail-accounts-and-reading.md)
   const VIEW_SAID = {
-    stacked: 'The emails of a conversation on one page, divided by lines; earlier ones fold to a line. Email text takes the colors of TimeStack, and the sun button shows an email on white.',
-    cards: 'Each email on its own card, with its text on white as it was sent.',
-    chat: 'Short emails as bubbles, yours on the right. Open as email shows the whole email.',
+    stacked: 'One continuous page with earlier messages collapsed. Messages follow your theme; use the sun button to view one on white.',
+    cards: 'A separate card for each message, with its original formatting on white.',
+    chat: 'Short messages appear as chat bubbles. Use Open as email for the full message.',
   };
   const trip = $derived(app.items.find((i) => (i.icon === 'travel' || i.tags.includes('travel')) && i.start === null && i.date >= app.today));
-  async function setOoo(patch: Partial<typeof app.settings.ooo>) {
-    app.settings.ooo = { ...S.ooo, ...patch };
-    changed();
-    if (!app.accounts.some((a) => a.mail && (a.kind === 'google' || a.kind === 'microsoft'))) return;
-    const o = app.settings.ooo;
-    const problems = await backend.mailAutoReply(o.on, o.from, o.to, o.msg, []).catch((e) => [String(e)]);
-    if (problems.length) toast(problems.join(' '));
-  }
   // ---------------- import (docs/features/29-storage-backup-and-import.md)
   const mailboxes = $derived(app.accounts.filter((a) => a.mail));
   let importBox = $state('');
@@ -206,17 +217,13 @@
   // ---------------- storage and backup (docs/features/29-storage-backup-and-import.md)
   let bk = $state<BackupStatus | null>(null);
   let mailStore = $state<[number, number] | null>(null);
-  let pw1 = $state('');
   let backingUp = $state(false);
   async function loadBackups() { bk = await backend.backupStatus().catch(() => null); }
-  $effect(() => { if (app.section === 'backup') void loadBackups(); });
+  // Read again when a window closes, as it may have changed the password or the folder.
+  $effect(() => { if (app.section === 'backup' && !app.dialog) void loadBackups(); });
   // Counted again when a download of older email starts or ends, not with each of its steps.
   const olderStates = $derived(app.older.map((o) => o.state).join());
   $effect(() => { void olderStates; if (app.section === 'storage') void backend.mailStorage().then((m) => (mailStore = m)).catch(() => {}); });
-  async function savePassword() {
-    if (pw1.length < 8) { toast('Use at least 8 characters.'); return; }
-    try { await backend.backupPassword(pw1); pw1 = ''; toast('Backup password set.'); await loadBackups(); } catch (e) { fail(e); }
-  }
   let backupFailed = $state('');
   const bkTone = $derived<[Tone, string] | null>(backingUp ? ['wait', 'Backing up…'] : backupFailed ? ['bad', 'Failed'] : bk ? backupTone(bk, S.backupAuto, S.backupEvery) : null);
   async function backupNow() {
@@ -248,21 +255,6 @@
   async function freeSpace() {
     try { const n = await backend.mailFreeSpace(); mailStore = await backend.mailStorage(); toast(n ? `Removed the bodies of ${n.toLocaleString('en-US')} older emails.` : 'Nothing to remove.'); } catch (e) { fail(e); }
   }
-  // ---------------- task imports (docs/features/21-tasks.md)
-  let importFrom = $state('todoist');
-  let importToken = $state('');
-  let importSpace = $state(app.spaces[0]?.id ?? '');
-  let importing = $state(false);
-  async function importNow() {
-    importing = true;
-    try {
-      const todoist = importFrom === 'todoist';
-      const r = await backend.importTasks(todoist ? null : importFrom, todoist ? importToken : null, importSpace || null);
-      importToken = '';
-      await reloadData();
-      toast(r.added === 0 && r.skipped === 0 ? 'No open tasks to import.' : `Imported ${r.added} ${r.added === 1 ? 'task' : 'tasks'} into ${spaceName(importSpace)}${r.skipped ? `; ${r.skipped} were here already` : ''}.`);
-    } catch (e) { fail(e); } finally { importing = false; }
-  }
   let syncing = $state(false);
   async function syncAll() {
     syncing = true;
@@ -276,8 +268,12 @@
     } catch (e) { fail(e); } finally { syncing = false; }
   }
   const busyNames = $derived(app.accounts.filter((a) => a.syncing).map((a) => a.name));
-  async function removeAccount(id: string, name: string) {
-    try { await backend.removeAccount(id); await reloadData(); toast(`Removed ${name} and its calendars.`); } catch (e) { fail(e); }
+  function removeAccount(id: string, name: string) {
+    app.dialog = {
+      kind: 'confirm', title: 'Remove this account?', about: name, button: 'Remove account', working: 'Removing…',
+      text: 'Its calendars, events and mail no longer show here, and its saved sign-in is deleted from this PC. Nothing is deleted from the account itself. If you add it again, it syncs from the start, but email imported from files may not come back.',
+      run: async () => { await backend.removeAccount(id); await reloadData(); toast(`Removed ${name}.`); },
+    };
   }
   const needs = $derived(attention());
   const acctBad = $derived(app.accounts.filter((a) => a.error).length);
@@ -295,22 +291,22 @@
   {:else}
     {#each SECTION_GROUPS as [g, list] (g)}
       {#if g}<div class="sgh">{g}</div>{:else}<div class="sabout"></div>{/if}
-      {#each list as [id, l, icon] (id)}<button type="button" aria-current={(sub?.parent ?? app.section) === id} onclick={() => go(id)}><Icon name={icon} size={16} />{l}{#if needs[id]}<span class="navmark" title={needs[id]}><Icon name="stBad" size={12} /><span class="sr">: {needs[id]}</span></span>{/if}</button>{/each}
+      {#each list as [id, l, icon] (id)}<button type="button" aria-current={top === id} onclick={() => go(id)}><Icon name={icon} size={16} />{l}{#if needs[id]}<span class="navmark" title={needs[id]}><Icon name="stBad" size={12} /><span class="sr">: {needs[id]}</span></span>{/if}</button>{/each}
     {/each}
   {/if}
 </nav>
 
-{#snippet more(id: string, text: string, label = 'Open')}
+{#snippet more(id: string, text: string, label = 'Manage')}
   <div class="srow"><div class="tx"><b>{SUBPAGES[id].name}</b><span>{text}</span></div><div class="ctl"><button class="btn" id="open-{id}" aria-label="{label}: {SUBPAGES[id].name}" onclick={() => go(id)}>{label}</button></div></div>
 {/snippet}
 
 <div class="sbody" bind:this={body}>
   {#if sub}
-    <button type="button" class="btn ghost sm sback" aria-label="Back to {SECTION_NAME[sub.parent]}" onclick={back} {@attach focusBack}><Icon name="back" size={14} />{SECTION_NAME[sub.parent]}</button>
+    {#key app.section}<button type="button" class="btn ghost sm sback" aria-label="Back to {parentName}" onclick={back} {@attach focusBack}><Icon name="back" size={14} />{parentName}</button>{/key}
     <h2>{sub.name}</h2>
     {#key app.section}<Lazy load={PAGES[app.section]} />{/key}
   {:else if app.section === 'general'}
-    <h2>General</h2><p class="sintro">How TimeStack starts, quick add, and the taskbar. Time formats are under <button class="linkbtn" onclick={() => go('lang')}>Language and time</button>.</p>
+    <h2>General</h2><p class="sintro">Set up startup, quick add and taskbar shortcuts. For time formats, see <button class="linkbtn" onclick={() => go('lang')}>Language and time</button>.</p>
     <div class="sgroup"><h3>Startup</h3>
       <div class="srow"><div class="tx"><b>Start with Windows</b><span>TimeStack starts when you sign in to Windows, so reminders arrive from the first minute.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.autostart} onchange={changed} aria-label="Start with Windows" /></div></div>
       {#if S.autostart}<div class="srow"><div class="tx"><b>When Windows starts</b><span>The tray takes a few MB and opens the window when you need it.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.startMode} onchange={changed} aria-label="When Windows starts"><option value="tray">Start quietly in the tray</option><option value="open">Open the window</option></select></div></div>{/if}
@@ -330,11 +326,11 @@
       <div class="notyet"><Icon name="info" size={14} /><span>A Widgets card (Win+W) needs a packaged (MSIX) TimeStack, and this one is not packaged. The tray icon shows what is next instead.</span></div>
     </div>
   {:else if app.section === 'appearance'}
-    <h2>Appearance</h2><p class="sintro">How TimeStack looks. Changes apply right away. Space colors are under <button class="linkbtn" onclick={() => go('spaces')}>Spaces</button>.</p>
+    <h2>Appearance</h2><p class="sintro">Personalize the look of TimeStack. Changes apply immediately. For space colors, see <button class="linkbtn" onclick={() => go('spaces')}>Spaces</button>.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Theme</b><span>Follow Windows, or always light or dark.</span></div><div class="ctl"><div class="seg" role="group" aria-label="Theme">{#each [['system', 'Windows setting'], ['light', 'Light'], ['dark', 'Dark']] as [v, l] (v)}<button type="button" aria-pressed={S.theme === v} onclick={() => { app.settings.theme = v as typeof S.theme; changed(); }}>{l}</button>{/each}</div></div></div>
       {#if S.theme !== 'light'}<div class="srow"><div class="tx"><b>Black background</b><span>Pure black instead of dark gray when the theme is dark. Saves power on OLED screens.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.black} onchange={changed} aria-label="Black background" /></div></div>{/if}
-      <div class="srow"><div class="tx"><b>Accent color</b><span>The main button, the selection, today’s date and the progress ring.</span></div><div class="ctl"><div class="accents"><button type="button" class="def" aria-pressed={!S.accent} onclick={() => { app.settings.accent = ''; changed(); }}>Windows blue</button>{#each PALETTE.filter((c) => c !== '#0F6CBD' && c !== '#7A7574') as c (c)}<button type="button" class="sw" style="background:{c}" aria-label="Accent {c}" aria-pressed={S.accent === c} onclick={() => { app.settings.accent = c; changed(); }}></button>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>Accent color</b><span>Highlights primary actions, selections, today’s date and progress.</span></div><div class="ctl"><div class="accents"><button type="button" class="def" aria-pressed={!S.accent} onclick={() => { app.settings.accent = ''; changed(); }}>Windows blue</button>{#each PALETTE.filter((c) => c !== '#0F6CBD' && c !== '#7A7574') as c (c)}<button type="button" class="sw" style="background:{c}" aria-label="Accent {c}" aria-pressed={S.accent === c} onclick={() => { app.settings.accent = c; changed(); }}></button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Density</b><span>Compact fits more on screen.</span></div><div class="ctl"><div class="seg" role="group" aria-label="Density">{#each [['comfortable', 'Comfortable'], ['compact', 'Compact']] as [v, l] (v)}<button type="button" aria-pressed={S.density === v} onclick={() => { app.settings.density = v as typeof S.density; changed(); }}>{l}</button>{/each}</div></div></div>
     </div>
   {:else if app.section === 'progress'}
@@ -361,11 +357,11 @@
       </div>
     {/if}
   {:else if app.section === 'privacy'}
-    <h2>Privacy and security</h2><p class="sintro">How TimeStack keeps what is on this PC to you.</p>
+    <h2>Privacy and security</h2><p class="sintro">Control access to your data on this PC.</p>
     <div class="sgroup"><h3>App lock</h3>
       <div class="srow"><div class="tx"><b>Lock TimeStack</b><span>{lockAvailable ? 'Ask for Windows Hello (your PIN, fingerprint or face) before the window shows anything: when it opens, after it was hidden, and after a time away. Reminders still arrive.' : 'Needs Windows Hello. Set up a PIN, fingerprint or face in Windows Settings › Accounts › Sign-in options.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" checked={S.appLock} disabled={lockBusy || (!lockAvailable && !S.appLock)} onchange={(e) => setLock((e.target as HTMLInputElement).checked, e.target as HTMLInputElement)} aria-label="Lock TimeStack" /></div></div>
       {#if S.appLock}
-        <div class="srow"><div class="tx"><b>Lock after</b><span>Without a key press or mouse movement in TimeStack.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lockAfter} onchange={() => { changed(); void settingsSaved(); }} aria-label="Lock after">{#each [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [0, 'Only when the window opens']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+        <div class="srow"><div class="tx"><b>Lock after</b><span>Counts time without keyboard or mouse activity in TimeStack.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lockAfter} onchange={() => { changed(); void settingsSaved(); }} aria-label="Lock after">{#each [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [0, 'Only when the window opens']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
         <div class="srow"><div class="tx"><b>Lock now</b><span>Also locks when you close the window to the tray.</span></div><div class="ctl"><button class="btn" onclick={() => settingsSaved().then(() => backend.lockNow()).catch(fail)}><Icon name="lock" size={14} />Lock now</button></div></div>
       {/if}
     </div>
@@ -377,13 +373,13 @@
   {:else if app.section === 'access'}
     <h2>Accessibility</h2><p class="sintro">TimeStack follows Windows contrast themes. These make it easier to read and use.</p>
     <div class="sgroup">
-      <div class="srow"><div class="tx"><b>Text size</b><span>Everything in the window grows with it.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.textSize} onchange={changed} aria-label="Text size">{#each [100, 110, 125, 150, 175, 200] as n (n)}<option value={n}>{n} %</option>{/each}</select></div></div>
-      <div class="srow"><div class="tx"><b>Reduce motion</b><span>No sliding or fading.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.reduceMotion} onchange={changed} aria-label="Reduce motion" /></div></div>
-      <div class="srow"><div class="tx"><b>Stronger borders</b><span>Darker lines around cards, rows and buttons.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.strongBorders} onchange={changed} aria-label="Stronger borders" /></div></div>
+      <div class="srow"><div class="tx"><b>Text size</b><span>Scales text and controls throughout TimeStack.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.textSize} onchange={changed} aria-label="Text size">{#each [100, 110, 125, 150, 175, 200] as n (n)}<option value={n}>{n} %</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Reduce motion</b><span>Replaces sliding and fading effects with instant changes.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.reduceMotion} onchange={changed} aria-label="Reduce motion" /></div></div>
+      <div class="srow"><div class="tx"><b>Stronger borders</b><span>Makes cards, rows and buttons easier to tell apart.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.strongBorders} onchange={changed} aria-label="Stronger borders" /></div></div>
       <div class="srow"><div class="tx"><b>Underline links</b></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.underlineLinks} onchange={changed} aria-label="Underline links" /></div></div>
     </div>
   {:else if app.section === 'lang'}
-    <h2>Language and time</h2><p class="sintro">How dates and times are written.</p>
+    <h2>Language and time</h2><p class="sintro">Set your preferred date and time formats.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Language</b><span>TimeStack is in English (United States).</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lang} onchange={changed} aria-label="Language"><option value="en-US">English (United States)</option></select></div></div>
       <div class="srow"><div class="tx"><b>Time format</b><span>Now: {t(nowMinutes())}</span></div><div class="ctl"><div class="seg" role="group" aria-label="Time format">{#each [[false, '24-hour'], [true, '12-hour']] as [v, l] (l)}<button type="button" aria-pressed={S.h12 === v} onclick={() => { app.settings.h12 = v as boolean; changed(); }}>{l}</button>{/each}</div></div></div>
@@ -416,39 +412,34 @@
       <div class="srow"><div class="tx"><b>Try it</b><span>Shows a sample reminder the way Windows will.</span></div><div class="ctl"><button type="button" class="btn" onclick={() => backend.testReminder().then(() => toast('Sent a test reminder.')).catch(fail)}>Send a test reminder</button></div></div>
     </div>
   {:else if app.section === 'spaces'}
-    <h2>Spaces</h2><p class="sintro">Spaces split your calendars, mail and reminders into parts of your life. A space’s color is used for its events, dots and icons. Switch space at the top of the window, or with the keys 1 to 9 (0 shows all).</p>
-    <SpaceEditor />
+    <h2>Spaces</h2>
+    <SpaceEditor text="Spaces split your calendars, mail and reminders into parts of your life. A space’s color is used for its events, dots and icons. Switch space at the top of the window, or with the keys 1 to 9 (0 shows all)." />
   {:else if app.section === 'accounts'}
-    <h2>Accounts</h2><p class="sintro">Your connected accounts, and the space each calendar belongs to. Calendars sync every 2 minutes; calendar links every hour.</p>
-    <div class="sgroup"><h3>Sync</h3>
-      {#if app.accounts.length}<div class="srow"><div class="tx"><b>Status</b><span>{acctSummary}</span></div><div class="ctl"><Status tone={acctTone[0]} label={acctTone[1]} busy={syncing || busyNames.length > 0} live /><button type="button" class="btn" disabled={syncing} onclick={syncAll}>Sync now</button></div></div>{/if}
-      <div class="srow"><div class="tx"><b>Add an account</b><span>Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any CalDAV server, a calendar link, or a calendar file.</span></div><div class="ctl"><button type="button" class="btn primary" onclick={() => (app.dialog = { kind: 'account' })}>Add account</button></div></div>
-    </div>
-    <div class="sgroup" role="list" aria-labelledby="acct-list-h"><h3 id="acct-list-h">Connected accounts</h3>
+    <h2>Accounts</h2>
+    <PageBar text="Connect your calendars and mail. Calendars sync every 2 minutes, and calendar links every hour." add="Add account" onadd={() => { app.dialog = { kind: 'account' }; }} />
+    {#if app.accounts.length}<div class="sgroup"><h3>Sync</h3>
+      <div class="srow"><div class="tx"><b>Status</b><span>{acctSummary}</span></div><div class="ctl"><Status tone={acctTone[0]} label={acctTone[1]} busy={syncing || busyNames.length > 0} live /><button type="button" class="btn" disabled={syncing} onclick={syncAll}>Sync now</button></div></div>
+    </div>{/if}
+    <div class="sgroup"><h3 id="acct-list-h">Connected accounts</h3>
+      {#if app.accounts.length}<div class="glist" role="list" aria-labelledby="acct-list-h">
       {#each app.accounts as a (a.id)}
         {@const [tone, word] = accountTone(a, syncing)}
         <div class="srow acct-row" role="listitem" class:bad={tone === 'bad'}>
           <span class="acct-ic {a.space ? 'sp-' + a.space : ''}" title={a.space ? spaceName(a.space) : 'Every space'}><Icon name={a.mail ? 'mail' : a.kind === 'ics' ? 'globe' : 'cal'} size={16} /></span>
           <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
-          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing} />{#if a.kind === 'imap'}<button type="button" class="btn" onclick={() => (app.dialog = { kind: 'addresses', account: a })}>Addresses</button>{/if}<button type="button" class="btn ghost" onclick={() => removeAccount(a.id, a.name)}>Remove</button></div></div>
-      {:else}
-        <div class="notyet" role="listitem"><Icon name="info" size={14} /><span>No account yet. Add one above to bring in your calendars and mail.</span></div>
+          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing} /><RowMenu about={a.name} actions={[...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
       {/each}
+      </div>{:else}<EmptyList icon="person" title="No accounts yet" text="Add Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any mailbox or CalDAV server, a calendar link, or a calendar file." />{/if}
     </div>
-    <div class="sgroup"><h3>Import tasks</h3>
-      <p class="sintro" style="margin:0 0 8px">Brings open tasks from Google Tasks, Microsoft To Do or Todoist into TimeStack once; importing again adds only new ones. Nothing is changed there.</p>
-      <div class="srow"><div class="tx"><b>From<Help about="Import from" text={HELP.importFrom} /></b><span>{importFrom === 'todoist' ? 'Todoist › Settings › Integrations › Developer has your API token. It is used once and not kept.' : 'Uses the account’s sign-in. Accounts added before this version sign in again first.'}</span></div><div class="ctl">
-        <select class="ssel" aria-label="Import from" bind:value={importFrom}>{#each app.accounts.filter((a) => a.kind === 'google' || a.kind === 'microsoft') as a (a.id)}<option value={a.id}>{a.kind === 'google' ? 'Google Tasks' : 'Microsoft To Do'} ({a.user})</option>{/each}<option value="todoist">Todoist</option></select>
-        {#if importFrom === 'todoist'}<input class="sinput" type="password" aria-label="Todoist API token" placeholder="API token" bind:value={importToken} />{/if}
-        <select class="ssel" aria-label="Import into space" bind:value={importSpace}>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
-        <button class="btn" disabled={importing} onclick={importNow}>{importing ? 'Importing…' : 'Import tasks'}</button></div></div>
+    <div class="sgroup"><h3>Tasks</h3>
+      <div class="srow"><div class="tx"><b>Import tasks</b><span>Copy open tasks from Google Tasks, Microsoft To Do or Todoist. The originals stay unchanged.</span></div><div class="ctl"><button type="button" class="btn" onclick={() => { app.dialog = { kind: 'tasks' }; }}>Import tasks</button></div></div>
     </div>
     <div class="sgroup"><h3>Calendars</h3>
-      {@render more('acct-calendars', `${count(app.calendars.length, 'calendar')}. The space each one belongs to.`)}
-      {@render more('acct-copies', `${S.mirrors.length ? `${count(S.mirrors.length, 'copy', 'copies')}. ` : ''}Show a space’s events in another calendar, or only as busy times.`)}
+      {@render more('acct-calendars', `Choose where each calendar’s events appear${tail(app.calendars.length, 'calendar')}`)}
+      {@render more('acct-copies', `See a space’s events on your phone, or block the time in another calendar${tail(S.mirrors.length, 'copy', 'copies')}`)}
     </div>
   {:else if app.section === 'calset'}
-    <h2>Calendar</h2><p class="sintro">How the calendar is laid out.</p>
+    <h2>Calendar</h2><p class="sintro">Set defaults for new events, time zones and scheduling.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Week starts on</b></div><div class="ctl"><div class="seg" role="group" aria-label="Week starts on">{#each [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']] as [v, l] (v)}<button type="button" aria-pressed={S.weekStart === v} onclick={() => { app.settings.weekStart = v as number; changed(); }}>{l}</button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Open the calendar in</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.calView} onchange={changed} aria-label="Calendar view"><option value="last">The view you used last</option><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="agenda">Agenda</option></select></div></div>
@@ -458,39 +449,37 @@
       <div class="srow"><div class="tx"><b>Time between events</b><span>Kept free after each event when TimeStack looks for free time, such as for habits, Plan my day and free times in replies.</span></div><div class="ctl"><select class="ssel" aria-label="Time between events" value={S.bufferMin ?? 0} onchange={(e) => { app.settings.bufferMin = Number(e.currentTarget.value); changed(); }}>{#each [0, 5, 10, 15, 30] as m (m)}<option value={m}>{m ? `${m} minutes` : 'None'}</option>{/each}</select></div></div>
     </div>
     <div class="sgroup">
-      {@render more('cal-clocks', `${count((S.clocks ?? []).length, 'clock')}, shown on Today.`)}
+      {@render more('cal-clocks', `Compare local times at a glance on Today${tail((S.clocks ?? []).length, 'clock')}`)}
     </div>
   {:else if app.section === 'mailset'}
-    <h2>Mail</h2><p class="sintro">Reading and sending. These apply once a mailbox is connected.</p>
+    <h2>Mail</h2><p class="sintro">Choose how mail is displayed, sent and organized.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Reading view</b><span>{VIEW_SAID[S.mailView ?? 'stacked']}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.mailView} onchange={changed} aria-label="Reading view"><option value="stacked">Stacked</option><option value="cards">Cards</option><option value="chat">Chat</option></select></div></div>
-      <div class="srow"><div class="tx"><b>Block remote images</b><span>Senders can’t tell you opened their email. You can still show images in a single email, or always from a sender.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
-      {#if S.blockImages}{@render more('mail-images', `${count((S.imagesFrom ?? []).length, 'sender')}. Images in their emails are not blocked.`, 'Show all')}{/if}
-      <div class="srow"><div class="tx"><b>Undo send</b><span>How long a sent email waits so you can take it back.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [0, 5, 10, 20, 30] as v (v)}<option value={v}>{v ? `${v} seconds` : 'Off (sends at once)'}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Block remote images</b><span>Helps prevent senders from tracking when you open their mail. You can load images for one message or a trusted sender.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
+      {#if S.blockImages}{@render more('mail-images', `Remote images load automatically${tail((S.imagesFrom ?? []).length, 'sender')}`)}{/if}
+      <div class="srow"><div class="tx"><b>Undo send</b><span>Delays delivery so you can cancel after choosing Send.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.undoSecs} onchange={changed} aria-label="Undo send">{#each [0, 5, 10, 20, 30] as v (v)}<option value={v}>{v ? `${v} seconds` : 'Off (sends at once)'}</option>{/each}</select></div></div>
       <div class="srow"><div class="tx"><b>Mark as read</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.markRead} onchange={changed} aria-label="Mark as read">{#each ['When opened', 'After 3 seconds', 'Never'] as v (v)}<option value={v}>{v}</option>{/each}</select></div></div>
-      <div class="srow"><div class="tx"><b>Remind me if no reply</b><span>What a new email starts with. The email waits in Mail › Waiting for reply, and a notification comes if nobody answers in time.</span></div><div class="ctl"><select class="ssel" aria-label="Remind me if no reply" value={S.followUpDays ?? 0} onchange={(e) => { app.settings.followUpDays = Number(e.currentTarget.value); changed(); }}>{#each [[0, 'Off'], [1, 'After 1 day'], [2, 'After 2 days'], [3, 'After 3 days'], [7, 'After 1 week'], [14, 'After 2 weeks']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Remind me if no reply</b><span>Default for new messages. Track them in Waiting for reply and get a notification if no one responds in time.</span></div><div class="ctl"><select class="ssel" aria-label="Remind me if no reply" value={S.followUpDays ?? 0} onchange={(e) => { app.settings.followUpDays = Number(e.currentTarget.value); changed(); }}>{#each [[0, 'Off'], [1, 'After 1 day'], [2, 'After 2 days'], [3, 'After 3 days'], [7, 'After 1 week'], [14, 'After 2 weeks']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
     </div>
     <div class="sgroup"><h3>Automatic replies</h3>
       {#if trip && !S.ooo.on}<div class="provnote"><Icon name="travel" size={14} /><span>Away for {trip.title} ({trip.date} to {trip.endDate ?? trip.date})?</span><span class="grow"></span><button class="btn sm" onclick={() => { app.settings.ooo = { ...S.ooo, from: trip.date, to: trip.endDate ?? trip.date }; changed(); }}>Use those dates</button></div>{/if}
-      <div class="srow"><div class="tx"><b>Automatic replies</b><span>{S.ooo.on ? `On ${S.ooo.from || 'from now'} to ${S.ooo.to || 'until you turn it off'}. Gmail and Outlook answer on their servers; TimeStack answers IMAP mail while it runs, once per sender.` : 'Answer email while you are away.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" checked={S.ooo.on} onchange={(e) => setOoo({ on: (e.target as HTMLInputElement).checked })} aria-label="Automatic replies" /></div></div>
-      <div class="srow"><div class="tx"><b>Dates</b></div><div class="ctl"><input type="date" class="sinput" aria-label="Away from" value={S.ooo.from} onchange={(e) => setOoo({ from: (e.target as HTMLInputElement).value })} /><span style="color:var(--muted);font-size:12.5px">to</span><input type="date" class="sinput" aria-label="Away until" value={S.ooo.to} onchange={(e) => setOoo({ to: (e.target as HTMLInputElement).value })} /></div></div>
-      <div class="srow"><div class="tx"><b>Message</b></div><div class="ctl"><textarea class="ssig" rows="2" aria-label="Automatic reply message" value={S.ooo.msg} onchange={(e) => setOoo({ msg: (e.target as HTMLTextAreaElement).value })}></textarea></div></div>
+      <div class="srow"><div class="tx"><b>Automatic replies</b><span>{S.ooo.on ? `${S.ooo.from ? `From ${S.ooo.from}` : 'On now'}${S.ooo.to ? ` to ${S.ooo.to}` : ' until you turn it off'}. Gmail and Outlook reply from their servers. For IMAP, TimeStack must be running and replies once to each sender.` : 'Let people know when you are away and when to expect a reply.'}</span></div><div class="ctl"><button type="button" class="btn" aria-label="Edit automatic replies" onclick={() => { app.dialog = { kind: 'replies' }; }}>Edit</button><input type="checkbox" class="switch" role="switch" checked={S.ooo.on} onchange={(e) => setReplies({ on: (e.target as HTMLInputElement).checked })} aria-label="Automatic replies" /></div></div>
     </div>
     <div class="sgroup"><h3>More</h3>
-      {@render more('mail-rules', `${count(S.mailRules.length, 'rule')}. What happens to new email as it arrives.`)}
-      {@render more('mail-names', `Your name, and ${count((S.sigProfiles ?? []).length, 'signature')} with a header and footer.`)}
-      {@render more('mail-templates', `${count((S.templates ?? []).length, 'template')}. Text you send often.`)}
-      {@render more('mail-encryption', 'Keys to encrypt and sign email with OpenPGP.')}
+      {@render more('mail-rules', `Sort, archive and prioritize new mail automatically${tail(S.mailRules.length, 'rule')}`)}
+      {@render more('mail-names', `Personalize how recipients see your messages${tail((S.sigProfiles ?? []).length, 'signature')}`)}
+      {@render more('mail-templates', `Reuse messages you send often${tail((S.templates ?? []).length, 'template')}`)}
+      {@render more('mail-encryption', 'Protect messages and verify their sender with OpenPGP.')}
     </div>
   {:else if app.section === 'ai'}
     <h2>AI</h2><p class="sintro">Optional AI features: thread summaries, reply drafts, help writing email, a daily brief, dates found in email, and questions about your plans. Use any provider with your own key, or a model running on this PC. Nothing is sent, accepted or moved without your click.</p>
     <div class="sgroup"><div class="srow"><div class="tx"><b>AI features</b><span>Off by default. Every other part of TimeStack works without it.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.aiOn} onchange={changed} aria-label="AI features" /></div></div></div>
     <div class="sgroup"><h3>Provider</h3>
-      <div class="srow"><div class="tx"><b>Provider<Help about="Provider" text={HELP.aiProvider} /></b><span>Who runs the model.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
-      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}<Help about="API key" text={HELP.aiKey} /></b><span>Kept safe on this PC.</span></div><div class="ctl"><input type="password" class="sinput wide" placeholder={prov.key} aria-label="API key" autocomplete="off" bind:value={keyText} onchange={saveKey} />{#if hasKey}<span class="muted">A key is set.</span>{/if}</div></div>{/if}
+      <div class="srow"><div class="tx"><b>Provider<Help about="Provider" text={HELP.aiProvider} /></b><span>Handles your AI requests. Ollama and LM Studio run on this PC.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.aiProvider} onchange={changed} aria-label="AI provider">{#each PROVIDERS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></div></div>
+      {#if prov.key}<div class="srow"><div class="tx"><b>{prov.id === 'custom' ? 'API key' : `${prov.short} API key`}</b><span>{hasKey ? 'Set, and kept safe on this PC.' : 'Not set. It is kept safe on this PC.'}</span></div><div class="ctl"><button type="button" class="btn" onclick={() => { app.dialog = { kind: 'aikey', provider: prov.id, name: prov.name, hint: prov.key, again: hasKey }; }}>{hasKey ? 'Change key' : 'Add key'}</button>{#if hasKey}<RowMenu about="the API key" actions={[{ text: 'Remove', danger: true, run: removeKey }]} />{/if}</div></div>{/if}
       <div class="srow aiconn" class:bad={aiTone[0] === 'bad'}><div class="tx"><b>Check connection</b><span role="status" class:err-text={aiTone[0] === 'bad'}><span class="sr">{aiTone[1]}. </span>{aiDetail}</span></div><div class="ctl"><Status tone={aiTone[0]} label={aiTone[1]} busy={aiChecking} /><button class="btn" disabled={aiChecking} onclick={aiCheckNow}>{conn ? 'Check again' : 'Check connection'}</button></div></div>
       {#if prov.url}<div class="srow"><div class="tx"><b>Server address<Help about="Server address" text={prov.local ? HELP.aiUrlLocal : HELP.aiUrlCustom} /></b><span>{prov.local ? 'Where the model server on this PC listens.' : 'The base address of the OpenAI-compatible API.'}</span></div><div class="ctl"><input class="sinput wide" aria-label="Server address" value={S.aiUrl[prov.id] ?? prov.url} onchange={(e) => { app.settings.aiUrl = { ...S.aiUrl, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>{/if}
-      <div class="srow"><div class="tx"><b>Model<Help about="Model" text={prov.id === 'ollama' ? HELP.aiModelOllama : prov.id === 'lmstudio' ? HELP.aiModelLmStudio : HELP.aiModelOnline} /></b><span>{prov.id === 'anthropic' ? 'Claude Opus 5.5 is the default.' : prov.id === 'ollama' ? 'As ollama list shows it, such as qwen3:4b.' : 'The model to use.'}</span></div><div class="ctl"><input class="sinput" aria-label="Model" value={S.aiModel[prov.id] ?? ''} placeholder="Model name" onchange={(e) => { app.settings.aiModel = { ...S.aiModel, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>
+      <div class="srow"><div class="tx"><b>Model<Help about="Model" text={prov.id === 'ollama' ? HELP.aiModelOllama : prov.id === 'lmstudio' ? HELP.aiModelLmStudio : HELP.aiModelOnline} /></b><span>{prov.id === 'anthropic' ? 'Claude Opus 5.5 is the default.' : prov.id === 'ollama' ? 'As ollama list shows it, such as qwen3:4b.' : 'Enter a model name from your provider.'}</span></div><div class="ctl"><input class="sinput" aria-label="Model" value={S.aiModel[prov.id] ?? ''} placeholder="Model name" onchange={(e) => { app.settings.aiModel = { ...S.aiModel, [prov.id]: (e.target as HTMLInputElement).value }; changed(); }} /></div></div>
       <div class="provnote"><Icon name={prov.local ? 'lock' : 'shield'} size={14} /><span>{prov.local ? `Runs on this PC through ${prov.short}. Nothing leaves your computer.` : `Requests go to ${prov.short} under your own account and its data terms. Only the item you point at is sent.`}</span>{#if prov.local}<span class="grow"></span><button class="btn sm" onclick={() => open(REPO + '/blob/main/docs/LOCAL-AI.md')}><Icon name="ext" size={14} />How to set it up</button>{/if}</div>
     </div>
     <div class="sgroup"><h3>Where it can help</h3>
@@ -504,11 +493,11 @@
       {#if app.settings.mcpOn}<div class="srow"><div class="tx"><b>Add it to your AI app</b><span>In Claude Desktop: Settings › Developer › Edit config, then add:</span><pre class="mcpcfg">{mcpConfig}</pre></div><div class="ctl"><button class="btn" onclick={() => navigator.clipboard.writeText(mcpConfig).then(() => toast('Copied.'))}>Copy</button></div></div>{/if}
     </div>
   {:else if app.section === 'storage'}
-    <h2>Storage</h2><p class="sintro">What TimeStack keeps on this PC.</p>
+    <h2>Storage</h2><p class="sintro">Manage local data and the mail available offline.</p>
     <div class="sgroup">
-      <div class="srow"><div class="tx"><b>Database</b><span>Your events, tasks, habits, spaces and settings: {mb(app.dbBytes)}.</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>Open folder</button></div></div>
-      <div class="srow"><div class="tx"><b>Offline mail</b><span>How much mail is kept on this PC for search and reading offline. Choosing a longer period shows what downloading older email costs, and you decide.</span></div><div class="ctl"><select class="ssel" value={app.settings.offlineMail} onchange={pickOffline} aria-label="Offline mail">{#each OFFLINE as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
-      <div class="srow"><div class="tx"><b>Older email</b><span>For IMAP and Gmail, syncs read at most the last 90 days. Older email in the Offline mail period is downloaded only for the mailboxes you choose.</span></div><div class="ctl"><button class="btn" disabled={!mailAccounts().length} onclick={() => (app.dialog = { kind: 'older', period: app.settings.offlineMail })}>Download older email</button></div></div>
+      <div class="srow"><div class="tx"><b>Database</b><span>{mb(app.dbBytes)} of mail, events, tasks, habits, spaces and settings.</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>Open folder</button></div></div>
+      <div class="srow"><div class="tx"><b>Offline mail</b><span>Sets how far back message text is kept on this PC. Before you choose a longer period, TimeStack estimates the space and data needed to download older mail.</span></div><div class="ctl"><select class="ssel" value={app.settings.offlineMail} onchange={pickOffline} aria-label="Offline mail">{#each OFFLINE as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Older email</b><span>IMAP and Gmail sync up to 90 days automatically. Download older mail from your Offline mail period only for the mailboxes you choose.</span></div><div class="ctl"><button class="btn" disabled={!mailAccounts().length} onclick={() => (app.dialog = { kind: 'older', period: app.settings.offlineMail })}>Download older email</button></div></div>
       {#each app.older as o (o.account)}
         <div class="srow" role="group" aria-label="Older email of {o.name}"><div class="tx"><b>{o.name}</b><span>{olderText(o)}</span>{#if o.state === 'downloading' && o.total}<div class="prep-bar" role="progressbar" aria-label="Download of the older email of {o.name}" aria-valuemin="0" aria-valuemax={o.total} aria-valuenow={o.done}><i style="width:{Math.min(100, (o.done / o.total) * 100)}%"></i></div>{/if}</div><div class="ctl">{#if o.state !== 'done'}<button class="btn" aria-label="Stop downloading the older email of {o.name}" onclick={() => stopOlder(o)}>Stop</button>{/if}</div></div>
       {/each}
@@ -516,35 +505,33 @@
       <div class="srow"><div class="tx"><b>Download attachments</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.attDl} onchange={changed} aria-label="Download attachments"><option value="opened">When I open them</option><option value="all">All, for offline use</option></select></div></div>
     </div>
   {:else if app.section === 'backup'}
-    <h2>Backup and restore</h2><p class="sintro">Backups hold your settings, spaces, habits and the events kept on this PC. Calendars and mail come back from their accounts.</p>
+    <h2>Backup and restore</h2><p class="sintro">Protect your settings, spaces, habits and the events kept on this PC. Calendars and mail come back from their accounts.</p>
     <div class="sgroup"><h3>Settings file</h3>
-      <p class="sintro" style="margin:0 0 8px">Set up another PC the same way: export here, import there, then sign in to your accounts on it. The file holds your settings and spaces, not passwords or accounts.</p>
+      <p class="sintro" style="margin:0 0 8px">Use the same settings and spaces on another PC. The file does not include passwords or accounts, so sign in again there.</p>
       <div class="srow"><div class="tx"><b>Export settings</b><span>Saves “TimeStack settings” with today’s date in Downloads.</span></div><div class="ctl"><button class="btn" onclick={exportSettings}><Icon name="export" size={14} />Export settings</button></div></div>
-      <div class="srow"><div class="tx"><b>Import settings</b><span>From a file exported on another PC. This PC’s own choices, such as start with Windows, the backup folder and the app lock, stay as they are.</span></div><div class="ctl"><label class="btn"><Icon name="import" size={14} />Import settings<input type="file" accept=".json,application/json" aria-label="Settings file" hidden onchange={importSettings} /></label></div></div>
+      <div class="srow"><div class="tx"><b>Import settings</b><span>Keeps this PC’s own choices, such as start with Windows, the backup folder and the app lock.</span></div><div class="ctl"><label class="btn"><Icon name="import" size={14} />Import settings<input type="file" accept=".json,application/json" aria-label="Settings file" hidden onchange={importSettings} /></label></div></div>
     </div>
     <div class="sgroup"><h3>Password</h3>
-      <div class="srow"><div class="tx"><b>Backup password<Help about="Backup password" text={HELP.backupPassword} /></b><span>{bk?.hasPassword ? 'Set. Backups are encrypted with it; keep it somewhere safe, as a backup cannot be opened without it.' : 'Backups are encrypted with a password of your choice.'}</span></div><div class="ctl">
-        <input type="password" class="sinput" aria-label="New backup password" placeholder={bk?.hasPassword ? 'New password' : 'Password'} autocomplete="new-password" bind:value={pw1} />
-        <button class="btn" onclick={savePassword}>{bk?.hasPassword ? 'Change' : 'Set password'}</button></div></div>
+      <div class="srow"><div class="tx"><b>Backup password</b><span>{bk?.hasPassword ? 'Set. A backup cannot be opened without its password, so keep it somewhere safe.' : 'Required before your first backup. It encrypts your backups.'}</span></div><div class="ctl"><button type="button" class="btn" disabled={!bk} onclick={() => { app.dialog = { kind: 'backuppass', again: !!bk?.hasPassword }; }}>{bk?.hasPassword ? 'Change password' : 'Set password'}</button></div></div>
     </div>
     <div class="sgroup"><h3>Where</h3>
-      <div class="srow"><div class="tx"><b>Backup folder<Help about="Backup folder" text={HELP.backupFolder} /></b><span>A folder on this PC, a USB drive, or a shared folder on your home server (\\server\share).</span></div><div class="ctl"><input class="sinput wide" aria-label="Backup folder" value={S.backupDir || bk?.dir || ''} onchange={(e) => { app.settings.backupDir = (e.target as HTMLInputElement).value.trim(); changed(); setTimeout(loadBackups, 600); }} /></div></div>
+      <div class="srow"><div class="tx"><b>Backup folder</b><span class="path">{S.backupDir || bk?.dir || ''}</span></div><div class="ctl"><button type="button" class="btn" aria-label="Change the backup folder" disabled={!bk} onclick={() => { app.dialog = { kind: 'backupdir', dir: S.backupDir || bk?.dir || '' }; }}>Change</button></div></div>
       <div class="srow" class:bad={bkTone?.[0] === 'bad'}><div class="tx"><b>Back up now</b><span>{bk?.last ? `Last backup ${new Date(bk.last).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'No backup yet.'}</span>{#if backupFailed && !backingUp}<span class="err-text">{backupFailed}</span>{/if}</div><div class="ctl">{#if bkTone}<Status tone={bkTone[0]} label={bkTone[1]} busy={backingUp} live />{/if}<button class="btn primary" disabled={!bk?.hasPassword || backingUp} onclick={backupNow}>{backingUp ? 'Backing up…' : 'Back up now'}</button></div></div>
     </div>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Back up automatically</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupEvery} onchange={changed} aria-label="How often"><option value="daily">Every day</option><option value="weekly">Every week</option></select><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.backupAuto} onchange={changed} aria-label="Back up automatically" /></div></div>
-      <div class="srow"><div class="tx"><b>Keep</b><span>Older backups are removed.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupKeep} onchange={changed} aria-label="Keep backups">{#each [['7', 'The last 7'], ['30', 'The last 30'], ['all', 'All of them']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+      <div class="srow"><div class="tx"><b>Keep</b><span>Older backups are deleted automatically.</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.backupKeep} onchange={changed} aria-label="Keep backups">{#each [['7', 'The last 7'], ['30', 'The last 30'], ['all', 'All of them']] as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
     </div>
     <div class="sgroup">
-      {@render more('backup-restore', bk ? `${count(bk.files.length, 'backup')} in the backup folder.` : 'Looking in the backup folder…', 'Show backups')}
+      {@render more('backup-restore', `Recover settings, spaces, habits and events saved on this PC${bk ? tail(bk.files.length, 'backup') : ''}`, 'View backups')}
     </div>
   {:else if app.section === 'import'}
     <h2>Import</h2><p class="sintro">Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.</p>
     <div class="sgroup"><h3>Files</h3>
       <div class="srow"><div class="tx"><b>Calendar (.ics)</b><span>Events from a calendar file, such as one saved from Outlook (File › Save Calendar) or Thunderbird (Events and Tasks › Export).</span></div><div class="ctl"><button class="btn" onclick={() => (app.dialog = { kind: 'account', pick: 'file' })}><Icon name="import" size={14} />Import .ics</button></div></div>
+      {#if mailboxes.length}<div class="srow"><div class="tx"><b>Mailbox for imported email</b><span>Also used for Local Folders from Thunderbird.</span></div><div class="ctl"><select class="ssel" aria-label="Import email into" bind:value={importBox}>{#each mailboxes as a (a.id)}<option value={a.id}>{a.name} ({a.user})</option>{/each}</select></div></div>{/if}
       <div class="srow"><div class="tx"><b>Email (.eml, .mbox)</b><span>Single emails (.eml, as Outlook and most apps save them) or whole mailboxes (.mbox).</span></div><div class="ctl">
-        {#if mailboxes.length}<select class="ssel" aria-label="Import email into" bind:value={importBox}>{#each mailboxes as a (a.id)}<option value={a.id}>{a.name} ({a.user})</option>{/each}</select>
-        <label class="btn"><Icon name="import" size={14} />Choose files<input type="file" multiple accept=".eml,.mbox,message/rfc822,application/mbox" aria-label="Email files" hidden onchange={pickMail} /></label>
+        {#if mailboxes.length}<label class="btn"><Icon name="import" size={14} />Choose files<input type="file" multiple accept=".eml,.mbox,message/rfc822,application/mbox" aria-label="Email files" hidden onchange={pickMail} /></label>
         {:else}<span class="muted">Add a mailbox under Accounts first.</span>{/if}</div></div>
     </div>
     <div class="sgroup"><h3>Thunderbird</h3>

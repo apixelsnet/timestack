@@ -5,12 +5,14 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Rules can be named, edited, reordered and turned off.** A new or edited rule shows which of your newest inbox emails would match, and **Delete** has Undo.
+- **World clocks can be edited.** Time zones can be searched, and **Remove** has Undo.
 - **Plan finds better times for a habit.** It suggests every session left this week, else next week, at most one a day, and adds nothing until you choose **Add**. The times are free, on days without travel, and preferably spread out, in the hours of the habit's space, at your usual days and times, on lighter days, and not right beside something else. You can change or leave out each one, and Undo takes back all that were added. When AI is on, it chooses among those free times, and TimeStack checks its choice. Otherwise, or when its answer cannot be used, the times above stay. **Plan** also lists what is planned already, with **Remove**.
 - **A habit has a Best time**: any time, morning, afternoon or evening. The habits card shows the next session.
-- **Long lists in Settings can be searched.** The senders whose images always show, rules, templates, calendars and backups show 50 at a time, with a search. It finds what contains your words. With * (any characters) or ? (one character), it finds what matches as a whole, such as `*@example.com`.
+- **Long lists in Settings can be searched.** Trusted senders, rules, templates, calendars and backups show 50 at a time, with a search. It finds what contains your words. With * (any characters) or ? (one character), it finds what matches as a whole, such as `*@example.com`.
 - **The title bar shows a download of older email on every page**, such as "Downloading email 34%", and opens its progress. The message at its start has **Show progress**, Settings › Storage has a progress bar, and a message says when it ends.
 - **You decide whether to download older email.** When you choose a longer **Offline mail** period in Settings › Storage, TimeStack first shows how many older emails each IMAP and Gmail mailbox has and what they cost: about how much disk space and internet data, at least how many days, and what else changes. No mailbox is chosen for you. Choose the ones you want and **Download**, change the period without downloading, or cancel. **Download older email** asks again at any time. It runs in the background, at most about 1 GB a day for each mailbox, shows its progress, can be stopped, and goes on after a restart. Older email brings no notifications or automatic replies, and your rules can sort or mute it but do not archive, delete, star or mark it read. Trash, Spam and Drafts are left out. Over IMAP, Gmail's inbox and sent email is not downloaded again from All Mail. Older email cannot be downloaded for Outlook yet.
-- **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. **Show all** in Settings › Mail lists the senders you trust, each with **Remove**, which has Undo.
+- **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. **Manage** next to **Trusted senders** in Settings › Mail lists them, each with **Remove**, which has Undo.
 
 ### Fixed
 - **Plan no longer puts the sessions of a habit one after another.** It took the first free time from 8:00 each time, and did not count what was planned. Sessions added before count too.
@@ -55,6 +57,12 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - Settings › Accounts shows **Syncing…** on an account while its first sync runs, instead of "Not synced yet", and **Sync now** says which accounts are still syncing instead of "Everything is up to date."
 
 ### Changed
+- **One design for lists and forms.** Spaces, connected accounts, backups to restore, AI keys, Rules, World clock, Copies in other calendars, Import tasks, Templates, encryption keys, plain-text signatures, Automatic replies, and the password and folder of backups open a window to add or change something, with a label above each field. Signatures are edited on a page of their own, beside their preview. Less-used actions are in **⋯**. The search shows only in lists of more than 8, and always in Trusted senders.
+- **Removing an account or an AI key asks first**, and says what happens. Before, an account was removed at once, without Undo.
+- The windows for events, habits, countdowns and accounts, and the form in Contacts, have their labels above the fields and buttons that say what they do, such as **Create event**. Tab stays in the window, and the focus goes back when it closes.
+- **New passwords are typed twice.** This is for the backup password, also in the first-start setup, and the passphrase of a saved copy of an encryption key, as nobody can reset them. Deleting a key asks first in a window.
+- Canceling a new template no longer leaves one behind.
+- Many names and descriptions in Settings are clearer.
 - **Settings is shorter and loads less.** Trusted image senders, rules, names and signatures, templates, encryption, world clocks, the space of each calendar, copies in other calendars, and restoring a backup open on pages of their own, with Back. Find a setting finds them. Settings, and each of these pages, loads when you open it, so the window loads about 18% less JavaScript when it starts.
 - For IMAP and Gmail, syncs read at most the last 90 days on their own, also for a mailbox you add. Before, a new mailbox read the whole Offline mail period (at most 2,000 emails with Google sign-in). **All mail** now means all of it, not the last 10 years.
 - In an IMAP folder with more than 2,000 emails on this PC, changes made elsewhere to all but the newest 2,000 show within about an hour, so that each sync stays short.

@@ -17,12 +17,12 @@ test('contacts: list, add, edit, check, delete with undo, import and export', as
   await app.getByLabel('Name', { exact: true }).fill('Jordan Blake');
   await app.getByLabel('Email 1').fill('Jordan@Contoso.com');
   await app.getByLabel('Web page 1').fill('javascript:alert(1)');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.pfoot .err-text')).toContainText('is not a web address starting with https://');
   await app.getByLabel('Web page 1').fill('https://jordan.example');
   await app.getByLabel('Birthday').fill('1991-12-02');
   await app.getByLabel('Year unknown').check();
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.toast:not([inert])')).toContainText('Saved Jordan Blake.');
   await expect(app.locator('.pcard h3')).toHaveText('Jordan Blake');
   await expect(app.locator('.pcard')).toContainText('jordan@contoso.com');
@@ -31,7 +31,7 @@ test('contacts: list, add, edit, check, delete with undo, import and export', as
 
   await app.getByRole('button', { name: 'Edit' }).click();
   await app.getByLabel('Company').fill('Contoso');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.prow', { hasText: 'Jordan Blake' })).toContainText('jordan@contoso.com');
 
   await app.getByRole('button', { name: 'Delete' }).click();
@@ -64,13 +64,17 @@ test('new email suggests people, fills in templates and adds the signature, head
   // A template and a signature profile with a header and footer.
   await subpage(app, 'Mail', 'Templates');
   await app.getByRole('button', { name: 'New template' }).click();
-  await app.locator('.tedit').getByLabel('Name').fill('Thanks');
-  await app.locator('.tedit').getByLabel('Name').blur();
-  await app.locator('.tedit').getByLabel('Text').fill('Hi {first name},\n\nThank you, {first name}.\n\n{my name}');
-  await app.locator('.tedit').getByLabel('Text').blur();
+  const box = app.getByRole('dialog');
+  await box.getByLabel('Name').fill('Thanks');
+  await box.getByLabel('Text').fill('Hi {first name},\n\nThank you, {first name}.\n\n{my name}');
+  await box.getByRole('button', { name: 'Create template' }).click();
+  await expect(box).toHaveCount(0);
   await subpage(app, 'Mail', 'Names and signatures');
-  await app.getByRole('button', { name: 'New signature' }).last().click();
-  const ed = app.locator('.sedit');
+  await app.getByRole('button', { name: 'New signature' }).click();
+  await expect(app.locator('.sbody > h2')).toHaveText('Edit signature');
+  await expect(app.locator('.snav [aria-current=true]')).toHaveText('Mail');
+  await expect(app.getByRole('button', { name: 'Back to Names and signatures' })).toBeFocused();
+  const ed = app.locator('.sbody');
   await ed.getByLabel('Name', { exact: true }).fill('Ana Silva');
   await ed.getByLabel('Name', { exact: true }).blur();
   await ed.getByLabel('Job title').fill('Product lead');
@@ -80,6 +84,8 @@ test('new email suggests people, fills in templates and adds the signature, head
   await ed.getByLabel('Footer, below the signature').fill('Office hours: 9 to 5');
   await ed.getByLabel('Footer, below the signature').blur();
   await expect(ed.locator('.pv iframe').contentFrame().locator('body')).toContainText('Product lead');
+  await app.getByRole('button', { name: 'Back to Names and signatures' }).click();
+  await expect(app.getByRole('button', { name: 'More for Work' })).toBeFocused();
   // With two mailboxes, nothing is chosen for an address until you choose it.
   await expect(app.getByLabel('Signature for new email from ana@contoso.com')).toHaveValue('');
   await app.getByLabel('Signature for new email from ana@contoso.com').selectOption({ label: 'Work' });
@@ -154,13 +160,13 @@ test('meeting links show Join, and travel time is kept free before an event', as
   await app.locator('.next').getByRole('button', { name: 'Details' }).click();
   await app.locator('.detail').getByRole('button', { name: 'Edit' }).click();
   await app.locator('#ed-link').fill('javascript:alert(1)');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.modal-f .err-text')).toHaveText('The meeting link must be one web address starting with https://.');
   await app.getByRole('button', { name: 'Add a link' }).click();
   await app.getByRole('menuitem', { name: /Jitsi Meet/ }).click();
   await expect(app.locator('#ed-link')).toHaveValue(/^https:\/\/meet\.jit\.si\/TimeStack-[a-z0-9]{16}$/);
   await app.locator('#ed-travel').selectOption('30');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.detail').getByRole('button', { name: 'Join Jitsi Meet' })).toBeVisible();
   await expect(app.locator('.detail')).toContainText('leave at 10:30');
   // Today: the next event offers Join and when to leave.
@@ -173,7 +179,7 @@ test('meeting links show Join, and travel time is kept free before an event', as
   await app.locator('.detail').getByRole('button', { name: 'Edit' }).click();
   await app.locator('#ed-where').fill('Zoom https://us02web.zoom.us/j/123?pwd=x');
   await app.locator('#ed-travel').selectOption('15');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.detail').getByRole('button', { name: 'Join Zoom' })).toBeVisible();
   // The travel time shows as a block before the event in the week.
   await expect(app.locator('.travelblk', { hasText: '15 min' })).toBeVisible();
@@ -182,9 +188,12 @@ test('meeting links show Join, and travel time is kept free before an event', as
 test('world clocks on Today and a second time zone from every zone', async ({ app }) => {
   await settings(app, 'Calendar');
   await subpage(app, 'Calendar', 'World clock');
+  await app.getByRole('button', { name: 'Add clock' }).click();
+  await app.getByLabel('Find a time zone').fill('tok*');
+  await app.getByLabel('Find a time zone').fill('tokyo');
   await app.getByLabel('Clock time zone').selectOption('Asia/Tokyo');
   await app.getByLabel('Clock name').fill('Tokyo office');
-  await app.locator('.srow', { hasText: 'Add a clock' }).getByRole('button', { name: 'Add' }).click();
+  await app.getByRole('dialog').getByRole('button', { name: 'Add clock' }).click();
   await expect(app.locator('.srow', { hasText: 'Tokyo office' })).toBeVisible();
   await settings(app, 'Calendar');
   await expect(app.getByLabel('Second time zone')).toBeVisible();
@@ -206,15 +215,26 @@ test('encrypted email: make a key, encrypt to someone with a key, open encrypted
   await expect(app.locator('.banner.secure')).toContainText('This email could not be opened');
 
   await subpage(app, 'Mail', 'Encryption');
-  await app.getByLabel('Address for the new key').selectOption('ana@contoso.com');
-  await app.getByRole('button', { name: 'Make a key' }).click();
-  await expect(app.locator('.toast:not([inert])')).toContainText('Made a key for ana@contoso.com');
+  await expect(app.locator('.emptylist')).toContainText('No keys yet');
+  await app.getByRole('button', { name: 'Create key' }).click();
+  const box = app.getByRole('dialog');
+  await box.getByLabel('Address for the new key').selectOption('ana@contoso.com');
+  await box.getByRole('button', { name: 'Create key' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Created a key for ana@contoso.com');
   await expect(app.locator('.srow', { hasText: 'Fingerprint' })).toContainText('ana@contoso.com');
   // A copy needs a passphrase of 8 characters.
-  await app.getByRole('button', { name: 'Save a copy' }).click();
-  const save = app.locator('.srow', { hasText: 'Passphrase for the copy' }).getByRole('button', { name: 'Save' });
+  await expect(box).toHaveCount(0);
+  await app.getByRole('button', { name: 'More for the key for ana@contoso.com' }).click();
+  await app.getByRole('menuitem', { name: 'Save a copy' }).click();
+  const save = box.getByRole('button', { name: 'Save copy' });
+  await box.getByLabel('Passphrase', { exact: true }).fill('short');
+  await box.getByLabel('Repeat the passphrase').fill('short');
   await expect(save).toBeDisabled();
-  await app.getByRole('textbox', { name: 'Passphrase for the copy' }).fill('correct horse');
+  await box.getByLabel('Passphrase', { exact: true }).fill('correct horse');
+  await box.getByLabel('Repeat the passphrase').fill('correct house');
+  await expect(box.getByRole('alert')).toHaveText('This is not the same.');
+  await expect(save).toBeDisabled();
+  await box.getByLabel('Repeat the passphrase').fill('correct horse');
   await save.click();
   await expect(app.locator('.toast:not([inert])')).toContainText('locked with your passphrase');
 

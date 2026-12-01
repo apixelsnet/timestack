@@ -36,7 +36,9 @@ test('a calendar link is read-only and can be removed', async ({ app }) => {
   await expect(app.locator('.detail .callout')).toContainText('subscribed calendar');
   await expect(app.locator('.detail').getByRole('button', { name: 'Edit' })).toHaveCount(0);
   await settings(app, 'Accounts');
-  await app.locator('.acct-row', { hasText: 'US holidays' }).getByRole('button', { name: 'Remove' }).click();
+  await app.locator('.acct-row', { hasText: 'US holidays' }).getByRole('button', { name: /^More for/ }).click();
+  await app.getByRole('menuitem', { name: 'Remove' }).click();
+  await app.getByRole('dialog').getByRole('button', { name: 'Remove account' }).click();
   await expect(app.locator('.acct-row', { hasText: 'US holidays' })).toHaveCount(0);
 });
 
@@ -71,7 +73,7 @@ test('the editor makes an event repeat', async ({ app }) => {
   await app.locator('#ed-title').fill('Team lunch');
   await app.locator('#ed-from').selectOption({ label: '12:00' });
   await app.locator('#ed-repeat').selectOption({ label: 'Every weekday' });
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('button.ev', { hasText: 'Team lunch' })).toHaveCount(4);
   await app.locator('button.ev', { hasText: 'Team lunch' }).first().click();
   await expect(app.locator('.detail')).toContainText('Every weekday');

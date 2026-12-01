@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { keepFocus } from '../lib/focus';
   import Icon from './Icon.svelte';
   import { app, saveItem, deleteItem, spaceOf } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
@@ -22,6 +23,7 @@
   let err = $state('');
   let title = $state<HTMLInputElement>();
   onMount(() => title?.focus());
+  const what = $derived(it.kind === 'task' ? 'task' : it.kind === 'focus' ? 'focus time' : 'event');
 
   const steps = Array.from({ length: 97 }, (_, i) => i * 15);
   const t = (m: number) => (m === 1440 ? 'midnight' : fmtT(m, app.settings.h12));
@@ -53,12 +55,12 @@
 
 <!-- A click outside does not close the editor, so what was typed is not lost; Cancel and Escape do. -->
 <div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }}>
-  <div class="modal" role="dialog" in:dialog aria-modal="true" aria-labelledby="edT" style="width:min(560px,100%)">
-    <div class="modal-h"><div><h3 id="edT">{isNew ? 'New event' : 'Edit'}</h3><p>{start.series ? 'This event repeats: changes apply to every time.' : `Saved to ${app.calendars.find((c) => c.id === it.calendar)?.name ?? 'this PC'}.`}</p></div></div>
+  <div class="modal" role="dialog" in:dialog aria-modal="true" {@attach keepFocus} aria-labelledby="edT" style="width:min(560px,100%)">
+    <div class="modal-h"><div><h3 id="edT">{isNew ? 'New' : 'Edit'} {what}</h3><p>{start.series ? 'This event repeats: changes apply to every time.' : `Saved to ${app.calendars.find((c) => c.id === it.calendar)?.name ?? 'this PC'}.`}</p></div></div>
     <div class="modal-b">
       <div class="form">
         <label for="ed-title">Title</label><input id="ed-title" class="sinput" bind:this={title} bind:value={it.title} onkeydown={(e) => { if (e.key === 'Enter') void save(); }} />
-        <span class="lbl" style="font-size:12.5px;color:var(--muted);font-weight:600">Type</span>
+        <span class="lbl">Type</span>
         <div class="seg" role="group" aria-label="Type">{#each [['event', 'Event'], ['task', 'Task'], ['focus', 'Focus']] as [k, l] (k)}<button type="button" aria-pressed={it.kind === k} onclick={() => (it.kind = k as Item['kind'])}>{l}</button>{/each}</div>
         <label for="ed-date">Date</label>
         <div class="line"><input id="ed-date" type="date" class="sinput" bind:value={it.date} /><label style="display:flex;gap:6px;align-items:center;font-weight:400;color:var(--fg)"><input type="checkbox" bind:checked={allDay} />All day</label>
@@ -83,7 +85,7 @@
         <label for="ed-space">Space</label>
         <select id="ed-space" class="ssel" value={it.space ?? ''} onchange={(e) => (it.space = (e.target as HTMLSelectElement).value || null)}><option value="">Every space</option>{#each app.spaces as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
         {#if it.kind !== 'task'}
-          <span style="font-size:12.5px;color:var(--muted);font-weight:600">Icon</span>
+          <span class="lbl">Icon</span>
           <div class="line">{#each ICONS.filter((x) => x !== 'task') as name (name)}<button type="button" class="btn icon sm" aria-label={name} aria-pressed={it.icon === name} style={it.icon === name ? 'border-color:var(--accent);color:var(--accent)' : ''} onclick={() => (it.icon = name)}><Icon {name} size={14} /></button>{/each}</div>
         {:else}
           <label for="ed-est">Estimate</label>
@@ -114,7 +116,7 @@
     <div class="modal-f">
       {#if !isNew}<button class="btn ghost" style="color:var(--danger)" onclick={remove}>Delete</button>{/if}
       <span class="grow err-text" role="alert">{err}</span>
-      <button class="btn" onclick={() => (app.editor = null)}>Cancel</button><button class="btn primary" onclick={save}>Save</button>
+      <button class="btn" onclick={() => (app.editor = null)}>Cancel</button><button class="btn primary" onclick={save}>{isNew ? `Create ${what}` : 'Save changes'}</button>
     </div>
   </div>
 </div>

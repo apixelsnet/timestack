@@ -1,24 +1,34 @@
 <script lang="ts">
   // World clocks (docs/features/42-world-clock.md).
-  import { app, settingsChanged } from '../../lib/state.svelte';
-  import { zoneName, zones } from '../../lib/time';
+  import EmptyList from '../../components/EmptyList.svelte';
+  import PageBar from '../../components/PageBar.svelte';
+  import RowMenu from '../../components/RowMenu.svelte';
+  import { app, settingsChanged, toast } from '../../lib/state.svelte';
+  import { zoneName } from '../../lib/time';
 
-  const S = $derived(app.settings);
-  const changed = () => settingsChanged();
+  type Clock = { zone: string; label: string };
+  const clocks = $derived((app.settings.clocks ?? []) as Clock[]);
+  const set = (list: Clock[]) => { app.settings.clocks = list; settingsChanged(); };
+  const open = (at: number | null) => { app.dialog = { kind: 'clock', at }; };
   /** The time now in a zone; a zone the system does not know (from an imported settings file) shows a dash. */
   const timeIn = (zone: string) => { try { return new Date().toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 }); } catch { return '—'; } };
-  let clockZone = $state('Europe/London');
-  let clockLabel = $state('');
-  function addClock() {
-    if (!zones().includes(clockZone) && clockZone !== 'UTC') return;
-    app.settings.clocks = [...(app.settings.clocks ?? []), { zone: clockZone, label: clockLabel.trim().slice(0, 40) }];
-    clockLabel = '';
-    changed();
+  function remove(i: number) {
+    const c = clocks[i];
+    set(clocks.filter((_, j) => j !== i));
+    toast(`Removed ${c.label || zoneName(c.zone)}.`, { action: 'Undo', fn: () => { const list = [...clocks]; list.splice(i, 0, c); set(list.slice(0, 12)); } });
   }
 </script>
 
-<div class="sgroup">
-  <p class="sintro">Clocks for the places you work with, on Today.</p>
-  {#each S.clocks ?? [] as c, i (i)}<div class="srow"><div class="tx"><b>{c.label || zoneName(c.zone)}</b><span>{zoneName(c.zone)} · {timeIn(c.zone)}</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.clocks = (S.clocks ?? []).filter((_, j) => j !== i); changed(); }}>Remove</button></div></div>{/each}
-  <div class="srow"><div class="tx"><b>Add a clock</b></div><div class="ctl"><select class="ssel" aria-label="Clock time zone" bind:value={clockZone}>{#each zones() as z (z)}<option value={z}>{zoneName(z)}</option>{/each}</select><input class="sinput" maxlength="40" aria-label="Clock name" placeholder="Name, such as Office" bind:value={clockLabel} /><button class="btn" disabled={(S.clocks ?? []).length >= 12} onclick={addClock}>Add</button></div></div>
-</div>
+<PageBar text="Compare local times on Today. Add up to 12 clocks." add="Add clock" off={clocks.length >= 12} onadd={() => open(null)} />
+{#if clocks.length}
+  <div class="glist">
+    {#each clocks as c, i (i)}
+      <div class="srow"><div class="tx"><b>{c.label || zoneName(c.zone)}</b>{#if c.label}<span>{zoneName(c.zone)}</span>{/if}</div><div class="ctl"><span class="ctime">{timeIn(c.zone)}</span>
+        <RowMenu about={c.label || zoneName(c.zone)} actions={[{ text: 'Edit', run: () => open(i) }, { text: 'Remove', danger: true, run: () => remove(i) }]} /></div></div>
+    {/each}
+  </div>
+{:else}<EmptyList icon="globe" title="No clocks yet" text="Add the cities where you work or travel to see their local time at a glance." />{/if}
+
+<style>
+  .ctime{font-size:14px; font-variant-numeric:tabular-nums}
+</style>

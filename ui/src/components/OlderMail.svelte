@@ -2,6 +2,7 @@
   // Download older email: what it takes for each mailbox, and which of them to download.
   // Feature doc: docs/features/29-storage-backup-and-import.md
   import { onMount } from 'svelte';
+  import { keepFocus } from '../lib/focus';
   import { app, emails, fileSize, loadOlder, settingsChanged, settingsSaved, showOlder, toast, OFFLINE } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
@@ -56,7 +57,7 @@
 </script>
 
 <div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget && !busy) close(); }}>
-  <div class="modal" role="dialog" in:dialog aria-modal="true" aria-labelledby="omT" style="width:min(560px,100%)">
+  <div class="modal" role="dialog" in:dialog aria-modal="true" {@attach keepFocus} aria-labelledby="omT" style="width:min(560px,100%)">
     <div class="modal-h"><div><h3 id="omT">Download older email?</h3><p>Offline mail: {label}. Choose the mailboxes whose older email you want on this PC. This starts no download until you choose Download.</p></div></div>
     <div class="modal-b">
       {#if costs}

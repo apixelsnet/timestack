@@ -32,3 +32,8 @@ Code: `ui/src/lib/habits.ts` (`habitTimes`, `ahead`, `needIn`, `isSession`); `ui
 
 Verified: e2e (`ui/e2e/habits.spec.ts`, 8 tests). On its own: days apart, 3 sessions stacked on one day count once, and planning again and again gives one a day, then none; other habits' and missed sessions do not count; hours, times of day, travel, full days, next week, the usual time, light days. On the sample: one a day, Cancel adds nothing, leaving one out, Undo, then this week, next week only up to the trip to Tokyo, then **Planned**; changed, passed and taken times; Remove; Edit, Best time, and sessions after a rename; AI. Rust test `older_habits_and_events_load_and_the_new_fields_are_kept`; the remote build (197 Rust tests). `e2e:app` on the release exe (98 pass): a habit keeps its time of day, and a session its habit. Of all 160 e2e tests, 159 passed. The other, `status.spec.ts` (Check connection), missed a message that shows briefly; in 75 runs each, it failed 3 times on `main` and once with this change. Screenshots in light: the card, and the dialog with 3 sessions on one day.
 Not verified: the owner's habit and calendar; adding that fails partway; repeating and synced sessions; with a screen reader; dark and black.
+
+## Result (2026-12-01) — the new design
+Code: `ui/src/components/Dialogs.svelte`. Habits and countdowns have their labels above their fields, and **Create habit**, **Create countdown** or **Save changes**.
+
+Verified: e2e (`ui/e2e/habits.spec.ts`, `today.spec.ts`).

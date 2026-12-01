@@ -1,16 +1,17 @@
 <script lang="ts">
-  import Icon from './Icon.svelte';
-  import MailFrame from './MailFrame.svelte';
-  import { app, settingsChanged, toast, addressesOf } from '../lib/state.svelte';
-  import { backend } from '../lib/backend';
-  import type { SigProfile } from '../lib/types';
-  import { blankProfile, blocks, MAX_LOGO, safeLink, safeLogo } from '../lib/mailtools';
-  import { PALETTE } from '../lib/settings-index';
-
-  // Signatures with your details, and a header and footer (docs/features/40-templates-and-signatures.md).
+  // A signature with your details, and its header and footer (docs/features/40-templates-and-signatures.md).
   // Every value is plain text, escaped when the HTML is built; links must be https, mailto or tel.
+  import Icon from '../../components/Icon.svelte';
+  import MailFrame from '../../components/MailFrame.svelte';
+  import { blocks, MAX_LOGO, safeLink, safeLogo } from '../../lib/mailtools';
+  import { PALETTE } from '../../lib/settings-index';
+  import { app, saveUi, settingsChanged } from '../../lib/state.svelte';
+  import type { SigProfile } from '../../lib/types';
+
   const list = $derived(app.settings.sigProfiles ?? []);
-  let open = $state<string | null>(null);
+  const one = $derived(list.filter((p) => p.id === app.sigId));
+  // Opened again after a restart, or deleted meanwhile: back to the list.
+  $effect(() => { if (!one.length) { app.section = 'mail-names'; saveUi(); } });
   let logoErr = $state('');
   const DETAILS: [keyof SigProfile, string, string][] = [['fullName', 'Name', 'Alex Morgan'], ['pronouns', 'Pronouns', 'she/her'], ['title', 'Job title', 'Product designer'], ['department', 'Department', 'Design'], ['company', 'Company', 'Contoso'], ['phone', 'Phone', '+1 555 0100'], ['mobile', 'Mobile', '+1 555 0101'], ['email', 'Email', 'alex@contoso.com'], ['website', 'Website', 'https://contoso.com']];
   const LAYOUTS: [SigProfile['layout'], string][] = [['plain', 'Simple'], ['line', 'Line'], ['card', 'Card'], ['custom', 'Custom']];
@@ -18,26 +19,6 @@
   function update(id: string, patch: Partial<SigProfile>) {
     app.settings.sigProfiles = list.map((p) => (p.id === id ? { ...p, ...patch } : p));
     settingsChanged();
-  }
-  async function add() {
-    const first = list.length === 0;
-    const p = blankProfile(await backend.newId(), first ? 'Work' : `Signature ${list.length + 1}`);
-    const acc = app.accounts.find((a) => a.mail);
-    if (acc) { p.fullName = app.settings.senderNames?.[acc.id] ?? ''; p.email = acc.user; }
-    app.settings.sigProfiles = [...list, p];
-    // With one address only, the first signature is its own; with more, each address picks one below,
-    // so details meant for one mailbox never go out from another.
-    const all = app.accounts.filter((x) => x.mail).flatMap((a) => addressesOf(a));
-    if (first && all.length === 1) app.settings.sigUse = { ...(app.settings.sigUse ?? {}), [all[0].toLowerCase()]: { fresh: p.id, reply: p.id } };
-    settingsChanged();
-    open = p.id;
-  }
-  function remove(p: SigProfile) {
-    const before = $state.snapshot(app.settings.sigUse ?? {});
-    app.settings.sigProfiles = list.filter((x) => x.id !== p.id);
-    app.settings.sigUse = Object.fromEntries(Object.entries(app.settings.sigUse ?? {}).map(([k, v]) => [k, { fresh: v.fresh === p.id ? '' : v.fresh, reply: v.reply === p.id ? '' : v.reply }]));
-    settingsChanged();
-    toast(`Deleted “${p.name}”.`, { action: 'Undo', fn: () => { app.settings.sigProfiles = [...(app.settings.sigProfiles ?? []), p]; app.settings.sigUse = before; settingsChanged(); } });
   }
   function setLink(p: SigProfile, i: number, patch: Partial<{ label: string; url: string }>) {
     update(p.id, { links: p.links.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
@@ -54,20 +35,11 @@
     if (!safeLogo(url)) { logoErr = 'The picture could not be read.'; return; }
     update(p.id, { logo: url });
   }
-  const use = (addr: string) => app.settings.sigUse?.[addr.toLowerCase()] ?? { fresh: '', reply: '' };
-  function setUse(addr: string, patch: Partial<{ fresh: string; reply: string }>) {
-    app.settings.sigUse = { ...(app.settings.sigUse ?? {}), [addr.toLowerCase()]: { ...use(addr), ...patch } };
-    settingsChanged();
-  }
   const preview = (p: SigProfile) => { const b = blocks(p, false); return `${b.header}<p>Your message.</p>${b.sig}${b.footer}`; };
 </script>
 
-<div class="sgroup"><h3>Signatures, header and footer</h3>
-  <p class="sintro">Your details at the end of email you send, a line above your message and a notice below it, in a layout of your choice. Make one for work and one for home, and choose which each address uses. They stay on this PC and are never sent to AI.</p>
-  {#each list as p (p.id)}
-    <div class="srow"><div class="tx"><b>{p.name}</b><span>{[p.fullName, p.title, p.company].filter(Boolean).join(' · ') || 'No details yet'}</span></div><div class="ctl"><button class="btn ghost sm" aria-expanded={open === p.id} onclick={() => (open = open === p.id ? null : p.id)}>{open === p.id ? 'Close' : 'Edit'}</button><button class="btn ghost sm" onclick={() => remove(p)}>Delete</button></div></div>
-    {#if open === p.id}
-      <div class="sedit">
+{#each one as p (p.id)}
+  <p class="sintro">Changes are saved as you make them.</p>
         <div class="cols">
           <div class="fields">
             <label>Signature name<input class="sinput" maxlength="60" value={p.name} onchange={(e) => update(p.id, { name: e.currentTarget.value.trim() || 'Signature' })} /></label>
@@ -97,41 +69,24 @@
           </div>
           <div class="pv"><b>Preview</b><MailFrame html={preview(p)} text="" images={false} title="Preview of {p.name}" min={120} /></div>
         </div>
-      </div>
-    {/if}
-  {/each}
-  <div class="srow"><div class="tx"><b>New signature</b><span>With your name, title, numbers, links, a logo, a header and a footer.</span></div><div class="ctl"><button class="btn" onclick={add}>New signature</button></div></div>
-  {#if list.length}
-    <h3 style="margin-top:12px">Which signature each address uses</h3>
-    <p class="sintro">An address with None gets no signature, header or footer.</p>
-    {#each app.accounts.filter((a) => a.mail) as a (a.id)}
-      {#each addressesOf(a) as addr (addr)}
-        <div class="srow"><div class="tx"><b>{addr}</b><span>{a.name}</span></div><div class="ctl">
-          <label class="pair">New email<select class="ssel" aria-label="Signature for new email from {addr}" value={use(addr).fresh} onchange={(e) => setUse(addr, { fresh: e.currentTarget.value })}><option value="">None</option>{#each list as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></label>
-          <label class="pair">Replies<select class="ssel" aria-label="Signature for replies from {addr}" value={use(addr).reply} onchange={(e) => setUse(addr, { reply: e.currentTarget.value })}><option value="">None</option>{#each list as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select></label>
-        </div></div>
-      {/each}
-    {/each}
-  {/if}
-</div>
+{/each}
 
 <style>
-  .sedit{padding:4px 14px 14px}
   .cols{display:grid; grid-template-columns:minmax(0, 1fr) minmax(240px, 0.8fr); gap:16px}
   @media (max-width: 1100px){ .cols{grid-template-columns:1fr} }
-  .fields{display:flex; flex-direction:column; gap:10px}
-  .fields label{display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); font-weight:600}
+  .fields{display:flex; flex-direction:column; gap:16px}
+  .fields label{display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:600}
   .fields label.chk{flex-direction:row; align-items:center; gap:8px; font-weight:400; color:var(--fg)}
   .grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:8px}
   .sub{display:flex; flex-direction:column; gap:6px}
-  .sub > b{font-size:12.5px; color:var(--muted)}
+  .sub > b{font-size:13px; font-weight:600}
   .line{display:flex; gap:6px; align-items:center; flex-wrap:wrap}
   .line .sinput{flex:1; min-width:120px}
   .sw{width:22px; height:22px; border-radius:4px; border:2px solid transparent; cursor:pointer}
   .sw[aria-pressed="true"]{border-color:var(--fg)}
   .hint{color:var(--faint); font-size:12px; font-weight:400}
   .pv{display:flex; flex-direction:column; gap:6px; position:sticky; top:0; align-self:start}
-  .pv b{font-size:12.5px; color:var(--muted)}
-  .pair{display:flex; gap:6px; align-items:center; font-size:12.5px; color:var(--muted)}
+  .pv b{font-size:13px; font-weight:600}
   textarea{font-family:inherit; resize:vertical}
+  .fields .sinput{font-weight:400}
 </style>

@@ -30,13 +30,13 @@ test('new event from the editor, edit and delete with undo', async ({ app }) => 
   await app.getByRole('button', { name: 'New event' }).click();
   await app.locator('#ed-title').fill('Board meeting');
   await app.locator('#ed-from').selectOption({ label: '15:00' });
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   const ev = app.locator('button.ev', { hasText: 'Board meeting' });
   await expect(ev).toContainText('15:00–15:30');
   await ev.click();
   await app.locator('.detail').getByRole('button', { name: 'Edit' }).click();
   await app.locator('#ed-title').fill('Board meeting (moved)');
-  await app.getByRole('button', { name: 'Save' }).click();
+  await app.getByRole('button', { name: /^(Create (event|task|focus time|habit|countdown|person)|Save changes)$/ }).click();
   await expect(app.locator('.detail h4')).toHaveText('Board meeting (moved)');
   await app.locator('.detail').getByRole('button', { name: 'Delete' }).click();
   await expect(ev).toHaveCount(0);

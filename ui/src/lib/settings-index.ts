@@ -10,9 +10,10 @@ export const SECTION_GROUPS: [string, [string, string, string][]][] = [
 ];
 /** Pages opened from a page: that page, and their own name. */
 export const SUBPAGES: Record<string, { parent: string; name: string }> = {
-  'mail-images': { parent: 'mailset', name: 'Senders whose images always show' },
+  'mail-images': { parent: 'mailset', name: 'Trusted senders' },
   'mail-rules': { parent: 'mailset', name: 'Rules' },
   'mail-names': { parent: 'mailset', name: 'Names and signatures' },
+  'mail-signature': { parent: 'mail-names', name: 'Edit signature' },
   'mail-templates': { parent: 'mailset', name: 'Templates' },
   'mail-encryption': { parent: 'mailset', name: 'Encryption' },
   'cal-clocks': { parent: 'calset', name: 'World clock' },
@@ -37,7 +38,7 @@ export const SET_INDEX: [string, string][] = [
   ['Space colors', 'spaces'], ['Rename a space', 'spaces'], ['Add a space', 'spaces'], ['Delete a space', 'spaces'], ['Order of spaces', 'spaces'], ['Show other spaces as busy', 'spaces'],
   ['Add an account, Google, Microsoft, iCloud, IMAP', 'accounts'], ['Calendar spaces', 'acct-calendars'], ['Copies in other calendars, live sync, busy holds', 'acct-copies'],
   ['Week starts on, first day', 'calset'], ['Calendar view', 'calset'], ['Default event length', 'calset'], ['Second time zone', 'calset'], ['World clock, time zones', 'cal-clocks'], ['Travel time, leave', 'calset'], ['Time between events, buffer', 'calset'],
-  ['Reading view, conversation, cards, chat', 'mailset'], ['Block remote images', 'mailset'], ['Senders whose images always show, always show images from a sender, trusted, allowed', 'mail-images'], ['Undo send', 'mailset'], ['Mail rules, filters', 'mail-rules'], ['Suggest how to begin', 'ai'], ['Your name, sender name', 'mail-names'], ['Signatures, header, footer, personal details, logo', 'mail-names'], ['Templates, saved replies, canned responses', 'mail-templates'], ['Encryption, OpenPGP, PGP, GnuPG, sign, keys', 'mail-encryption'], ['Remind me if no reply, follow up', 'mailset'], ['Mark as read', 'mailset'],
+  ['Reading view, conversation, cards, chat', 'mailset'], ['Block remote images', 'mailset'], ['Trusted senders, always show images from a sender, allowed', 'mail-images'], ['Undo send', 'mailset'], ['Mail rules, filters', 'mail-rules'], ['Suggest how to begin', 'ai'], ['Your name, sender name', 'mail-names'], ['Signatures, header, footer, personal details, logo', 'mail-names'], ['Templates, saved replies, canned responses', 'mail-templates'], ['Encryption, OpenPGP, PGP, GnuPG, sign, keys', 'mail-encryption'], ['Remind me if no reply, follow up', 'mailset'], ['Mark as read', 'mailset'],
   ['AI features', 'ai'], ['AI provider, Claude, OpenAI, Gemini, Mistral', 'ai'], ['API key', 'ai'], ['AI model', 'ai'], ['Local model, Ollama, LM Studio', 'ai'], ['AI per space', 'ai'], ['Suggest as I write, autocomplete, Write with AI', 'ai'],
   ['Storage, database size', 'storage'], ['Offline mail, download older email, all mail', 'storage'], ['Attachments download', 'storage'],
   ['Backup', 'backup'], ['Restore a backup', 'backup-restore'], ['Export settings, import settings, new PC, another PC', 'backup'], ['Import, Outlook, Thunderbird, .ics', 'import'],

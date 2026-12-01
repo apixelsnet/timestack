@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app, saveHabit, saveCountdown, fail, toast, deleteItem, reloadData } from '../lib/state.svelte';
+  import { keepFocus } from '../lib/focus';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import { HELP } from '../lib/help';
@@ -160,7 +161,7 @@
 
 <!-- A click outside closes only a dialog with nothing typed in it (the delete question, the account choices); a form keeps what was typed until Cancel or Escape. -->
 <div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget && (del || (!habit && !cd && !addrAcc && pick === null))) close(); }}>
-  <div class="modal" role="dialog" in:dialog aria-modal="true" aria-labelledby="dlgT" style="width:min(560px,100%)">
+  <div class="modal" role="dialog" in:dialog aria-modal="true" {@attach keepFocus} aria-labelledby="dlgT" style="width:min(560px,100%)">
     {#if habit}
       <div class="modal-h"><div><h3 id="dlgT">{exists(habit.id) ? 'Edit habit' : 'New habit'}</h3><p>TimeStack finds free time for it and keeps the streak.</p></div></div>
       <div class="modal-b"><div class="form">
@@ -243,8 +244,8 @@
       {#if (habit && exists(habit.id)) || (cd && exists(cd.id))}<button class="btn ghost" style="color:var(--danger)" onclick={remove}>Delete</button>{/if}
       {#if !habit && !cd && !del && !addrAcc && trail.length}<button class="btn ghost" onclick={back}>Back</button>{/if}
       <span class="grow err-text" role="alert">{err}</span>
-      {#if habit || cd}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" onclick={save}>Save</button>
-      {:else if addrAcc}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={saveAddresses}>Save</button>
+      {#if habit || cd}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" onclick={save}>{(habit && exists(habit.id)) || (cd && exists(cd.id)) ? 'Save changes' : habit ? 'Create habit' : 'Create countdown'}</button>
+      {:else if addrAcc}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={saveAddresses}>Save changes</button>
       {:else if del}<button class="btn" onclick={close}>Cancel</button><button class="btn" onclick={() => { close(); void deleteItem(del, false); }}>This time</button><button class="btn primary" onclick={() => { close(); void deleteItem(del, true); }}>Every time</button>
       {:else if pick === 'caldav' || pick === 'ics'}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={addCal}>{busy ? 'Connecting…' : pick === 'ics' ? 'Subscribe' : 'Add account'}</button>
       {:else if pick === 'imap'}<button class="btn" onclick={close}>Cancel</button><button class="btn primary" disabled={busy} onclick={addMail}>{busy ? 'Connecting…' : 'Add mailbox'}</button>

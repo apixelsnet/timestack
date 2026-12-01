@@ -33,8 +33,10 @@ test('Check connection shows not checked, checking, not connected in red and con
   await expect(app.locator('.snav .navmark svg')).toHaveCSS('color', red);
   await expect(app.locator('.rail .navmark svg')).toHaveCSS('color', red);
 
+  await app.getByRole('button', { name: 'Add key' }).click();
   await app.getByLabel('API key', { exact: true }).fill('sk-ant-sample');
-  await app.getByLabel('API key', { exact: true }).press('Tab');
+  await app.getByRole('button', { name: 'Save key' }).click();
+  await expect(app.getByRole('dialog')).toHaveCount(0);
   // A new key means the last check no longer counts.
   await expect(mark).toHaveAttribute('data-tone', 'off');
   await expect(row).toContainText('Not checked since the provider, address, model or key changed.');
@@ -90,7 +92,9 @@ test('Accounts shows each account as connected, and a problem in red with the re
   await expect(app.locator('.snav button', { hasText: 'Accounts' }).locator('.navmark')).toHaveAttribute('title', '1 account has a problem');
   await expect(app.locator('.rail .nav', { hasText: 'Settings' })).toContainText('1 account has a problem');
 
-  await broken.getByRole('button', { name: 'Remove' }).click();
+  await broken.getByRole('button', { name: /^More for/ }).click();
+  await app.getByRole('menuitem', { name: 'Remove' }).click();
+  await app.getByRole('dialog').getByRole('button', { name: 'Remove account' }).click();
   await expect(status.locator('.stat')).toHaveAttribute('data-tone', 'ok');
   await expect(app.locator('.rail .navmark')).toHaveCount(0);
 });
@@ -124,8 +128,10 @@ test('Backups, updates and encryption show their state as a mark', async ({ app 
   const now = app.locator('.srow', { hasText: 'Back up now' });
   await expect(now.locator('.stat')).toHaveText('Not set up');
   await expect(now.locator('.stat')).toHaveAttribute('data-tone', 'wait');
-  await app.getByLabel('New backup password').fill('correct horse');
   await app.getByRole('button', { name: 'Set password' }).click();
+  await app.getByLabel('New backup password').fill('correct horse');
+  await app.getByLabel('Repeat the password').fill('correct horse');
+  await app.getByRole('dialog').getByRole('button', { name: 'Set password' }).click();
   await expect(now.locator('.stat')).toHaveText('No backup yet');
   await app.getByRole('button', { name: 'Back up now' }).click();
   await expect(now.locator('.stat')).toHaveText('Backed up');

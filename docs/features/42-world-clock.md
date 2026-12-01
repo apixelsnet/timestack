@@ -15,3 +15,10 @@ Code: Settings › Calendar › Second time zone and World clock (`ui/src/views/
 
 Verified: browser e2e (`ui/e2e/contacts-tools.spec.ts`): a Tokyo clock added and shown on Today, more than 100 zones offered as the second time zone.
 Not verified: the release exe.
+
+## Result (2026-12-01) — the new design
+Code: `ui/src/views/settings/WorldClock.svelte` and `ClockDialog.svelte`.
+- **Add clock** opens a window with a search of the time zones and an optional name. **⋯** has **Edit** and **Remove**, which has Undo. UTC is offered when the system's list leaves it out. Still at most 12.
+
+Verified: e2e (`ui/e2e/contacts-tools.spec.ts`: search, add, shown on Today).
+Not verified: the exe; Edit, Remove with its Undo, and choosing UTC have no test.

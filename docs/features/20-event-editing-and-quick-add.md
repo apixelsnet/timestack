@@ -45,3 +45,8 @@ Code: `aiQuick` in `ui/src/components/Palette.svelte`; `openItem` in `ui/src/lib
 - **Show** in the toast after adding a repeating event opened nothing, as the calendar shows a repeating event by its times, whose IDs differ from the series. `openItem` now opens the first time of the series.
 
 Verified: e2e on the sample (quick add with AI, then Show opens the details with the place and "Every 2 weeks").
+
+## Result (2026-12-01) — the new design
+Code: `ui/src/components/EventEditor.svelte`. The labels are above the fields, and the buttons always show. The title and button name what is made (**Create event**, **Create task**, **Create focus time**) or say **Save changes**. Tab stays in the window.
+
+Verified: e2e (`ui/e2e/calendar.spec.ts`, `contacts-tools.spec.ts`); its button at 900 × 560.

@@ -7,13 +7,55 @@ Phase 1.
 
 ## Notes
 - Type scale: page title 28/600, pane title 20/600, section and card headers 14/600, body 14/400, captions 12.
-- Corners: 4 px controls, 8 px cards. Spacing: side panes 16 px 10 px; content 24 px 32 px 32 px; setting rows at least 64 px tall, 12 px 16 px padding; settings content at most 900 px wide.
+- Corners: 4 px controls, 8 px cards. Spacing: side panes 16 px 10 px; content 24 px 32 px 32 px; setting rows at least 64 px tall, 12 px 16 px padding; pages fill the window, with side padding of `clamp(16px, 3vw, 48px)`.
 - Solid colors only: no gradients, no tinted surfaces. Accent `#005FB8` light, `#60CDFF` dark, or the user's choice. Black background swaps the dark panes for `#000000`. Space colors are the user's; text on them is chosen by contrast.
 - Motion: Fluent durations (83, 167, 250 ms) and curves (decelerate `cubic-bezier(0,0,0,1)` for arrivals, accelerate for exits, standard `cubic-bezier(.8,0,.2,1)` for moves). Only `transform` and `opacity` animate over time; none with Reduce motion. Helpers in `ui/src/lib/motion.ts`.
 - Tokens live at the top of `ui/src/styles/app.css`.
 
+## Design language: pages, lists and forms
+Every feature that lists things, or adds or edits them, follows this, and every new one starts from it. Use these components, do not copy their styles, and extend them here first when something is missing. The model is Settings › Mail › Rules (`ui/src/views/settings/MailRules.svelte` and `RuleDialog.svelte`).
+
+**Choose the pattern**
+
+| What it is | Where it goes |
+|---|---|
+| One switch or menu, or a short pair such as From and To | In its setting row |
+| A list of things of the user, such as rules, spaces or accounts | `.glist`; with `PageBar` when things are added there |
+| A form of two or more fields that adds or edits something, or anything that asks for a password or key | A window: `FormDialog` |
+| A long editor, or one with a preview beside it | A page of its own (`SignatureEditor.svelte`), never a window or inside a row |
+| One action that needs choices first | One setting row whose button opens a `FormDialog` |
+
+**Never** put a row of fields and a button beside a label to add something, open an editor inside a list row, give each item of such a list its own card, or show several text buttons in each row.
+
+**Page with a list**
+- The way back (`.sback`) when it was opened from another page, the 28 px title, then `PageBar`: what the page is for in a sentence or two, with the page's only primary button at the right edge, in line with the list. The button has the add icon and names the thing: **New rule**, **Add clock**. A second way to add, such as **Import key**, is a standard button before it. When the button is off and the page does not say why, `why` does. Inside a window that has its own primary button, such as the first-start setup, it is a standard button (`plain`).
+- `.glist`: one border, 8 px corners, 1 px lines between rows at least 64 px tall. A row has its name (14/600) and one 12 px line with what tells it apart, such as `Sender contains “…” → Move to Updates`. Leave that line out when it would repeat the name. An item that is off has its text at 62 %.
+- At the end of the row: a value or status, then the on/off switch, then `RowMenu` (**⋯**). One action used all the time may stay beside it. All others go in the menu, with Edit first and the one that removes last, in `--danger`.
+- What can be put back is removed at once, with **Undo** in the message. What cannot be put back is confirmed first with the `confirm` window (`ConfirmDialog.svelte`, red button): what is lost and what is kept, Cancel with the focus, and a button that names it (**Delete key**).
+- When order matters: `Sortable` (`ui/src/lib/sortable.svelte.ts`) on a `grip` handle, the Up and Down arrow keys on it, **Move up** and **Move down** in the menu, and the new position said to screen readers. No dragging when some rows may be hidden.
+- `SearchList` (with `grouped`) shows its search from 9 items on; `always` is for lists people come to search. An empty list shows `EmptyList`: an icon, a title and what the feature is good for. It has no second button, as the one in `PageBar` is in view.
+
+**Window with a form (`FormDialog`)**
+- 520 px wide. The 20 px title names the task (**New rule**, **Edit rule**), with one sentence under it only when needed. The fields scroll; the title and the buttons always show, with a line above the buttons.
+- One column. Each field (`.ff`, or `.ffs` for a group) has its label (13/600) above it and fills the width; help is a 12 px line under it. Placeholders only show examples. Only a pair read as one, such as a field and its words, shares a line (`.ffrow`).
+- Two to six choices that people compare are radio rows in one border (`.opts`), each with a 12 px line when its name is not enough. More, or a plain value, is a menu. Fields that do not apply are not shown.
+- Where the result is hard to foresee, show it before saving, such as the emails a rule would match, and say what was checked.
+- Cancel, then one primary button that says what happens (**Create rule**, **Save changes**), never OK, Submit or Done. It is disabled until the form is complete, and says so while it works (**Creating…**). Errors show in the window, which stays open with what was entered, except passwords and tokens. A password nobody can reset is typed twice (`NewPassword`).
+- The first field has the focus, Enter saves, Tab stays inside, and Esc closes unless it is working. A click outside does not close it. The focus goes back to what opened it, unless the user has moved on.
+- It is a kind of `app.dialog`, shown by `App.svelte`, and its code loads when it opens (`FORMS`). A page whose data a window changes reads it again when `app.dialog` is empty.
+- Windows that are not a plain form (events, habits, adding an account, plans, older email) and the form in Contacts use `.form` for the same labels above fields, `.modal` with its buttons always in view, and the same names for their buttons. Their windows use `keepFocus` (`ui/src/lib/focus.ts`), which `FormDialog` uses too. Where help is long, it stays in a tip beside the label.
+
+**Page with an editor**: opened from its list, with that list's name on the way back. It says **Changes are saved as you make them.**, has labels above its fields, and a preview beside them when there is one. Back puts the focus on the item's **⋯** (`id="open-<page>"`). Without an item to edit, as after a restart, the list shows.
+
+**Words**
+- Names are short and familiar: **Trusted senders**, not “Senders whose images always show”. A button that opens a page says what can be done there (**Manage**, **View backups**), not **Open**.
+- A description gives a benefit, result, limit or useful number, and never repeats its label. Without one of these, leave it out. A count goes after it, such as `· 5 senders`, and is left out when it is 0.
+- What is said about privacy, sync, network use and limits stays exact.
+
+**Check before it is done**: light, dark and black; 1280 and 900 px wide, and 560 px tall with each window open; a wider font such as Verdana (GitHub runs the UI tests with a wider one); the keyboard alone; and UI tests for adding, editing, removing (with Undo or its confirmation) and the focus.
+
 ## Done when
-Every screen uses only the tokens and components named here.
+Every screen uses only the tokens and components named here, and every list or form follows the design language above.
 
 ## Result (2026-11-25) — first build
 Code: `ui/src/styles/app.css` (the prototype's tokens and components, light and dark), `ui/src/lib/look.ts`, `ui/src/lib/icons.ts`, `crates/timestack/icons/` (app icon: three stacked bars on Windows blue).
@@ -228,3 +270,15 @@ Code: `.sback`, `.syncst` and `.srow .prep-bar` in `ui/src/styles/app.css`; `ui/
 
 Verified: screenshots in black at 1280 and 1000 px.
 Not verified: light; a narrow window; text scaling; stronger borders; with a screen reader.
+
+## Result (2026-12-01) — design language for lists and forms
+Code: `FormDialog`, `NewPassword`, `RowMenu`, `PageBar` and `EmptyList` in `ui/src/components/`; `grouped` and `always` in `SearchList.svelte`; `ui/src/lib/sortable.svelte.ts` (moved out of `SpaceEditor.svelte`, which uses it too); the `more` icon; "A page with a list…" in `ui/src/styles/app.css`; `FORMS` in `ui/src/App.svelte`.
+- Rules, World clock, Copies in other calendars and Import tasks follow it. Their rows of three or four fields, which took most of the line or wrapped at 900 px, are gone. The owner preferred this design to editing in place and to a side-by-side view, and approved it on these four.
+- The focus goes back when a window's closing animation ends, so it is left alone when something else has it by then.
+- Encryption, Templates, Names and signatures, Automatic replies, and the password and folder of backups follow it too, since the owner approved the first four. The signature editor is the first page opened from a page that was opened from a page; the list at the left still marks Mail.
+- Then the rest, as the owner asked for one consistent design: Spaces (also in the first-start setup), connected accounts, Trusted senders, Calendars and spaces, Restore a backup, AI keys, and the mailbox of imported email. Events, habits, countdowns, addresses, adding an account, the setup's backup step and people in Contacts have their labels above their fields. Their buttons say **Create event**, **Create habit**, **Save changes** and so on, not **Save**.
+- Checked and left as they are: the pair of hours of Do not disturb, the accent colors, and the spaces AI can see, which are one choice each. **Remove** stays in view for trusted senders, as it is the one thing to do there.
+
+Verified: e2e on the sample (164 pass). Tests cover a rule from start to end (preview, focus, Tab, Esc, Enter, Edit, off, arrow keys, dragging, Delete with Undo, its window 560 px tall), spaces, templates, keys (a refused import), asking before an encryption key, account or AI key is removed, passwords typed twice, restoring, reply dates, the backup folder, the focus on the way to and from the signature editor, and Tab and the focus in the window to add an account. One-time checks, not kept as tests, opened the changed pages and most windows in light, dark and black, with Segoe UI and Verdana, at 1280 × 800 and 900 × 560 (pages of the first two steps at 900 × 800): nothing was outside, cut off or scrolled sideways. The window for a new copy was checked only in light, and made with the keyboard alone. Screenshots were looked at for most changed pages and windows in light, and for some in black and dark.
+Verified in the release exe: `e2e:app` (94 pass, none failed; on this PC, the backup, app lock and AI key checks are skipped) uses the windows of spaces, copies, imports, events and removing an account.
+Not verified: the other new windows in the exe; the windows for plans, older email, countdowns, editing a space, restoring, and the other kinds of account at 900 px or with Verdana; the new event window with Verdana; text scaling; stronger borders; a screen reader.

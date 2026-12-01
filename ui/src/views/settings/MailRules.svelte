@@ -1,35 +1,61 @@
 <script lang="ts">
   // Rules for new email (docs/features/16-mail-organizing.md).
-  import Help from '../../components/Help.svelte';
+  import { tick } from 'svelte';
+  import EmptyList from '../../components/EmptyList.svelte';
+  import Icon from '../../components/Icon.svelte';
+  import PageBar from '../../components/PageBar.svelte';
+  import RowMenu from '../../components/RowMenu.svelte';
   import SearchList from '../../components/SearchList.svelte';
-  import { HELP } from '../../lib/help';
+  import { actionText, isOn, ruleName, setOn, whenText } from '../../lib/mailrules';
+  import { Sortable } from '../../lib/sortable.svelte';
   import { app, settingsChanged, toast } from '../../lib/state.svelte';
+  import type { MailRule } from '../../lib/types';
 
-  const S = $derived(app.settings);
-  const changed = () => settingsChanged();
-  const RULE_THEN: [string, string][] = [['archive', 'Archive it'], ['read', 'Mark it read'], ['star', 'Star it'], ['mute', 'Mute it'], ['trash', 'Delete it'], ['stack:newsletters', 'Put it in Newsletters'], ['stack:receipts', 'Put it in Receipts'], ['stack:updates', 'Put it in Updates'], ['stack:people', 'Put it in People']];
-  let ruleField = $state<'from' | 'subject'>('from');
-  let ruleWords = $state('');
-  let ruleThen = $state('archive');
-  function addRule() {
-    if (!ruleWords.trim()) { toast('Type the words to look for.'); return; }
-    app.settings.mailRules = [...S.mailRules, { field: ruleField, contains: ruleWords.trim(), then: ruleThen }];
-    ruleWords = '';
-    changed();
+  // Up to this many, all rules show, so they can be dragged.
+  const SHOWN = 8;
+  const list = $derived(app.settings.mailRules.map((r, i) => ({ r, i })));
+  const drags = $derived(list.length > 1 && list.length <= SHOWN);
+  let live = $state('');
+  const set = (rules: MailRule[]) => { app.settings.mailRules = rules; settingsChanged(); };
+  const open = (at: number | null) => { app.dialog = { kind: 'rule', at }; };
+  function place(from: number, to: number) {
+    if (to < 0 || to >= list.length) return;
+    const rules = [...app.settings.mailRules], [r] = rules.splice(from, 1);
+    rules.splice(to, 0, r);
+    set(rules);
+    live = `${ruleName(r)} moved to position ${to + 1} of ${rules.length}.`;
   }
-  const then = (v: string) => RULE_THEN.find((t) => t[0] === v)?.[1] ?? v;
-  const list = $derived(S.mailRules.map((r, i) => ({ r, i })));
+  const sort = new Sortable('.srow', place);
+  async function gripKey(e: KeyboardEvent, i: number) {
+    const dir = sort.key(e);
+    if (!dir || i + dir < 0 || i + dir >= list.length) return;
+    place(i, i + dir);
+    await tick();
+    document.getElementById(`rule-grip-${i + dir}`)?.focus();
+  }
+  function remove(i: number) {
+    const r = app.settings.mailRules[i];
+    set(app.settings.mailRules.filter((_, j) => j !== i));
+    toast(`Deleted “${ruleName(r)}”.`, { action: 'Undo', fn: () => { const rules = [...app.settings.mailRules]; rules.splice(i, 0, r); set(rules); } });
+  }
 </script>
 
-<div class="sgroup">
-  <div class="srow"><div class="tx"><b>New rule<Help about="New rule" text={HELP.newRule} /></b><span>For new email in your inboxes.</span></div><div class="ctl">
-    <select class="ssel" aria-label="Rule field" bind:value={ruleField}><option value="from">Sender</option><option value="subject">Subject</option></select>
-    <input class="sinput" aria-label="Rule words" placeholder="contains…" bind:value={ruleWords} />
-    <select class="ssel" aria-label="Rule action" bind:value={ruleThen}>{#each RULE_THEN as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
-    <button class="btn" onclick={addRule}>Add rule</button></div></div>
-</div>
-<div class="sgroup">
-  <SearchList items={list} key={(x) => String(x.i)} texts={(x) => [x.r.contains, then(x.r.then)]} noun={['rule', 'rules']} none="No rules yet.">
-    {#snippet row({ r, i }: (typeof list)[number])}<div class="srow"><div class="tx"><b>When {r.field === 'from' ? 'the sender' : 'the subject'} contains “{r.contains}”</b><span>{then(r.then)}</span></div><div class="ctl"><button class="btn ghost sm" onclick={() => { app.settings.mailRules = S.mailRules.filter((_, j) => j !== i); changed(); }}>Remove</button></div></div>{/snippet}
-  </SearchList>
-</div>
+<PageBar text="Organize new mail as it arrives. Rules run from top to bottom. If several choose a category, the last one applies." add="New rule" onadd={() => open(null)} />
+<span class="sr" aria-live="polite">{live}</span>
+{#snippet rule({ r, i }: (typeof list)[number])}
+  <div class="srow" class:off={!isOn(r)} class:lifted={sort.drag?.from === i} class:sliding={sort.drag && sort.drag.from !== i} style:transform={sort.drag ? `translateY(${sort.shift(i)}px)` : null}>
+    {#if drags}<button type="button" class="grip" id="rule-grip-{i}" aria-label="Reorder {ruleName(r)}" title="Drag, or press the Up and Down arrow keys" onpointerdown={(e) => sort.down(e, i, String(i))} onpointermove={sort.move} onpointerup={sort.up} onpointercancel={sort.cancel} onkeydown={(e) => gripKey(e, i)}><Icon name="grip" size={14} /></button>{/if}
+    <div class="tx"><b>{ruleName(r)}</b><span>{r.name ? `${whenText(r)} → ` : ''}{actionText(r)}</span></div>
+    <div class="ctl">
+      <input type="checkbox" class="switch" role="switch" checked={isOn(r)} aria-label="Use {ruleName(r)}" onchange={(e) => set(app.settings.mailRules.map((x, j) => (j === i ? setOn(x, e.currentTarget.checked) : x)))} />
+      <RowMenu about={ruleName(r)} actions={[{ text: 'Edit', run: () => open(i) }, { text: 'Move up', off: i === 0, run: () => place(i, i - 1) }, { text: 'Move down', off: i === list.length - 1, run: () => place(i, i + 1) }, { text: 'Delete', danger: true, run: () => remove(i) }]} />
+    </div>
+  </div>
+{/snippet}
+{#if !list.length}
+  <EmptyList icon="filter" title="No rules yet" text="Create a rule to move, archive, star or delete mail by its sender or subject." />
+{:else if list.length <= SHOWN}
+  <div class="glist" bind:this={sort.group}>{#each list as item (item.i)}{@render rule(item)}{/each}</div>
+{:else}
+  <SearchList items={list} key={(x) => String(x.i)} texts={(x) => [ruleName(x.r), x.r.contains, actionText(x.r)]} noun={['rule', 'rules']} none="" grouped row={rule} />
+{/if}

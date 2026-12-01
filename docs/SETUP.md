@@ -92,9 +92,9 @@ The first step of the setup shows the same list as below, so everything here can
 1. Choose **Settings** at the bottom of the bar on the left of the window.
 2. Choose **Spaces**.
 3. For each space you can:
-   - rename it, and choose the colored square to pick its color (12 colors, or **Custom** for any color);
-   - drag it by its handle to change the order of the space buttons at the top of the window (or focus the handle and press the Up and Down arrow keys).
-4. To make a new space, type a name under **Add a space** at the bottom and choose **Add space**, or choose one of the ready names under **Or add**, such as **+ Health** or **+ Family**. To remove one, choose **Delete** (the trash icon); **Undo** in the message that follows puts it back.
+   - choose **⋯**, then **Edit**, to change its name and color (12 colors, or **Custom** for any color);
+   - drag it by its handle to change the order of the space buttons at the top of the window (or focus the handle and press the Up and Down arrow keys, or choose **⋯**, then **Move up** or **Move down**).
+4. To make a new space, choose **New space**, type a name or choose a suggested one, such as **Health** or **Family**, choose a color, then **Create space**. To remove one, choose **⋯** next to it, then **Delete**; **Undo** in the message that follows puts it back.
 
 Switch space at the top of the window, or with the keys 1 to 9 in the order of the buttons; 0 shows all spaces.
 
@@ -151,7 +151,7 @@ As for Fastmail, with your server's address as **Server**. For Nextcloud it ends
 
 ### Choose the space of each calendar
 
-In **Settings › Accounts**, choose **Open** next to **Calendars and spaces**. Choose the right space for each calendar, for example **Work** for the work calendar. With many calendars, search for one first.
+In **Settings › Accounts**, choose **Manage** next to **Calendars and spaces**. Choose the right space for each calendar, for example **Work** for the work calendar. With many calendars, search for one first.
 
 Calendars sync every 2 minutes, and calendar links every hour. **Sync now** syncs at once.
 
@@ -171,7 +171,7 @@ Calendars sync every 2 minutes, and calendar links every hour. **Sync now** sync
 3. Pick your provider as the **Service**. For well-known providers, **Incoming** and **Outgoing** are filled in for you. For your own server, ask your provider for these two addresses.
 4. Fill in **Name** (the name people see on your mail), **Email address** and **Password**. Leave **Sign-in name** empty unless your provider signs you in with another name than the address.
    - **iCloud Mail with your own domain** (iCloud+ Custom Email Domain): type the address on your domain, such as `me@example.com`, as the **Email address**, and your `@icloud.com` address as the **Sign-in name**. iCloud signs in only with the `@icloud.com` address; mail is sent from the address on your domain, and mail to it arrives in the same mailbox.
-   - **More addresses in the same mailbox** (more addresses on your domain, say): list them under **Other addresses**, one per line or separated by commas. You can paste a whole list. To change them later, choose **Addresses** next to the mailbox in **Settings › Accounts**. **From** in a new email then offers each of them, and a reply goes out from the address the email was sent to. Add only addresses your provider lets you send from; for iCloud, the ones set up under Custom Email Domain.
+   - **More addresses in the same mailbox** (more addresses on your domain, say): list them under **Other addresses**, one per line or separated by commas. You can paste a whole list. To change them later, choose **⋯** next to the mailbox in **Settings › Accounts**, then **Edit addresses**. **From** in a new email then offers each of them, and a reply goes out from the address the email was sent to. Add only addresses your provider lets you send from; for iCloud, the ones set up under Custom Email Domain.
 5. Pick a **Space** and choose **Add mailbox**.
 
 Open **Mail** on the left of the window to read it. Images from senders are blocked until you allow them, in one email or always for a sender.
@@ -206,10 +206,10 @@ From a terminal you can also type `timestack add Dentist tue 9am` or `timestack 
 Calendars and mail are safe at Google, Microsoft and your other accounts. **Backups keep everything else**: your settings, spaces, habits, countdowns, focus sessions and the events kept only on this PC.
 
 1. Open **Settings › Backup and restore**.
-2. Under **Password**, type a **Backup password** and choose **Set password**. Backups are encrypted with it.
+2. Under **Password**, choose **Set password**. Type a password twice, then choose **Set password**. Backups are encrypted with it.
    > [!WARNING]
    > Write the backup password down somewhere safe, such as your password manager. Without it, nobody can open a backup, including you.
-3. Under **Where**, choose the **Backup folder**. Pick a folder that is not only on this PC: a USB drive, a OneDrive or Dropbox folder, or a shared folder on your home server.
+3. Under **Where**, choose **Change** next to **Backup folder**, enter the folder's path, and choose **Save changes**. Pick a folder that is not only on this PC: a USB drive, a OneDrive or Dropbox folder, or a shared folder on your home server.
 4. Choose **Back up now** once to check that it works.
 5. Set **Back up automatically** to **Every day** or **Every week**, and choose how many to **Keep**.
 
@@ -237,9 +237,9 @@ On the new PC, add each account again in **Settings › Accounts** ([section 5](
 
 1. Install TimeStack on the new PC ([section 2](#2-download-and-install)).
 2. Open **Settings › Backup and restore**.
-3. Set the **Backup folder** to the folder that has your backups.
-4. Next to **Restore a backup**, choose **Show backups**.
-5. Choose **Restore…** next to the backup you want, type the **Backup password**, and choose **Restore**.
+3. Choose **Change** next to **Backup folder**, enter the path of the folder that has your backups, and choose **Save changes**.
+4. Next to **Restore a backup**, choose **View backups**.
+5. Choose **Restore** next to the backup you want, type the **Backup password**, and choose **Restore backup**.
 
 Account passwords are never put in backups or settings files, for your safety.
 
@@ -265,7 +265,7 @@ AI is **off** until you add a key. With it on, TimeStack can summarize email thr
 
 1. Get an API key from a provider, for example [Anthropic (Claude)](https://console.anthropic.com), OpenAI or Google Gemini. Providers charge for use; check their prices. Or install [Ollama](https://ollama.com) or LM Studio to run a model on this PC, with nothing sent away.
 2. Open **Settings › AI** and turn on **AI features**.
-3. Under **Provider**, choose your **Provider** and paste the **API key**. For Ollama or LM Studio, check the **Server address** instead.
+3. Under **Provider**, choose your **Provider**, choose **Add key**, paste the **API key**, and choose **Save key**. For Ollama or LM Studio, check the **Server address** instead.
 4. Choose **Check connection**. It should say the connection works.
 5. Optional: under **Where it can help**, choose which **Spaces** may use AI, turn on **Suggest as I write** for gray suggestions while you write email, and turn on **Show what will be sent** to review each request first.
 
@@ -338,11 +338,11 @@ TimeStack sends through your provider's server, which signs each message (DKIM).
 
 #### An email to one of a mailbox's other addresses does not arrive
 
-Every address under **Settings › Accounts › Addresses** is listed under the mailbox in Mail. TimeStack shows what the provider puts in that mailbox's folders, so check that the provider delivers the address there: for an iCloud+ custom domain, open **iCloud › Custom Email Domain** and make sure the address belongs to you, not to another member of your family group.
+Every address of a mailbox (**⋯** › **Edit addresses** in **Settings › Accounts**) is listed under the mailbox in Mail. TimeStack shows what the provider puts in that mailbox's folders, so check that the provider delivers the address there: for an iCloud+ custom domain, open **iCloud › Custom Email Domain** and make sure the address belongs to you, not to another member of your family group.
 
 #### An account shows "Problem: …"
 
-Open **Settings › Accounts** and read the message next to the account. Most often the password was changed or the sign-in expired: **Remove** the account and add it again. Removing an account from TimeStack deletes nothing on the account's server.
+Open **Settings › Accounts** and read the message next to the account. Most often the password was changed or the sign-in expired: choose **⋯**, **Remove**, then **Remove account**, and add it again. Removing an account from TimeStack deletes nothing on the account's server. Email imported from files may not come back.
 
 ### Reminders
 

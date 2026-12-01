@@ -2,6 +2,7 @@
   // Plan a habit: suggested times to change or leave out, and what is planned already.
   // Feature doc: docs/features/23-habits.md
   import { onMount } from 'svelte';
+  import { keepFocus } from '../lib/focus';
   import { app, addSessions, aiRun, busySpans, deleteItem, habitIn, habitItems } from '../lib/state.svelte';
   import { ahead, habitTimes, type HabitTimes, type Slot } from '../lib/habits';
   import { scrim, dialog } from '../lib/motion';
@@ -88,7 +89,7 @@
 
 {#if h}
 <div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget && !busy) close(); }}>
-  <div class="modal" role="dialog" in:dialog aria-modal="true" aria-labelledby="hpT" style="width:min(560px,100%)">
+  <div class="modal" role="dialog" in:dialog aria-modal="true" {@attach keepFocus} aria-labelledby="hpT" style="width:min(560px,100%)">
     <div class="modal-h"><div><h3 id="hpT">Plan {h.title}</h3><p>{h.minutes} minutes, {h.perWeek === 1 ? 'once' : `${h.perWeek} times`} a week. Nothing is added until you choose Add.</p></div></div>
     <div class="modal-b">
       {#if !items}
