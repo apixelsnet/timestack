@@ -127,3 +127,6 @@ Code: the Date the changelog step and `permissions` in `.github/workflows/releas
 - Issues start from five forms (bug, feature, account or provider, documentation, question); Triage adds the `area:` labels picked, Changelog labels each pull request by its title, Labels keeps the labels in line with `.github/labels.yml`.
 
 Verified: every YAML file parses; each label the forms add is in `.github/labels.yml`; the settings and rulesets read back from GitHub. Not verified: the release pull request (the next release).
+
+## Result (2026-12-01) — releases without the AppImage
+Releases no longer make an AppImage, which was never published, and its tool, without a fixed version, no longer runs beside `timestack.exe` before signing. The Windows packages are the same. Details in 34-linux.md (2026-12-01).

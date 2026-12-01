@@ -58,6 +58,7 @@ cargo build --release $locked -p timestack
 linux_exe="${CARGO_TARGET_DIR:-target}/release/timestack"
 
 step "smoke (linux app under a virtual display)"
+desktop-file-validate build/linux/timestack.desktop
 smoke=$(mktemp -d)
 TIMESTACK_DATA_DIR="$smoke" "$linux_exe" --version
 TIMESTACK_DATA_DIR="$smoke" "$linux_exe" add "Smoke test fri 10:00 1h"
@@ -75,4 +76,3 @@ echo "the Linux app ran for 20 seconds"
 
 step "package (portable zip, installer, release files)"
 bash build/package.sh "$exe" "${CARGO_TARGET_DIR:-target}/package"
-bash build/appimage.sh "$linux_exe" "${CARGO_TARGET_DIR:-target}/package"
