@@ -34,12 +34,18 @@ pub struct Notice<'a> {
 pub fn show(app: &AppHandle, n: &Notice<'_>) {
     #[cfg(windows)]
     {
+        use timestack_core::links;
         use timestack_core::sounds::Sound;
         use timestack_win::toast::{self, Audio};
 
         let settings = with_store(app, |s| s.settings()).unwrap_or_default();
         let sound = sounds::chosen(&settings, n.event);
-        let xml = |audio| toast::xml(n.title, n.line, n.open, n.actions, audio);
+        // What it opens, in this copy and not in another one on the PC.
+        let store = crate::paths::store();
+        let open = links::own(n.open, store);
+        let actions: Vec<_> = n.actions.iter().map(|&(label, link)| (label, links::own(link, store))).collect();
+        let actions: Vec<toast::Action<'_>> = actions.iter().map(|(label, link)| (*label, link.as_ref())).collect();
+        let xml = |audio| toast::xml(n.title, n.line, &open, &actions, audio);
         // Without its file, the sound of Windows plays.
         let own = (sound == Sound::Own).then(|| own_file(app, n.event)).filter(|f| f.is_file());
         let normal = xml(match sound {

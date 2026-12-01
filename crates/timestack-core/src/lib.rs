@@ -13,6 +13,7 @@ pub mod day;
 pub mod followup;
 pub mod id;
 pub mod item;
+pub mod links;
 pub mod mail;
 pub mod mailnotify;
 pub mod meeting;
