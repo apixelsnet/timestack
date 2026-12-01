@@ -16,6 +16,7 @@ import { foldersServer } from './folders-imap.mjs';
 
 const dropping = await droppingServer(45);
 const folders = await foldersServer(45, 25);
+const picks = await foldersServer(60);
 
 // An IMAP server that signs in and lists INBOX, then never answers SELECT: a
 // server that stopped answering mid-sync (docs/features/14, a stalled IMAP server).
@@ -62,6 +63,10 @@ const link = process.env.TIMESTACK_E2E_ICS ?? 'https://calendar.google.com/calen
 const seen = [];
 /** Whether Gmail and Outlook send gm2 and om2; until then they are too busy for them. */
 let sendsLate = false;
+/** What the mock model says each of these emails needs, by subject; every other one is only worth reading. */
+const needed = { 'Folder message 60': 'reply', 'Folder message 57': 'act', 'Folder message 52': 'reply' };
+/** Its answer to What needs me: one mark for each numbered email it was sent. */
+const sorted = (text) => JSON.stringify({ items: [...text.matchAll(/^(\d+)\. From: .*\nSubject: (.*)$/gm)].map(([, n, subject]) => ({ n: Number(n), need: needed[subject] ?? 'read', why: 'From the mock model' })) });
 const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const mock = createServer((req, res) => {
@@ -75,6 +80,10 @@ const mock = createServer((req, res) => {
     if (u.pathname === '/auth') { res.writeHead(302, { Location: `${u.searchParams.get('redirect_uri')}?code=c1&state=${u.searchParams.get('state')}` }); return res.end(); }
     if (u.pathname === '/token') return json({ access_token: 'tok', refresh_token: 'ref', expires_in: 3600, id_token: `h.${b64({ email: 'e2e@example.com' })}.s` });
     if (u.pathname === '/openai/v1/models') return json({ data: [{ id: 'e2e-model' }] });
+    if (u.pathname === '/openai/v1/chat/completions' && req.headers.authorization === 'Bearer e2e-key' && body.includes('unread email by what it needs')) {
+      const asked = JSON.parse(body).messages.find((m) => m.role === 'user').content;
+      return json({ choices: [{ message: { role: 'assistant', content: sorted(asked) }, finish_reason: 'stop' }] });
+    }
     if (u.pathname === '/openai/v1/chat/completions') return json({ choices: [{ message: { role: 'assistant', content: req.headers.authorization === 'Bearer e2e-key' ? 'E2E summary from the mock model.' : 'no key' }, finish_reason: 'stop' }] });
     if (u.pathname === '/gtasks/users/@me/lists') return json({ items: [{ id: 'L1', title: 'My Tasks' }] });
     if (u.pathname === '/gtasks/lists/L1/tasks') return json({ items: [{ id: 't1', title: 'E2E Google task', status: 'needsAction', due: `${tomorrow}T00:00:00.000Z` }] });
@@ -205,6 +214,10 @@ try {
   await page.locator('.snav button', { hasText: 'General' }).click();
   const auto = page.getByLabel('Start with Windows');
   if (await auto.isChecked()) await auto.uncheck();
+  // A published program checks for a newer one after 2 minutes, and its window would cover the app.
+  await page.locator('.snav button', { hasText: 'About' }).click();
+  const updates = page.getByLabel('Automatic updates', { exact: true });
+  await updates.selectOption('off');
   await page.waitForTimeout(600);
 
   await page.locator('.rail .nav', { hasText: 'Today' }).click();
@@ -724,6 +737,167 @@ try {
     await call(page, 'remove_account', { id: three.id });
   }
 
+  // Only the emails that show or are selected are changed (16): in the window, in the database and on the server.
+  {
+    const server = picks.state;
+    const box = await call(page, 'add_imap', { mailbox: { name: 'Picks', address: 'me@e2e.example', password: 'any', imap: `imap+plain://127.0.0.1:${picks.port}`, smtp: 'smtp+plain://127.0.0.1:3025', space: null } });
+    const until = async (done, tries = 40) => { for (let i = 0; i < tries; i++) { if (await done()) return true; await page.waitForTimeout(250); } return false; };
+    const list = (more) => call(page, 'mail_list', { folder: 'inbox', accounts: [], unread: false, starred: false, files: false, query: '', offset: 0, limit: 100, ...more });
+    const here = async (more) => (await list({ accounts: [box.id], ...more })).map((m) => Number(m.subject.split(' ').pop())).sort((a, b) => a - b).join();
+    // In the mailboxes there are, as All inboxes shows them. Without any, it is also the email of those removed above.
+    const boxes = (await call(page, 'accounts')).filter((a) => a.mail).map((a) => a.id);
+    const unread = async () => (await list({ accounts: boxes, unread: true })).map((m) => m.id).sort().join();
+    const seenThere = () => server.marked('\\Seen').join();
+    const row = (n) => page.locator('.mlist .mrow:not([inert])').filter({ has: page.locator('.subj', { hasText: new RegExp(`^Folder message ${n}$`) }) });
+    // Also those that are leaving, so one that stays behind is found.
+    const rows = async () => (await page.locator('.mlist .mrow .subj').allTextContents()).map((t) => t.replace('Folder message ', '')).join();
+    const toast = (text) => page.locator('.toast:not([inert])', { hasText: text }).last();
+    const shows = (what, timeout = 10000) => what.waitFor({ timeout }).then(() => true, () => false);
+    // A button that is missing fails its check, not the run.
+    const click = (what) => what.click({ timeout: 3000 }).then(() => true, () => false);
+    const textOf = async (what) => ((await what.textContent({ timeout: 1000 }).catch(() => '')) ?? '').trim();
+    const title = page.locator('.mread h2');
+    const bar = page.getByRole('toolbar', { name: 'Selected emails' });
+    await until(async () => (await here()).split(',').length === 60, 120);
+    await page.locator('.spaces .spc', { hasText: 'All' }).click();
+    await page.locator('.rail .nav', { hasText: 'Mail' }).click();
+    await page.locator('.fold', { hasText: 'All inboxes' }).click();
+    await shows(row(60), 20000);
+    const before = await unread();
+    const count = before.split(',').length;
+
+    const markAll = page.getByRole('button', { name: 'Mark all as read' });
+    const ask = page.getByRole('dialog', { name: /emails as read\?$/ });
+    await click(markAll);
+    await shows(ask, 5000);
+    const asks = (await textOf(ask.getByRole('heading'))) === `Mark ${count} emails as read?`;
+    const focus = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+    await click(ask.getByRole('button', { name: 'Cancel' }));
+    await page.waitForTimeout(1500);
+    const untouched = (await unread()) === before && !seenThere();
+    check('Mark all as read asks before it takes in more than 50 emails, and Cancel changes none', count >= 60 && asks && focus === 'Cancel' && untouched, `${count} unread; asked: ${asks}, focus on ${focus.slice(0, 20)}, unchanged: ${untouched}`);
+    await click(markAll);
+    await click(ask.getByRole('button', { name: 'Mark as read' }));
+    const told = await shows(toast(`Marked ${count} emails as read.`), 20000);
+    const allSeen = await until(() => server.marked('\\Seen').length === 60);
+    const none = !(await unread());
+    // Other messages are gone after 4.5 seconds.
+    await page.waitForTimeout(8000);
+    const undone = await click(toast(`Marked ${count} emails as read.`).getByRole('button', { name: 'Undo' }));
+    const back = await until(async () => (await unread()) === before && !seenThere());
+    check('after a yes it marks them all, and Undo is still there 8 seconds later', told && allSeen && none && undone && back, `said: ${told}, on the server: ${allSeen}, none unread: ${none}, Undo: ${undone}, unread again: ${back}`);
+
+    if (canAi) {
+      const needs = page.getByRole('button', { name: /needs? you$/ });
+      await click(page.getByRole('button', { name: 'What needs me' }));
+      await shows(needs, 15000);
+      await until(async () => (await rows()) === '60,57,52', 12);
+      const found = await rows();
+      const pressed = await needs.getAttribute('aria-pressed', { timeout: 1000 }).catch(() => '');
+      const pills = (await page.locator('.mlist .mrow .pill.need').allTextContents()).map((t) => t.trim().split(':')[0]).join();
+      check('What needs me shows only the emails the model found', found === '60,57,52' && pressed === 'true' && pills === 'Needs a reply,To do,Needs a reply', `${found.slice(0, 60)}; pressed: ${pressed}; ${pills.slice(0, 60)}`);
+      const only = page.getByRole('button', { name: 'Mark 3 as read', exact: true });
+      const noAll = (await markAll.count()) === 0;
+      // Without it, the button that is there instead: what it takes in is the bug that was seen.
+      await click((await only.count()) ? only : markAll);
+      await shows(toast('as read.'));
+      await until(() => server.marked('\\Seen').length >= 3);
+      const marks = seenThere(), left = (await unread()).split(',').filter(Boolean).length;
+      check('Mark 3 as read marks only those 3, here and on the server', noAll && marks === '52,57,60' && left === count - 3, `on the server: ${marks.slice(0, 60)}; ${left} of ${count} still unread`);
+      await click(toast('as read.').getByRole('button', { name: 'Undo' }));
+      const again = await until(async () => (await unread()) === before && !seenThere());
+      check('its Undo marks those 3 unread again', again, `read on the server: ${seenThere().slice(0, 60) || 'none'}`);
+
+      const opened = [];
+      for (const n of [60, 57, 52, 60]) {
+        await page.keyboard.press('j');
+        await shows(title.filter({ hasText: `Folder message ${n}` }), 5000);
+        opened.push((await textOf(title)).replace('Folder message ', ''));
+      }
+      await until(() => server.marked('\\Seen').length >= 3);
+      check('J opens only the emails that show, and reads no other', opened.join() === '60,57,52,60' && seenThere() === '52,57,60', `${opened.join()}; read on the server: ${seenThere()}`);
+
+      await row(60).locator('.mpick').check({ timeout: 3000 }).catch(() => {});
+      await page.getByRole('checkbox', { name: 'Select all' }).check({ timeout: 3000 }).catch(() => {});
+      const threeSelected = (await textOf(bar)).includes('3 selected');
+      // Never more than those.
+      if (threeSelected) await click(bar.getByRole('button', { name: 'Archive' }));
+      const zero = await shows(page.getByRole('button', { name: '0 need you' }));
+      await until(async () => !(await rows()), 12);
+      const rest = await rows();
+      const says = (await textOf(page.locator('.mlist'))).includes('Nothing here needs you now.');
+      const buttons = await page.getByRole('button', { name: /^Mark .+ as read$/ }).count();
+      const moved = Array.from({ length: 60 }, (_, i) => i + 1).filter((n) => server.where(n) === 'Archive').join();
+      check('with its last email gone, the view stays on and offers nothing to mark', threeSelected && zero && !rest && says && !buttons && moved === '52,57,60', `3 selected: ${threeSelected}, 0 need you: ${zero}, rows: ${rest.slice(0, 40) || 'none'}, buttons: ${buttons}; in Archive: ${moved}`);
+      await click(needs);
+      const others = await shows(row(59));
+      const stillUnread = (await unread()).split(',').length;
+      check('turning the view off shows the other emails, still unread', others && stillUnread === count - 3, `shown: ${others}; ${stillUnread} of ${count - 3}`);
+    }
+
+    // The keys of the bar change the selected emails, not the open one.
+    const readBefore = server.marked('\\Seen');
+    await click(row(59).locator('.msg'));
+    await shows(title.filter({ hasText: 'Folder message 59' }));
+    const press = async (key) => {
+      for (const n of [58, 56]) await row(n).locator('.mpick').check({ timeout: 3000 }).catch(() => {});
+      await shows(bar.getByText('2 selected'), 3000);
+      // The keys do nothing in a check box.
+      await click(title);
+      await page.keyboard.press(key);
+    };
+    await press('s');
+    const starred = await until(async () => server.marked('\\Flagged').join() === '56,58' && (await here({ starred: true })) === '56,58');
+    await press('u');
+    const read = [...readBefore, 56, 58, 59].sort((a, b) => a - b).join();
+    const marked = await until(() => seenThere() === read);
+    await press('e');
+    const archived = await until(() => server.where(56) === 'Archive' && server.where(58) === 'Archive');
+    await page.waitForTimeout(1000);
+    const stays = server.where(59) === 'INBOX' && (await textOf(title)).includes('Folder message 59');
+    check('S, U and E change the selected emails, not the open one', starred && marked && archived && stays, `starred: ${starred}; read: ${marked}; archived: ${archived}; the open one stays: ${stays}`);
+    await call(page, 'remove_account', { id: box.id });
+  }
+
+  // Countdowns (07): added in the window, kept through a reload, and drawn for how near their day is.
+  {
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const space = (await call(page, 'bootstrap')).spaces.find((s) => s.name === 'Life').id;
+    const minute = new Date().getHours() * 60 + new Date().getMinutes();
+    // It is going on now, so the countdown with its name says until when.
+    const launch = await call(page, 'save_item', { item: { id: await call(page, 'new_id'), kind: 'event', title: 'E2E launch', calendar: 'local', space, date: day(0), start: Math.max(0, minute - 5), end: Math.min(1439, minute + 30), icon: 'star' } });
+    await page.locator('.rail .nav', { hasText: 'Today' }).click();
+    for (const [name, days] of [['E2E launch', 0], ['E2E anniversary', 0], ['E2E dentist', 1], ['E2E trip', 10]]) {
+      await page.locator('.card', { hasText: 'Countdowns' }).getByRole('button', { name: 'Add' }).click();
+      await page.locator('#c-name').fill(name);
+      await page.locator('#c-date').fill(day(days));
+      await page.locator('#c-sp').selectOption({ label: 'Life' });
+      await page.getByRole('button', { name: 'Create countdown' }).click();
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+    }
+    await page.reload();
+    await page.locator('.app').waitFor({ timeout: 20000 });
+    await page.locator('.rail .nav', { hasText: 'Today' }).click();
+    await page.locator('.cdown', { hasText: 'E2E trip' }).scrollIntoViewIfNeeded({ timeout: 10000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    const drawn = await page.locator('.cdown').evaluateAll((all) => all.map((el) => {
+      const tile = el.querySelector('.n'), box = (x) => x.getBoundingClientRect();
+      const t = box(tile), edit = box(el.querySelector('button')), middle = (edit.top + edit.bottom) / 2;
+      return {
+        name: el.querySelector('.tx b').textContent, line: el.querySelector('.tx > span').textContent, tile: tile.innerText.replace(/\s+/g, ' ').trim(),
+        week: el.classList.contains('cd-week'), star: !!tile.querySelector('svg'), dots: el.querySelectorAll('.hdots i.on').length, of: el.querySelectorAll('.hdots i').length,
+        color: getComputedStyle(tile).backgroundColor, top: box(el).top, bottom: box(el).bottom,
+        fits: [...tile.children].every((x) => box(x).left >= t.left && box(x).right <= t.right), beside: edit.left > t.right && middle > t.top && middle < t.bottom,
+      };
+    }));
+    const [now, plain, next, far] = ['E2E launch', 'E2E anniversary', 'E2E dentist', 'E2E trip'].map((name) => drawn.find((c) => c.name === name) ?? {});
+    check('on its day, a countdown has a star and says how far the event with its name is', now.star && plain.star && /^Now, until .+ · Life$/.test(now.line) && plain.line === 'It’s today · Life' && now.tile === 'Today' && now.dots === 7, `${now.line} | ${plain.line} | ${now.tile}, ${now.dots} dots`);
+    check('in its last week it has its color and dots, and before that neither', next.week && next.line === 'Tomorrow · Life' && next.tile === '1 day' && next.dots === 6 && next.of === 7 && !next.star && far.week === false && far.of === 0 && far.tile === '10 days' && next.color === now.color && far.color !== now.color, `${next.line}, ${next.tile}, ${next.dots} of ${next.of}, ${next.color} | ${far.tile}, ${far.of} dots, ${far.color}`);
+    check('each countdown has its own row, with Edit beside its tile and nothing outside it', drawn.length === 4 && drawn.every((c, i) => c.fits && c.beside && c.bottom > c.top && (!i || c.top >= drawn[i - 1].bottom)), drawn.map((c) => `${c.name} ${Math.round(c.top)}-${Math.round(c.bottom)}${c.fits ? '' : ' outside'}${c.beside ? '' : ' Edit apart'}`).join('; '));
+    for (const c of (await call(page, 'bootstrap')).countdowns.filter((x) => x.title.startsWith('E2E '))) await call(page, 'delete_countdown', { id: c.id });
+    await call(page, 'delete_item', { id: launch.id });
+  }
+
   if (mailHost) {
     // The mail checks read every inbox: All in the title bar.
     console.log(`space before the mail checks: ${await page.locator('.spaces .spc[aria-pressed=true]').textContent().catch(() => '?')}`);
@@ -970,6 +1144,7 @@ try {
   stalled.close();
   dropping.server.close();
   folders.server.close();
+  picks.server.close();
   app.kill();
   try { execFileSync('taskkill', ['/F', '/IM', 'timestack.exe'], { stdio: 'ignore' }); } catch { /* already gone */ }
 }

@@ -126,4 +126,5 @@ Code: `needsOn`, `chosen`, `readAll` and `keys` in `ui/src/views/Mail.svelte`; `
 - Why unread once went from over 200 to 0 (above) is not proven, but this can be the cause.
 
 Verified: e2e (`ui/e2e/mail-read-all.spec.ts`, `mail-counts.spec.ts`, `mail-pages.spec.ts`, `ai-assist.spec.ts`). The steps that were seen, the filter that turned off and the hidden selection were reproduced on the sample before the change. The two tests of the keys failed before it.
-Not verified: the exe; real mailboxes; a real AI model.
+Also verified in the published 1.1.0-beta.14 program, with a test mail server and a mock AI model (`ui/e2e-app/run.mjs`): the question with its number, Cancel and Undo after 8 seconds; What needs me, its button and Undo; J; the view that stays on when its last email is archived; and S, U and E with emails selected. Each is checked in the window, the database or on the server. The steps of What needs me, without the question before them, failed in 1.1.0-beta.13: the model found 3 emails, and all 62 were marked as read (its Undo worked there too).
+Not verified: real mailboxes; a real AI model.

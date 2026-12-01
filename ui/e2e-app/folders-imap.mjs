@@ -17,6 +17,7 @@ import { createServer } from 'node:net';
  * - `gmail`: whether it says it is Gmail, and then takes Gmail searches.
  * - `uid(n)`: the UID message `n` has in INBOX.
  * - `where(n)`: the folders that hold message `n`.
+ * - `marked(flag)`: the messages with this flag, in any folder.
  */
 export async function foldersServer(count, old = 0) {
   const folders = Object.fromEntries(['INBOX', 'Archive', 'Trash', 'Sent'].map((name, i) => [name, { validity: 11 + i, next: 100 * i + 1, messages: new Map() }]));
@@ -29,6 +30,7 @@ export async function foldersServer(count, old = 0) {
     refuse: new Set(), bare: new Set(), says: true, fetched: [], slow: 0, gmail: false,
     uid: (n) => [...folders.INBOX.messages].find(([, m]) => m.n === n)?.[0],
     where: (n) => Object.keys(folders).filter((f) => [...folders[f].messages.values()].some((m) => m.n === n)).join(','),
+    marked: (flag) => Object.values(folders).flatMap((f) => [...f.messages.values()]).filter((m) => m.flags.has(flag)).map((m) => m.n).sort((a, b) => a - b),
   };
   const raw = (n) => Buffer.from(`From: Ana <ana@e2e.example>\r\nTo: me@e2e.example\r\nSubject: ${n > 1000 ? 'Old' : 'Folder'} message ${n}\r\nMessage-ID: <folder${n}@e2e>\r\nDate: ${date(n).toUTCString()}\r\n\r\nNumber ${n}.\r\n`);
 
