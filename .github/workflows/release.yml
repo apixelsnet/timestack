@@ -3,9 +3,9 @@
 # (signed) that TimeStack checks for updates.
 #
 # Releases come to the Microsoft Store first. For a release, this makes the
-# Store package, tags the version, keeps the files for GitHub, and stops.
-# Once the Store offers it, the Publish on GitHub workflow (publish.yml)
-# publishes those files. The Store takes no pre-releases, so this publishes
+# Store package, keeps the signed files for GitHub, and stops: it tags and
+# publishes nothing. Once the Store offers it, the Publish on GitHub workflow
+# (publish.yml) tags the commit and publishes those files. The Store takes no pre-releases, so this publishes
 # them on GitHub itself (build/publish.sh).
 #
 # Two ways in:
@@ -23,10 +23,10 @@
 #
 # The version is the tag: build/set-version.sh writes it into Cargo.toml and
 # Cargo.lock for the build. The notes are the version's section of
-# CHANGELOG.md, or its Unreleased section. Once the version is tagged, a
-# chore(release) pull request dates that section and sets the version in
-# Cargo.toml and Cargo.lock; merge it once Checks pass. A tag is never moved:
-# if the Store refuses a version, its fix gets a higher one.
+# CHANGELOG.md, or its Unreleased section. Publish on GitHub also opens a
+# chore(release) pull request, which dates that section and sets the version
+# in Cargo.toml and Cargo.lock. Until a version is tagged, it can be built
+# again, such as with a fix the Store asks for. A tag is never moved.
 #
 # Repository settings it reads:
 #   variables TIMESTACK_UPDATE_KEY (minisign public key line),
@@ -59,7 +59,7 @@ on:
         type: string
         required: false
       publish:
-        description: Make the release (a release is tagged and packed for the Microsoft Store; a pre-release is published on GitHub). Untick for a trial run, which only builds, tests and signs.
+        description: Make the release (a release is packed for the Microsoft Store, and nothing is tagged or published; a pre-release is published on GitHub). Untick for a trial run.
         type: boolean
         default: true
 
@@ -68,13 +68,10 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-# contents: tags and releases. pull-requests and actions: the chore(release)
-# pull request and the Checks run on it (main takes changes only through a
-# pull request whose checks pass).
+# contents: a pre-release and its tag. A release is tagged and published by
+# the Publish on GitHub workflow.
 permissions:
   contents: write
-  pull-requests: write
-  actions: write
 
 jobs:
   release:
@@ -82,7 +79,6 @@ jobs:
     timeout-minutes: 90
     outputs:
       version: ${{ steps.pick.outputs.version }}
-      tag: ${{ steps.pick.outputs.tag }}
     env:
       TIMESTACK_UPDATE_URL: https://github.com/${{ github.repository }}/releases/download/update-channel/
       TIMESTACK_UPDATE_KEY: ${{ vars.TIMESTACK_UPDATE_KEY }}
@@ -139,7 +135,6 @@ jobs:
             [ "$GITHUB_REF_NAME" = main ] || { echo "Run the release from the main branch."; exit 1; }
             version=$(bash build/next-version.sh "${BUMP:-auto}" "$WANT" "$STAGE")
             tag="v$version"
-            # A tagged version may be in the Store, even if it is not on GitHub yet.
             if [ "$PUBLISH" = true ] && git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
               echo "$tag is already used: choose a higher version."; exit 1
             fi
@@ -152,7 +147,6 @@ jobs:
           bash build/set-version.sh "$version"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       # Fails in a minute, not after the build, when the key, its password or
       # the public key variable do not belong together.
@@ -334,7 +328,8 @@ jobs:
           }
           ./build/msix.ps1 -Exe program/timestack.exe -Out store -Version $env:VERSION `
             -Name $env:STORE_NAME -Publisher $env:STORE_PUBLISHER -PublisherName $env:STORE_PUBLISHER_NAME
-          "Store package: TimeStack-$env:VERSION-store.msix (artifact timestack-$env:VERSION-store)" >> $env:GITHUB_STEP_SUMMARY
+          $hash = (Get-FileHash "store/TimeStack-$env:VERSION-store.msix").Hash.ToLowerInvariant()
+          "Store package: TimeStack-$env:VERSION-store.msix (artifact timestack-$env:VERSION-store), SHA-256 ``$hash``" >> $env:GITHUB_STEP_SUMMARY
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -343,81 +338,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
-  # A release only, once its Store package is there: its version is tagged and
-  # recorded on main. The Store comes next, then Publish on GitHub.
-  record:
+  # What comes after a release was built. It changes nothing.
+  next:
     needs: [release, store]
     if: ${{ (github.event_name == 'push' || inputs.publish) && !contains(needs.release.outputs.version, '-') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions: {}
     env:
-      GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.release.outputs.version }}
-      TAG: ${{ needs.release.outputs.tag }}
+      STORE_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+      STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+      STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      # On the commit just built. It is there already when a pushed tag started
-      # the run, or when this runs again.
-      - name: Tag the version
-        run: |
-          git fetch -q --tags origin
-          if at=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}"); then
-            [ "$at" = "$GITHUB_SHA" ] || { echo "::error::$TAG is on another commit."; exit 1; }
-          else
-            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
-          fi
-
       - name: Say what comes next
-        env:
-          STORE_NAME: ${{ vars.STORE_IDENTITY_NAME }}
-          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
-          STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME }}
         run: |
           {
             echo "### TimeStack $VERSION is ready for the Microsoft Store"
+            echo "Nothing is tagged or published yet."
             if [ -n "$STORE_NAME" ] && [ -n "$STORE_PUBLISHER" ] && [ -n "$STORE_PUBLISHER_NAME" ]; then
               echo "1. Download the artifact **timestack-$VERSION-store**, unzip it, and submit its .msix in Partner Center."
             else
               echo "1. There is no Store package: the STORE_* variables are not set (docs/MAINTAINER-GUIDE.md)."
             fi
-            echo "2. Once customers can get $VERSION from the Store, run **Publish on GitHub** with run number **$GITHUB_RUN_ID**, within 90 days."
+            echo "2. Once customers can get $VERSION from the Store, run **Publish on GitHub** with run number **$GITHUB_RUN_ID**, within 90 days. It must be the run whose package you submitted."
           } >> "$GITHUB_STEP_SUMMARY"
-
-      # Dates the released section of CHANGELOG.md and sets the version in
-      # Cargo.toml and Cargo.lock, so the repository matches the release, in a
-      # chore(release) pull request to main (main takes nothing else). Now, not
-      # when it is on GitHub: what is merged until then is not in this version.
-      # A pull request opened with this token starts no workflow by itself, so
-      # Checks is started on its branch by hand; merge it once both jobs pass.
-      # Not for a pre-release: its changes stay under Unreleased until the release.
-      - name: Date the changelog
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch -q origin main
-          git worktree add -q "$RUNNER_TEMP/main" origin/main
-          cd "$RUNNER_TEMP/main"
-          day=$(date -u +%Y-%m-%d)
-          if grep -q '^## Unreleased' CHANGELOG.md && ! grep -q "^## $VERSION " CHANGELOG.md; then
-            awk -v v="$VERSION" -v d="$day" '!done && /^## Unreleased/ { print; print ""; print "## " v " (" d ")"; done = 1; next } { print }' CHANGELOG.md > CHANGELOG.tmp
-            mv CHANGELOG.tmp CHANGELOG.md
-          fi
-          bash build/set-version.sh "$VERSION"
-          git add CHANGELOG.md Cargo.toml Cargo.lock
-          if git diff --cached --quiet; then echo "Nothing to record."; exit 0; fi
-          git commit -q -m "chore(release): $VERSION"
-          branch="chore/release-$VERSION"
-          if ! git push -q origin "HEAD:refs/heads/$branch"; then
-            echo "::warning::Could not push $branch; date the changelog by hand."
-            exit 0
-          fi
-          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
-            --title "chore(release): $VERSION" --label "changelog: skip" \
-            --body "Dates the $VERSION section of CHANGELOG.md and sets the version in Cargo.toml and Cargo.lock, so main matches the release. Opened by the Release workflow; merge it once Checks pass.") \
-            || { echo "::warning::Could not open the pull request for $branch; open it by hand."; exit 0; }
-          gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" \
-            || echo "::warning::Could not start Checks on $branch; run it from the Actions tab."
-          echo "Record $VERSION on main: $url" | tee -a "$GITHUB_STEP_SUMMARY"

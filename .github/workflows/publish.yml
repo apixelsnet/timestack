@@ -1,7 +1,9 @@
-# Publishes a release on GitHub after the Microsoft Store offers it: the files
-# that its Release run built and signed, with the same program as in the Store
-# package. Nothing is built again. A pre-release does not need this: its
-# Release run publishes it.
+# Tags and publishes a release on GitHub after the Microsoft Store offers it:
+# the files that its Release run built and signed, with the same program as in
+# the Store package. Nothing is built again. Then it opens the chore(release)
+# pull request, which dates the changelog and sets the version on main; merge
+# it once Checks pass. A pre-release does not need this: its Release run
+# publishes it.
 #
 # Actions > Publish on GitHub > Run workflow, on the main branch, with the
 # number of the Release run (its summary shows it).
@@ -13,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       run:
-        description: The number of the Release run. Its summary shows it, and so does its address (actions/runs/<number>).
+        description: The number of the Release run whose package you submitted to the Microsoft Store. Its summary shows it, and so does its address (actions/runs/<number>).
         type: string
         required: true
       live:
@@ -26,9 +28,12 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# contents: the tag, the release and the chore(release) branch. pull-requests
+# and actions: its pull request, and the Checks run on it.
 permissions:
   contents: write
-  actions: read
+  pull-requests: write
+  actions: write
 
 jobs:
   publish:
@@ -63,16 +68,71 @@ jobs:
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
 
+      - name: Check the version
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          version=$(tr -d '\r' < files/release.toml | sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p')
+          [ -n "$version" ] || fail "The files are not of a release."
+          # Already there when a pushed tag started the Release run, or when this runs again.
+          if at=$(git rev-parse -q --verify "refs/tags/v$version^{commit}"); then
+            [ "$at" = "$RUN_SHA" ] || fail "v$version is on another commit than the one that run built."
+            echo "TAGGED=true" >> "$GITHUB_ENV"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          sudo apt-get install -y -qq minisign >/dev/null
+
+      # Checks everything again, before the tag: a tag cannot be moved or removed.
+      - name: Check the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIMESTACK_UPDATE_KEY: ${{ vars.TIMESTACK_UPDATE_KEY }}
+        run: bash build/publish.sh files "$RUN_SHA" --check
+
+      - name: Tag the commit that was built
+        if: env.TAGGED != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$RUN_SHA" >/dev/null \
+            || { echo "::error::GitHub did not take the tag, and nothing is published. See docs/MAINTAINER-GUIDE.md, part 6."; exit 1; }
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TIMESTACK_UPDATE_KEY: ${{ vars.TIMESTACK_UPDATE_KEY }}
         run: |
-          fail() { echo "::error::$*"; exit 1; }
-          version=$(tr -d '\r' < files/release.toml | sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p')
-          [ -n "$version" ] || fail "The files are not of a release."
-          # The tag that the Release run made is on the commit it built.
-          [ "$(git rev-parse -q --verify "refs/tags/v$version^{commit}")" = "$RUN_SHA" ] || fail "v$version is not on the commit that run built."
-          sudo apt-get install -y -qq minisign >/dev/null
           bash build/publish.sh files "$RUN_SHA"
-          echo "### [TimeStack $version]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$version) is on GitHub" >> "$GITHUB_STEP_SUMMARY"
+          echo "### [TimeStack $VERSION]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION) is on GitHub" >> "$GITHUB_STEP_SUMMARY"
+
+      # Dates the release in CHANGELOG.md, with what was in it when it was
+      # built, and sets its version in Cargo.toml and Cargo.lock, in a
+      # chore(release) pull request to main (main takes nothing else). A pull
+      # request opened with this token starts no workflow by itself, so Checks
+      # is started on its branch by hand; merge it once both jobs pass.
+      - name: Date the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin main
+          git worktree add -q "$RUNNER_TEMP/main" origin/main
+          cd "$RUNNER_TEMP/main"
+          day=$(date -u +%Y-%m-%d)
+          bash build/date-changelog.sh "$VERSION" "$day" "$RUN_SHA"
+          bash build/set-version.sh "$VERSION"
+          git add CHANGELOG.md Cargo.toml Cargo.lock
+          if git diff --cached --quiet; then echo "Nothing to record."; exit 0; fi
+          git commit -q -m "chore(release): $VERSION"
+          branch="chore/release-$VERSION"
+          if ! git push -q origin "HEAD:refs/heads/$branch"; then
+            echo "::warning::Could not push $branch; date the changelog by hand."
+            exit 0
+          fi
+          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "chore(release): $VERSION" --label "changelog: skip" \
+            --body "Dates the $VERSION section of CHANGELOG.md and sets the version in Cargo.toml and Cargo.lock, so main matches the release. Opened by the Publish on GitHub workflow; merge it once Checks pass.") \
+            || { echo "::warning::Could not open the pull request for $branch; open it by hand."; exit 0; }
+          gh workflow run checks.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" \
+            || echo "::warning::Could not start Checks on $branch; run it from the Actions tab."
+          echo "Record $VERSION on main: $url" | tee -a "$GITHUB_STEP_SUMMARY"

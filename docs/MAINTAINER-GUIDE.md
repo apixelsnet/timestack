@@ -238,9 +238,9 @@ The workflow then:
 - makes the installer and the portable zip;
 - signs the update files with your key;
 - for a **pre-release**, publishes it on GitHub, where copies with **Get preview builds** on find it. The Microsoft Store takes no pre-releases, so nothing else is left to do;
-- for a **release**, makes the Microsoft Store package and tags the version. **It does not publish the release on GitHub yet**: releases come to the Microsoft Store first.
+- for a **release**, makes the Microsoft Store package and keeps the signed files for GitHub. **It tags and publishes nothing**: releases come to the Microsoft Store first.
 
-For a release, it also opens a pull request, `chore(release): <version>`, that turns `## Unreleased` in `CHANGELOG.md` into `## <version> (<date>)` and sets the version in `Cargo.toml`, and starts **Checks** on it. Merge it once both jobs pass: **main** takes changes only through a pull request whose checks pass (the Protect main ruleset; your admin role can bypass it). If that version already has a tag, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
+If that version already has a tag, the run stops and says so. To see the version a run would pick, without running it: `bash build/next-version.sh auto`.
 
 ### A release: the Microsoft Store first, then GitHub
 
@@ -249,14 +249,19 @@ This needs the three `STORE_*` variables ([section 9](#9-everything-github-store
 1. **Submit it to the Microsoft Store.** On the Release run, download **timestack-`<version>`-store** under **Artifacts** and unzip it. In [Partner Center](https://partner.microsoft.com), open TimeStack, put `TimeStack-<version>-store.msix` under **Packages** in a new submission, and submit it. The Store signs it.
 2. **Publish it in the Microsoft Store.** After it passes certification, choose **Publish now** if the submission waits for you.
 3. **Check it in the Microsoft Store.** Certification alone is not enough. Wait until customers can get that version: install or update TimeStack from the Store on a PC, and look at the version in **Settings › About**.
-4. **Publish it on GitHub.** Open **Actions › Publish on GitHub › Run workflow**, enter the number of the Release run, tick the box about the Microsoft Store, and run it. It publishes the files that run signed, with the same program as in the Store package, and builds nothing again. First it checks the signatures, the size and the SHA-256 of the program, and that the tag is on the commit that was built. It also updates the fixed **update-channel** release, which installed copies check once a day.
+4. **Publish it on GitHub.** Open **Actions › Publish on GitHub › Run workflow**, enter the number of the Release run, tick the box about the Microsoft Store, and run it. It must be the run whose package you submitted. First it checks the run, the signatures, and the size and SHA-256 of the program. Then it tags the commit that was built and publishes the files that run signed, with the same program as in the Store package. Nothing is built again. It also updates the fixed **update-channel** release, which installed copies check once a day.
 
 Do step 4 within 90 days. After that, GitHub has deleted the files. The winget manifests, for a pull request to the winget catalog, are with the Release run too. Use them after step 4.
 
-If the Store refuses a version, fix it and make a new release. It gets a higher version, as a tag is never moved or used twice. Do not publish the refused version on GitHub, and list its changes under the new version in `CHANGELOG.md`.
+After that, it opens a pull request, `chore(release): <version>`. It dates what was under `## Unreleased` in `CHANGELOG.md` when the release was built, as `## <version> (<date>)`. What was merged since then stays under `## Unreleased`. It also sets the version in `Cargo.toml`, and **Checks** is started on it. Merge it once both jobs pass: **main** takes changes only through a pull request whose checks pass (the Protect main ruleset; your admin role can bypass it).
+
+**Between steps 1 and 4:**
+- Do not change anything under `.github/workflows`. GitHub may then not let the workflow tag the older commit. Nothing is published in that case. Undo those changes on **main**, then run it again.
+- If the Store asks for a fix before customers can get the version, merge the fix and run **Release** again. Nothing is tagged yet, so it gets the same version. Submit the new package, and use the number of the new run in step 4.
+- Once customers can get a version from the Store, its number is used. A fix then gets a higher one. Do step 4 first, so that the next run picks it.
 
 > [!TIP]
-> You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`. The tag is checked the same way, so a version smaller than the changes need is refused. A release still comes to the Microsoft Store first.
+> You can also release by pushing a tag yourself: `git tag v0.2.0` and `git push origin v0.2.0`. The tag is checked the same way, so a version smaller than the changes need is refused. A release still comes to the Microsoft Store first, but its tag is there before that, so a fix the Store asks for needs a higher version. Use **Run workflow** for releases.
 
 ---
 

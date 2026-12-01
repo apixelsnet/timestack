@@ -133,3 +133,6 @@ Releases no longer make an AppImage, which was never published, and its tool, wi
 
 ## Result (2026-12-01) — releases come to the Microsoft Store first
 The Release workflow no longer publishes a release on GitHub. **Publish on GitHub** (`.github/workflows/publish.yml`) does that once the Microsoft Store offers it, with the files the Release run signed. Pre-releases are published as before. Both use `build/publish.sh`. The winget manifests of a release are kept for 90 days. See 44-microsoft-store.md, also for what was verified.
+
+## Result (2026-12-01) — a release is tagged when it is published
+**Publish on GitHub** now tags a release, and opens the `chore(release)` pull request (`build/date-changelog.sh`). The Release workflow only builds it. Its token can now only write contents, which a pre-release and its tag need. See 44-microsoft-store.md, also for what was verified.
