@@ -70,7 +70,7 @@ That is all. TimeStack stays in the tray when you close the window, and starts w
 
 Prefer no installer? Download **`TimeStack-<version>-portable.zip`**, unzip it anywhere (a USB stick works), and start `timestack.exe`. A portable copy keeps all its data in the `data` folder beside it.
 
-**Requirements:** Windows 10 or 11, 64-bit. Linux (AppImage) and macOS builds are previews.
+**Requirements:** Windows 10 or 11, 64-bit. Linux and macOS are previews, without downloads for now.
 
 The **[setup guide](docs/SETUP.md)** walks through every step: installing, adding each kind of account, mail, backups, a second PC, AI, and fixing common problems.
 

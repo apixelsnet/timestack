@@ -31,10 +31,6 @@ RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-l
   | tar -xJ -C /usr/local --strip-components=1 \
  && node --version
 
-# appimagetool for the Linux AppImage (run with --appimage-extract-and-run, no FUSE).
-ARG APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-RUN curl -fsSL "$APPIMAGETOOL_URL" -o /usr/local/bin/appimagetool && chmod +x /usr/local/bin/appimagetool
-
 # SQLite3 Multiple Ciphers, pinned and checked, for the encrypted database
 # (vendor/libsqlite3-sys builds it from SQLITE3MC_DIR).
 COPY fetch-sqlite3mc.sh /usr/local/bin/fetch-sqlite3mc.sh
