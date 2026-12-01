@@ -14,27 +14,16 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
-use sha2::Digest;
 use timestack_os::Secrets;
 use timestack_store::{DbKey, FileState, LogCopier, Store, Upgrade, crypt};
 use zeroize::Zeroizing;
 
-/// The key's name in the secret store. Test runs on a scratch folder
-/// (`TIMESTACK_DATA_DIR`) get their own, so they never touch the real one.
-fn key_name() -> String {
-    const NAME: &str = "TimeStack/database-key";
-    match std::env::var_os("TIMESTACK_DATA_DIR") {
-        Some(dir) => {
-            let hash = sha2::Sha256::digest(dir.to_string_lossy().as_bytes());
-            let short: String = hash.iter().take(8).map(|b| format!("{b:02x}")).collect();
-            format!("{NAME}/{short}")
-        }
-        None => NAME.to_owned(),
-    }
-}
+/// The key's name in the secret store. Test runs have secrets of their own
+/// ([`crate::app::secrets`]).
+const KEY: &str = "TimeStack/database-key";
 
 fn stored_key(secrets: &dyn Secrets) -> Result<Option<DbKey>> {
-    let hex = secrets.get(&key_name()).map_err(|e| anyhow!("{e}"))?.map(Zeroizing::new);
+    let hex = secrets.get(KEY).map_err(|e| anyhow!("{e}"))?.map(Zeroizing::new);
     Ok(hex.and_then(|h| DbKey::from_hex(&h)))
 }
 
@@ -44,7 +33,7 @@ fn key_or_new(secrets: &dyn Secrets) -> Result<DbKey> {
         return Ok(k);
     }
     let key = DbKey::generate()?;
-    secrets.set(&key_name(), &key.to_hex()).map_err(|e| anyhow!("{e}"))?;
+    secrets.set(KEY, &key.to_hex()).map_err(|e| anyhow!("{e}"))?;
     // Read it back: the key in use is the one the store kept.
     stored_key(secrets)?.context("the secret store did not keep the database key")
 }

@@ -20,12 +20,7 @@ pub fn export(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     let today = jiff::ZonedDateTime::now().date().to_string();
     let file = settings_file::to_file(&settings, &spaces, &today);
     let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
-    let dir = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(|h| std::path::PathBuf::from(h).join("Downloads"))
-        .filter(|d| d.is_dir())
-        .unwrap_or_else(std::env::temp_dir);
-    let path = dir.join(format!("TimeStack settings {today}.json"));
+    let path = crate::paths::downloads().join(format!("TimeStack settings {today}.json"));
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     tracing::info!("settings exported");
     Ok(path)

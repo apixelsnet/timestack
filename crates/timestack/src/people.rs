@@ -13,14 +13,9 @@ use crate::sync::with_store;
 
 /// Writes a text file to Downloads (or the temporary folder); returns its path.
 pub fn to_downloads(name: &str, text: &str) -> Result<std::path::PathBuf, String> {
-    let dir = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(|h| std::path::PathBuf::from(h).join("Downloads"))
-        .filter(|d| d.is_dir())
-        .unwrap_or_else(std::env::temp_dir);
     // One plain file name: no folder separators or other characters Windows treats specially.
     let safe: String = name.chars().map(|c| if c.is_alphanumeric() || " @._-".contains(c) { c } else { '_' }).collect();
-    let path = dir.join(safe.trim_start_matches(['.', ' ']));
+    let path = crate::paths::downloads().join(safe.trim_start_matches(['.', ' ']));
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     Ok(path)
 }

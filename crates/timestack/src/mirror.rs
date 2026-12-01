@@ -256,11 +256,7 @@ pub fn export(app: &AppHandle, space: Option<&str>) -> Result<std::path::PathBuf
     let name =
         space.and_then(|s| spaces.iter().find(|x| x.id.as_str() == s)).map_or_else(|| "All".to_owned(), |s| s.name.clone());
     let safe: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').collect();
-    let dir = std::env::var_os("USERPROFILE")
-        .map(|h| std::path::PathBuf::from(h).join("Downloads"))
-        .filter(|d| d.is_dir())
-        .unwrap_or_else(std::env::temp_dir);
-    let path = dir.join(format!("TimeStack - {safe} - {today}.ics"));
+    let path = crate::paths::downloads().join(format!("TimeStack - {safe} - {today}.ics"));
     std::fs::write(&path, text).map_err(|e| e.to_string())?;
     Ok(path)
 }

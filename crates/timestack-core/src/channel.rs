@@ -54,6 +54,11 @@ impl Channel {
         }
     }
 
+    /// The start of the names of the Microsoft Store copy's backups. A
+    /// release from GitHub on the same PC has the same folder and password:
+    /// neither may remove the other's.
+    pub const STORE_BACKUP_PREFIX: &'static str = "TimeStack Store backup ";
+
     /// The start of a backup file's name, so each channel lists and removes
     /// only its own backups in a shared folder.
     #[must_use]
@@ -151,6 +156,10 @@ mod tests {
         assert_eq!(Channel::Preview.folder_name(true), "timestack-preview");
         assert!(!Channel::Preview.backup_prefix().starts_with(Channel::Stable.backup_prefix()), "prefixes never overlap");
         assert!(!Channel::Stable.backup_prefix().starts_with(Channel::Preview.backup_prefix()), "prefixes never overlap");
+        for other in [Channel::Stable, Channel::Preview].map(Channel::backup_prefix) {
+            assert!(!other.starts_with(Channel::STORE_BACKUP_PREFIX), "prefixes never overlap");
+            assert!(!Channel::STORE_BACKUP_PREFIX.starts_with(other), "prefixes never overlap");
+        }
     }
 
     #[test]

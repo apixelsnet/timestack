@@ -48,6 +48,19 @@ pub struct Backup {
     pub people: Vec<Person>,
 }
 
+impl Backup {
+    /// Whether nothing in it was made by the person: only settings, spaces
+    /// and TimeStack's own calendar, which every new copy has.
+    #[must_use]
+    pub fn is_blank(&self) -> bool {
+        self.items.is_empty()
+            && self.habits.is_empty()
+            && self.countdowns.is_empty()
+            && self.focus.is_empty()
+            && self.people.is_empty()
+    }
+}
+
 /// What a restore brought back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Restored {
@@ -183,6 +196,7 @@ mod tests {
     fn seals_restores_and_refuses() {
         let mut s = Store::open_in_memory().unwrap();
         s.put_settings(&serde_json::json!({ "theme": "dark", "focusMin": 50 })).unwrap();
+        assert!(s.backup(1).unwrap().is_blank(), "a new copy has only settings and what every copy has");
         let mut it = Item::new(Id::generate().unwrap(), "Pottery class", CalendarId::local(), date(2026, 11, 26));
         it.repeat = Some("FREQ=WEEKLY".to_owned());
         s.put_item(&it).unwrap();
@@ -200,6 +214,8 @@ mod tests {
 
         let b = s.backup(1).unwrap();
         assert_eq!(b.items.len(), 1, "only TimeStack's own items, the series once");
+        assert!(!b.is_blank(), "an event and a contact");
+        assert!(!Backup { items: Vec::new(), ..b.clone() }.is_blank(), "a contact is enough");
         let plain = serde_json::to_vec(&b).unwrap();
         let sealed = seal(&plain, "correct horse").unwrap();
         assert!(!sealed.windows(7).any(|w| w == b"Pottery"), "nothing readable in the file");

@@ -57,9 +57,59 @@ impl Secrets for MemorySecrets {
     }
 }
 
+/// Secrets apart from the real ones in the same store: every key ends in
+/// `/` and a name. For test runs, which must not read, replace or remove
+/// the real ones.
+pub struct ScopedSecrets {
+    inner: Box<dyn Secrets>,
+    scope: String,
+}
+
+impl ScopedSecrets {
+    /// The secrets in `inner` whose keys end in `/` and `scope`.
+    #[must_use]
+    pub fn new(inner: Box<dyn Secrets>, scope: String) -> Self {
+        Self { inner, scope }
+    }
+
+    fn key(&self, key: &str) -> String {
+        format!("{key}/{}", self.scope)
+    }
+}
+
+impl Secrets for ScopedSecrets {
+    fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
+        self.inner.get(&self.key(key))
+    }
+
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        self.inner.set(&self.key(key), secret)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), SecretError> {
+        self.inner.delete(&self.key(key))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scoped_secrets_leave_the_real_ones() {
+        let real = MemorySecrets::default();
+        real.set("TimeStack/backup-password", "real").unwrap();
+        let s = ScopedSecrets::new(Box::new(real), "test".to_owned());
+        assert_eq!(s.get("TimeStack/backup-password").unwrap(), None, "the real one is not read");
+        s.set("TimeStack/backup-password", "mine").unwrap();
+        assert_eq!(s.get("TimeStack/backup-password").unwrap().as_deref(), Some("mine"), "its own");
+        let name = "TimeStack/backup-password/test";
+        assert_eq!(s.inner.get(name).unwrap().as_deref(), Some("mine"), "the name in the store");
+        s.delete("TimeStack/backup-password").unwrap();
+        assert_eq!(s.get("TimeStack/backup-password").unwrap(), None, "removed");
+        let left = s.inner.get("TimeStack/backup-password").unwrap();
+        assert_eq!(left.as_deref(), Some("real"), "the real one is neither replaced nor removed");
+    }
 
     #[test]
     fn memory_round_trip() {
