@@ -132,5 +132,5 @@ Not verified: real mailboxes; a real AI model.
 ## Result (2026-12-01) — What needs me and Mark all as read have their own line
 Code: `.mlist-act` in `ui/src/styles/app.css` and `ui/src/views/Mail.svelte`. They are under the filters, and the title of the list is no longer cut off (11-design.md).
 
-Verified: e2e (all of Mail's tests; `ui/e2e/removed-mail.spec.ts`).
-Not verified: the exe.
+Verified: e2e (all of Mail's tests; `ui/e2e/removed-mail.spec.ts`). The exe on this PC: the checks of **What needs me** and **Mark all as read** in `ui/e2e-app/run.mjs`, and a screenshot with **Mark all as read** on its own line.
+Not verified: both buttons in a screenshot of the exe.

@@ -298,5 +298,5 @@ Code: `ui/src/styles/app.css`; the list in `ui/src/views/Mail.svelte`.
 - The title of a mail list is whole, on two lines if it has to be. **What needs me** and **Mark all as read** are on a line of their own under the filters. With emails selected, **What needs me** stays there.
 - `.linkbtn` (a button that looks like a link) is in `app.css`, for every page and window. It was only in Settings, so **See the full changelog** in the update window looked like a button of the browser.
 
-Verified: e2e (`ui/e2e/removed-mail.spec.ts`: contrast of at least 4.5 in light, dark and black; titles at six widths, with the font of the app and a wide one; the link), which failed before. Screenshots were looked at in light and black.
-Not verified: the exe; custom space colors.
+Verified: e2e (`ui/e2e/removed-mail.spec.ts`: contrast of at least 4.5 in light, dark and black; titles at six widths, with the font of the app and a wide one; the link), which failed before. Screenshots were looked at in light and black. The exe on this PC, in light: sender initials of a mailbox without a space, **All inboxes** whole, **Mark all as read** on its own line, and the link in Accounts.
+Not verified: **See the full changelog** in the exe's update window; the exe in dark themes; custom space colors.
