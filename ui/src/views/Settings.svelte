@@ -12,7 +12,7 @@
   import { KINDS } from '../lib/companion';
   import { aiSig, aiConn, accountTone, backupTone, attention } from '../lib/health';
   import { HELP } from '../lib/help';
-  import { app, emails, fileSize as mb, loadOlder, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail, companionStage, companionColor } from '../lib/state.svelte';
+  import { app, emails, fileSize as mb, loadOlder, loadRemoved, removeAccount as removeIt, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail, companionStage, companionColor } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
@@ -21,7 +21,7 @@
   import { fmtT, nowMinutes, zoneName, zones } from '../lib/time';
   import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
-  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type OlderStatus, type TbProfile, type Keys, type Tone } from '../lib/types';
+  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type OlderStatus, type RemovedMail, type TbProfile, type Keys, type Tone } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
@@ -225,7 +225,8 @@
   $effect(() => { if (app.section === 'backup' && !app.dialog) void loadBackups(); });
   // Counted again when a download of older email starts or ends, not with each of its steps.
   const olderStates = $derived(app.older.map((o) => o.state).join());
-  $effect(() => { void olderStates; if (app.section === 'storage') void backend.mailStorage().then((m) => (mailStore = m)).catch(() => {}); });
+  const removedStates = $derived(app.removed.map((r) => r.account + r.deleting).join());
+  $effect(() => { void olderStates; void removedStates; if (app.section === 'storage') void backend.mailStorage().then((m) => (mailStore = m)).catch(() => {}); });
   let backupFailed = $state('');
   const bkTone = $derived<[Tone, string] | null>(backingUp ? ['wait', 'Backing up…'] : backupFailed ? ['bad', 'Failed'] : bk ? backupTone(bk, S.backupAuto, S.backupEvery) : null);
   async function backupNow() {
@@ -271,10 +272,27 @@
   }
   const busyNames = $derived(app.accounts.filter((a) => a.syncing).map((a) => a.name));
   function removeAccount(id: string, name: string) {
+    const mail = app.accounts.find((a) => a.id === id)?.mail;
     app.dialog = {
       kind: 'confirm', title: 'Remove this account?', about: name, button: 'Remove account', working: 'Removing…',
-      text: 'Its calendars, events and mail no longer show here, and its saved sign-in is deleted from this PC. Nothing is deleted from the account itself. If you add it again, it syncs from the start, but email imported from files may not come back.',
-      run: async () => { await backend.removeAccount(id); await reloadData(); toast(`Removed ${name}.`); },
+      text: mail
+        ? 'Its calendars and events no longer show here. Its saved sign-in and its email are deleted from this PC, with drafts kept only here and emails waiting to be sent. This cannot be undone. Email you imported from files into it may be only on this PC. Nothing is deleted from the account itself. If you add it again, it syncs from the start.'
+        : 'Its calendars and events no longer show here, and its saved sign-in is deleted from this PC. Nothing is deleted from the account itself. If you add it again, it syncs from the start.',
+      run: async () => { await removeIt(id); toast(mail ? `Removed ${name}. Its email is being deleted in the background.` : `Removed ${name}.`); },
+    };
+  }
+  // ---------------- the email of removed accounts (docs/features/14-mail-accounts-and-reading.md)
+  const removedName = (r: RemovedMail) => (r.name && r.address && r.name !== r.address ? `${r.name} (${r.address})` : r.name || r.address || 'A removed account');
+  const leftOver = $derived(app.removed.filter((r) => !r.deleting));
+  const leftCount = $derived(leftOver.reduce((n, r) => n + r.emails, 0));
+  const leftNames = $derived(leftOver.map(removedName).join(', '));
+  /** Only what is named in the question is deleted, also when more shows by the time of the answer. */
+  function deleteLeftOver() {
+    const ids = leftOver.map((r) => r.account);
+    app.dialog = {
+      kind: 'confirm', title: `Delete ${emails(leftCount)} from this PC?`, about: leftNames, button: 'Delete email', working: 'Deleting…',
+      text: 'These accounts were removed, but their email is still on this PC. Their drafts kept only here and emails waiting to be sent are deleted too. This cannot be undone. Email you imported from files may be only on this PC. Nothing is deleted from the accounts themselves.',
+      run: async () => { await backend.mailRemovedDelete(ids); await loadRemoved(); toast('The email is being deleted in the background.'); },
     };
   }
   const needs = $derived(attention());
@@ -429,6 +447,7 @@
     {#if app.accounts.length}<div class="sgroup"><h3>Sync</h3>
       <div class="srow"><div class="tx"><b>Status</b><span>{acctSummary}</span></div><div class="ctl"><Status tone={acctTone[0]} label={acctTone[1]} busy={syncing || busyNames.length > 0} live /><button type="button" class="btn" disabled={syncing} onclick={syncAll}>Sync now</button></div></div>
     </div>{/if}
+    {#if leftOver.length}<div class="sgroup"><div class="provnote"><Icon name="info" size={14} /><span>Email of accounts you removed earlier is still on this PC. <button type="button" class="linkbtn" onclick={() => go('storage')}>Review it in Storage</button></span></div></div>{/if}
     <div class="sgroup"><h3 id="acct-list-h">Connected accounts</h3>
       {#if app.accounts.length}<div class="glist" role="list" aria-labelledby="acct-list-h">
       {#each app.accounts as a (a.id)}
@@ -511,6 +530,12 @@
         <div class="srow" role="group" aria-label="Older email of {o.name}"><div class="tx"><b>{o.name}</b><span>{olderText(o)}</span>{#if o.state === 'downloading' && o.total}<div class="prep-bar" role="progressbar" aria-label="Download of the older email of {o.name}" aria-valuemin="0" aria-valuemax={o.total} aria-valuenow={o.done}><i style="width:{Math.min(100, (o.done / o.total) * 100)}%"></i></div>{/if}</div><div class="ctl">{#if o.state !== 'done'}<button class="btn" aria-label="Stop downloading the older email of {o.name}" onclick={() => stopOlder(o)}>Stop</button>{/if}</div></div>
       {/each}
       <div class="srow"><div class="tx"><b>Mail on this PC</b><span>{mailStore ? `${emails(mailStore[0])}, ${mb(mailStore[1])}. Mail older than the offline period keeps its line in the list; its body is removed and read again from the server when opened.` : 'Counting…'}</span></div><div class="ctl"><button class="btn" onclick={freeSpace}>Free up space</button></div></div>
+      {#each app.removed.filter((r) => r.deleting) as r (r.account)}
+        <div class="srow" role="group" aria-label="Email of {removedName(r)}"><div class="tx"><b>{removedName(r)}</b><span>This account was removed. {emails(r.emails)} left to delete. You can keep using TimeStack.</span></div><div class="ctl"><Status tone="wait" label="Deleting…" busy /></div></div>
+      {/each}
+      {#if leftOver.length}
+        <div class="srow"><div class="tx"><b>Email of removed accounts</b><span>{emails(leftCount)} of {leftNames} {leftCount === 1 ? 'is' : 'are'} still on this PC. Earlier versions kept email when an account was removed.</span></div><div class="ctl"><button type="button" class="btn" onclick={deleteLeftOver}>Delete email</button></div></div>
+      {/if}
       <div class="srow"><div class="tx"><b>Download attachments</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.attDl} onchange={changed} aria-label="Download attachments"><option value="opened">When I open them</option><option value="all">All, for offline use</option></select></div></div>
     </div>
   {:else if app.section === 'backup'}
@@ -581,7 +606,3 @@
     </div>
   {/if}
 </div>
-
-<style>
-  .linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
-</style>

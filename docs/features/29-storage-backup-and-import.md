@@ -102,3 +102,9 @@ Code: `RestoreBackup` and `RestoreDialog` in `ui/src/views/settings/`, `ui/src/c
 
 Verified: e2e (`ui/e2e/backup.spec.ts`, `welcome.spec.ts`).
 Not verified: the exe (its backup steps are skipped on this PC).
+
+## Result (2026-12-01) — the email of removed accounts in Storage
+Code: Storage in `ui/src/views/Settings.svelte`. It shows how many emails of a removed account are left to delete. **Email of removed accounts** is there only when earlier versions left some, and **Delete email** asks first. See 14-mail-accounts-and-reading.md, also for what stays. **Mail on this PC** is counted again when a deletion ends. **Database** keeps its size.
+
+Verified: e2e (`ui/e2e/removed-mail.spec.ts`).
+Not verified: the exe.

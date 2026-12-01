@@ -161,14 +161,20 @@ pub fn other_addresses(text: &str, own: &str) -> Result<Vec<String>, String> {
 
 /// Sets the other addresses a mailbox sends from.
 pub fn set_aliases(app: &AppHandle, id: &Id, text: &str) -> Result<Account, String> {
-    let mut account =
-        with_store(app, |s| s.accounts())?.into_iter().find(|a| &a.id == id).ok_or_else(|| "The account is gone.".to_owned())?;
+    let gone = || "The account is gone.".to_owned();
+    let account = with_store(app, |s| s.accounts())?.into_iter().find(|a| &a.id == id).ok_or_else(gone)?;
     if account.kind != AccountKind::Imap {
         return Err("Other addresses are for mailboxes added with a password.".to_owned());
     }
-    account.aliases = other_addresses(text, &account.user)?;
-    with_store(app, |s| s.put_account(&account))?;
-    Ok(account)
+    let aliases = other_addresses(text, &account.user)?;
+    // On the account as it is now: one removed meanwhile does not come back.
+    with_store(app, |s| {
+        let Some(now) = s.accounts()?.into_iter().find(|a| &a.id == id) else { return Ok(None) };
+        let account = Account { aliases, ..now };
+        s.put_account(&account)?;
+        Ok(Some(account))
+    })?
+    .ok_or_else(gone)
 }
 
 /// The address of this mailbox a message was sent to, to answer from: the
@@ -1236,12 +1242,7 @@ pub fn forget_send_error(id: &str) {
 /// Sends a message in the outbox at the worker's next turn (within two
 /// seconds) instead of at its time. Returns whether it was still there.
 pub fn send_now(app: &AppHandle, id: &str) -> Result<bool, String> {
-    with_store(app, |s| {
-        let Some(o) = s.unqueue_mail(id)? else { return Ok(false) };
-        s.queue_mail(&Outgoing { send_at: now_ms(), ..o })?;
-        Ok(true)
-    })
-    .inspect(|_| WAKE.notify_one())
+    with_store(app, |s| s.reschedule_mail(id, now_ms())).inspect(|_| WAKE.notify_one())
 }
 
 async fn send_due(app: &AppHandle) {
@@ -1277,11 +1278,12 @@ async fn send_due(app: &AppHandle) {
                 tracing::warn!("sending failed: {e}");
                 // Try again in a minute; the window's Outbox shows the problem.
                 set_send_error(&o.id, Some(&e));
-                let _ = with_store(app, |s| {
-                    s.unqueue_mail(&o.id)?;
-                    s.queue_mail(&Outgoing { send_at: now_ms() + 60_000, ..o.clone() })
-                });
-                let _ = app.emit("mail-error", e.clone());
+                if with_store(app, |s| s.reschedule_mail(&o.id, now_ms() + 60_000)).unwrap_or(true) {
+                    let _ = app.emit("mail-error", e.clone());
+                } else {
+                    // Taken out meanwhile, or its account was removed: it is not tried again.
+                    set_send_error(&o.id, None);
+                }
             }
         }
         let _ = app.emit("data-changed", ());

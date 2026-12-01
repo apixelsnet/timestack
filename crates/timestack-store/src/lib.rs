@@ -9,10 +9,12 @@
 pub mod backup;
 pub mod crypt;
 mod mail;
+mod removed;
 mod schema;
 
 pub use crypt::{DbKey, FileState};
 pub use mail::{MailQuery, Outgoing, Place};
+pub use removed::{Log, LogCopier, RemovedMail};
 pub use schema::Upgrade;
 
 use std::path::Path;
@@ -50,6 +52,9 @@ pub enum StoreError {
     /// The thing to change does not exist.
     #[error("{0} not found")]
     NotFound(String),
+    /// The account an email is for was removed: nothing more is kept for it.
+    #[error("the account was removed")]
+    Removed,
     /// A backup could not be opened: wrong password, or not a backup.
     #[error("{0}")]
     Backup(String),
@@ -316,7 +321,7 @@ impl Store {
         read_all(rows)
     }
 
-    fn delete_record(&mut self, kind: Kind, id: &str) -> Result<()> {
+    fn delete_record(&self, kind: Kind, id: &str) -> Result<()> {
         let n = self.conn.execute(
             "UPDATE records SET deleted=1, updated=?3, device=?4 WHERE kind=?1 AND id=?2 AND deleted=0",
             params![kind.name(), id, now_ms(), self.device],
@@ -642,6 +647,7 @@ impl Store {
     /// # Errors
     /// When SQLite fails.
     pub fn put_account(&mut self, account: &Account) -> Result<()> {
+        removed::cancel(&self.conn, account.id.as_str())?;
         self.put_record(Kind::Account, account.id.as_str(), account)
     }
 
@@ -703,19 +709,32 @@ impl Store {
         Ok(())
     }
 
-    /// Removes an account with its calendars and their items. The calendar
-    /// IDs of an account start with its ID.
+    /// Removes an account with its calendars and their items, its follow-ups
+    /// and what it had to send, and orders its email to be deleted by
+    /// [`Store::erase_some`]: all of it or none. No list shows the email
+    /// after this. The calendar IDs of an account start with its ID.
     ///
     /// # Errors
     /// When the account does not exist or SQLite fails.
     pub fn delete_account(&mut self, id: &Id) -> Result<()> {
-        self.delete_record(Kind::Account, id.as_str())?;
         let prefix = format!("{id}:");
         let cals: Vec<Calendar> = self.calendars()?.into_iter().filter(|c| c.id.as_str().starts_with(&prefix)).collect();
+        let follow_ups: Vec<FollowUp> = self.follow_ups()?.into_iter().filter(|f| &f.account == id).collect();
+        let tx = self.conn.unchecked_transaction()?;
+        self.delete_record(Kind::Account, id.as_str())?;
         for c in cals {
             self.delete_record(Kind::Calendar, c.id.as_str())?;
-            self.conn.execute("UPDATE items SET deleted=1, updated=?2 WHERE calendar=?1", params![c.id.as_str(), now_ms()])?;
+            // Through the calendar's index, which has only items that are not deleted.
+            tx.execute(
+                "UPDATE items SET deleted=1, updated=?2 WHERE calendar=?1 AND deleted=0",
+                params![c.id.as_str(), now_ms()],
+            )?;
         }
+        for f in follow_ups {
+            self.delete_record(Kind::FollowUp, f.id.as_str())?;
+        }
+        removed::order(&tx, id.as_str())?;
+        tx.commit()?;
         Ok(())
     }
 

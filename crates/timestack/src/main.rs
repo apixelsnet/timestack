@@ -13,6 +13,7 @@ mod backup;
 mod cli;
 mod commands;
 mod db;
+mod erase;
 mod lock;
 mod mail;
 mod mark;

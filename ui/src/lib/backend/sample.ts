@@ -1,7 +1,7 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { NoticeKind, OlderStatus, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
+import type { NoticeKind, OlderStatus, RemovedMail, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, startOfWeek, todayKey } from '../time';
@@ -17,7 +17,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
+interface Db { removed?: RemovedMail[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -159,6 +159,7 @@ const mailHandlers: ((event: 'sent' | 'error', detail: string) => void)[] = [];
 const markHandlers: ((done: number, total: number) => void)[] = [];
 /** The made-up downloads of older email, which stay where they start. */
 let older: OlderStatus[] = [];
+let removedChanged = () => {};
 const OLDER: Record<string, number> = { 'mb-life': 17595, 'mb-work': 420 };
 /** Why a sample email failed its last try: anything to an address at fail.example is refused. */
 const sendErrors: Record<string, string> = {};
@@ -236,6 +237,11 @@ export function sampleBackend(): Backend {
   const id = () => `x${Date.now().toString(36)}${(++db.seq).toString(36)}`;
   const ok = async () => { save(); };
   const settingsLen = () => Number(db.settings.evLen ?? 30);
+  /** Deletes the email of removed accounts that was asked for, in a moment. */
+  function eraseRemoved() {
+    setTimeout(() => { db.removed = (db.removed ?? []).filter((r) => !r.deleting); save(); removedChanged(); }, 3000);
+  }
+
   return {
     kind: 'sample',
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
@@ -332,11 +338,23 @@ export function sampleBackend(): Backend {
       save(); return evs.length;
     },
     removeAccount: async (aid) => {
+      const gone = db.accounts.find((a) => a.id === aid), count = db.mail.filter((m) => m.account === aid).length;
+      db.mail = db.mail.filter((m) => m.account !== aid);
+      db.outbox = db.outbox.filter((o) => o.msg.account !== aid);
+      db.followUps = db.followUps.filter((f) => f.account !== aid);
+      if (gone && count) { db.removed = [...(db.removed ?? []), { account: aid, name: gone.name, address: gone.user, emails: count, deleting: true }]; eraseRemoved(); }
       db.accounts = db.accounts.filter((a) => a.id !== aid);
       db.calendars = db.calendars.filter((c) => !c.id.startsWith(aid + ':'));
       db.items = db.items.filter((i) => !i.calendar.startsWith(aid + ':'));
       save();
     },
+    mailRemoved: async () => (db.removed ?? []).map((r) => ({ ...r })),
+    mailRemovedDelete: async (ids) => {
+      db.removed = (db.removed ?? []).map((r) => (ids.includes(r.account) ? { ...r, deleting: true } : r));
+      save();
+      eraseRemoved();
+    },
+    onRemoved: (handler) => { removedChanged = handler; },
     // An account whose address is at fail.example does not answer, to show a problem in Settings › Accounts.
     syncNow: async () => {
       const problems: string[] = [];

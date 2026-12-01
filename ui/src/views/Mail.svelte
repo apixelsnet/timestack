@@ -273,6 +273,9 @@
   // unread email may also be on a page not shown yet.
   const counted = $derived(!app.mail.chips.length && !app.mail.q.trim() && !['starred', 'snoozed', ''].includes(app.mail.folder));
   const anyUnread = $derived(shown.some((x) => x.unread) || (!needsOn && (counted ? (app.mail.counts[app.mail.folder] ?? 0) > 0 : app.mail.more)));
+  // The line under the filters: What needs me, also while emails are selected, and Mark all as read.
+  const needsHere = $derived(app.settings.aiOn && app.mail.folder === 'inbox');
+  const markHere = $derived(!chosen.length && (!!app.mail.marking || (anyUnread && !['files', 'followups'].includes(app.mail.folder))));
   const markingText = $derived(!app.mail.marking ? '' : app.mail.marking.total ? `Marking ${app.mail.marking.done.toLocaleString('en-US')} of ${app.mail.marking.total.toLocaleString('en-US')}…` : 'Marking…');
   // Also for what happens outside this view, such as which email opens after one is archived.
   $effect(() => { mailShown.ids = () => shown.map((x) => x.id); return () => { mailShown.ids = null; }; });
@@ -420,7 +423,7 @@
 
   <div class="mlistcol">
     <div class="mlist-h">
-      <div class="ttl"><h2>{title}</h2><span class="grow"></span>{#if app.settings.aiOn && app.mail.folder === 'inbox'}{#if needCount || needsOn}<button class="btn sm" aria-pressed={needsOn} onclick={() => (needsOnly = !needsOn)}><Icon name="spark" size={13} />{needCount} {needCount === 1 ? 'needs' : 'need'} you</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? 'Sorting…' : 'What needs me'}</button>{/if}{/if}<button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
+      <div class="ttl"><h2>{title}</h2><button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
       <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:value={app.mail.q} oninput={search} onkeydown={(e) => { if (e.key === 'Enter' && question) { e.preventDefault(); void askMail(); } }} placeholder={app.settings.aiOn ? 'Search all mail, or ask a question' : 'Search all mail'} autocomplete="off" /></label>
       {#if question}<button class="aiaskmail" disabled={askBusy} onclick={askMail}><Icon name="spark" size={14} /><span>{askBusy ? 'Reading your email…' : `Ask AI: ${app.mail.q.trim()}`}</span><span class="grow"></span><span class="kbd">Enter</span></button>{/if}
       {#if chosen.length}
@@ -435,7 +438,14 @@
           <button class="btn ghost sm" onclick={() => (picked = [])}>Cancel</button>
         </div>
       {:else}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{l}</button>{/each}<span class="grow"></span>{#if app.mail.marking}<span class="btn ghost sm spin marking" role="status"><Icon name="refresh" size={13} />{markingText}</span>{:else if anyUnread && !['files', 'followups'].includes(app.mail.folder)}<button class="btn ghost sm" disabled={!mailListed()} title={needsOn ? 'Marks only the emails showing' : `Marks every unread email in ${title}`} onclick={readAll}><Icon name="check" size={13} />{needsOn ? `Mark ${shownUnread.length} as read` : 'Mark all as read'}</button>{/if}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{l}</button>{/each}</div>
+      {/if}
+      {#if needsHere || markHere}
+        <div class="mlist-act">
+          {#if needsHere}{#if needCount || needsOn}<button class="btn sm" aria-pressed={needsOn} onclick={() => (needsOnly = !needsOn)}><Icon name="spark" size={13} />{needCount} {needCount === 1 ? 'needs' : 'need'} you</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? 'Sorting…' : 'What needs me'}</button>{/if}{/if}
+          <span class="grow"></span>
+          {#if markHere && app.mail.marking}<span class="btn ghost sm spin marking" role="status"><Icon name="refresh" size={13} />{markingText}</span>{:else if markHere}<button class="btn ghost sm" disabled={!mailListed()} title={needsOn ? 'Marks only the emails showing' : `Marks every unread email in ${title}`} onclick={readAll}><Icon name="check" size={13} />{needsOn ? `Mark ${shownUnread.length} as read` : 'Mark all as read'}</button>{/if}
+        </div>
       {/if}
     </div>
     <div class="mlist" role="list" aria-label="Messages">

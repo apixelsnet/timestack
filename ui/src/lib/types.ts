@@ -78,6 +78,8 @@ export interface Moved { was: string; id: string; from: string }
 export interface OlderCost { account: string; name: string; address: string; available: boolean; emails: number; bytes: number; days: number; error: string | null }
 /** How far a mailbox's download of older email is. */
 export interface OlderStatus { account: string; name: string; state: 'waiting' | 'counting' | 'downloading' | 'tomorrow' | 'done'; done: number; total: number; failed: number; error: string | null }
+/** A removed account with email on this PC. With `deleting` off, no one asked for it to be deleted. */
+export interface RemovedMail { account: string; name: string; address: string; emails: number; deleting: boolean }
 export interface MailBody { html: string; text: string; thread: Message[]; secure?: Opened | null }
 /** A signature's result. */
 export type SigState = { state: 'none' } | { state: 'verified'; fingerprint: string } | { state: 'unknown' } | { state: 'bad' };

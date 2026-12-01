@@ -203,6 +203,8 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::add_ics,
             commands::import_ics,
             commands::remove_account,
+            commands::mail_removed,
+            commands::mail_removed_delete,
             commands::sync_now,
             commands::sign_in,
             commands::test_reminder,
@@ -408,6 +410,7 @@ fn start_services(app: &AppHandle, settings: &AgentSettings, start_uri: Option<&
     crate::reminders::start(app.clone());
     crate::notices::start(app.clone());
     crate::mail::start(app.clone());
+    crate::erase::start(app.clone());
     crate::update::start(app.clone());
     crate::update::remove_previous();
     // A sign-in token that 0.1.0 kept is no longer used; remove it.

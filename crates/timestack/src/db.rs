@@ -16,7 +16,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow};
 use sha2::Digest;
 use timestack_os::Secrets;
-use timestack_store::{DbKey, FileState, Store, Upgrade, crypt};
+use timestack_store::{DbKey, FileState, LogCopier, Store, Upgrade, crypt};
 use zeroize::Zeroizing;
 
 /// The key's name in the secret store. Test runs on a scratch folder
@@ -102,6 +102,18 @@ pub fn open_watched(
         }
         FileState::Plain => Ok(Store::open_watched(path, None, watch)?),
     }
+}
+
+/// A [`LogCopier`] for the open database at `path`.
+///
+/// # Errors
+/// When the database has no key on this PC, or cannot be opened again.
+pub fn log_copier(path: &Path, secrets: &dyn Secrets) -> Result<LogCopier> {
+    let key = match crypt::file_state(path)? {
+        FileState::Encrypted => Some(stored_key(secrets)?.context("the database key is missing")?),
+        FileState::Missing | FileState::Plain => None,
+    };
+    Ok(LogCopier::open(path, key.as_ref())?)
 }
 
 #[cfg(test)]

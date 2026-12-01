@@ -20,6 +20,13 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Always show images from a sender.** The bar that says an email's images are blocked has **Always show from this sender** next to **Show images**. **Manage** next to **Trusted senders** in Settings › Mail lists them, each with **Remove**, which has Undo.
 
 ### Fixed
+- **Removing an account deletes its email from this PC.** Earlier versions kept it, and address suggestions used it. TimeStack now says what is deleted, and deletes it in the background while you go on working, also after a restart. Nothing is deleted from your mail server.
+- **You decide about email of accounts you removed earlier.** Settings › Storage shows it, and **Delete email** asks first.
+- Emails waiting to be sent from a removed account are canceled. They were tried again every minute. An email you take back while it is being sent no longer comes back to be sent.
+- A sign-in that is renewed, or other addresses that are saved, just as you remove an account no longer bring some of it back.
+- **Sender initials show for mailboxes without a space.** So do icons on Today and in the agenda, stacks in the calendar and the check boxes of tasks.
+- The title of a mail list is no longer cut off. **What needs me** and **Mark all as read** have their own line.
+- **See the full changelog** in the update window looks like a link.
 - **Mark all as read no longer takes in the whole inbox after What needs me.** **What needs me** now shows only the emails that need you, and the button says how many it marks, such as **Mark 2 as read**. This view stays on until you turn it off, also when its last email goes.
 - **More than 50 unread emails, or an unknown number in a long list, are marked as read only after a question**, and Undo shows for up to 20 seconds.
 - Emails you selected that the view then hides are no longer changed. J, K and the arrow keys stay on the emails that show, and so does the email that opens after Archive or Delete. With emails selected, E, Delete, #, S and U change those, not the open one.

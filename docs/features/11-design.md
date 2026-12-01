@@ -291,3 +291,12 @@ Code: `ui/src/lib/motion.ts`, `[inert]` and `.cdown` in `ui/src/styles/app.css`.
 
 Verified: e2e (`ui/e2e/mail-read-all.spec.ts`: the filter turned on, off and on again, then emails selected).
 Not verified: a test for windows and menus that return while they leave.
+
+## Result (2026-12-01) — what has no space, the title of a mail list, and links
+Code: `ui/src/styles/app.css`; the list in `ui/src/views/Mail.svelte`.
+- Seen in screenshots of the exe: the initials of senders could not be seen for a mailbox without a space. `--c` comes from the space, and its text is `--on-color`, which showed on nothing. The same was true of icons on Today and in the agenda, and of stacks in the calendar. The check box of a task had no border. Every `var(--c)` has a color now: `--work` for events, as their cards had, and `--muted` for the rest. Use `var(--c,var(--muted))` in new styles.
+- The title of a mail list is whole, on two lines if it has to be. **What needs me** and **Mark all as read** are on a line of their own under the filters. With emails selected, **What needs me** stays there.
+- `.linkbtn` (a button that looks like a link) is in `app.css`, for every page and window. It was only in Settings, so **See the full changelog** in the update window looked like a button of the browser.
+
+Verified: e2e (`ui/e2e/removed-mail.spec.ts`: contrast of at least 4.5 in light, dark and black; titles at six widths, with the font of the app and a wide one; the link), which failed before. Screenshots were looked at in light and black.
+Not verified: the exe; custom space colors.

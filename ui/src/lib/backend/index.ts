@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { OlderCost, OlderStatus, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds } from '../types';
+import type { OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -39,7 +39,14 @@ export interface Backend {
   addCalDav(url: string, user: string, password: string, space: string | null): Promise<Account>;
   addIcs(url: string, name: string, space: string | null): Promise<Account>;
   importIcs(text: string, space: string | null): Promise<number>;
+  /** Removes an account. Its email is deleted from this PC in the background. */
   removeAccount(id: string): Promise<void>;
+  /** The removed accounts with email on this PC. */
+  mailRemoved(): Promise<RemovedMail[]>;
+  /** Deletes the email of these removed accounts in the background. */
+  mailRemovedDelete(accounts: string[]): Promise<void>;
+  /** That email is being deleted, or none is left. */
+  onRemoved(handler: () => void): void;
   syncNow(): Promise<string[]>;
   testReminder(): Promise<void>;
   ownSounds(): Promise<OwnSounds>;

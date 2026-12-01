@@ -414,14 +414,29 @@ pub async fn import_ics(app: tauri::AppHandle, text: String, space: Option<Space
 
 #[tauri::command]
 pub async fn remove_account(app: tauri::AppHandle, id: Id) -> Res<()> {
-    with_state(app, move |state| {
+    with_state(app.clone(), move |state| {
         let mut s = store(state)?;
         if let Some(a) = s.accounts().map_err(msg)?.into_iter().find(|a| a.id == id) {
             state.secrets.delete(&a.secret_key()).map_err(msg)?;
         }
         s.delete_account(&id).map_err(msg)
     })
-    .await
+    .await?;
+    // Its email goes in the background.
+    crate::erase::wake(&app);
+    Ok(())
+}
+
+/// The removed accounts with email on this PC.
+#[tauri::command]
+pub async fn mail_removed(app: tauri::AppHandle) -> Res<Vec<timestack_store::RemovedMail>> {
+    off_ui(app, crate::erase::status).await
+}
+
+/// Deletes the email of these removed accounts from this PC, in the background.
+#[tauri::command]
+pub async fn mail_removed_delete(app: tauri::AppHandle, accounts: Vec<Id>) -> Res<()> {
+    off_ui(app, move |app| crate::erase::removed(app, &accounts)).await
 }
 
 /// Syncs every account now; returns the problems, if any.
