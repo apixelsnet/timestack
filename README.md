@@ -20,6 +20,10 @@
   </p>
 </div>
 
+<p align="center">
+  <img src="docs/screenshots/today.png" width="900" alt="The Today page: a progress ring, what is happening now, the focus timer, the day's timeline, tasks, habits and email that needs you">
+</p>
+
 > [!NOTE]
 > TimeStack is a **preview**. Every feature below is built and tested, but it has not yet been used by many people. Please [report anything](../../issues) that looks wrong.
 
@@ -41,6 +45,27 @@ Most people have a work calendar, a personal calendar, a family calendar and two
 TimeStack is a small native program written in Rust. It sits in the tray, starts with Windows, reminds you on time, and keeps everything on your PC. There is no TimeStack account to make and no telemetry.
 
 ## Features
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/calendar.png" alt="The week view with events colored by space, tasks in the all-day row, free time drawn as dashed green blocks and overlapping events stacked"></td>
+    <td width="50%"><img src="docs/screenshots/quick-add.png" alt="Quick add turning the words Coffee with Priya fri 15:00 45m #work into a Work event on Friday, December 4, from 15:00 to 15:45"></td>
+  </tr>
+  <tr>
+    <td><strong>Calendar.</strong> Every calendar in one week, colored by space, with free time drawn in.</td>
+    <td><strong>Quick add.</strong> Type an event in plain words; TimeStack reads the day, time, length and space.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/mail.png" alt="Mail in the dark theme: all inboxes sorted into People, Plans, Updates, Newsletters and Receipts, with an email open beside the list"></td>
+    <td><img src="docs/screenshots/insights.png" alt="Insights: hours per space planned against done, focus time, meetings, tasks, habits and a weekly review"></td>
+  </tr>
+  <tr>
+    <td><strong>Mail.</strong> All your inboxes in one place, sorted into stacks; shown here in the dark theme.</td>
+    <td><strong>Insights.</strong> The week's balance across your spaces, with a weekly review.</td>
+  </tr>
+</table>
+
+<sub>Screenshots show the made-up sample data from <code>ui/src/lib/backend/sample.ts</code>.</sub>
 
 | | |
 | --- | --- |
