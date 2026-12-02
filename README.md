@@ -21,7 +21,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/today.png" width="900" alt="The Today page: a progress ring, what is happening now, the focus timer, the day's timeline, tasks, habits and email that needs you">
+  <img src="docs/screenshots/today.png" width="900" alt="The Today page during a focus session: Tick the pixel cat works beside the progress ring and in the title bar, with the focus timer, the day's timeline, tasks, habits and email that needs you">
 </p>
 
 > [!NOTE]
@@ -64,6 +64,23 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
     <td><strong>Insights.</strong> The week's balance across your spaces, with a weekly review.</td>
   </tr>
 </table>
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/companion-cat.png" width="160" alt="Tick, a calico pixel cat"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/companion-sprout.png" width="160" alt="Sprout, a pixel flower in full bloom"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/companion-blob.png" width="160" alt="Bit, a pixel blob in the accent color"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/companion-owl.png" width="160" alt="Hoot, a pixel owl"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Tick</strong>, a calico cat</td>
+    <td align="center"><strong>Sprout</strong>, a flower that grows with your focus hours</td>
+    <td align="center"><strong>Bit</strong>, a blob in your space's color</td>
+    <td align="center"><strong>Hoot</strong>, an owl</td>
+  </tr>
+</table>
+
+<p align="center">Pick a pixel companion for Today. It works with you while the focus timer runs, jumps when something is done, and naps after you close the day. <em>(Settings › Progress)</em></p>
 
 <sub>Screenshots show the made-up sample data from <code>ui/src/lib/backend/sample.ts</code>.</sub>
 
