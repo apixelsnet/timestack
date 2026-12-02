@@ -10,7 +10,9 @@
     <a href="https://buymeacoffee.com/pixelsthecoder"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support-C19C00?logo=buymeacoffee&logoColor=white"></a>
   </p>
   <p>
-    <a href="https://apps.microsoft.com/detail/9N7JBBP5X65G"><strong>Get it from the Microsoft Store</strong></a> ·
+    <a href="https://apps.microsoft.com/detail/9N7JBBP5X65G"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft"></a>
+  </p>
+  <p>
     <a href="../../releases">Download from GitHub</a> ·
     <a href="docs/SETUP.md">Setup guide</a> ·
     <a href="../../issues">Report a problem</a> ·
@@ -65,7 +67,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 
 ### Microsoft Store (recommended)
 
-**[Get TimeStack from the Microsoft Store](https://apps.microsoft.com/detail/9N7JBBP5X65G)**
+<a href="https://apps.microsoft.com/detail/9N7JBBP5X65G"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft"></a>
 
 New releases are available in the Microsoft Store first. The Store installs TimeStack and keeps it up to date, and your purchase supports its development. The Microsoft Store version requires Windows 11.
 
