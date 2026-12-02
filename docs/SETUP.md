@@ -34,6 +34,10 @@ TimeStack does not need administrator rights, and no other software is needed.
 
 ## 2. Download and install
 
+**Recommended: [get TimeStack from the Microsoft Store](https://apps.microsoft.com/detail/9N7JBBP5X65G).** New releases are available there first, the Store keeps TimeStack up to date, and your purchase supports its development. It requires Windows 11. Install it, open it, and go on to [section 3](#3-first-start).
+
+For the free GitHub version, follow the steps below. It also works on Windows 10.
+
 ### Step 1: Download
 
 1. Open the project's [releases page](../../../releases).

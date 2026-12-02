@@ -10,7 +10,8 @@
     <a href="https://buymeacoffee.com/pixelsthecoder"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy%20me%20a%20coffee-support-C19C00?logo=buymeacoffee&logoColor=white"></a>
   </p>
   <p>
-    <a href="../../releases"><strong>Download</strong></a> ·
+    <a href="https://apps.microsoft.com/detail/9N7JBBP5X65G"><strong>Get it from the Microsoft Store</strong></a> ·
+    <a href="../../releases">Download from GitHub</a> ·
     <a href="docs/SETUP.md">Setup guide</a> ·
     <a href="../../issues">Report a problem</a> ·
     <a href="#support-the-project">Support the project</a>
@@ -62,9 +63,21 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 
 ## Getting started
 
+### Microsoft Store (recommended)
+
+**[Get TimeStack from the Microsoft Store](https://apps.microsoft.com/detail/9N7JBBP5X65G)**
+
+New releases are available in the Microsoft Store first. The Store installs TimeStack and keeps it up to date, and your purchase supports its development. The Microsoft Store version requires Windows 11.
+
+Already use the GitHub version? [Switch to the Microsoft Store version](docs/SETUP.md#switch-to-the-microsoft-store-version), and bring your settings and your own events with you.
+
+### GitHub (free)
+
+The GitHub version is free and also works on Windows 10. Each release comes to GitHub after it is available in the Microsoft Store. Preview builds are available only on GitHub.
+
 1. Download **`TimeStack-<version>-setup.exe`** from the newest [release](../../releases).
 2. Open it. It installs for your user only and does not need administrator rights.
-3. TimeStack opens on a short setup: choose your spaces, connect your calendars and mail, and turn on reminders and backups. Already use TimeStack on another PC? Choose **I already use TimeStack**.
+3. TimeStack opens on a short setup, as in the Microsoft Store version: choose your spaces, connect your calendars and mail, and turn on reminders and backups. Already use TimeStack on another PC? Choose **I already use TimeStack**.
 
 That is all. TimeStack stays in the tray when you close the window, and starts with Windows.
 
@@ -80,10 +93,10 @@ The **[setup guide](docs/SETUP.md)** walks through every step: installing, addin
 Only to the accounts you add (Google, Microsoft, your mail server and so on), to GitHub once a day to look for updates, and to the AI provider you choose, if you choose one. There is no telemetry. [PRIVACY.md](PRIVACY.md) lists every connection.
 
 **Why does Windows show "Windows protected your PC"?**
-TimeStack does not yet have a Windows code-signing certificate. Choose **More info**, then **Run anyway**. Every update is signed with the project's own key, and TimeStack installs an update only when that signature is valid.
+This applies only to the GitHub version, which does not yet have a Windows code-signing certificate. Choose **More info**, then **Run anyway**. Every update is signed with the project's own key, and TimeStack installs an update only when that signature is valid.
 
 **Will an update change my settings or mail?**
-No. Updates replace only the program. TimeStack checks once a day and asks before installing (**Settings › About**).
+No. Updates replace only the program. The Microsoft Store keeps its version up to date. The GitHub version checks once a day and asks before installing (**Settings › About**).
 
 **I moved to a new PC. How do I get my things back?**
 Calendars and mail come back from their accounts by themselves. Sign in to your accounts again on the new PC and they come back. Import a settings file for your settings and spaces, and restore a backup for the events, tasks, habits, countdowns and focus sessions kept only in TimeStack (both in **Settings › Backup and restore**). The [setup guide](docs/SETUP.md#9-move-to-a-new-pc-or-use-two-pcs) shows how.
