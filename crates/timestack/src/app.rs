@@ -590,10 +590,10 @@ pub fn register_shortcut(app: &AppHandle, keys: &str) -> Option<String> {
     }
 }
 
-/// Opens a `timestack://` link from a notification button: `snooze/<key>`,
-/// `open/<item>`, `today`.
+/// Opens a link of either copy (`timestack_core::links`), from a
+/// notification or the jump list: `snooze/<key>`, `open/<item>`, `today`.
 pub fn handle_uri(app: &AppHandle, uri: &str) {
-    let rest = uri.trim_start_matches("timestack://").trim_start_matches("timestack:").trim_end_matches('/');
+    let rest = timestack_core::links::target(uri);
     if let Some(key) = rest.strip_prefix("snooze/") {
         crate::reminders::snooze(key, 10);
     } else if let Some(id) = rest.strip_prefix("open/") {

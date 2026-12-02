@@ -5,9 +5,10 @@
 # Release workflow for a pre-release, and by the Publish on GitHub workflow
 # for a release, once the Microsoft Store offers it.
 #
-#   bash build/publish.sh <folder> <commit>
+#   bash build/publish.sh <folder> <commit> [--check]
 #
-# Checks everything first and publishes nothing if a check fails. Needs gh
+# Checks everything first and publishes nothing if a check fails. With
+# --check, it stops after the checks. Needs gh
 # (GH_TOKEN), minisign and TIMESTACK_UPDATE_KEY, the public key. After a
 # failure half way, it can run again.
 #
@@ -55,6 +56,11 @@ if gh release view update-channel >/dev/null 2>&1; then
       fi
       ;;
   esac
+fi
+
+if [ "${3:-}" = --check ]; then
+  echo "$tag can be published."
+  exit 0
 fi
 
 # The version's release. GitHub publishes it only when all its files are there.

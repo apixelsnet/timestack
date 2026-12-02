@@ -7,8 +7,9 @@
 
   What the package gives TimeStack in place of what a copy from GitHub writes
   to the registry: its app ID (notifications, the taskbar, the jump list),
-  the timestack: links, start with Windows (the TimeStackStartup task) and
-  the timestack command (an app execution alias).
+  start with Windows (the TimeStackStartup task) and the timestack command
+  (an app execution alias). Its links are timestack-store:, not timestack:,
+  which are those of a copy from GitHub (crates/timestack-core/src/links.rs).
 
   Feature doc: docs/features/44-microsoft-store.md
 -->
@@ -50,7 +51,7 @@
       </uap:VisualElements>
       <Extensions>
         <uap3:Extension Category="windows.protocol">
-          <uap3:Protocol Name="timestack" Parameters="--uri &quot;%1&quot;">
+          <uap3:Protocol Name="timestack-store" Parameters="--uri &quot;%1&quot;">
             <uap:DisplayName>TimeStack</uap:DisplayName>
           </uap3:Protocol>
         </uap3:Extension>

@@ -1,7 +1,8 @@
 //! Windows notifications (toasts). For a copy from GitHub, which is not
 //! packaged, the app's ID and name are registered under HKCU; the Microsoft
-//! Store copy has them from its package manifest. Buttons open `timestack://`
-//! links, which Windows passes back to `timestack.exe --uri <link>`.
+//! Store copy has them from its package manifest. Buttons open links of the
+//! copy that shows them (`timestack_core::links`), which Windows passes back
+//! to `timestack.exe --uri <link>`.
 //!
 //! Feature doc: docs/features/26-reminders.md
 
@@ -33,7 +34,8 @@ pub fn app_id() -> String {
 /// Registers the app's notification name and icon, and the `timestack:`
 /// link scheme that runs `exe`. Run at every start of a copy from GitHub: it
 /// follows the exe if it moved. The Microsoft Store copy declares both in its
-/// package manifest instead, so this does nothing there.
+/// package manifest instead, with a scheme of its own, so this does nothing
+/// there.
 ///
 /// # Errors
 /// When the registry cannot be written.
