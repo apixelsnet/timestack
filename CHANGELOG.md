@@ -4,6 +4,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+## 1.1.0 (2026-12-02)
+
 ### Added
 - **TimeStack in the Microsoft Store.** New releases are available there first. In the GitHub version, Settings › About has a link to the Store and a guide for switching. The Store version is a purchase and requires Windows 11. The GitHub version remains free, and preview builds are available only there.
 - **Countdowns change as the day comes near.** In the last 7 days, they have the color of their space and a dot for each day. On the day, they have a star and, when an event that day has the same name, say when it starts or ends.
