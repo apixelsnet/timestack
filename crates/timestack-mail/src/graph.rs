@@ -32,6 +32,9 @@ pub struct MsMail {
     /// Flag.
     #[serde(default)]
     pub flag: Option<serde_json::Value>,
+    /// When it arrived, RFC 3339 in UTC.
+    #[serde(default)]
+    pub received_date_time: String,
     /// Present when the message left the folder.
     #[serde(default, rename = "@removed")]
     pub removed: Option<serde_json::Value>,
@@ -151,7 +154,7 @@ impl Client {
         let mut url = match link {
             Some(l) => self.own_link(l)?,
             None => format!(
-                "{}me/mailFolders/{folder}/messages/delta?$select=id,isRead,flag&$filter=receivedDateTime+ge+{since}",
+                "{}me/mailFolders/{folder}/messages/delta?$select=id,isRead,flag,receivedDateTime&$filter=receivedDateTime+ge+{since}",
                 self.base
             ),
         };
@@ -334,7 +337,7 @@ mod tests {
                 log.lock().unwrap().push(req.clone());
                 let body = if line.contains("/messages/delta") {
                     format!(
-                        r#"{{"value":[{{"id":"o1","isRead":false,"flag":{{"flagStatus":"flagged"}}}}],"@odata.nextLink":"{me}page2"}}"#
+                        r#"{{"value":[{{"id":"o1","isRead":false,"flag":{{"flagStatus":"flagged"}},"receivedDateTime":"2026-08-27T10:00:00Z"}}],"@odata.nextLink":"{me}page2"}}"#
                     )
                 } else if line.contains("/page2") {
                     r#"{"value":[{"id":"o2","@removed":{"reason":"changed"}}],"@odata.deltaLink":"https://graph/delta?t=1"}"#
@@ -355,6 +358,7 @@ mod tests {
         let d = c.delta("inbox", "2026-08-26T00:00:00Z", None).await.unwrap();
         assert_eq!(d.changed.len(), 1, "one changed");
         assert!(d.changed[0].flagged() && !d.changed[0].is_read, "flag and read");
+        assert_eq!(d.changed[0].received_date_time, "2026-08-27T10:00:00Z", "when it arrived, to go newest first");
         assert_eq!(d.removed, ["o2"], "one removed");
         assert_eq!(d.link, "https://graph/delta?t=1", "next link");
         assert!(String::from_utf8(c.mime("o1").await.unwrap()).unwrap().contains("Subject: Outlook"), "mime");

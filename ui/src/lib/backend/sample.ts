@@ -604,7 +604,7 @@ export function sampleBackend(): Backend {
     mailStorage: async () => [db.mail.length, JSON.stringify(db.mail).length],
     mailFreeSpace: async () => 0,
     mailOlderCount: async (period) => db.accounts.filter((a) => a.mail).map((a) => {
-      const available = a.kind !== 'microsoft', emails = !available || a.error || ['30', '90'].includes(period) ? 0 : OLDER[a.id] ?? 0;
+      const available = a.mail, emails = !available || a.error || ['30', '90'].includes(period) ? 0 : OLDER[a.id] ?? 0;
       return { account: a.id, name: a.name, address: a.user, available, emails, bytes: emails * 120_000, days: Math.ceil((emails * 120_000) / 1e9), error: a.error };
     }),
     mailOlderStart: async (accounts, period) => {

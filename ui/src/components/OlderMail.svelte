@@ -66,7 +66,7 @@
             <label class:off={!can(c)}>
               <input type="checkbox" value={c.account} bind:group={chosen} disabled={!can(c) || busy} />
               <span class="tx"><b>{c.name}</b><span>{c.address}</span></span>
-              <span class="n">{#if !c.available}Not available for Outlook yet{:else if c.error}Could not be counted: {c.error}{:else if !c.emails}Nothing older to download{:else}{emails(c.emails)}<br />about {fileSize(c.bytes)}{/if}</span>
+              <span class="n">{#if !c.available}Not available for this mailbox{:else if c.error}Could not be counted: {c.error}{:else if !c.emails}Nothing older to download{:else}{emails(c.emails)}<br />about {fileSize(c.bytes)}{/if}</span>
             </label>
           {:else}<p class="callout">There are no mailboxes.</p>{/each}
         </div>
