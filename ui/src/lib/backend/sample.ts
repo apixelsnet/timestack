@@ -17,7 +17,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { removed?: RemovedMail[]; taskSync?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
+interface Db { removed?: RemovedMail[]; taskSync?: string[]; /** Accounts signed in before tasks could be changed: only reading them. */ taskRead?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -235,6 +235,8 @@ export function sampleBackend(): Backend {
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* private mode */ } };
   const id = () => `x${Date.now().toString(36)}${(++db.seq).toString(36)}`;
+  /** An account as the window sees it: signed in again for tasks when its tasks are kept in step but it only reads them. */
+  const view = (a: Account): Account => ((db.taskSync ?? []).includes(a.id) && (db.taskRead ?? []).includes(a.id) ? { ...a, renew: 'tasks' } : a);
   const ok = async () => { save(); };
   const settingsLen = () => Number(db.settings.evLen ?? 30);
   /** Deletes the email of removed accounts that was asked for, in a moment. */
@@ -245,7 +247,7 @@ export function sampleBackend(): Backend {
   return {
     kind: 'sample',
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
-      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts, providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false, store: STORE }),
+      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts.map(view), providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false, store: STORE }),
     ready: async () => {},
     startupStatus: async () => startupSim(),
     itemsBetween: async (from, to) => [...expand(db.items, from, to), ...birthdays(db.people, from, to)].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
@@ -306,7 +308,7 @@ export function sampleBackend(): Backend {
     openLink: async (url) => { window.open(url, '_blank', 'noopener'); },
     openUrl: async (url) => { window.open(url, '_blank', 'noopener'); },
     openDataFolder: async () => {},
-    accounts: async () => db.accounts,
+    accounts: async () => db.accounts.map(view),
     addCalDav: async (url, user, password, space) => {
       await wait(300);
       if (!/^https?:\/\//.test(url)) throw new Error('Type the server address, starting with https://.');
@@ -397,6 +399,13 @@ export function sampleBackend(): Backend {
       if (data === null) delete sampleSounds[event]; else sampleSounds[event] = data;
     },
     testSound: async () => {},
+    signInAgain: async (aid) => {
+      await wait(300);
+      const a = db.accounts.find((x) => x.id === aid);
+      if (!a) throw new Error('The account is gone.');
+      db.taskRead = (db.taskRead ?? []).filter((x) => x !== aid);
+      a.error = null; save(); return null;
+    },
     signIn: async (provider, space) => {
       await wait(300);
       const aid = id(), google = provider === 'google', user = google ? 'ana.sample@gmail.com' : 'ana@contoso.com';

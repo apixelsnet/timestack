@@ -136,7 +136,13 @@ impl Account {
     /// The secret store key for this account's password or token.
     #[must_use]
     pub fn secret_key(&self) -> String {
-        format!("TimeStack/{}", self.id)
+        Self::secret_key_of(&self.id)
+    }
+
+    /// The secret store key for the password or token of the account `id`.
+    #[must_use]
+    pub fn secret_key_of(id: &Id) -> String {
+        format!("TimeStack/{id}")
     }
 
     /// Whether a sync is due at `now_ms`; never for an account synced only

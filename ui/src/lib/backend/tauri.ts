@@ -51,6 +51,7 @@ export function tauriBackend(): Backend {
     keepOwnSound: (event, data) => invoke('keep_own_sound', { event, data }),
     testSound: (event) => invoke('test_sound', { event }),
     signIn: (provider, space) => invoke('sign_in', { provider, space }),
+    signInAgain: (id) => invoke('sign_in_again', { id }),
     addImap: (name, address, login, password, imap, smtp, space, aliases) => invoke('add_imap', { mailbox: { name, address, login, password, imap, smtp, space, aliases } }),
     setAliases: (id, text) => invoke('set_aliases', { id, text }),
     mailList: (q) => invoke('mail_list', { ...q }),

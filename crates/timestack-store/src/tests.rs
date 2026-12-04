@@ -467,3 +467,15 @@ fn focus_sessions_and_done_tasks_for_progress() {
         "day and space"
     );
 }
+
+#[test]
+fn meta_by_prefix_lists_only_those_keys() {
+    let mut s = Store::open_in_memory().unwrap();
+    s.set_meta("task-pending:b", Some("2")).unwrap();
+    s.set_meta("task-pending:a", Some("1")).unwrap();
+    s.set_meta("task-pendingx", Some("no")).unwrap();
+    s.set_meta("tasks:a", Some("no")).unwrap();
+    let got = s.meta_prefixed("task-pending:").unwrap();
+    assert_eq!(got, [("task-pending:a".to_owned(), "1".to_owned()), ("task-pending:b".to_owned(), "2".to_owned())]);
+    assert!(s.meta_prefixed("nothing:").unwrap().is_empty(), "none");
+}

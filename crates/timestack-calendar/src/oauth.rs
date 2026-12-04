@@ -28,6 +28,8 @@ pub struct Provider {
     pub client_secret: Option<String>,
     /// Scopes asked for.
     pub scopes: Vec<&'static str>,
+    /// The scope that lets TimeStack change tasks (Google Tasks, Microsoft To Do).
+    pub tasks_scope: &'static str,
 }
 
 impl Provider {
@@ -49,6 +51,7 @@ impl Provider {
                 "https://www.googleapis.com/auth/gmail.settings.basic",
                 "https://www.googleapis.com/auth/tasks",
             ],
+            tasks_scope: "https://www.googleapis.com/auth/tasks",
         }
     }
 
@@ -72,6 +75,7 @@ impl Provider {
                 "MailboxSettings.ReadWrite",
                 "Tasks.ReadWrite",
             ],
+            tasks_scope: "Tasks.ReadWrite",
         }
     }
 }
@@ -90,9 +94,28 @@ pub struct Tokens {
     /// OpenID Connect ID token, with the account's email address.
     #[serde(default)]
     pub id_token: Option<String>,
+    /// The scopes granted, separated by spaces, when the provider says.
+    #[serde(default)]
+    pub scope: Option<String>,
+}
+
+/// Whether `scope` (as a token response gives it) grants `wanted`. Microsoft
+/// gives its scopes with the API's address in front
+/// (`https://graph.microsoft.com/Tasks.ReadWrite`) and in any case.
+#[must_use]
+pub fn grants(scope: &str, wanted: &str) -> bool {
+    let wanted = wanted.to_ascii_lowercase();
+    scope.split_whitespace().map(str::to_ascii_lowercase).any(|s| s == wanted || s.ends_with(&format!("/{wanted}")))
 }
 
 impl Tokens {
+    /// Whether these tokens let TimeStack change tasks; `None` when the
+    /// provider did not say which scopes it granted.
+    #[must_use]
+    pub fn can_change_tasks(&self, p: &Provider) -> Option<bool> {
+        self.scope.as_deref().map(|s| grants(s, p.tasks_scope))
+    }
+
     /// The email address in the ID token, if any.
     #[must_use]
     pub fn email(&self) -> Option<String> {
@@ -327,10 +350,34 @@ mod tests {
     }
 
     #[test]
+    fn tells_whether_tasks_can_be_changed() {
+        let g = Provider::google("id1", None);
+        let m = Provider::microsoft("id2");
+        let read = "openid https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/tasks.readonly";
+        assert!(!grants(read, g.tasks_scope), "read-only tasks of an account added before 1.2");
+        assert!(grants(&format!("{read} https://www.googleapis.com/auth/tasks"), g.tasks_scope), "renewed");
+        assert!(
+            grants("https://graph.microsoft.com/tasks.readwrite https://graph.microsoft.com/User.Read openid", m.tasks_scope),
+            "Microsoft, with its address and in lower case"
+        );
+        assert!(!grants(
+            "https://graph.microsoft.com/Tasks.Read https://graph.microsoft.com/Tasks.ReadWrite.Shared",
+            m.tasks_scope
+        ));
+        let unknown = Tokens { access_token: "a".into(), refresh_token: None, expires_in: None, id_token: None, scope: None };
+        assert_eq!(unknown.can_change_tasks(&g), None, "not said");
+    }
+
+    #[test]
     fn email_from_id_token() {
         let payload = b64::encode(br#"{"email":"ana@example.com"}"#);
-        let t =
-            Tokens { access_token: "a".into(), refresh_token: None, expires_in: None, id_token: Some(format!("x.{payload}.y")) };
+        let t = Tokens {
+            access_token: "a".into(),
+            refresh_token: None,
+            expires_in: None,
+            id_token: Some(format!("x.{payload}.y")),
+            scope: None,
+        };
         assert_eq!(t.email().as_deref(), Some("ana@example.com"), "email read");
     }
 

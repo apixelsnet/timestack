@@ -1034,6 +1034,9 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .nav .navmark{position:absolute; top:4px; right:10px; margin:0}
 :is(.snav button,.nav) .navmark svg{color:var(--danger); transform:none; animation:none}
 .srow .tx .err-text{color:var(--danger); font-size:12px}
+.srow .tx .renew-text{color:var(--fg); font-size:12px}
+/* A question that is not under a row: the width of the card (docs/features/21-tasks.md). */
+.hask.top{margin-left:4px}
 
 /* Download older email (docs/features/29-storage-backup-and-import.md): a row per mailbox, and what it costs. */
 .older{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:4px}

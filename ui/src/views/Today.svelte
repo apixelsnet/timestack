@@ -6,10 +6,10 @@
   import {
     app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, endFocus, settingsChanged,
     habitWeek, habitStreaks, logHabit, skipAsk, habitIn, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
-    celebrating, saveUi, refresh, toast, toastMore, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
+    celebrating, saveUi, refresh, toast, toastMore, signInAgain, tasksOf, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
   import { DOWL, MONL, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
-  import type { AiPlanned, Countdown, Habit, Item, Message } from '../lib/types';
+  import type { Account, AiPlanned, Countdown, Habit, Item, Message } from '../lib/types';
   import { backend } from '../lib/backend';
   import { flip, rise, fade, check } from '../lib/motion';
   import { joinLink, joinLabel } from '../lib/mailtools';
@@ -38,6 +38,20 @@
 
   // World clocks (docs/features/42-world-clock.md): the time now in each zone of Settings › Calendar.
   let clockNow = $state(Date.now());
+  // Accounts whose task changes wait for a new sign-in (docs/features/21-tasks.md). Not now asks again tomorrow.
+  const LATER = 'timestack-renew-later';
+  let later = $state((() => { try { return localStorage.getItem(LATER) ?? ''; } catch { return ''; } })());
+  const renewAsk = $derived(later === app.today ? [] : app.accounts.filter((a) => a.renew === 'tasks' && !a.error));
+  let renewing = $state<string[]>([]);
+  async function renewNow(a: Account) {
+    if (renewing.includes(a.id)) return;
+    renewing = [...renewing, a.id];
+    try { await signInAgain(a); } finally { renewing = renewing.filter((x) => x !== a.id); }
+  }
+  function renewLater() {
+    later = app.today;
+    try { localStorage.setItem(LATER, app.today); } catch { /* private mode: asks again next time */ }
+  }
   $effect(() => { const id = setInterval(() => (clockNow = Date.now()), 20_000); return () => clearInterval(id); });
   function clockText(zone: string): { time: string; day: string } {
     try {
@@ -316,6 +330,11 @@
   <div class="col">
     <div class="card">
       <h3><Icon name="task" size={15} />Tasks for today<span class="grow"></span>{#if app.settings.aiOn && openTasks.some((x) => x.start === null)}<button class="btn ghost sm" disabled={planning} onclick={planDay}><Icon name="spark" size={13} />{planning ? 'Planning…' : 'Plan my day'}</button>{/if}<small style="font-weight:600;color:var(--faint)">{tasks.filter((x) => x.done).length} of {tasks.length}</small></h3>
+      {#each renewAsk as a (a.id)}
+        <div class="hask top" role="status" in:rise><span>Sign in to {a.user || a.name} again so the changes you make to tasks reach {tasksOf(a)}. Until then, they wait on this PC.</span>
+          <button class="btn primary sm" disabled={renewing.includes(a.id)} aria-label="Sign in again: {a.user || a.name}" onclick={() => renewNow(a)}>{renewing.includes(a.id) ? 'Signing in…' : 'Sign in again'}</button>
+          <button class="btn ghost sm" aria-label="Not now: {a.user || a.name}" onclick={renewLater}>Not now</button></div>
+      {/each}
       {#each tasks as x (x.id)}
         <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} onclick={() => toggleDone(x)}><span class="box">{#if x.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</span><span class="tt">{x.title}</span><small>{x.start !== null ? t(x.start) : x.fromEmail ? 'from email' : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
       {:else}<p class="empty" style="padding:12px">Nothing due in this space today. Press {app.settings.keys.quick} and type “task …”.</p>{/each}

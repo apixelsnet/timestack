@@ -103,7 +103,7 @@ fn bootstrap_now(state: &tauri::State<'_, AppState>) -> Res<Bootstrap> {
         habits: s.habits().map_err(msg)?,
         countdowns: s.countdowns().map_err(msg)?,
         focus: s.focus_sessions().map_err(msg)?,
-        accounts: AccountView::all(s.accounts().map_err(msg)?),
+        accounts: AccountView::all(s.accounts().map_err(msg)?, &s),
         providers: crate::providers::available(),
         db_bytes: s.size_bytes().unwrap_or(0),
         encrypted: timestack_store::crypt::file_state(&crate::paths::database(&state.data_dir))
@@ -327,21 +327,43 @@ pub fn open_data_folder(state: tauri::State<'_, AppState>) -> Res<()> {
 
 #[tauri::command]
 pub async fn accounts(app: tauri::AppHandle) -> Res<Vec<AccountView>> {
-    with_state(app, |state| store(state)?.accounts().map(AccountView::all).map_err(msg)).await
+    with_state(app, |state| {
+        let s = store(state)?;
+        Ok(AccountView::all(s.accounts().map_err(msg)?, &s))
+    })
+    .await
 }
 
 /// An account as the window shows it: with whether it is syncing now, so a
-/// long first sync reads "Syncing…" rather than "Not synced yet".
+/// long first sync reads "Syncing…" rather than "Not synced yet", and what it
+/// must be signed in again for. Neither is stored with the account: both are
+/// of this PC.
 #[derive(Serialize)]
 pub struct AccountView {
     #[serde(flatten)]
     account: Account,
     syncing: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    renew: Option<Renew>,
+}
+
+/// What an account must be signed in again for (docs/features/21-tasks.md).
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Renew {
+    /// Its sign-in allows only reading tasks, which are kept in step.
+    Tasks,
 }
 
 impl AccountView {
-    fn all(list: Vec<Account>) -> Vec<Self> {
-        list.into_iter().map(|account| Self { syncing: sync::is_syncing(account.id.as_str()), account }).collect()
+    fn all(list: Vec<Account>, s: &Store) -> Vec<Self> {
+        list.into_iter()
+            .map(|account| Self {
+                syncing: sync::is_syncing(account.id.as_str()),
+                renew: crate::task_sync::needs_sign_in(s, &account).unwrap_or(false).then_some(Renew::Tasks),
+                account,
+            })
+            .collect()
     }
 }
 
@@ -504,6 +526,28 @@ pub async fn sign_in(app: tauri::AppHandle, provider: String, space: Option<Spac
         let _ = sync::sync_account(&app, first).await;
     });
     Ok(account)
+}
+
+/// Signs an account in again through the browser, keeping the account and
+/// its email, then syncs it, which sends task changes that waited. Returns
+/// what is still missing, such as the permission to change tasks when it was
+/// left out on the provider's page.
+#[tauri::command]
+pub async fn sign_in_again(app: tauri::AppHandle, id: Id) -> Res<Option<String>> {
+    let account = crate::providers::sign_in_again(&app, &id).await?;
+    let still = sync::with_store(&app, |s| crate::task_sync::needs_sign_in(s, &account))?;
+    let _ = app.emit("data-changed", ());
+    let again = account.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = sync::sync_account(&app, again).await;
+        let _ = app.emit("data-changed", ());
+    });
+    Ok(still.then(|| {
+        format!(
+            "{} still does not let TimeStack change tasks. Sign in again and allow TimeStack to change your tasks.",
+            account.name
+        )
+    }))
 }
 
 /// Shows a sample reminder the way Windows will.

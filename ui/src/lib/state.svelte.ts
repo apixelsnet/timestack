@@ -280,6 +280,21 @@ export function showInbox() {
   void loadMail();
 }
 
+/** The provider an account's tasks are kept in step with, by name. */
+export function tasksOf(a: Account) { return a.kind === 'microsoft' ? 'Microsoft To Do' : 'Google Tasks'; }
+
+/**
+ * Signs an account in again in the browser, keeping it, its calendars and its email; task changes that
+ * waited are sent with the sync that follows (docs/features/21-tasks.md).
+ */
+export async function signInAgain(a: Account) {
+  try {
+    const still = await backend.signInAgain(a.id);
+    await reloadData();
+    toast(still ?? `Signed in again${a.user ? ' as ' + a.user : ''}. Changes made here are sent to ${a.name} now.`);
+  } catch (e) { fail(e); }
+}
+
 /** Reads accounts, calendars and items again, after a sync. */
 export async function reloadData() {
   await lastSave;
