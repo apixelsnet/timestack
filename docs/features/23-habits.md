@@ -37,3 +37,14 @@ Not verified: the owner's habit and calendar; adding that fails partway; repeati
 Code: `ui/src/components/Dialogs.svelte`. Habits and countdowns have their labels above their fields, and **Create habit**, **Create countdown** or **Save changes**.
 
 Verified: e2e (`ui/e2e/habits.spec.ts`, `today.spec.ts`).
+
+## Result (2026-12-04) — asked when a session ends, and yesterday
+Code: `toAsk` in `ui/src/lib/habits.ts`; `logHabit` (now with a day), `tickSessions`, `skipAsk` and `toggleDone` in `ui/src/lib/state.svelte.ts`; the habits card in `ui/src/views/Today.svelte`; `check_ins` and `check_in_key` in `crates/timestack-core/src/reminders.rs`; `ask_check_in` and `log_habit` in `crates/timestack/src/reminders.rs`; `habit/` links in `handle_uri` (`crates/timestack/src/app.rs`).
+- Reported by the owner: the tick of a habit is easy to forget.
+- Under a habit, Today asks about a session of today that has ended: "Your 15:00 session has ended. Did you do it?", with **Done** and **Not today**. When today is logged, or has no session that ended, it asks about yesterday: "Yesterday's 18:00 session is not logged." (or "Yesterday is not logged." for an every-day habit without a session), with **Log yesterday** (Undo) and **Skip**. Nothing is asked about yesterday for a habit with nothing logged before it, such as a new one. Skipped days are kept in the window's storage, the last 50.
+- When a session ends, a notification asks "Did you do it?" with **Done**, which logs the habit for that day without opening the window. One a habit, up to 2 hours after the end (for a PC that slept), once a session, not in Do not disturb hours, and only with reminders on. Its sound is the reminders' sound.
+- Logging a habit ticks that day's sessions of it on the calendar, and ticking or unticking a session logs or takes back the habit for its day.
+- The tick box is 22 px and says what it does when pointed at.
+
+Verified: `npm run check`; e2e (`ui/e2e/habits.spec.ts`: what is asked when, on its own; Done logs the habit and ticks the session, Log yesterday and its Undo, Skip kept after a reload); Rust test `a_session_that_ended_is_asked_about_once`.
+Not verified: the notification and its **Done** button in the exe on this PC; ticking a session in the calendar of the exe; a session in a CalDAV calendar; with a screen reader; dark and black.

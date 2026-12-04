@@ -148,3 +148,24 @@ test('Backups, updates and encryption show their state as a mark', async ({ app 
   await settings(app, 'Privacy and security');
   await expect(app.locator('.srow', { hasText: 'Encryption' }).locator('.stat')).toHaveAttribute('data-tone', 'ok');
 });
+
+test('an account can be synced alone, and set to sync only when asked', async ({ app }) => {
+  await settings(app, 'Accounts');
+  const row = app.locator('.acct-row', { hasText: 'Personal' });
+  await row.getByRole('button', { name: /^More for/ }).click();
+  await app.getByRole('menuitem', { name: 'Sync now' }).click();
+  await expect(row.locator('.stat')).toHaveText('Syncing…');
+  await expect(row.locator('.stat')).toHaveText('Connected');
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Personal is up to date.');
+
+  await row.getByRole('button', { name: /^More for/ }).click();
+  await app.getByRole('menuitem', { name: 'Sync only when I ask' }).click();
+  await expect(row).toContainText('Syncs only when you ask');
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Personal now syncs only when you choose Sync now.');
+  await app.reload();
+  await settings(app, 'Accounts');
+  await expect(row, 'kept').toContainText('Syncs only when you ask');
+  await row.getByRole('button', { name: /^More for/ }).click();
+  await app.getByRole('menuitem', { name: 'Sync automatically' }).click();
+  await expect(row).not.toContainText('Syncs only when you ask');
+});

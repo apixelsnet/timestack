@@ -48,6 +48,10 @@ export interface Backend {
   /** That email is being deleted, or none is left. */
   onRemoved(handler: () => void): void;
   syncNow(): Promise<string[]>;
+  /** Syncs one account now, also one synced only when asked; its problem, if any. */
+  syncOne(id: string): Promise<string | null>;
+  /** Syncs an account every few minutes, or only when asked. */
+  setManualSync(id: string, manual: boolean): Promise<void>;
   testReminder(): Promise<void>;
   ownSounds(): Promise<OwnSounds>;
   /** Keeps a copy of a sound file (base64) for a kind of notification; null removes it. */

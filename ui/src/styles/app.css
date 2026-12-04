@@ -694,14 +694,16 @@ svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
 .fbar{height:6px; border-radius:999px; background:var(--sunken); overflow:hidden}
 .fbar i{display:block; height:100%; width:100%; background:var(--accent); transform-origin:left center}
 .facts{display:flex; gap:8px; flex-wrap:wrap}
-.habit{display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:10px; align-items:center; padding:8px 4px; border-top:1px solid var(--line)}
+.habit{display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:10px; align-items:center; padding:8px 4px; border-top:1px solid var(--line)}
 .card h3 + .habit{border-top:0}
 .habit .hn{display:flex; flex-direction:column; min-width:0}
 .habit .hn b{font-weight:400; font-size:14px}
 .habit .hn > span{font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px}
 .habit .hbtns{display:flex; align-items:center; gap:4px}
-.hbox{width:20px; height:20px; border-radius:4px; border:2px solid var(--c,var(--muted)); background:transparent; display:grid; place-items:center; color:var(--onc); padding:0; cursor:pointer}
+.hbox{width:22px; height:22px; border-radius:4px; border:2px solid var(--c,var(--muted)); background:transparent; display:grid; place-items:center; color:var(--onc); padding:0; cursor:pointer}
 .hbox[aria-pressed="true"]{background:var(--c,var(--muted))}
+.hask{display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:0 4px 8px 34px; padding:8px 10px; border-radius:var(--r-sm); border:1px solid var(--line); background:var(--sunken); font-size:12px}
+.hask > span{flex:1 1 200px; min-width:0}
 .hdots{display:inline-flex; gap:4px}
 .hdots i{width:8px; height:8px; border-radius:50%; border:1.5px solid var(--c,var(--muted)); display:block}
 .hdots i.on{background:var(--c,var(--muted))}

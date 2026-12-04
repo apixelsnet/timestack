@@ -217,6 +217,8 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mail_removed,
             commands::mail_removed_delete,
             commands::sync_now,
+            commands::sync_one,
+            commands::set_manual_sync,
             commands::sign_in,
             commands::test_reminder,
             commands::own_sounds,
@@ -596,6 +598,8 @@ pub fn handle_uri(app: &AppHandle, uri: &str) {
     let rest = timestack_core::links::target(uri);
     if let Some(key) = rest.strip_prefix("snooze/") {
         crate::reminders::snooze(key, 10);
+    } else if let Some(rest) = rest.strip_prefix("habit/") {
+        crate::reminders::log_habit(app, rest);
     } else if let Some(id) = rest.strip_prefix("open/") {
         let command = format!("open:{id}");
         show_window(app, Some(command.as_str()));

@@ -80,6 +80,8 @@ class AppState {
   progressReady = $state(false);
   /** The day Today's day close was put away. */
   dayClosed = $state('');
+  /** Days of habits not to ask about on Today ("habit id@date"). */
+  habitSkips = $state<string[]>([]);
   /** The companion is celebrating something that just happened. */
   cheering = $state(false);
   /** The downloads of older email (docs/features/29-storage-backup-and-import.md). */
@@ -213,10 +215,11 @@ function restoreUi() {
     if (typeof s.section === 'string' && SECTION_NAME[s.section]) app.section = s.section;
     if (s.focusLog && typeof s.focusLog === 'object') oldFocusLog = s.focusLog;
     if (typeof s.dayClosed === 'string') app.dayClosed = s.dayClosed;
+    if (Array.isArray(s.habitSkips)) app.habitSkips = s.habitSkips.filter((k: unknown) => typeof k === 'string').slice(-50);
   } catch { /* first start */ }
 }
 export function saveUi() {
-  try { localStorage.setItem(UI_KEY, JSON.stringify({ space: app.space, view: app.cal.view, section: app.section, dayClosed: app.dayClosed })); } catch { /* ignore */ }
+  try { localStorage.setItem(UI_KEY, JSON.stringify({ space: app.space, view: app.cal.view, section: app.section, dayClosed: app.dayClosed, habitSkips: app.habitSkips })); } catch { /* ignore */ }
 }
 
 /** Focus minutes per day that earlier versions kept in the window's storage. */
@@ -304,7 +307,7 @@ function monthGridStart(cursor: string): string {
 
 export async function refresh() {
   const monthStart = monthGridStart(app.cal.cursor);
-  const from = [monthStart, weekStartKey(app.today), addKey(app.cal.cursor, -1)].sort()[0];
+  const from = [monthStart, weekStartKey(app.today), addKey(app.today, -1), addKey(app.cal.cursor, -1)].sort()[0];
   const to = [addKey(monthStart, 42), addKey(app.today, 21), addKey(app.cal.cursor, 15)].sort().reverse()[0];
   range = { from, to };
   app.items = await backend.itemsBetween(from, to);
@@ -375,6 +378,12 @@ export async function deleteItem(it: Item, all = false) {
 export async function toggleDone(it: Item) {
   const before = progressNow();
   const saved = await saveItem({ ...it, done: !it.done });
+  // Ticking a habit's session logs the habit for its day, and unticking it takes that back.
+  const h = saved && it.habit ? app.habits.find((x) => x.id === it.habit) : undefined;
+  if (h && h.done.includes(it.date) === it.done) {
+    const done = it.done ? h.done.filter((d) => d !== it.date) : [...h.done, it.date];
+    try { await saveHabit({ ...h, done }); } catch (e) { fail(e); }
+  }
   if (!saved || it.kind !== 'task' || !app.progressReady) return;
   try { app.doneTasks = await backend.doneTasks(); } catch { return; }
   if (!it.done) { const news = progressNews(before); if (news) toastMore(news); }
@@ -546,16 +555,36 @@ export async function saveHabit(h: Habit) {
   const i = app.habits.findIndex((x) => x.id === h.id);
   if (i >= 0) app.habits[i] = h; else app.habits.push(h);
 }
-export async function logHabit(h: Habit) {
-  const adding = !h.done.includes(app.today);
-  const done = adding ? [...h.done, app.today] : h.done.filter((d) => d !== app.today);
+/**
+ * Logs a habit as done on a day (today by default), or takes that back, and ticks or unticks the day's
+ * sessions of it on the calendar to match.
+ */
+export async function logHabit(h: Habit, date = app.today) {
+  const adding = !h.done.includes(date);
+  const done = adding ? [...h.done, date] : h.done.filter((d) => d !== date);
   const before = progressNow();
   try { await saveHabit({ ...h, done }); } catch (e) { fail(e); return; }
+  await tickSessions(h, date, adding);
   if (!adding) return;
+  if (date !== app.today) {
+    toast(`“${h.title}” is logged for ${date === addKey(app.today, -1) ? 'yesterday' : date}.`, { action: 'Undo', fn: () => { void logHabit({ ...h, done }, date); } });
+    return;
+  }
   const news = progressNews(before);
   const met = h.perWeek < 7 && habitWeek({ ...h, done }) === h.perWeek && celebrating();
   if (met) cheer();
   if (news || met) toast([met ? `${h.title}: done for this week.` : '', news ?? ''].filter(Boolean).join(' '));
+}
+/** Ticks (or unticks) the sessions of a habit on a day, so the calendar shows what was logged. */
+async function tickSessions(h: Habit, date: string, done: boolean) {
+  const mine = app.items.filter((it) => it.habit === h.id && it.kind === 'event' && it.date === date && !it.series && it.done !== done);
+  if (!mine.length) return;
+  try { for (const it of mine) await backend.saveItem({ ...it, done }); await refresh(); } catch (e) { fail(e); }
+}
+/** Days of habits not to ask about again on Today ("habit id@date"), the last 50. */
+export function skipAsk(key: string) {
+  app.habitSkips = [...app.habitSkips.filter((k) => k !== key), key].slice(-50);
+  saveUi();
 }
 export const habitWeek = (h: Habit) => { const ws = weekStartKey(app.today); return h.done.filter((d) => d >= ws && d < addKey(ws, 7)).length; };
 /** A habit's streak now and its best, in days for an every-day habit and in weeks otherwise. */

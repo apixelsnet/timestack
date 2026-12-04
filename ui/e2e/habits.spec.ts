@@ -1,7 +1,7 @@
 // Planning and editing habits (docs/features/23-habits.md). The sample's now: Tuesday, November 24, 2026, 10:40.
 import { test, expect, nav } from './fixtures';
 import type { Page } from '@playwright/test';
-import { ahead, habitTimes, needIn, type HabitIn } from '../src/lib/habits';
+import { ahead, habitTimes, needIn, toAsk, type HabitIn } from '../src/lib/habits';
 import type { Habit, Item } from '../src/lib/types';
 
 const base: Habit = { id: 'h', title: 'Treadmill', space: 'life', perWeek: 3, minutes: 30, done: [] };
@@ -186,4 +186,55 @@ test('AI chooses among the free times, after what is sent is shown, and the time
   await expect(plan(app)).toContainText('Chosen by AI. Short sessions on separate days.');
   const days = await plan(app).getByLabel(/^Day of session/).evaluateAll((all) => all.map((d) => (d as HTMLInputElement).value));
   expect(new Set(days).size).toBe(4);
+});
+
+test('a session that ended, or yesterday, is asked about until it is logged or skipped', () => {
+  const at = (date: string, start: number, more: Partial<Item> = {}) => session(date, start, { habit: 'h', ...more });
+  const ask = (habit: Partial<Habit>, items: Item[], skipped: string[] = []) => toAsk(input(habit, items), (k) => skipped.includes(k));
+  const old = { done: ['2026-11-10'] };
+  expect(ask(old, [at('2026-11-24', 540)])).toMatchObject({ date: '2026-11-24', key: 'h@2026-11-24', item: { start: 540 } });
+  expect(ask(old, [at('2026-11-24', 630)]), 'going on until 11:00').toBeNull();
+  expect(ask(old, [at('2026-11-24', 540)], ['h@2026-11-24']), 'skipped').toBeNull();
+  expect(ask({ done: ['2026-11-10', '2026-11-24'] }, [at('2026-11-24', 540)]), 'logged').toBeNull();
+  expect(ask(old, [at('2026-11-23', 1080)]), 'yesterday').toMatchObject({ date: '2026-11-23', item: { start: 1080 } });
+  expect(ask({}, [at('2026-11-23', 1080)]), 'a new habit: nothing before yesterday').toBeNull();
+  expect(ask({ ...old, perWeek: 7 }, []), 'every day, without a session').toMatchObject({ date: '2026-11-23', item: null });
+  expect(ask(old, []), 'a few times a week, no session yesterday').toBeNull();
+  expect(ask({ done: ['2026-11-10', '2026-11-24'] }, [at('2026-11-23', 1080)]), 'yesterday, after today is logged').toMatchObject({ date: '2026-11-23' });
+});
+
+test('Today asks about a session that ended, Done logs it and ticks the session, and yesterday can be logged', async ({ app }) => {
+  // Logging and taking back saves the sample database, which the test then changes.
+  const gym = app.locator('.habit', { hasText: 'Gym' });
+  await gym.getByRole('button', { name: 'Log Gym today' }).click();
+  await gym.getByRole('button', { name: 'Log Gym today' }).click();
+  await app.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}');
+    const model = db.items.find((i: Item) => i.calendar === 'local' && i.kind === 'event');
+    const one = (id: string, date: string, start: number) => ({ ...model, id, title: 'Practice piano', space: 'studio', habit: 'h3', date, start, end: start + 30, done: false, repeat: null, series: null, skip: [] });
+    db.items.push(one('s-today', '2026-11-24', 540), one('s-yesterday', '2026-11-23', 1080));
+    db.habits.find((h: Habit) => h.id === 'h3').done = ['2026-11-10'];
+    localStorage.setItem('timestack-sample-v5', JSON.stringify(db));
+  });
+  await app.reload();
+  const asked = app.locator('.hask');
+  await expect(asked).toHaveCount(1);
+  await expect(asked).toContainText(/Your 0?9:00( AM)? session has ended\. Did you do it\?/);
+  await asked.getByRole('button', { name: 'Done: Practice piano' }).click();
+  await expect.poll(() => app.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}');
+    return [db.habits.find((h: Habit) => h.id === 'h3').done, db.items.find((i: Item) => i.id === 's-today').done];
+  })).toEqual([['2026-11-10', '2026-11-24'], true]);
+  // Today is logged: yesterday's session is next.
+  await expect(asked).toContainText(/Yesterday's .+ session is not logged\./);
+  await asked.getByRole('button', { name: 'Log yesterday: Practice piano' }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('“Practice piano” is logged for yesterday.');
+  await app.locator('.toast:not([inert])').last().getByRole('button', { name: 'Undo' }).click();
+  await expect(asked).toHaveCount(1);
+  await asked.getByRole('button', { name: 'Skip: Practice piano' }).click();
+  await expect(asked).toHaveCount(0);
+  await app.reload();
+  await expect(app.locator('.habit', { hasText: 'Practice piano' })).toBeVisible();
+  await expect(asked, 'skipped stays skipped').toHaveCount(0);
 });

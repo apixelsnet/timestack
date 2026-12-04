@@ -307,3 +307,11 @@ Code: the Microsoft Store group of About in `ui/src/views/Settings.svelte`.
 
 Verified: e2e on the sample (`ui/e2e/update.spec.ts`), also in the smallest window (760 by 520). Screenshots of the sample were looked at in light, in dark and in the smallest window, and of the Store copy.
 Not verified: black; the exe in a screenshot.
+
+## Result (2026-12-04) — a question under a row
+Code: `.hask` in `ui/src/styles/app.css`, used by the habits card in `ui/src/views/Today.svelte`.
+- A question about a row (a habit's session that ended) sits under it, indented to its text: sunken background, a 1 px line, 4 px corners, 12 px text, then a primary button for the answer and a ghost button to leave it. It has `role="status"`, so a screen reader reads it when it comes. The habit's tick box is 22 px.
+- The menu of an account starts with **Sync now**, then **Sync only when I ask** or **Sync automatically**.
+
+Verified: e2e (`ui/e2e/habits.spec.ts`, `status.spec.ts`).
+Not verified: dark and black; with a screen reader.

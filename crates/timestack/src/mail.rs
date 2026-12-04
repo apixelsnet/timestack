@@ -213,6 +213,7 @@ pub async fn add_imap(app: &AppHandle, mut m: NewMailbox) -> Result<Account, Str
         smtp: m.smtp.trim().to_owned(),
         login,
         aliases,
+        manual: false,
     };
     app.state::<AppState>().secrets.set(&account.secret_key(), &pw).map_err(|e| e.to_string())?;
     with_store(app, |s| s.put_account(&account))?;
@@ -1171,8 +1172,12 @@ fn notify_new(app: &AppHandle, account: &Account, fresh: &[Message]) {
 
 static WATCHING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
-/// Keeps one IDLE connection per IMAP account, syncing when mail arrives.
+/// Keeps one IDLE connection per IMAP account, syncing when mail arrives;
+/// none for an account synced only when asked.
 fn ensure_watcher(app: &AppHandle, account: &Account) {
+    if account.manual {
+        return;
+    }
     let Ok(mut w) = WATCHING.lock() else { return };
     if !w.get_or_insert_with(HashSet::new).insert(account.id.to_string()) {
         return;
@@ -1180,7 +1185,9 @@ fn ensure_watcher(app: &AppHandle, account: &Account) {
     let app = app.clone();
     let id = account.id.clone();
     tauri::async_runtime::spawn(async move {
-        while let Some(account) = with_store(&app, |s| s.accounts()).ok().and_then(|a| a.into_iter().find(|a| a.id == id)) {
+        while let Some(account) =
+            with_store(&app, |s| s.accounts()).ok().and_then(|a| a.into_iter().find(|a| a.id == id && !a.manual))
+        {
             let Ok(pw) = password(&app, &account) else { break };
             let Ok(server) = imap::Server::parse(&account.url) else { break };
             match imap::wait_for_mail(&server, account.sign_in_name(), &pw, Duration::from_secs(25 * 60)).await {
