@@ -38,3 +38,8 @@ Code: `pick`, `box`, `clash`, `freeFor`, `plain` in `ui/src/views/Calendar.svelt
 
 Verified: `npm run check`; e2e on the sample (`ui/e2e/calendar.spec.ts`: details of a read-only event by click and of a series kept elsewhere by Enter, with HTML notes; no card meets another card or a free time label, and no title is cut off, in both densities; today's column the same as the others; these four tests fail on the code before; the full suite, 121 pass); screenshots in the dark theme at 1273 × 859 with events like those seen on this PC, in both densities.
 Not verified: on the release exe; screenshots in light and black.
+
+## Result (2026-12-04) — view switch measured
+- The work of switching to Calendar is 5.7–5.9 ms (median of 5) in the production build with the sample data; see `docs/features/03-window-shell.md` for how it is measured (`ui/screens/speed.spec.ts`).
+
+Not verified: a busy month of real data.
