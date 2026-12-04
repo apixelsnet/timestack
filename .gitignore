@@ -7,3 +7,4 @@
 /ui/test-results
 /ui/playwright-report
 /vendor/sqlite3mc
+/ui/screens-out

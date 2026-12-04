@@ -64,3 +64,11 @@ Code: `mail-signature` in `SUBPAGES`; `top`, `parentName` and `back` in `ui/src/
 
 Verified: e2e (Back, the focus, the page marked at the left, and opening at a signature page with nothing to edit).
 Not verified: the exe.
+
+## Result (2026-12-04) — speed measured
+Code: `ui/screens/speed.spec.ts` (run by `cd ui && npm run screens`; times in `ui/screens-out/speed.json`).
+- Over the production build of the window with the sample backend in Chromium, on this PC: first contentful paint 104–124 ms, DOM ready 61–67 ms. That leaves most of the 500 ms cold-open target to the exe's own start (process, WebView2, database).
+- The work of a view switch (median of 5, from the click until the new view is laid out, without the wait for the next frame): Today 4.4–4.6 ms, Calendar 5.7–5.9, Mail 3.8–3.9, Insights 7.4–8.0, Settings 1.3–1.7. All within one frame (16 ms).
+
+Verified: two runs of the timing on this PC (numbers above).
+Not verified: the cold open of the exe itself (the real-app tests are not run while the PC is in use); a busy month of real data.

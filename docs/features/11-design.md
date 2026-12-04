@@ -315,3 +315,10 @@ Code: `.hask` in `ui/src/styles/app.css`, used by the habits card in `ui/src/vie
 
 Verified: e2e (`ui/e2e/habits.spec.ts`, `status.spec.ts`).
 Not verified: dark and black; with a screen reader.
+
+## Result (2026-12-04) — theme screenshots
+Code: `ui/screens/themes.spec.ts`, `ui/playwright.screens.config.ts`, the `screens` script in `ui/package.json`.
+- `cd ui && npm run screens` builds the window, serves it with the sample backend and takes a screenshot of Today, Calendar, Mail, Insights and Settings in the light, dark and black themes (15 files in `ui/screens-out/`, which is git-ignored). For looking over a change to tokens or components in every theme; nothing is compared automatically.
+
+Verified: the 15 screenshots were taken and looked at on this PC (black panes are pure black, dark gray otherwise).
+Not verified: screenshots of the exe (WebView2), which shows the same build.
