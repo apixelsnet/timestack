@@ -19,3 +19,12 @@ Not verified: anything on macOS itself (no Mac here and the workflow was not run
 ## Result (2026-11-25) — sign-in in the macOS build
 Code: `.github/workflows/macos.yml` passes `TIMESTACK_GOOGLE_CLIENT_ID`, `TIMESTACK_GOOGLE_CLIENT_SECRET` and `TIMESTACK_MS_CLIENT_ID` to the build, as the Release workflow does. How to run it and the Apple secrets: `docs/MAINTAINER-GUIDE.md`, part 8.
 Not verified: a run on GitHub.
+
+## Result (2026-12-04) — built on every push
+Code: `.github/workflows/macos.yml`, `docs/MAINTAINER-GUIDE.md` part 7.
+- Changes the 2026-11-25 decision: the repository is public, so macOS runners cost no minutes. The workflow now runs on every push to main that changes the code (crates, the front end, the lock file, the workflow), and still by hand. A newer push stops a build still running.
+- Without the Apple secrets the bundler signs ad hoc (`-`). Before, the empty identity made it fail with "failed codesign application", and Apple silicon runs no unsigned code.
+- Linux (doc 34): built, tested and started under Xvfb on every full build; no package is offered since the AppImage was removed.
+
+Verified: run 47297783060 (by hand, on main) passed Rust, the front end, SQLite3 Multiple Ciphers and the tests on macOS, built the universal app, and failed at signing with the empty identity, which this change fixes.
+Not verified: a run with the fix (it runs once this is merged); the .dmg on a Mac; signing and notarization with real Apple secrets.

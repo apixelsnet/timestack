@@ -1,6 +1,7 @@
 # Builds TimeStack for macOS (Apple silicon and Intel) as a .dmg, signed and
-# notarized when the Apple secrets are set. Run by hand (Actions > macOS >
-# Run workflow): macOS runners cost more minutes on a private repository.
+# notarized when the Apple secrets are set. Runs on every push to main that
+# changes the code, and by hand (Actions > macOS > Run workflow): macOS
+# runners cost no minutes on a public repository.
 #
 # Secrets it reads (all optional; without them the .dmg is unsigned):
 #   APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD,
@@ -10,7 +11,22 @@
 name: macOS
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'ui/src/**'
+      - 'ui/package*.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build/fetch-sqlite3mc.sh'
+      - '.github/workflows/macos.yml'
   workflow_dispatch:
+
+# A newer push to main replaces a build still running.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -55,6 +71,12 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          # Without the Apple secrets, sign ad hoc ("-"): an empty identity makes
+          # the bundler fail, and Apple silicon runs no unsigned code at all.
+          if [ -z "$APPLE_SIGNING_IDENTITY" ]; then
+            export APPLE_SIGNING_IDENTITY=-
+            unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
           cargo install tauri-cli --locked --version "^2"
           cd crates/timestack
           cargo tauri build --target universal-apple-darwin --bundles app,dmg \
