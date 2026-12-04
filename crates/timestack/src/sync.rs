@@ -257,13 +257,8 @@ fn account_of(app: &AppHandle, cal: &Calendar) -> Result<Account, String> {
 
 /// Sends a change to an event of an account's calendar and records the new
 /// version. Returns the item as stored when the server gave it a new ID.
-/// Items of local calendars are left alone.
-pub async fn push(app: &AppHandle, item: &Item) -> Result<Option<Item>, String> {
-    push_scoped(app, item, Scope::One).await
-}
-
-/// [`push`], for one time of a Google or Microsoft event that repeats or for
-/// every time (`scope`).
+/// Items of local calendars are left alone. `scope` says, for one time of a
+/// Google or Microsoft event that repeats, whether every time changes.
 pub async fn push_scoped(app: &AppHandle, item: &Item, scope: Scope) -> Result<Option<Item>, String> {
     let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(None) };
     if matches!(cal.source, Source::Google | Source::Microsoft) {
