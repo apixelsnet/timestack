@@ -33,7 +33,7 @@ pub use account::{Account, AccountKind};
 pub use color::Color;
 pub use contact::{Birthday, Person};
 pub use id::Id;
-pub use item::{Calendar, CalendarId, Countdown, DayPart, Habit, Icon, Item, ItemKind, MeetingKind, Remote, Source};
+pub use item::{Calendar, CalendarId, Countdown, DayPart, Habit, Icon, Item, ItemKind, MeetingKind, Remote, Scope, Source, series_with};
 pub use progress::{DoneTask, FocusSession};
 pub use space::{HourRange, Preset, Schedule, Space, SpaceId};
 

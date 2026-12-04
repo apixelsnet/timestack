@@ -265,9 +265,50 @@ pub struct Remote {
     /// Its version on the server (ETag), for safe writes.
     #[serde(default)]
     pub etag: String,
-    /// One time of an event that repeats on the server; changed there, not here.
+    /// One time of an event that repeats on the server.
     #[serde(default)]
     pub recurring: bool,
+    /// For one time of a Google or Microsoft event that repeats: the ID of
+    /// the event it is a time of, to change or delete every time. Empty
+    /// otherwise, and for records from before 1.2.
+    #[serde(default)]
+    pub series: String,
+}
+
+/// Which times of an event that repeats at Google or Microsoft a change or
+/// a deletion is for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scope {
+    /// Only the time it was made on.
+    #[default]
+    One,
+    /// Every time.
+    All,
+}
+
+/// The first time of a repeating event (`master`), with a change made to one
+/// of its times (`before`, now `after`) made to every time: the title,
+/// place, notes and call, the times of day (or all day), and the same move
+/// in days. How it repeats stays.
+#[must_use]
+pub fn series_with(master: &Item, before: &Item, after: &Item) -> Item {
+    let days = before.date.until(after.date).map_or(0, |s| s.get_days());
+    let shift = |d: Date| d.saturating_add(jiff::Span::new().days(days));
+    let mut m = master.clone();
+    m.title.clone_from(&after.title);
+    m.location.clone_from(&after.location);
+    m.notes.clone_from(&after.notes);
+    m.meeting.clone_from(&after.meeting);
+    m.meeting_new = after.meeting_new;
+    m.date = shift(master.date);
+    m.start = after.start;
+    m.end = after.end;
+    m.end_date = after.end_date.map(|e| {
+        let long = after.date.until(e).map_or(0, |s| s.get_days());
+        m.date.saturating_add(jiff::Span::new().days(long))
+    });
+    m
 }
 
 impl Item {
@@ -451,6 +492,26 @@ mod tests {
         assert_eq!(serde_json::from_value::<Item>(data.clone()).unwrap().habit, it.habit, "the event's habit");
         data.as_object_mut().unwrap().remove("habit");
         assert_eq!(serde_json::from_value::<Item>(data).unwrap().habit, None, "an older event");
+    }
+
+    #[test]
+    fn a_change_to_one_time_goes_to_every_time() {
+        let mut master = Item::new(Id::from_string("m"), "Standup", CalendarId::local(), date(2026, 11, 2));
+        (master.start, master.end) = (Some(540), Some(555));
+        master.location = "Room 1".into();
+        let mut before = master.clone();
+        before.date = date(2026, 11, 24);
+        let mut after = before.clone();
+        after.title = "Daily standup".into();
+        after.date = date(2026, 11, 25);
+        (after.start, after.end) = (Some(600), Some(630));
+        let all = series_with(&master, &before, &after);
+        assert_eq!((all.title.as_str(), all.location.as_str()), ("Daily standup", "Room 1"));
+        assert_eq!((all.date, all.start, all.end), (date(2026, 11, 3), Some(600), Some(630)), "a day later, at the new time");
+        after.date = before.date;
+        (after.start, after.end, after.end_date) = (None, None, Some(date(2026, 11, 25)));
+        let all = series_with(&master, &before, &after);
+        assert_eq!((all.date, all.start, all.end_date), (date(2026, 11, 2), None, Some(date(2026, 11, 3))), "all day, two days");
     }
 
     #[test]

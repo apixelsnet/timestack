@@ -104,3 +104,42 @@ test('Gmail has an app-password preset, and private links are explained', async 
   await app.getByRole('button', { name: /A calendar link \(\.ics\)/ }).click();
   await expect(app.locator('.modal')).toContainText('works like a password');
 });
+
+test('one time of a Google series changes alone or with every time, and every time can be deleted', async ({ app }) => {
+  await settings(app, 'Accounts');
+  await app.getByRole('button', { name: 'Add account' }).click();
+  await app.getByRole('button', { name: /^Google/ }).click();
+  await app.getByRole('button', { name: /^Sign in with/ }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Signed in to');
+  const titles = () => app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').items as { title: string; remote: { series?: string } | null; start: number }[])
+    .filter((i) => i.remote?.series === 'w1').map((i) => `${i.title} ${i.start}`).sort());
+  const save = () => app.getByRole('button', { name: 'Save changes' }).click();
+  const edit = async (title: RegExp) => {
+    await app.locator('button.ev', { hasText: title }).first().click();
+    await app.locator('.detail').getByRole('button', { name: 'Edit' }).click();
+  };
+  await nav(app, 'Calendar');
+
+  await edit(/^Team sync \(Google\)/);
+  await expect(app.locator('.modal-h p')).toHaveText('This event repeats in ana.sample@gmail.com.');
+  await expect(app.locator('#ed-repeat'), 'no Repeat for a time of a series').toHaveCount(0);
+  await expect(app.getByRole('group', { name: 'Change' }).getByRole('button', { name: 'This event' })).toHaveAttribute('aria-pressed', 'true');
+  await app.locator('#ed-title').fill('Team sync (moved)');
+  await save();
+  expect(await titles()).toEqual(['Team sync (Google) 540', 'Team sync (Google) 540', 'Team sync (moved) 540']);
+
+  await edit(/Team sync \(moved\)/);
+  await app.getByRole('group', { name: 'Change' }).getByRole('button', { name: 'All events' }).click();
+  await app.locator('#ed-title').fill('Weekly sync');
+  await app.locator('#ed-from').selectOption({ label: '10:00' });
+  await save();
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Changed every “Weekly sync”.');
+  expect(await titles()).toEqual(['Weekly sync 600', 'Weekly sync 600', 'Weekly sync 600']);
+
+  await edit(/Weekly sync/);
+  await app.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(app.getByRole('dialog', { name: 'Delete a repeating event' })).toBeVisible();
+  await app.getByRole('button', { name: 'Every time' }).click();
+  await expect.poll(titles).toEqual([]);
+  await expect(app.locator('button.ev', { hasText: 'Weekly sync' })).toHaveCount(0);
+});

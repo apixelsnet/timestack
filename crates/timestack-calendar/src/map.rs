@@ -109,8 +109,13 @@ pub fn to_items(
     let mut out = Vec::new();
     for ev in events.iter().filter(|e| e.recurrence_id.is_none() && !e.cancelled) {
         let origin = origins.get(&ev.uid).cloned().unwrap_or_default();
-        let remote =
-            |recurring: bool| Remote { uid: ev.uid.clone(), href: origin.href.clone(), etag: origin.etag.clone(), recurring };
+        let remote = |recurring: bool| Remote {
+            uid: ev.uid.clone(),
+            href: origin.href.clone(),
+            etag: origin.etag.clone(),
+            recurring,
+            series: String::new(),
+        };
         let id = item_id(cal, &ev.uid);
         let Some(rule) = ev.rrule.as_deref().and_then(|r| Rule::parse(r).ok()) else {
             if let Some(mut it) = base_item(ev, id, cal, tz)
@@ -161,7 +166,13 @@ pub fn to_local_items(events: &[VEvent], cal: &CalendarId, tz: &TimeZone) -> Vec
                 it.repeat = Some(r.trim_start_matches("RRULE:").to_owned());
                 it.skip = ev.exdates.iter().map(|x| x.local(tz).0).collect();
             }
-            it.remote = Some(Remote { uid: ev.uid.clone(), href: String::new(), etag: String::new(), recurring: false });
+            it.remote = Some(Remote {
+                uid: ev.uid.clone(),
+                href: String::new(),
+                etag: String::new(),
+                recurring: false,
+                series: String::new(),
+            });
             Some(it)
         })
         .collect()

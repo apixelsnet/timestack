@@ -4,7 +4,7 @@ import type { Backend } from './index';
 import type { NoticeKind, OlderStatus, RemovedMail, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
-import { addKey, keyOf, startOfWeek, todayKey } from '../time';
+import { addKey, keyOf, parseKey, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
 import { checkedLink } from '../mailtools';
 
@@ -250,18 +250,30 @@ export function sampleBackend(): Backend {
     startupStatus: async () => startupSim(),
     itemsBetween: async (from, to) => [...expand(db.items, from, to), ...birthdays(db.people, from, to)].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
-    saveItem: async (item) => {
+    saveItem: async (item, scope) => {
       if (item.calendar === 'birthdays') throw new Error("Birthdays come from Contacts; change the person's birthday there.");
       let it: Item = { ...item, updated: Date.now(), meeting: checkedLink(item.meeting ?? ''), travel: item.travel && item.travel > 0 ? Math.min(item.travel, 600) : null };
       if (it.meetingNew === 'meet' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'google') { it.meeting = 'https://meet.google.com/abc-defg-hij'; it.meetingNew = null; }
       if (it.meetingNew === 'teams' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'microsoft') { it.meeting = 'https://teams.microsoft.com/l/meetup-join/sample'; it.meetingNew = null; }
       const master = it.series ? db.items.find((x) => x.id === it.series) : undefined;
       if (master) it = { ...it, id: master.id, series: null, date: master.date, endDate: master.endDate, skip: master.skip, repeat: it.repeat ?? master.repeat };
-      if (it.remote?.recurring) throw new Error('This event repeats on its server; change it there.');
+      // Every time of a series at Google or Microsoft: the change goes to each, moved by the same days.
+      const series = it.remote?.recurring ? it.remote.series : '';
+      if (scope === 'all' && series) {
+        const before = db.items.find((x) => x.id === it.id);
+        const days = before ? Math.round((parseKey(it.date).getTime() - parseKey(before.date).getTime()) / 86_400_000) : 0;
+        db.items = db.items.map((x) => x.calendar === it.calendar && x.remote?.series === series
+          ? { ...x, title: it.title, location: it.location, notes: it.notes, meeting: it.meeting, start: it.start, end: it.end, date: addKey(x.date, days), updated: Date.now() } : x);
+        save(); return it;
+      }
       const i = db.items.findIndex((x) => x.id === it.id); if (i >= 0) db.items[i] = it; else db.items.push(it); save(); return it;
     },
-    deleteItem: async (iid) => {
+    deleteItem: async (iid, scope) => {
       if (iid.startsWith('birthday:')) throw new Error("Birthdays come from Contacts; change the person's birthday there.");
+      const one = db.items.find((x) => x.id === iid);
+      if (scope === 'all' && one?.remote?.recurring) {
+        db.items = db.items.filter((x) => !(x.calendar === one.calendar && x.remote?.series === one.remote?.series)); save(); return;
+      }
       if (!db.items.some((x) => x.id === iid) && iid.includes('@')) {
         const [sid, day] = iid.split('@'); const m = db.items.find((x) => x.id === sid);
         if (m) { m.skip = [...m.skip, day]; save(); return; }
@@ -384,6 +396,13 @@ export function sampleBackend(): Backend {
       db.items.push({ id: `${cid}~1`, kind: 'event', title, calendar: cid, space: null, date: addKey(today, 2), endDate: null, start: H(google ? 11 : 15), end: H(google ? 12 : 16),
         icon: google ? 'health' : 'meet', location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null,
         remote: { uid: 'p1', href: '', etag: '"1"', recurring: false } });
+      // A weekly event at the provider, as its times come: each one on its own, with the series it belongs to.
+      const weekly = google ? 'Team sync (Google)' : 'Team sync (Outlook)';
+      for (const w of [1, 8, 15]) {
+        db.items.push({ id: `${cid}~w${w}`, kind: 'event', title: weekly, calendar: cid, space: null, date: addKey(today, w), endDate: null, start: H(9), end: H(9) + 30,
+          icon: 'meet', location: 'Room 2', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null,
+          remote: { uid: `w1_${w}`, href: '', etag: '"1"', recurring: true, series: 'w1' } });
+      }
       save(); return acc;
     },
     addImap: async (name, address, login, password, imap, smtp, space, aliases) => {

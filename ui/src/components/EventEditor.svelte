@@ -5,7 +5,7 @@
   import { app, saveItem, deleteItem, spaceOf } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { fmtT } from '../lib/time';
-  import { ICONS, type Item } from '../lib/types';
+  import { ICONS, type Item, type Scope } from '../lib/types';
   import { repeatChoices, describeRule } from '../lib/recur';
   import { checkedLink, jitsiLink } from '../lib/mailtools';
 
@@ -13,7 +13,13 @@
   const start = app.editor as Item;
   const isNew = !app.items.some((i) => i.id === start.id);
   const writable = app.calendars.filter((c) => !c.readOnly && (c.source === 'local' || c.source === 'caldav'));
+  // One time of an event that repeats at Google or Microsoft: this time alone, or every time.
   const repeatsOn = start.remote?.recurring ?? false;
+  const startCal = app.calendars.find((c) => c.id === start.calendar);
+  const calName = startCal?.name ?? 'its calendar';
+  /** Times of a series at a CalDAV server are changed there. */
+  const timeOfSeries = repeatsOn && (startCal?.source === 'google' || startCal?.source === 'microsoft');
+  let scope = $state<Scope>('one');
   let it = $state<Item>({ ...start, tags: [...start.tags], meeting: start.meeting ?? '', meetingNew: start.meetingNew ?? null, travel: start.travel ?? null });
   // Meeting links (docs/features/41-meeting-links-and-travel.md): a Google calendar makes Meet links, a Microsoft one Teams links.
   const source = $derived(app.calendars.find((c) => c.id === it.calendar)?.source ?? 'local');
@@ -47,16 +53,16 @@
     if (allDay || out.kind === 'task') out.travel = null;
     if (out.kind === 'task') out.icon = 'task'; else if (out.kind === 'focus' && out.icon === 'meet') out.icon = 'focus';
     app.editor = null;
-    await saveItem(out, isNew ? `Added “${out.title}”.` : undefined);
+    await saveItem(out, isNew ? `Added “${out.title}”.` : timeOfSeries && scope === 'all' ? `Changed every “${out.title}”.` : undefined, timeOfSeries ? scope : undefined);
     if (!isNew) app.cal.sel = out.id;
   }
-  async function remove() { app.editor = null; if (start.series) app.dialog = { kind: 'delete', item: start }; else await deleteItem(start); }
+  async function remove() { app.editor = null; if (start.series || timeOfSeries) app.dialog = { kind: 'delete', item: start }; else await deleteItem(start); }
 </script>
 
 <!-- A click outside does not close the editor, so what was typed is not lost; Cancel and Escape do. -->
 <div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }}>
   <div class="modal" role="dialog" in:dialog aria-modal="true" {@attach keepFocus} aria-labelledby="edT" style="width:min(560px,100%)">
-    <div class="modal-h"><div><h3 id="edT">{isNew ? 'New' : 'Edit'} {what}</h3><p>{start.series ? 'This event repeats: changes apply to every time.' : `Saved to ${app.calendars.find((c) => c.id === it.calendar)?.name ?? 'this PC'}.`}</p></div></div>
+    <div class="modal-h"><div><h3 id="edT">{isNew ? 'New' : 'Edit'} {what}</h3><p>{start.series ? 'This event repeats: changes apply to every time.' : timeOfSeries ? `This event repeats in ${calName}.` : `Saved to ${app.calendars.find((c) => c.id === it.calendar)?.name ?? 'this PC'}.`}</p></div></div>
     <div class="modal-b">
       <div class="form">
         <label for="ed-title">Title</label><input id="ed-title" class="sinput" bind:this={title} bind:value={it.title} onkeydown={(e) => { if (e.key === 'Enter') void save(); }} />
@@ -71,7 +77,10 @@
             <span style="font-size:12.5px;color:var(--muted)">to</span>
             <select class="ssel" aria-label="End" value={it.end ?? 570} onchange={(e) => (it.end = Number((e.target as HTMLSelectElement).value))}>{#each steps.slice(1) as m (m)}<option value={m}>{t(m)}</option>{/each}</select></div>
         {/if}
-        {#if !start.series}
+        {#if timeOfSeries}
+          <span class="lbl">Change</span>
+          <div class="seg" role="group" aria-label="Change">{#each [['one', 'This event'], ['all', 'All events']] as [k, l] (k)}<button type="button" aria-pressed={scope === k} onclick={() => (scope = k as Scope)}>{l}</button>{/each}</div>
+        {:else if !start.series}
           <label for="ed-repeat">Repeat</label>
           <select id="ed-repeat" class="ssel" value={it.repeat ?? ''} onchange={(e) => (it.repeat = (e.target as HTMLSelectElement).value || null)} disabled={repeatsOn}>
             {#each repeatChoices(it.date) as [v, l] (v)}<option value={v}>{l}</option>{/each}

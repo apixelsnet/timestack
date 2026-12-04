@@ -51,7 +51,9 @@ export interface Item {
   travel?: number | null;
 }
 
-export interface Remote { uid: string; href: string; etag: string; recurring: boolean }
+export interface Remote { uid: string; href: string; etag: string; recurring: boolean; series?: string }
+/** Which times of an event that repeats at Google or Microsoft a change is for. */
+export type Scope = 'one' | 'all';
 
 export interface Contact { name: string; address: string }
 export interface Attachment { index: number; name: string; mime: string; size: number }

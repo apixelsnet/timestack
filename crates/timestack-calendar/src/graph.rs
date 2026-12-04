@@ -82,6 +82,9 @@ pub struct MsEvent {
     /// singleInstance, occurrence, exception or seriesMaster.
     #[serde(default, rename = "type")]
     pub kind: String,
+    /// For an occurrence or exception: the series it belongs to.
+    #[serde(default)]
+    pub series_master_id: Option<String>,
     /// Version.
     #[serde(default)]
     pub change_key: String,
@@ -168,7 +171,8 @@ pub fn to_item(ev: &MsEvent, cal: &CalendarId, tz: &TimeZone) -> Option<Item> {
         _ => it.start = start,
     }
     let recurring = ev.kind == "occurrence" || ev.kind == "exception";
-    it.remote = Some(Remote { uid: ev.id.clone(), href: String::new(), etag: ev.change_key.clone(), recurring });
+    let series = if recurring { ev.series_master_id.clone().unwrap_or_default() } else { String::new() };
+    it.remote = Some(Remote { uid: ev.id.clone(), href: String::new(), etag: ev.change_key.clone(), recurring, series });
     Some(it)
 }
 
@@ -227,6 +231,14 @@ impl Client {
             .or_else(|| v.get("userPrincipalName").and_then(|m| m.as_str()))
             .unwrap_or_default()
             .to_owned())
+    }
+
+    /// Reads one event, such as the series a time belongs to.
+    ///
+    /// # Errors
+    /// When the token is refused or the event is not there.
+    pub async fn event(&self, event_id: &str) -> Result<MsEvent> {
+        self.get(self.base.join(&format!("me/events/{event_id}"))?).await
     }
 
     /// The calendars.
@@ -412,7 +424,7 @@ mod tests {
             ("GET /me ", r#"{"mail":"ana@contoso.com"}"#.to_owned()),
             ("GET /me/calendars ", r##"{"value":[{"id":"C1","name":"Calendar","hexColor":"#0F6CBD","canEdit":true}]}"##.to_owned()),
             ("calendarView/delta", format!(r#"{{"value":[{{"id":"m1","subject":"Planning","type":"singleInstance","start":{{"dateTime":"2026-11-24T15:00:00.0000000","timeZone":"UTC"}},"end":{{"dateTime":"2026-11-24T16:00:00.0000000","timeZone":"UTC"}},"changeKey":"k1"}}],"@odata.nextLink":"{page2}"}}"#)),
-            ("page2", r#"{"value":[{"id":"m2","@removed":{"reason":"deleted"}},{"id":"m3","subject":"Offsite","isAllDay":true,"type":"occurrence","start":{"dateTime":"2026-12-03T00:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-05T00:00:00.0000000","timeZone":"UTC"}}],"@odata.deltaLink":"https://graph/delta?token=abc"}"#.to_owned()),
+            ("page2", r#"{"value":[{"id":"m2","@removed":{"reason":"deleted"}},{"id":"m3","subject":"Offsite","isAllDay":true,"type":"occurrence","seriesMasterId":"s1","start":{"dateTime":"2026-12-03T00:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-05T00:00:00.0000000","timeZone":"UTC"}}],"@odata.deltaLink":"https://graph/delta?token=abc"}"#.to_owned()),
         ]);
         let c = Client::new("t", &base).unwrap();
         assert_eq!(c.me().await.unwrap(), "ana@contoso.com", "email");
@@ -426,7 +438,9 @@ mod tests {
         assert_eq!((a.start, a.end), (Some(900), Some(960)), "timed");
         let b = to_item(&d.changed[1], &cal, &TimeZone::UTC).unwrap();
         assert_eq!((b.date, b.end_date, b.start), (date(2026, 12, 3), Some(date(2026, 12, 4)), None), "two days, all day");
-        assert!(b.remote.unwrap().recurring, "occurrence of a series");
+        let remote = b.remote.unwrap();
+        assert!(remote.recurring, "occurrence of a series");
+        assert_eq!(remote.series, "s1", "the series it belongs to");
         let body = body(&a, &TimeZone::UTC);
         assert_eq!(body["start"]["dateTime"], "2026-11-24T15:00:00", "body time");
     }

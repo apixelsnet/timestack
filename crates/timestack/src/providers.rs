@@ -12,7 +12,7 @@ use std::time::Duration;
 use jiff::tz::TimeZone;
 use tauri::{AppHandle, Manager};
 use timestack_calendar::{google, graph, map, oauth};
-use timestack_core::{Account, AccountKind, Calendar, CalendarId, Color, Id, Item, Source, SpaceId, now_ms};
+use timestack_core::{Account, AccountKind, Calendar, CalendarId, Color, Id, Item, Scope, Source, SpaceId, now_ms, series_with};
 
 use crate::app::AppState;
 use crate::sync::{ensure_calendar, with_store};
@@ -328,10 +328,12 @@ async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<
 }
 
 /// Sends an item to Google or Microsoft. A new event comes back with the
-/// provider's ID; the item is stored under that, and returned.
-pub async fn push(app: &AppHandle, cal: &Calendar, account: &Account, item: &Item) -> Result<Option<Item>, String> {
-    if item.remote.as_ref().is_some_and(|r| r.recurring) {
-        return Err(format!("This event repeats in {}; change it there.", account.name));
+/// provider's ID; the item is stored under that, and returned. One time of a
+/// repeating event is changed alone ([`Scope::One`]), or with every time
+/// ([`push_series`]).
+pub async fn push(app: &AppHandle, cal: &Calendar, account: &Account, item: &Item, scope: Scope) -> Result<Option<Item>, String> {
+    if scope == Scope::All && item.remote.as_ref().is_some_and(|r| r.recurring) {
+        return push_series(app, cal, account, item).await.map(|()| None);
     }
     let token = access_token(app, account).await?;
     let tz = TimeZone::system();
@@ -346,12 +348,15 @@ pub async fn push(app: &AppHandle, cal: &Calendar, account: &Account, item: &Ite
     } else {
         let client =
             graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(|e| e.to_string())?;
-        let ev = client.put(&cal.remote, existing.as_deref(), &graph::body(item, &tz)).await.map_err(|e| e.to_string())?;
+        let before = existing.as_ref().and_then(|_| with_store(app, |s| s.item(&item.id)).ok().flatten());
+        let body = graph_body(item, before.as_ref().is_none_or(|b| notes_changed(b, item)), &tz);
+        let ev = client.put(&cal.remote, existing.as_deref(), &body).await.map_err(|e| e.to_string())?;
         graph::to_item(&ev, &cal.id, &tz)
     };
     let Some(mut fresh) = saved else { return Ok(None) };
     fresh.space.clone_from(&item.space);
     fresh.repeat.clone_from(&item.repeat);
+    fresh.done = item.done;
     with_store(app, |s| {
         if fresh.id != item.id {
             s.delete_item_quiet(&item.id)?;
@@ -359,6 +364,87 @@ pub async fn push(app: &AppHandle, cal: &Calendar, account: &Account, item: &Ite
         s.put_item_quiet(&fresh)
     })?;
     Ok(Some(fresh))
+}
+
+/// The body of a change to an Outlook event. Outlook gives only the start of
+/// an event's notes, so they are sent only when they were changed here: the
+/// rest would be lost.
+fn graph_body(item: &Item, notes_changed: bool, tz: &TimeZone) -> serde_json::Value {
+    let mut body = graph::body(item, tz);
+    if let Some(o) = body.as_object_mut().filter(|_| !notes_changed) {
+        o.remove("body");
+    }
+    body
+}
+
+/// Whether the notes, or the call link that goes in them, were changed.
+fn notes_changed(before: &Item, after: &Item) -> bool {
+    before.notes != after.notes || before.meeting != after.meeting
+}
+
+/// Changes every time of the repeating event `item` is a time of, as `item`
+/// was changed: the event they come from is read, changed with
+/// [`series_with`] and written back, and the account is synced for the
+/// times.
+async fn push_series(app: &AppHandle, cal: &Calendar, account: &Account, item: &Item) -> Result<(), String> {
+    let series = item.remote.as_ref().map(|r| r.series.clone()).filter(|s| !s.is_empty());
+    let Some(series) = series else { return Err("Sync this calendar first, then try again.".to_owned()) };
+    let before = with_store(app, |s| s.item(&item.id))?.ok_or_else(|| "The event is gone.".to_owned())?;
+    let token = access_token(app, account).await?;
+    let tz = TimeZone::system();
+    let problem = |e: timestack_calendar::CalendarError| e.to_string();
+    if account.kind == AccountKind::Google {
+        let client = google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(problem)?;
+        let ev = client.event(&cal.remote, &series).await.map_err(problem)?;
+        let master = google::to_item(&ev, &cal.id, &tz).ok_or_else(|| "The repeating event is gone.".to_owned())?;
+        let all = series_with(&master, &before, item);
+        client.put(&cal.remote, Some(&series), &ev.etag, &google::body(&all, &tz)).await.map_err(problem)?;
+    } else {
+        let client = graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(problem)?;
+        let ev = client.event(&series).await.map_err(problem)?;
+        // The series itself is not an item: read it as a single event.
+        let first = graph::MsEvent { kind: "singleInstance".to_owned(), ..ev };
+        let master = graph::to_item(&first, &cal.id, &tz).ok_or_else(|| "The repeating event is gone.".to_owned())?;
+        let all = series_with(&master, &before, item);
+        client.put(&cal.remote, Some(&series), &graph_body(&all, notes_changed(&before, item), &tz)).await.map_err(problem)?;
+    }
+    resync(app, account);
+    Ok(())
+}
+
+/// Deletes every time of the repeating event `item` is a time of: the event
+/// they come from, then the times kept here.
+pub async fn delete_series(app: &AppHandle, cal: &Calendar, account: &Account, item: &Item) -> Result<(), String> {
+    let series = item.remote.as_ref().map(|r| r.series.clone()).filter(|s| !s.is_empty());
+    let Some(series) = series else { return Err("Sync this calendar first, then try again.".to_owned()) };
+    let token = access_token(app, account).await?;
+    let problem = |e: timestack_calendar::CalendarError| e.to_string();
+    if account.kind == AccountKind::Google {
+        let client = google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(problem)?;
+        client.delete(&cal.remote, &series).await.map_err(problem)?;
+    } else {
+        let client = graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(problem)?;
+        client.delete(&series).await.map_err(problem)?;
+    }
+    let (from, to) = crate::sync::window();
+    with_store(app, |s| {
+        for it in s.items_between(from, to)? {
+            if it.calendar == cal.id && it.remote.as_ref().is_some_and(|r| r.series == series) {
+                s.delete_item_quiet(&it.id)?;
+            }
+        }
+        Ok(())
+    })?;
+    Ok(())
+}
+
+/// Syncs an account in the background, so the times of a changed series
+/// show their change.
+fn resync(app: &AppHandle, account: &Account) {
+    let (app, account) = (app.clone(), account.clone());
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::sync::sync_account(&app, account).await;
+    });
 }
 
 /// Deletes an event at Google or Microsoft.

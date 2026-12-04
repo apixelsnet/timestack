@@ -4,6 +4,12 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Added
+- **Change repeating events of Google and Outlook calendars.** Edit a time and choose **This event** or **All events**; **Delete** asks **This time** or **Every time**. Dragging a time moves it alone.
+
+### Fixed
+- Changing an Outlook event no longer cuts its notes to their first lines.
+
 ## 1.1.0 (2026-12-02)
 
 ### Added
