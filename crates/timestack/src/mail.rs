@@ -1862,7 +1862,13 @@ pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<ti
     it.location = s.location.clone();
     it.space = account.space.clone();
     it.from_email = true;
-    it.remote = Some(timestack_core::Remote { uid: s.uid.clone(), href: String::new(), etag: String::new(), recurring: false });
+    it.remote = Some(timestack_core::Remote {
+        uid: s.uid.clone(),
+        href: String::new(),
+        etag: String::new(),
+        recurring: false,
+        series: String::new(),
+    });
     let it = with_store(app, |st| st.put_item(&it))?;
     Ok(Some(it))
 }

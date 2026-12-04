@@ -10,7 +10,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "e2e": "playwright test",
     "e2e:app": "node e2e-app/run.mjs ../dist/timestack.exe",
-    "e2e:update": "node e2e-app/update.mjs"
+    "e2e:update": "node e2e-app/update.mjs",
+    "screens": "playwright test -c playwright.screens.config.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5"

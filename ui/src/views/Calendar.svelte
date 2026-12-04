@@ -135,9 +135,11 @@
   function pick(e: MouseEvent, it: Item) {
     if (!dragged || e.detail === 0) app.cal.sel = it.id;
   }
+  /** One time of an event that repeats at Google or Microsoft: it can be changed alone or with every time. */
+  const timeOfSeries = (it: Item) => !!it.remote?.recurring && ['google', 'microsoft'].includes(calById(it.calendar)?.source ?? '');
   function down(e: PointerEvent, it: Item) {
     dragged = false;
-    if (e.button !== 0 || calById(it.calendar)?.readOnly || it.remote?.recurring) return;
+    if (e.button !== 0 || calById(it.calendar)?.readOnly || (it.remote?.recurring && !timeOfSeries(it))) return;
     const el = e.currentTarget as HTMLElement, col = el.parentElement;
     const resize = e.clientY > el.getBoundingClientRect().bottom - 7;
     drag = { id: it.id, x: e.clientX, y: e.clientY, dx: 0, dy: 0, w: col?.offsetWidth ?? 100, moved: false, resize };
@@ -343,10 +345,10 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? 'Mark not done' : 'Mark done'}</button>{/if}
           {#if joinLink(it)}{@const j = joinLink(it) ?? ''}<button class="btn primary" title={j} onclick={() => backend.openUrl(j).catch(fail)}><Icon name="call" size={14} />{joinLabel(j)}</button>{/if}
-          {#if !c?.readOnly && !it.remote?.recurring}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags], skip: [...it.skip] })}>Edit</button>{/if}
+          {#if !c?.readOnly && (!it.remote?.recurring || timeOfSeries(it))}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags], skip: [...it.skip] })}>Edit</button>{/if}
           <button class="btn" onclick={() => countdownFor(it)}>Count down</button>
           {#if app.settings.aiOn && it.kind !== 'task'}<button class="btn" disabled={prepBusy} onclick={() => prepare(it)}><Icon name="spark" size={14} />{prepBusy ? 'Preparing…' : 'Prepare'}</button>{/if}
-          {#if !c?.readOnly && !it.remote?.recurring}<button class="btn ghost" style="color:var(--danger)" onclick={() => { if (it.series) app.dialog = { kind: 'delete', item: it }; else void deleteItem(it); }}>Delete</button>{/if}
+          {#if !c?.readOnly && (!it.remote?.recurring || timeOfSeries(it))}<button class="btn ghost" style="color:var(--danger)" onclick={() => { if (it.series || it.remote?.recurring) app.dialog = { kind: 'delete', item: it }; else void deleteItem(it); }}>Delete</button>{/if}
         </div>
         {#if prep && prep.id === it.id}
           <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
@@ -356,7 +358,7 @@
         {/if}
         {#if c && c.id === 'birthdays'}<p class="callout">Birthdays come from Contacts. <button class="btn sm" onclick={() => { const pid = (it.series ?? '').replace(/^birthday:/, ''); const p = app.people.find((x) => x.id === pid); if (p) void openPerson(p.name, p.emails[0] ?? ''); else { app.nav = 'contacts'; app.personOpen = pid; } }}>Open in Contacts</button></p>
         {:else if c && c.readOnly}<p class="callout">{c.name} is a subscribed calendar: it can’t be changed here.</p>
-        {:else if it.remote?.recurring}<p class="callout">This event repeats on {c?.account || c?.name}; change it there.</p>
+        {:else if it.remote?.recurring && !timeOfSeries(it)}<p class="callout">This event repeats on {c?.account || c?.name}; change it there.</p>
         {:else if c && c.source !== 'local'}<p class="callout">Edits made here go back to {c.account || c.name}.</p>{/if}
       </div>
     {/if}

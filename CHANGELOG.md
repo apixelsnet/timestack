@@ -6,9 +6,13 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ### Added
 - **Older email for Outlook.** **Download older email** in Settings › Storage now works for Outlook mailboxes too, with the same cost shown first and the same daily limit.
+- **Change repeating events of Google and Outlook calendars.** Edit a time and choose **This event** or **All events**; **Delete** asks **This time** or **Every time**. Dragging a time moves it alone.
 
 ### Changed
 - A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.
+
+### Fixed
+- Changing an Outlook event no longer cuts its notes to their first lines.
 
 ## 1.1.0 (2026-12-02)
 
