@@ -267,9 +267,9 @@ After that, it opens a pull request, `chore(release): <version>`. It dates what 
 
 ## 7. Build for macOS
 
-**What it is for.** The macOS version is built on GitHub's Mac computers by the **macOS** workflow. It never runs by itself: on a private repository, every Mac minute counts as 10 of the free GitHub Actions minutes, so a 20-minute build uses about 200 of the 2,000 free minutes a month.
+**What it is for.** The macOS version is built on GitHub's Mac computers by the **macOS** workflow. It runs by itself on every push to **main** that changes the code, because Mac minutes cost nothing on a public repository. (On a private repository each Mac minute counts as 10 of the free minutes; there, remove the `push:` trigger and run it by hand.) A newer push stops a build still running.
 
-### Run it
+### Run it by hand
 
 1. Open the repository's **Actions** tab.
 2. Choose **macOS** in the list on the left.
