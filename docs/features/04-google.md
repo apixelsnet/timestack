@@ -39,3 +39,8 @@ Code: `sign_in` in `crates/timestack/src/commands.rs`, `InFlight` and `sync_acco
 
 Verified: the remote build (Rust tests: the loopback page is the done page and follows the Windows theme).
 Not verified: a real Google sign-in with this build on this PC.
+
+## Result (2026-12-04) — times of a series
+Code: `GEvent.recurring_event_id` kept as `Remote.series`, `Client::event`. A time of a repeating event is changed alone with a PATCH of its own ID, or every time with a PATCH of the event it comes from (read first, with its ETag). Every time is deleted with a DELETE of that event. See docs/features/20-event-editing-and-quick-add.md.
+
+Verified: Rust test (the series ID of a time). Not verified: a real Google account.

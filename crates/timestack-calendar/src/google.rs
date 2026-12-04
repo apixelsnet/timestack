@@ -173,6 +173,7 @@ pub fn to_item(ev: &GEvent, cal: &CalendarId, tz: &TimeZone) -> Option<Item> {
         href: String::new(),
         etag: ev.etag.clone(),
         recurring: ev.recurring_event_id.is_some(),
+        series: ev.recurring_event_id.clone().unwrap_or_default(),
     });
     Some(it)
 }
@@ -258,6 +259,14 @@ impl Client {
                 return Ok(out);
             }
         }
+    }
+
+    /// Reads one event, such as the one a repeating event's times come from.
+    ///
+    /// # Errors
+    /// When the token is refused or the event is not there.
+    pub async fn event(&self, calendar: &str, event_id: &str) -> Result<GEvent> {
+        self.get(self.base.join(&format!("calendars/{}/events/{}", url_part(calendar), url_part(event_id)))?).await
     }
 
     /// Writes an event: a new one when `event_id` is `None`. Returns it as saved.

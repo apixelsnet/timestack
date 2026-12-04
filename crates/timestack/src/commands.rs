@@ -12,7 +12,7 @@ use timestack_calendar::{caldav, feed, ics, map};
 use timestack_core::quickadd::{self, QuickAdd};
 use timestack_core::settings::AgentSettings;
 use timestack_core::{
-    Account, AccountKind, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Id, Item, Space, SpaceId,
+    Account, AccountKind, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Id, Item, Scope, Space, SpaceId,
 };
 use timestack_store::Store;
 
@@ -132,26 +132,40 @@ pub async fn open_tasks(app: tauri::AppHandle) -> Res<Vec<Item>> {
 
 /// Saves an item; a CalDAV event also goes to its server.
 #[tauri::command]
-pub async fn save_item(app: tauri::AppHandle, mut item: Item) -> Res<Item> {
+pub async fn save_item(app: tauri::AppHandle, mut item: Item, scope: Option<Scope>) -> Res<Item> {
     if item.calendar.as_str() == timestack_store::BIRTHDAYS {
         return Err("Birthdays come from Contacts; change the person's birthday there.".to_owned());
     }
     // Join opens the link in the browser: only an https link is kept.
     item.meeting = timestack_core::meeting::checked(&item.meeting).unwrap_or_default();
     item.travel = item.travel.filter(|t| *t > 0).map(|t| t.min(600));
+    let scope = scope.unwrap_or_default();
+    // Every time of a series changes at the server first: this time comes back with the next sync.
+    if scope == Scope::All && item.remote.as_ref().is_some_and(|r| r.recurring) {
+        sync::push_scoped(&app, &item, scope).await.map_err(|e| format!("The server did not take the change: {e}"))?;
+        return Ok(item);
+    }
     let saved = sync::with_store(&app, |s| s.put_item(&item))?;
-    let pushed =
-        sync::push(&app, &saved).await.map_err(|e| format!("Saved on this PC, but the server did not take the change: {e}"))?;
+    let pushed = sync::push_scoped(&app, &saved, scope)
+        .await
+        .map_err(|e| format!("Saved on this PC, but the server did not take the change: {e}"))?;
     Ok(pushed.unwrap_or(saved))
 }
 
-/// Deletes an item, or one time of a repeating item; a CalDAV event also on its server.
+/// Deletes an item, or one time of a repeating item; an event of an account
+/// also on its server. With `scope` all, every time of a Google or Microsoft
+/// event that repeats.
 #[tauri::command]
-pub async fn delete_item(app: tauri::AppHandle, id: Id) -> Res<()> {
+pub async fn delete_item(app: tauri::AppHandle, id: Id, scope: Option<Scope>) -> Res<()> {
     if id.as_str().starts_with("birthday:") {
         return Err("Birthdays come from Contacts; change the person's birthday there.".to_owned());
     }
     let item = sync::with_store(&app, |s| s.item(&id))?;
+    if scope == Some(Scope::All)
+        && let Some(it) = item.as_ref().filter(|i| i.remote.as_ref().is_some_and(|r| r.recurring))
+    {
+        return sync::push_delete_series(&app, it).await.map_err(|e| format!("The server did not delete it: {e}"));
+    }
     sync::with_store(&app, |s| s.delete_item(&id))?;
     if let Some(it) = item {
         sync::push_delete(&app, &it).await.map_err(|e| format!("Deleted on this PC, but the server did not take it: {e}"))?;

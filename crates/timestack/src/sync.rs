@@ -12,7 +12,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use tauri::{AppHandle, Emitter, Manager};
 use timestack_calendar::{caldav, feed, ics, map};
-use timestack_core::{Account, AccountKind, Calendar, CalendarId, Color, Item, Remote, Source, now_ms};
+use timestack_core::{Account, AccountKind, Calendar, CalendarId, Color, Item, Remote, Scope, Source, now_ms};
 use timestack_store::Store;
 
 use crate::app::AppState;
@@ -257,12 +257,13 @@ fn account_of(app: &AppHandle, cal: &Calendar) -> Result<Account, String> {
 
 /// Sends a change to an event of an account's calendar and records the new
 /// version. Returns the item as stored when the server gave it a new ID.
-/// Items of local calendars are left alone.
-pub async fn push(app: &AppHandle, item: &Item) -> Result<Option<Item>, String> {
+/// Items of local calendars are left alone. `scope` says, for one time of a
+/// Google or Microsoft event that repeats, whether every time changes.
+pub async fn push_scoped(app: &AppHandle, item: &Item, scope: Scope) -> Result<Option<Item>, String> {
     let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(None) };
     if matches!(cal.source, Source::Google | Source::Microsoft) {
         let account = account_of(app, &cal)?;
-        return crate::providers::push(app, &cal, &account, item).await;
+        return crate::providers::push(app, &cal, &account, item, scope).await;
     }
     if cal.source != Source::CalDav {
         return Ok(None);
@@ -277,6 +278,7 @@ pub async fn push(app: &AppHandle, item: &Item) -> Result<Option<Item>, String> 
         href: String::new(),
         etag: String::new(),
         recurring: false,
+        series: String::new(),
     });
     let href = if remote.href.is_empty() {
         url::Url::parse(&cal.remote).and_then(|u| u.join(&format!("{}.ics", item.id))).map_err(|e| e.to_string())?
@@ -313,6 +315,19 @@ pub async fn push(app: &AppHandle, item: &Item) -> Result<Option<Item>, String> 
         s.put_item_quiet(&saved)
     })?;
     Ok(Some(saved))
+}
+
+/// Deletes every time of a Google or Microsoft event that repeats, of which
+/// `item` is one.
+pub async fn push_delete_series(app: &AppHandle, item: &Item) -> Result<(), String> {
+    let cal = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar);
+    match cal {
+        Some(cal) if matches!(cal.source, Source::Google | Source::Microsoft) => {
+            let account = account_of(app, &cal)?;
+            crate::providers::delete_series(app, &cal, &account, item).await
+        }
+        _ => Err("Only events of Google and Microsoft calendars are deleted every time here.".to_owned()),
+    }
 }
 
 /// Deletes a CalDAV event on its server.

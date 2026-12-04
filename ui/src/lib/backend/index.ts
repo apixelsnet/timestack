@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds } from '../types';
+import type { OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -13,8 +13,10 @@ export interface Backend {
   startupStatus(): Promise<StartupStatus>;
   itemsBetween(from: string, to: string): Promise<Item[]>;
   openTasks(): Promise<Item[]>;
-  saveItem(item: Item): Promise<Item>;
-  deleteItem(id: string): Promise<void>;
+  /** Saves an item; for one time of an event that repeats at Google or Microsoft, `scope` says whether every time changes. */
+  saveItem(item: Item, scope?: Scope): Promise<Item>;
+  /** Deletes an item; with `scope` 'all', every time of an event that repeats at Google or Microsoft. */
+  deleteItem(id: string, scope?: Scope): Promise<void>;
   searchItems(query: string): Promise<Item[]>;
   parseQuick(text: string): Promise<QuickAdd>;
   quickAdd(text: string, space: string | null): Promise<Item>;

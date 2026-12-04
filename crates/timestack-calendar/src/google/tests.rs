@@ -57,6 +57,8 @@ async fn lists_calendars_and_events() {
     assert_eq!(items.len(), 3, "cancelled left out");
     assert_eq!((items[0].start, items[0].end), (Some(720), Some(780)), "timed");
     assert!(items[1].remote.as_ref().unwrap().recurring, "one time of a repeating event");
+    assert_eq!(items[1].remote.as_ref().unwrap().series, "e2", "the event it is a time of");
+    assert_eq!(items[0].remote.as_ref().unwrap().series, "", "a single event");
     assert_eq!((items[2].date, items[2].end_date), (date(2026, 12, 3), Some(date(2026, 12, 9))), "all-day end is exclusive");
     let b = body(&items[0], &TimeZone::UTC);
     assert_eq!(b["start"]["dateTime"], "2026-11-24T12:00:00Z", "body in UTC");

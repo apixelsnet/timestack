@@ -50,3 +50,15 @@ Verified: e2e on the sample (quick add with AI, then Show opens the details with
 Code: `ui/src/components/EventEditor.svelte`. The labels are above the fields, and the buttons always show. The title and button name what is made (**Create event**, **Create task**, **Create focus time**) or say **Save changes**. Tab stays in the window.
 
 Verified: e2e (`ui/e2e/calendar.spec.ts`, `contacts-tools.spec.ts`); its button at 900 × 560.
+
+## Result (2026-12-04) — times of Google and Microsoft series
+Code: `Scope` and `series_with` in `crates/timestack-core/src/item.rs`; `Remote.series`; `push`, `push_series`, `delete_series`, `graph_body` in `crates/timestack/src/providers.rs`; `push_scoped`, `push_delete_series` in `crates/timestack/src/sync.rs`; `save_item` and `delete_item` (`scope`) in `crates/timestack/src/commands.rs`; `Client::event` in `crates/timestack-calendar/src/google.rs` and `graph.rs`; `ui/src/components/EventEditor.svelte`, the details pane and dragging in `ui/src/views/Calendar.svelte`, `saveItem` and `deleteItem` in `ui/src/lib/state.svelte.ts`.
+- Before, a time of an event that repeats at Google or Microsoft could not be changed here ("change it there").
+- Such a time has **Edit** and **Delete**. The editor says "This event repeats in <calendar>." and has **Change**: **This event** (the default) or **All events**, in place of **Repeat**. **This event** changes that time alone at the server (Google and Outlook keep it as an exception). **All events** reads the event the times come from, gives it the title, place, notes, call and times of day of the change, moved by the same number of days, and writes it back; how it repeats stays. The account then syncs, which brings the times. **Delete** asks **This time** or **Every time**; every time deletes the series at the server and its times here.
+- Dragging such a time moves it alone.
+- A time read before this version has no series ID until its calendar is read again (a full read once a day); **All events** says "Sync this calendar first, then try again." meanwhile.
+- Outlook gives only the start of an event's notes (`bodyPreview`), so a change sends the notes only when they were changed here. Before, every change to an Outlook event replaced its notes with that start.
+- Times of a series on a CalDAV server stay read-only.
+
+Verified: `npm run check`; e2e (`ui/e2e/accounts-repeat.spec.ts`: a time of a sample Google series changed alone, then every time with a new title and time, then deleted every time); Rust tests (`a_change_to_one_time_goes_to_every_time`; the series ID read from Google and Graph).
+Not verified: real Google and Microsoft accounts; a series with exceptions changed every time; a time moved to another day with All events at a real server.

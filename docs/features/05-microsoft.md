@@ -35,3 +35,8 @@ Code: `same_origin` in `crates/timestack-calendar/src/lib.rs`, used by `graph::C
 
 Verified: unit tests (another host, plain http, another port, a stored link elsewhere, not a link; all refused before sending); the remote build.
 Not verified: a real Microsoft account with this build.
+
+## Result (2026-12-04) — times of a series, and notes kept
+Code: `MsEvent.series_master_id` kept as `Remote.series`, `Client::event`, `graph_body` in `crates/timestack/src/providers.rs`. Occurrences and exceptions can be changed now: alone with a PATCH of their own ID, or every time with a PATCH of the series (read first). Every time is deleted with a DELETE of the series. A change sends the notes only when they were changed here, as Outlook gives only their start. See docs/features/20-event-editing-and-quick-add.md.
+
+Verified: Rust test (the series ID of an occurrence). Not verified: a real Microsoft account.

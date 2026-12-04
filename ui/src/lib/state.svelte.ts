@@ -3,7 +3,7 @@
 // Feature doc: docs/features/03-window-shell.md
 import { tick as settled } from 'svelte';
 import { backend } from './backend';
-import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Scope, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -355,20 +355,22 @@ export async function newItem(x: Partial<Item>): Promise<Item> {
   return { id, kind: 'event', title: '', calendar: 'local', space, date: app.today, endDate: null, start: null, end: null, icon: 'meet', location: '', notes: '',
     tags: [], done: false, estimate: null, fromEmail: false, updated: 0, repeat: null, skip: [], series: null, remote: null, ...x };
 }
-export async function saveItem(it: Item, message?: string) {
+export async function saveItem(it: Item, message?: string, scope?: Scope) {
   try {
-    const saved = await backend.saveItem($state.snapshot(it) as Item);
+    const saved = await backend.saveItem($state.snapshot(it) as Item, scope);
     await refresh();
     if (message) toast(message, { action: 'Show', fn: () => openItem(saved.id) });
     return saved;
   } catch (e) { fail(e); return null; }
 }
 export async function deleteItem(it: Item, all = false) {
+  // One time of an event that repeats at Google or Microsoft, or every time.
+  const remote = !!it.remote?.recurring;
   try {
-    await backend.deleteItem(all && it.series ? it.series : it.id);
+    await backend.deleteItem(all && it.series ? it.series : it.id, remote ? (all ? 'all' : 'one') : undefined);
     if (app.cal.sel === it.id) app.cal.sel = null;
     await refresh();
-    if (it.series) toast(all ? `Deleted every “${it.title}”.` : `Removed “${it.title}” on ${parseKey(it.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}.`);
+    if (it.series || remote) toast(all ? `Deleted every “${it.title}”.` : `Removed “${it.title}” on ${parseKey(it.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}.`);
     else toast(`Deleted “${it.title}”.`, { action: 'Undo', fn: () => { void saveItem(it); } });
   } catch (e) { fail(e); }
 }
