@@ -17,7 +17,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { removed?: RemovedMail[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
+interface Db { removed?: RemovedMail[]; taskSync?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -548,10 +548,17 @@ export function sampleBackend(): Backend {
         const iid = `${src}:${rid}`;
         if (db.items.some((i) => i.id === iid)) { skipped++; continue; }
         db.items.push({ id: iid, kind: 'task', title, calendar: 'local', space, date: date ?? todayKey(), endDate: null, start: null, end: null, icon: 'task', location: '', notes: '', tags: [], done: false,
-          estimate: est, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null, remote: null });
+          estimate: est, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null, remote: null, taskLink: account ? { account, list: 'L1', id: rid } : null });
         added++;
       }
+      if (account && !(db.taskSync ??= []).includes(account)) db.taskSync.push(account);
       save(); return { added, skipped };
+    },
+    taskSyncAccounts: async () => db.accounts.filter((a) => (db.taskSync ?? []).includes(a.id)).map((a) => a.id),
+    stopTaskSync: async (id) => {
+      db.taskSync = (db.taskSync ?? []).filter((t) => t !== id);
+      for (const i of db.items) if (i.taskLink?.account === id && !i.done) i.taskLink = null;
+      save();
     },
     backupStatus: async () => ({ dir: db.settings.backupDir || 'C:\\Users\\you\\Documents\\TimeStack Backups', hasPassword: !!sampleBackup.password, last: sampleBackup.files[0]?.at ?? null, files: [...sampleBackup.files] }),
     backupNow: async () => {

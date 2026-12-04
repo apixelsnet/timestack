@@ -241,6 +241,22 @@ pub struct Item {
     /// The habit it is a session of.
     #[serde(default)]
     pub habit: Option<Id>,
+    /// For a task kept in step with Google Tasks or Microsoft To Do: where it
+    /// is there.
+    #[serde(default)]
+    pub task_link: Option<TaskLink>,
+}
+
+/// Where a task kept in step with Google Tasks or Microsoft To Do is there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskLink {
+    /// The account it comes through.
+    pub account: Id,
+    /// The list it is on.
+    pub list: String,
+    /// Its ID there.
+    pub id: String,
 }
 
 /// An online meeting a calendar can make for an event.
@@ -300,6 +316,7 @@ impl Item {
             meeting_new: None,
             travel: None,
             habit: None,
+            task_link: None,
         }
     }
 

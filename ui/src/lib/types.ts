@@ -43,6 +43,8 @@ export interface Item {
   remote: Remote | null;
   /** The habit it is a session of. */
   habit?: string | null;
+  /** For a task kept in step with Google Tasks or Microsoft To Do: where it is there. */
+  taskLink?: { account: string; list: string; id: string } | null;
   /** The online meeting's join link (docs/features/41-meeting-links-and-travel.md). */
   meeting?: string;
   /** A Google Meet or Teams link for the calendar to make when the event is saved there. */

@@ -4,6 +4,9 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Added
+- **Tasks stay in step with Google Tasks and Microsoft To Do.** After you import an account's tasks, changes go both ways: a task changed, checked off or deleted here changes there, and new tasks and changes there come in when the account syncs. **Stop syncing tasks** in the account's menu (Settings › Accounts) ends it. Accounts added earlier need to sign in again, because TimeStack now asks to change tasks, not only read them. Todoist tasks still come in once.
+
 ## 1.1.0 (2026-12-02)
 
 ### Added

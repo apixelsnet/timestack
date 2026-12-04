@@ -250,6 +250,8 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mirror_now,
             commands::export_ics,
             commands::import_tasks,
+            commands::task_sync_accounts,
+            commands::stop_task_sync,
             commands::backup_status,
             commands::backup_now,
             commands::backup_password,

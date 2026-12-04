@@ -7,7 +7,7 @@ use std::sync::MutexGuard;
 
 use jiff::civil::Date;
 use serde::Serialize;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use timestack_calendar::{caldav, feed, ics, map};
 use timestack_core::quickadd::{self, QuickAdd};
 use timestack_core::settings::AgentSettings;
@@ -922,22 +922,35 @@ pub async fn import_tasks(
     )?;
     let today = jiff::ZonedDateTime::now().date();
     let (mut added, mut skipped) = (0, 0);
-    for t in found {
-        let id = Id::from_string(timestack_calendar::map::item_id(&CalendarId::local(), &t.uid));
-        if sync::with_store(&app, |s| s.item(&id))?.is_some() {
+    let linked = account.as_ref().filter(|_| source != Source::Todoist);
+    for t in &found {
+        if sync::with_store(&app, |s| s.item(&crate::task_sync::item_id(t)))?.is_some() {
             skipped += 1;
             continue;
         }
-        let mut it = Item::new(id, t.title, CalendarId::local(), t.due.unwrap_or(today));
-        it.kind = timestack_core::ItemKind::Task;
-        it.icon = timestack_core::Icon::Task;
-        it.space = space.clone();
-        it.notes = t.notes;
-        it.estimate = t.estimate;
+        let it = crate::task_sync::new_item(t, space.clone(), linked, today);
         sync::with_store(&app, |s| s.put_item(&it))?;
         added += 1;
     }
+    // Google and Microsoft tasks stay in step from now on.
+    if let Some(id) = linked {
+        crate::task_sync::start(&app, id, space, &found)?;
+    }
     Ok(Imported { added, skipped })
+}
+
+/// Accounts whose tasks are kept in step with Google Tasks or Microsoft To Do.
+#[tauri::command]
+pub async fn task_sync_accounts(app: tauri::AppHandle) -> Res<Vec<Id>> {
+    off_ui(app, crate::task_sync::accounts).await
+}
+
+/// Stops keeping an account's tasks in step; they stay here as they are.
+#[tauri::command]
+pub async fn stop_task_sync(app: tauri::AppHandle, id: Id) -> Res<()> {
+    off_ui(app.clone(), move |app| crate::task_sync::stop(app, &id)).await?;
+    let _ = app.emit("data-changed", ());
+    Ok(())
 }
 
 // ------------------------------------------------------------ storage and backup (29)
