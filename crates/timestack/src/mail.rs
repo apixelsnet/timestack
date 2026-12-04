@@ -804,9 +804,8 @@ pub(crate) fn graph_next_key(account: &Account, wk: &str) -> String {
 /// their own, or the older email downloaded for the mailbox once that is all
 /// here.
 fn graph_since(app: &AppHandle, account: &Account) -> Result<String, String> {
-    let (got, wanted) = with_store(app, |s| {
-        Ok((s.meta(&format!("older-got:{}", account.id))?, s.meta(&format!("older:{}", account.id))?))
-    })?;
+    let (got, wanted) =
+        with_store(app, |s| Ok((s.meta(&format!("older-got:{}", account.id))?, s.meta(&format!("older:{}", account.id))?)))?;
     let period = match got {
         Some(p) if wanted.is_none() => Period::named(Some(&p)).shorter(offline(app)),
         _ => offline(app).synced(),

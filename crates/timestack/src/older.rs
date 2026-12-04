@@ -737,8 +737,10 @@ async fn outlook_folders(app: &AppHandle, account: &Account, period: Period) -> 
         for some in found.chunks(LOOK_UP) {
             let (some, account) = (some.to_vec(), account.clone());
             let keys: Vec<String> = some.iter().map(|m| m.id.clone()).collect();
-            let new: HashSet<String> =
-                in_background(app, move |app| with_store(app, |s| mail::not_here(s, &account, &keys))).await?.into_iter().collect();
+            let new: HashSet<String> = in_background(app, move |app| with_store(app, |s| mail::not_here(s, &account, &keys)))
+                .await?
+                .into_iter()
+                .collect();
             ids.extend(some.into_iter().filter(|m| new.contains(&m.id)));
             tokio::time::sleep(PAUSE).await;
         }
