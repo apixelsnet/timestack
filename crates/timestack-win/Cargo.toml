@@ -14,8 +14,9 @@ zeroize.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-future = "0.3"
-# The widget bindings (src/widgets/bindings.rs) name it directly.
+# The widget bindings (src/widgets/bindings.rs) name these directly.
 windows-core = "0.62"
+windows-collections = "0.3"
 
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true
