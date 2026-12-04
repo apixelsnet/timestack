@@ -322,3 +322,11 @@ Code: `ui/screens/themes.spec.ts`, `ui/playwright.screens.config.ts`, the `scree
 
 Verified: the 15 screenshots were taken and looked at on this PC (black panes are pure black, dark gray otherwise).
 Not verified: screenshots of the exe (WebView2), which shows the same build.
+
+## Result (2026-12-04) — asking to sign in again
+Code: `.hask.top` and `.srow .tx .renew-text` in `ui/src/styles/app.css`; `accountTone` in `ui/src/lib/health.ts`.
+- A question that belongs to a card rather than a row (Today's tasks card: "Sign in to … again so the changes you make to tasks reach Google Tasks.") is a `.hask` the width of the card (`.top`), with a primary **Sign in again** and a ghost **Not now**.
+- In Settings › Accounts, an account that must be signed in again has the wait mark with the word **Sign in again**, and under its text a line in the text color with a **Sign in again** link button. An account with a problem keeps the danger mark.
+
+Verified: e2e (`ui/e2e/tasks-import.spec.ts`).
+Not verified: dark and black; with a screen reader.

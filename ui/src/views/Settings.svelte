@@ -12,7 +12,7 @@
   import { KINDS } from '../lib/companion';
   import { aiSig, aiConn, accountTone, backupTone, attention } from '../lib/health';
   import { HELP } from '../lib/help';
-  import { app, emails, fileSize as mb, loadOlder, loadRemoved, removeAccount as removeIt, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, spaceName, loadMail, companionStage, companionColor } from '../lib/state.svelte';
+  import { app, emails, fileSize as mb, loadOlder, loadRemoved, removeAccount as removeIt, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, signInAgain, spaceName, tasksOf, loadMail, companionStage, companionColor } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
@@ -270,6 +270,13 @@
       toast(problem ?? `${a.name} is up to date.`);
     } catch (e) { fail(e); } finally { syncingOne = syncingOne.filter((x) => x !== a.id); }
   }
+  /** Accounts being signed in again, from their row or menu. */
+  let renewing = $state<string[]>([]);
+  async function renew(a: Account) {
+    if (renewing.includes(a.id)) return;
+    renewing = [...renewing, a.id];
+    try { await signInAgain(a); } finally { renewing = renewing.filter((x) => x !== a.id); }
+  }
   async function setManual(a: Account, manual: boolean) {
     try {
       await backend.setManualSync(a.id, manual);
@@ -484,8 +491,8 @@
         {@const [tone, word] = accountTone(a, syncing || syncingOne.includes(a.id))}
         <div class="srow acct-row" role="listitem" class:bad={tone === 'bad'}>
           <span class="acct-ic {a.space ? 'sp-' + a.space : ''}" title={a.space ? spaceName(a.space) : 'Every space'}><Icon name={a.mail ? 'mail' : a.kind === 'ics' ? 'globe' : 'cal'} size={16} /></span>
-          <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}{a.manual ? ' · Syncs only when you ask' : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
-          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing || syncingOne.includes(a.id)} /><RowMenu about={a.name} actions={[{ text: 'Sync now', run: () => { void syncOne(a); }, off: syncing || !!a.syncing || syncingOne.includes(a.id) }, a.manual ? { text: 'Sync automatically', run: () => { void setManual(a, false); } } : { text: 'Sync only when I ask', run: () => { void setManual(a, true); } }, ...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), ...(taskSync.includes(a.id) ? [{ text: 'Stop syncing tasks', run: () => stopTaskSync(a.id, a.name) }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
+          <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}{a.manual ? ' · Syncs only when you ask' : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}{#if a.renew === 'tasks'}<span class="renew-text">Sign in again to keep tasks in step with {tasksOf(a)}. Changes you make here wait on this PC until then. <button type="button" class="linkbtn" disabled={renewing.includes(a.id)} onclick={() => renew(a)}>{renewing.includes(a.id) ? 'Signing in…' : 'Sign in again'}</button></span>{/if}</div>
+          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing || syncingOne.includes(a.id)} /><RowMenu about={a.name} actions={[...(a.kind === 'google' || a.kind === 'microsoft' ? [{ text: 'Sign in again', run: () => { void renew(a); }, off: renewing.includes(a.id) }] : []), { text: 'Sync now', run: () => { void syncOne(a); }, off: syncing || !!a.syncing || syncingOne.includes(a.id) }, a.manual ? { text: 'Sync automatically', run: () => { void setManual(a, false); } } : { text: 'Sync only when I ask', run: () => { void setManual(a, true); } }, ...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), ...(taskSync.includes(a.id) ? [{ text: 'Stop syncing tasks', run: () => stopTaskSync(a.id, a.name) }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
       {/each}
       </div>{:else}<EmptyList icon="person" title="No accounts yet" text="Add Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any mailbox or CalDAV server, a calendar link, or a calendar file." />{/if}
     </div>

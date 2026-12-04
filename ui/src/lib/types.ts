@@ -170,6 +170,8 @@ export interface Account {
   aliases?: string[];
   /** Synced only when asked, not every few minutes. */
   manual?: boolean;
+  /** Must be signed in again (from the app; of this PC): `tasks` when its sign-in only reads tasks that are kept in step. */
+  renew?: 'tasks';
 }
 
 export interface Calendar {

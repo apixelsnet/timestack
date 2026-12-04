@@ -61,6 +61,8 @@ export interface Backend {
   /** Shows a notification of a kind, to hear its sound. */
   testSound(event: NoticeKind): Promise<void>;
   signIn(provider: 'google' | 'microsoft', space: string | null): Promise<Account>;
+  /** Signs an account in again, keeping it and its email; returns what is still missing, if anything. */
+  signInAgain(id: string): Promise<string | null>;
   /** `login` is the sign-in name when it is not the address; empty otherwise. */
   addImap(name: string, address: string, login: string, password: string, imap: string, smtp: string, space: string | null, aliases: string): Promise<Account>;
   /** Other addresses a mailbox sends from, as typed or pasted: one per line, or separated by commas. */
