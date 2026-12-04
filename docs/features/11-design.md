@@ -307,3 +307,10 @@ Code: the Microsoft Store group of About in `ui/src/views/Settings.svelte`.
 
 Verified: e2e on the sample (`ui/e2e/update.spec.ts`), also in the smallest window (760 by 520). Screenshots of the sample were looked at in light, in dark and in the smallest window, and of the Store copy.
 Not verified: black; the exe in a screenshot.
+
+## Result (2026-12-04) — theme screenshots
+Code: `ui/screens/themes.spec.ts`, `ui/playwright.screens.config.ts`, the `screens` script in `ui/package.json`.
+- `cd ui && npm run screens` builds the window, serves it with the sample backend and takes a screenshot of Today, Calendar, Mail, Insights and Settings in the light, dark and black themes (15 files in `ui/screens-out/`, which is git-ignored). For looking over a change to tokens or components in every theme; nothing is compared automatically.
+
+Verified: the 15 screenshots were taken and looked at on this PC (black panes are pure black, dark gray otherwise).
+Not verified: screenshots of the exe (WebView2), which shows the same build.
