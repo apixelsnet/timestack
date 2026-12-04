@@ -34,6 +34,7 @@ mod settings_io;
 mod startup;
 mod sync;
 mod update;
+mod widget;
 
 use std::process::ExitCode;
 

@@ -19,6 +19,8 @@ mod package;
 mod registry;
 #[cfg(windows)]
 pub mod toast;
+#[cfg(windows)]
+pub mod widgets;
 
 #[cfg(windows)]
 pub use credentials::CredentialManager;

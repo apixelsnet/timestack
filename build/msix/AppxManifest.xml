@@ -8,8 +8,12 @@
   What the package gives TimeStack in place of what a copy from GitHub writes
   to the registry: its app ID (notifications, the taskbar, the jump list),
   start with Windows (the TimeStackStartup task) and the timestack command
-  (an app execution alias). Its links are timestack-store:, not timestack:,
-  which are those of a copy from GitHub (crates/timestack-core/src/links.rs).
+  (an app execution alias), and its Windows Widgets card: a COM server
+  (timestack.exe -RegisterProcessAsComServer, class ID as CLSID in
+  crates/timestack-win/src/widgets/mod.rs) named in the widget provider
+  extension, with the Windows App Runtime it needs. Its links are
+  timestack-store:, not timestack:, which are those of a copy from GitHub
+  (crates/timestack-core/src/links.rs).
 
   Feature doc: docs/features/44-microsoft-store.md
 -->
@@ -19,8 +23,9 @@
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 uap5 desktop rescap">
+  IgnorableNamespaces="uap uap3 uap5 desktop com rescap">
 
   <Identity Name="{{NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
 
@@ -33,6 +38,9 @@
 
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+    <!-- The Windows App Runtime, for the widget provider API. The Store installs it with TimeStack. -->
+    <PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.7.0.0"
+      Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
   </Dependencies>
 
   <Resources>
@@ -63,6 +71,54 @@
         <desktop:Extension Category="windows.startupTask" Executable="timestack.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="TimeStackStartup" Enabled="false" DisplayName="TimeStack" />
         </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="timestack.exe" Arguments="-RegisterProcessAsComServer" DisplayName="TimeStack widgets">
+              <com:Class Id="D4229B38-701F-48D8-9656-815904F99B7E" DisplayName="TimeStack widgets" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension Name="com.microsoft.windows.widgets" DisplayName="TimeStack" Id="TimeStack" PublicFolder="Assets">
+            <uap3:Properties>
+              <WidgetProvider>
+                <ProviderIcons>
+                  <Icon Path="Assets\StoreLogo.png" />
+                </ProviderIcons>
+                <Activation>
+                  <CreateInstance ClassId="D4229B38-701F-48D8-9656-815904F99B7E" />
+                </Activation>
+                <Definitions>
+                  <Definition Id="Today" DisplayName="TimeStack: Today" Description="What is next today, from all your calendars." AllowMultiple="false" IsCustomizable="false">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons>
+                        <Icon Path="Assets\StoreLogo.png" />
+                      </Icons>
+                      <Screenshots>
+                        <Screenshot Path="Assets\WidgetScreenshot.png" DisplayAltText="The TimeStack Today card" />
+                      </Screenshots>
+                      <DarkMode>
+                        <Screenshots>
+                          <Screenshot Path="Assets\WidgetScreenshot.dark.png" DisplayAltText="The TimeStack Today card" />
+                        </Screenshots>
+                      </DarkMode>
+                      <LightMode>
+                        <Screenshots>
+                          <Screenshot Path="Assets\WidgetScreenshot.png" DisplayAltText="The TimeStack Today card" />
+                        </Screenshots>
+                      </LightMode>
+                    </ThemeResources>
+                  </Definition>
+                </Definitions>
+              </WidgetProvider>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
       </Extensions>
     </Application>
   </Applications>

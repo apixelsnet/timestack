@@ -4,6 +4,9 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Added
+- **A Windows Widgets card** in TimeStack from the Microsoft Store: open Widgets (Win+W) and add **TimeStack: Today** to see what is next today, with Today and New event buttons. The Store copy now installs the Windows App Runtime with it.
+
 ## 1.1.0 (2026-12-02)
 
 ### Added

@@ -109,6 +109,7 @@ fn tick(app: &AppHandle) {
         return;
     };
     update_tray(app, &items, minute);
+    crate::widget::update(&items, today, minute);
     let quiet = s.quiet && reminders::in_quiet(minute, s.quiet_from, s.quiet_to);
     crate::people::check(app, quiet);
     let mut newly: Vec<String> = Vec::new();
