@@ -125,6 +125,13 @@ pub async fn sync_account(app: &AppHandle, account: Account) -> Result<usize, St
         AccountKind::Imap => crate::mail::sync_imap(app, &account).await,
     };
     drop(slot);
+    // Tasks after the calendars and mail: a refusal (an account signed in
+    // before tasks were synced) does not stop those.
+    if result.is_ok()
+        && let Err(e) = crate::task_sync::pull(app, &account).await
+    {
+        tracing::warn!(account = %account.name, "tasks not synced: {e}");
+    }
     let first = account.synced == 0;
     let error = result.as_ref().err().cloned();
     let status_changed = account.error != error;
@@ -260,6 +267,9 @@ fn account_of(app: &AppHandle, cal: &Calendar) -> Result<Account, String> {
 /// Items of local calendars are left alone. `scope` says, for one time of a
 /// Google or Microsoft event that repeats, whether every time changes.
 pub async fn push_scoped(app: &AppHandle, item: &Item, scope: Scope) -> Result<Option<Item>, String> {
+    if item.task_link.is_some() {
+        return crate::task_sync::push(app, item).await.map(|()| None);
+    }
     let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(None) };
     if matches!(cal.source, Source::Google | Source::Microsoft) {
         let account = account_of(app, &cal)?;
@@ -332,6 +342,9 @@ pub async fn push_delete_series(app: &AppHandle, item: &Item) -> Result<(), Stri
 
 /// Deletes a CalDAV event on its server.
 pub async fn push_delete(app: &AppHandle, item: &Item) -> Result<(), String> {
+    if item.task_link.is_some() {
+        return crate::task_sync::push_delete(app, item).await;
+    }
     let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(()) };
     if matches!(cal.source, Source::Google | Source::Microsoft) {
         let account = account_of(app, &cal)?;

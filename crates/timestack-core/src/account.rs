@@ -75,6 +75,10 @@ pub struct Account {
     /// the one mailbox. Lowercase, without `user`.
     #[serde(default)]
     pub aliases: Vec<String>,
+    /// Synced only when asked (Sync now), not every few minutes or when the
+    /// server says new mail has come.
+    #[serde(default)]
+    pub manual: bool,
 }
 
 /// Addresses that are not email addresses, from [`parse_addresses`].
@@ -135,10 +139,11 @@ impl Account {
         format!("TimeStack/{}", self.id)
     }
 
-    /// Whether a sync is due at `now_ms`.
+    /// Whether a sync is due at `now_ms`; never for an account synced only
+    /// when asked.
     #[must_use]
     pub fn sync_due(&self, now_ms: i64) -> bool {
-        now_ms - self.synced >= self.kind.sync_minutes() * 60_000
+        !self.manual && now_ms - self.synced >= self.kind.sync_minutes() * 60_000
     }
 }
 
@@ -151,6 +156,10 @@ mod tests {
         let json = r#"{"id":"01M8","kind":"imap","name":"Pixel","user":"me@example.net"}"#;
         let mut a: Account = serde_json::from_str(json).unwrap();
         assert_eq!(a.login, "", "older records have no login");
+        assert!(!a.manual && a.sync_due(a.kind.sync_minutes() * 60_000), "older records sync on their own");
+        a.manual = true;
+        assert!(!a.sync_due(i64::MAX), "one synced only when asked is never due");
+        a.manual = false;
         assert_eq!(a.sign_in_name(), "me@example.net");
         a.login = " me@icloud.com ".into();
         assert_eq!(a.sign_in_name(), "me@icloud.com");

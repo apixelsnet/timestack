@@ -726,6 +726,7 @@ mod tests {
             smtp: String::new(),
             login: String::new(),
             aliases: Vec::new(),
+            manual: false,
         };
         s.put_account(&account).unwrap();
         let who = |name: &str, address: &str| Contact { name: name.into(), address: address.into() };

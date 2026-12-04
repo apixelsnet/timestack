@@ -50,3 +50,8 @@ Code: `README.md` (the Microsoft Store link at the top, and **Microsoft Store (r
 
 Verified: **Publish on GitHub** on GitHub, with that run, once the Store listed 1.1.0. It tagged `v1.1.0` on 15ea6c2, the commit that was built, and published the release as the latest, with the Store link at the top of its notes. The program on the update channel has the size and SHA-256 of `release.toml`, the same as the program in the Store package. It opened the `chore(release): 1.1.0` pull request. Removing the Store copy installed for testing, which had `timestack-store:` only, left the `timestack:` key of the copy from GitHub as it was.
 Not verified: installing the Store copy from the Store itself; a tag on an older commit after workflow files changed.
+
+## Result (2026-12-04) — Widgets card
+- The package adds a COM server (`-RegisterProcessAsComServer`), the `com.microsoft.windows.widgets` app extension and a dependency on the Windows App Runtime 2 (2.7.0.0). See `docs/features/28-taskbar-and-widgets.md`.
+
+Not verified: a Store submission with these entries.

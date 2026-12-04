@@ -103,6 +103,8 @@ const mock = createServer((req, res) => {
       return json({ choices: [{ message: { role: 'assistant', content: sorted(asked) }, finish_reason: 'stop' }] });
     }
     if (u.pathname === '/openai/v1/chat/completions') return json({ choices: [{ message: { role: 'assistant', content: req.headers.authorization === 'Bearer e2e-key' ? 'E2E summary from the mock model.' : 'no key' }, finish_reason: 'stop' }] });
+    // Changes to tasks kept in step (docs/features/21-tasks.md) are taken and recorded in `seen`.
+    if ((req.method === 'PATCH' || req.method === 'DELETE') && /^\/(gtasks\/lists|graph\/me\/todo\/lists)\/[^/]+\/tasks\/[^/]+$/.test(u.pathname)) return json({});
     if (u.pathname === '/gtasks/users/@me/lists') return json({ items: [{ id: 'L1', title: 'My Tasks' }] });
     if (u.pathname === '/gtasks/lists/L1/tasks') return json({ items: [{ id: 't1', title: 'E2E Google task', status: 'needsAction', due: `${tomorrow}T00:00:00.000Z` }] });
     if (u.pathname === '/graph/me/todo/lists') return json({ value: [{ id: 'A', displayName: 'Errands' }] });

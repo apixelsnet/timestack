@@ -5,7 +5,16 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Habits ask when a session ends.** Under a habit, Today asks "Did you do it?" once a planned session has ended, with **Done** and **Not today**, and a notification asks too, with **Done**. A day you forgot can be logged the next day with **Log yesterday**, or skipped.
+- **Logging a habit ticks its session in the calendar**, and ticking the session logs the habit.
+- **Sync one account.** The menu of an account in Settings › Accounts has **Sync now**, and **Sync only when I ask** for an account you want to sync by hand.
 - **Change repeating events of Google and Outlook calendars.** Edit a time and choose **This event** or **All events**; **Delete** asks **This time** or **Every time**. Dragging a time moves it alone.
+- **Tasks stay in step with Google Tasks and Microsoft To Do.** After you import an account's tasks, changes go both ways: a task changed, checked off or deleted here changes there, and new tasks and changes there come in when the account syncs. **Stop syncing tasks** in the account's menu (Settings › Accounts) ends it. TimeStack now asks to change tasks, not only read them: an account added earlier still imports and reads its tasks, but changes made here reach Google or Microsoft only after the account is removed and added again. Todoist tasks still come in once.
+- **Older email for Outlook.** **Download older email** in Settings › Storage now works for Outlook mailboxes too, with the same cost shown first and the same daily limit.
+- **A Windows Widgets card** in TimeStack from the Microsoft Store: open Widgets (Win+W) and add **TimeStack: Today** to see what is next today, with Today and New event buttons. The Store copy now installs the Windows App Runtime with it.
+
+### Changed
+- A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.
 
 ### Fixed
 - Changing an Outlook event no longer cuts its notes to their first lines.

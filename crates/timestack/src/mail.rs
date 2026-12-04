@@ -114,7 +114,7 @@ impl Period {
     }
 
     /// Its first moment as Outlook takes it.
-    fn graph(self) -> String {
+    pub(crate) fn graph(self) -> String {
         format!("{}T00:00:00Z", self.first_day())
     }
 }
@@ -213,6 +213,7 @@ pub async fn add_imap(app: &AppHandle, mut m: NewMailbox) -> Result<Account, Str
         smtp: m.smtp.trim().to_owned(),
         login,
         aliases,
+        manual: false,
     };
     app.state::<AppState>().secrets.set(&account.secret_key(), &pw).map_err(|e| e.to_string())?;
     with_store(app, |s| s.put_account(&account))?;
@@ -666,14 +667,22 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
 pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = crate::providers::access_token(app, account).await?;
     let c = graph::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
-    // All of the period: older email cannot be asked for later, because the
-    // link for the next sync tells only of changes to what this first one takes in.
-    let since = offline(app).graph();
+    // What syncs read on their own (90 days), or the older email downloaded. The
+    // link for the next sync tells only of changes to what the first round took in.
+    let since = graph_since(app, account)?;
     let mut total = 0;
     let mut fresh = Vec::new();
     for (wk, role) in graph::FOLDERS {
         let key = format!("graphmail:{}:{wk}", account.id);
-        let link = with_store(app, |s| s.meta(&key))?;
+        // A download of older email leaves a link that also covers what it got (`older`).
+        let next = graph_next_key(account, wk);
+        let link = with_store(app, |s| {
+            let adopted = s.meta(&next)?;
+            if adopted.is_some() {
+                s.set_meta(&next, None)?;
+            }
+            Ok(adopted.or(s.meta(&key)?))
+        })?;
         let first = link.is_none();
         // Changes read from here on are older than what you change meanwhile. Those are left
         // alone, and the same changes are read again next time, so none is missed.
@@ -784,6 +793,25 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
     notify_new(app, account, &fresh);
     run_pending(app, &account.id).await;
     Ok(total)
+}
+
+/// Where a download of older email leaves the link the next sync of an
+/// Outlook folder goes on from: it also covers the older email.
+pub(crate) fn graph_next_key(account: &Account, wk: &str) -> String {
+    format!("graphmail-next:{}:{wk}", account.id)
+}
+
+/// How far back an Outlook sync reads when it has no link: what syncs read on
+/// their own, or the older email downloaded for the mailbox once that is all
+/// here.
+fn graph_since(app: &AppHandle, account: &Account) -> Result<String, String> {
+    let (got, wanted) =
+        with_store(app, |s| Ok((s.meta(&format!("older-got:{}", account.id))?, s.meta(&format!("older:{}", account.id))?)))?;
+    let period = match got {
+        Some(p) if wanted.is_none() => Period::named(Some(&p)).shorter(offline(app)),
+        _ => offline(app).synced(),
+    };
+    Ok(period.graph())
 }
 
 /// When the read and star flags of each message were last changed here
@@ -1171,8 +1199,12 @@ fn notify_new(app: &AppHandle, account: &Account, fresh: &[Message]) {
 
 static WATCHING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
-/// Keeps one IDLE connection per IMAP account, syncing when mail arrives.
+/// Keeps one IDLE connection per IMAP account, syncing when mail arrives;
+/// none for an account synced only when asked.
 fn ensure_watcher(app: &AppHandle, account: &Account) {
+    if account.manual {
+        return;
+    }
     let Ok(mut w) = WATCHING.lock() else { return };
     if !w.get_or_insert_with(HashSet::new).insert(account.id.to_string()) {
         return;
@@ -1180,7 +1212,9 @@ fn ensure_watcher(app: &AppHandle, account: &Account) {
     let app = app.clone();
     let id = account.id.clone();
     tauri::async_runtime::spawn(async move {
-        while let Some(account) = with_store(&app, |s| s.accounts()).ok().and_then(|a| a.into_iter().find(|a| a.id == id)) {
+        while let Some(account) =
+            with_store(&app, |s| s.accounts()).ok().and_then(|a| a.into_iter().find(|a| a.id == id && !a.manual))
+        {
             let Ok(pw) = password(&app, &account) else { break };
             let Ok(server) = imap::Server::parse(&account.url) else { break };
             match imap::wait_for_mail(&server, account.sign_in_name(), &pw, Duration::from_secs(25 * 60)).await {

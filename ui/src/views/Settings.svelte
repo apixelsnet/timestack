@@ -21,7 +21,7 @@
   import { fmtT, nowMinutes, zoneName, zones } from '../lib/time';
   import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
-  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type OlderStatus, type RemovedMail, type TbProfile, type Keys, type Tone } from '../lib/types';
+  import { KEY_DEFAULTS, defaultSettings, type Account, type BackupStatus, type OlderStatus, type RemovedMail, type TbProfile, type Keys, type Tone } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
@@ -259,6 +259,24 @@
     try { const n = await backend.mailFreeSpace(); mailStore = await backend.mailStorage(); toast(n ? `Removed the bodies of ${n.toLocaleString('en-US')} older emails.` : 'Nothing to remove.'); } catch (e) { fail(e); }
   }
   let syncing = $state(false);
+  /** Accounts synced one by one now, from their menu. */
+  let syncingOne = $state<string[]>([]);
+  async function syncOne(a: Account) {
+    if (syncingOne.includes(a.id)) return;
+    syncingOne = [...syncingOne, a.id];
+    try {
+      const problem = await backend.syncOne(a.id);
+      await reloadData();
+      toast(problem ?? `${a.name} is up to date.`);
+    } catch (e) { fail(e); } finally { syncingOne = syncingOne.filter((x) => x !== a.id); }
+  }
+  async function setManual(a: Account, manual: boolean) {
+    try {
+      await backend.setManualSync(a.id, manual);
+      app.accounts = app.accounts.map((x) => (x.id === a.id ? { ...x, manual } : x));
+      toast(manual ? `${a.name} now syncs only when you choose Sync now.` : `${a.name} now syncs automatically.`, { action: 'Undo', fn: () => { void setManual(a, !manual); } });
+    } catch (e) { fail(e); }
+  }
   async function syncAll() {
     syncing = true;
     try {
@@ -284,6 +302,17 @@
   // ---------------- the email of removed accounts (docs/features/14-mail-accounts-and-reading.md)
   const removedName = (r: RemovedMail) => (r.name && r.address && r.name !== r.address ? `${r.name} (${r.address})` : r.name || r.address || 'A removed account');
   const leftOver = $derived(app.removed.filter((r) => !r.deleting));
+  // Accounts whose tasks are kept in step (docs/features/21-tasks.md).
+  let taskSync = $state<string[]>([]);
+  $effect(() => { if (app.section === 'accounts' && !app.dialog) void backend.taskSyncAccounts().then((t) => (taskSync = t)).catch(() => {}); });
+  async function stopTaskSync(id: string, name: string) {
+    try {
+      await backend.stopTaskSync(id);
+      taskSync = taskSync.filter((t) => t !== id);
+      await reloadData();
+      toast(`Tasks of ${name} are no longer kept in step. They stay here as they are.`);
+    } catch (e) { fail(e); }
+  }
   const leftCount = $derived(leftOver.reduce((n, r) => n + r.emails, 0));
   const leftNames = $derived(leftOver.map(removedName).join(', '));
   /** Only what is named in the question is deleted, also when more shows by the time of the answer. */
@@ -343,7 +372,8 @@
     </div>
     <div class="sgroup"><h3>Taskbar and Widgets</h3>
       <div class="srow"><div class="tx"><b>Jump list</b><span>Right-click the TimeStack icon on the taskbar for New event, New email, Today and Start focus.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.jumplist} onchange={changed} aria-label="Jump list" /></div></div>
-      <div class="notyet"><Icon name="info" size={14} /><span>A Widgets card (Win+W) needs a packaged (MSIX) TimeStack, and this one is not packaged. The tray icon shows what is next instead.</span></div>
+      {#if app.store}<div class="srow"><div class="tx"><b>Widgets card</b><span>Open Widgets (Win+W), choose Add widgets, then TimeStack: Today. It shows what is next today, with Today and New event buttons.</span></div></div>
+      {:else}<div class="notyet"><Icon name="info" size={14} /><span>A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.</span></div>{/if}
     </div>
   {:else if app.section === 'appearance'}
     <h2>Appearance</h2><p class="sintro">Personalize the look of TimeStack. Changes apply immediately. For space colors, see <button class="linkbtn" onclick={() => go('spaces')}>Spaces</button>.</p>
@@ -451,11 +481,11 @@
     <div class="sgroup"><h3 id="acct-list-h">Connected accounts</h3>
       {#if app.accounts.length}<div class="glist" role="list" aria-labelledby="acct-list-h">
       {#each app.accounts as a (a.id)}
-        {@const [tone, word] = accountTone(a, syncing)}
+        {@const [tone, word] = accountTone(a, syncing || syncingOne.includes(a.id))}
         <div class="srow acct-row" role="listitem" class:bad={tone === 'bad'}>
           <span class="acct-ic {a.space ? 'sp-' + a.space : ''}" title={a.space ? spaceName(a.space) : 'Every space'}><Icon name={a.mail ? 'mail' : a.kind === 'ics' ? 'globe' : 'cal'} size={16} /></span>
-          <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
-          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing} /><RowMenu about={a.name} actions={[...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
+          <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}{a.manual ? ' · Syncs only when you ask' : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
+          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing || syncingOne.includes(a.id)} /><RowMenu about={a.name} actions={[{ text: 'Sync now', run: () => { void syncOne(a); }, off: syncing || !!a.syncing || syncingOne.includes(a.id) }, a.manual ? { text: 'Sync automatically', run: () => { void setManual(a, false); } } : { text: 'Sync only when I ask', run: () => { void setManual(a, true); } }, ...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), ...(taskSync.includes(a.id) ? [{ text: 'Stop syncing tasks', run: () => stopTaskSync(a.id, a.name) }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
       {/each}
       </div>{:else}<EmptyList icon="person" title="No accounts yet" text="Add Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any mailbox or CalDAV server, a calendar link, or a calendar file." />{/if}
     </div>

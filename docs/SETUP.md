@@ -157,7 +157,7 @@ As for Fastmail, with your server's address as **Server**. For Nextcloud it ends
 
 In **Settings › Accounts**, choose **Manage** next to **Calendars and spaces**. Choose the right space for each calendar, for example **Work** for the work calendar. With many calendars, search for one first.
 
-Calendars sync every 2 minutes, and calendar links every hour. **Sync now** syncs at once.
+Calendars sync every 2 minutes, and calendar links every hour. **Sync now** syncs at once. To sync one account, open its menu (**…**) and choose **Sync now**; choose **Sync only when I ask** there to keep it from syncing on its own.
 
 ---
 

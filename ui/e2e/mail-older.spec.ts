@@ -69,7 +69,7 @@ test('the period can change without downloading, and a shorter one does not ask'
   await expect(offline(app)).toHaveValue('30');
 });
 
-test('an Outlook mailbox and one that cannot be counted cannot be chosen, and say why', async ({ app }) => {
+test('an Outlook mailbox can be chosen, and one that cannot be counted cannot and says why', async ({ app }) => {
   // A changed setting keeps the sample data in the page's storage.
   await settings(app, 'Storage');
   await app.getByLabel('Download attachments').selectOption('all');
@@ -79,13 +79,18 @@ test('an Outlook mailbox and one that cannot be counted cannot be chosen, and sa
     const db = JSON.parse(localStorage.getItem(key) ?? 'null');
     db.accounts[0].kind = 'microsoft';
     db.accounts[1].error = 'The password is wrong.';
+    db.settings.offlineMail = '365';
     localStorage.setItem(key, JSON.stringify(db));
   });
   await app.reload();
   await settings(app, 'Storage');
   await app.getByRole('button', { name: 'Download older email' }).click();
-  await expect(ask(app)).toContainText('Not available for Outlook yet');
   await expect(ask(app)).toContainText('Could not be counted: The password is wrong.');
-  for (const box of await ask(app).getByRole('checkbox').all()) await expect(box).toBeDisabled();
+  await expect(ask(app)).toContainText('17,595 emails');
+  const boxes = ask(app).getByRole('checkbox');
+  await expect(boxes.nth(0), 'the Outlook mailbox').toBeEnabled();
+  await expect(boxes.nth(1), 'the one that could not be counted').toBeDisabled();
   await expect(ask(app).getByRole('button', { name: 'Download', exact: true })).toBeDisabled();
+  await boxes.nth(0).check();
+  await expect(ask(app).getByRole('button', { name: 'Download', exact: true })).toBeEnabled();
 });
