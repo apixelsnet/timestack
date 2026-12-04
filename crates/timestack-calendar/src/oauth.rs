@@ -47,7 +47,7 @@ impl Provider {
                 "https://www.googleapis.com/auth/gmail.modify",
                 "https://www.googleapis.com/auth/gmail.send",
                 "https://www.googleapis.com/auth/gmail.settings.basic",
-                "https://www.googleapis.com/auth/tasks.readonly",
+                "https://www.googleapis.com/auth/tasks",
             ],
         }
     }
@@ -70,7 +70,7 @@ impl Provider {
                 "Mail.ReadWrite",
                 "Mail.Send",
                 "MailboxSettings.ReadWrite",
-                "Tasks.Read",
+                "Tasks.ReadWrite",
             ],
         }
     }

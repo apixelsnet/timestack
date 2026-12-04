@@ -33,6 +33,7 @@ mod secure;
 mod settings_io;
 mod startup;
 mod sync;
+mod task_sync;
 mod update;
 mod widget;
 

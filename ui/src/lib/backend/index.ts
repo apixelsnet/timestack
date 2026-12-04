@@ -98,6 +98,10 @@ export interface Backend {
   mirrorNow(): Promise<string[]>;
   exportIcs(space: string | null): Promise<string>;
   importTasks(account: string | null, token: string | null, space: string | null): Promise<{ added: number; skipped: number }>;
+  /** Accounts whose tasks are kept in step with Google Tasks or Microsoft To Do. */
+  taskSyncAccounts(): Promise<string[]>;
+  /** Stops keeping an account's tasks in step; they stay here as they are. */
+  stopTaskSync(id: string): Promise<void>;
   backupStatus(): Promise<BackupStatus>;
   backupNow(): Promise<string>;
   backupPassword(password: string): Promise<void>;

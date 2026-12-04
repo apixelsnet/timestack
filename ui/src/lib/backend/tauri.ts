@@ -78,6 +78,8 @@ export function tauriBackend(): Backend {
     mirrorNow: () => invoke('mirror_now'),
     exportIcs: (space) => invoke('export_ics', { space }),
     importTasks: (account, token, space) => invoke('import_tasks', { account, token, space }),
+    taskSyncAccounts: () => invoke('task_sync_accounts'),
+    stopTaskSync: (id) => invoke('stop_task_sync', { id }),
     backupStatus: () => invoke('backup_status'),
     backupNow: () => invoke('backup_now'),
     backupPassword: (password) => invoke('backup_password', { password }),

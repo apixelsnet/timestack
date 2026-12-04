@@ -145,9 +145,9 @@ Remove-Item timestack-update.key, timestack-update.pub
    https://www.googleapis.com/auth/gmail.modify
    https://www.googleapis.com/auth/gmail.send
    https://www.googleapis.com/auth/gmail.settings.basic
-   https://www.googleapis.com/auth/tasks.readonly
+   https://www.googleapis.com/auth/tasks
    ```
-   Choose **Update**, then **Save**.
+   Choose **Update**, then **Save**. (Before 1.2, TimeStack asked for `tasks.readonly`; replace it.)
 6. **Allow your own accounts while testing.** In **Google Auth Platform › Audience**, under **Test users**, choose **Add users** and add the Google accounts that will use TimeStack (up to 100).
 7. **Make the client ID.** In **Google Auth Platform › Clients**, choose **Create client**:
    - **Application type:** **Desktop app**
@@ -195,7 +195,7 @@ You do not need to set a redirect address. Google lets desktop apps return to th
    http://127.0.0.1/
    ```
    Choose **Save**. If the page refuses it, open **Manifest** instead, find the list of redirect addresses (`"redirectUris"` under `"publicClient"`, or `"replyUrlsWithType"` in the older layout), add `http://127.0.0.1/` in the same form as the `http://localhost` entry, and choose **Save**.
-4. **List what TimeStack asks for** (optional: people are asked at sign-in either way, but this makes the consent page clearer). Open **API permissions › Add a permission › Microsoft Graph › Delegated permissions**, tick `openid`, `email`, `offline_access`, `User.Read`, `Calendars.ReadWrite`, `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.ReadWrite` and `Tasks.Read`, and choose **Add permissions**.
+4. **List what TimeStack asks for** (optional: people are asked at sign-in either way, but this makes the consent page clearer). Open **API permissions › Add a permission › Microsoft Graph › Delegated permissions**, tick `openid`, `email`, `offline_access`, `User.Read`, `Calendars.ReadWrite`, `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.ReadWrite` and `Tasks.ReadWrite`, and choose **Add permissions**.
 5. Open **Overview** and copy the **Application (client) ID**.
 6. **Put it into GitHub** as a variable:
 

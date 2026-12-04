@@ -1,5 +1,6 @@
-//! Task imports: open tasks from Google Tasks, Microsoft To Do and Todoist,
-//! read once into TimeStack tasks. Read-only on the provider side.
+//! Tasks from Google Tasks, Microsoft To Do and Todoist: their open tasks,
+//! and for Google and Microsoft, changes made here sent back ([`update`],
+//! [`delete`]).
 //!
 //! Feature doc: docs/features/21-tasks.md
 
@@ -39,6 +40,23 @@ pub struct Imported {
     pub estimate: Option<u16>,
     /// The list or project name.
     pub list: String,
+    /// The list or project ID.
+    pub list_id: String,
+    /// Its ID there.
+    pub id: String,
+}
+
+/// What a task is changed to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change<'a> {
+    /// The title.
+    pub title: &'a str,
+    /// Notes.
+    pub notes: &'a str,
+    /// The due day; `None` takes it away.
+    pub due: Option<Date>,
+    /// Done.
+    pub done: bool,
 }
 
 struct Http {
@@ -47,6 +65,21 @@ struct Http {
 }
 
 impl Http {
+    /// Sends a change or a deletion; a task that is gone counts as done.
+    async fn send(&self, method: reqwest::Method, url: url::Url, body: Option<&Value>) -> Result<()> {
+        let mut req = self.http.request(method, url).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT);
+        if let Some(b) = body {
+            req = req.json(b);
+        }
+        let resp = req.send().await?;
+        match resp.status().as_u16() {
+            401 | 403 => Err(CalendarError::Auth),
+            404 | 410 => Ok(()),
+            s if !(200..300).contains(&s) => Err(CalendarError::Status(s)),
+            _ => Ok(()),
+        }
+    }
+
     async fn get(&self, url: url::Url) -> Result<Value> {
         let resp = self.http.get(url).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT).send().await?;
         match resp.status().as_u16() {
@@ -122,6 +155,8 @@ async fn google(http: &Http, base: &url::Url) -> Result<Vec<Imported>> {
                     due: day(&text(t, "due")),
                     estimate: None,
                     list: name.clone(),
+                    list_id: id.clone(),
+                    id: text(t, "id"),
                 });
             }
             page = text(&v, "nextPageToken");
@@ -157,6 +192,8 @@ async fn microsoft(http: &Http, base: &url::Url) -> Result<Vec<Imported>> {
                     due: t.get("dueDateTime").and_then(|d| day(&text(d, "dateTime"))),
                     estimate: None,
                     list: name.clone(),
+                    list_id: id.clone(),
+                    id: text(t, "id"),
                 });
             }
             next = match v.get("@odata.nextLink").and_then(Value::as_str) {
@@ -200,6 +237,8 @@ async fn todoist(http: &Http, base: &url::Url) -> Result<Vec<Imported>> {
                 due: t.get("due").and_then(|d| day(&text(d, "date"))),
                 estimate,
                 list: project_name(&text(t, "project_id")),
+                list_id: text(t, "project_id"),
+                id: text(t, "id"),
             });
         }
         cursor = text(&v, "next_cursor");
@@ -208,6 +247,72 @@ async fn todoist(http: &Http, base: &url::Url) -> Result<Vec<Imported>> {
         }
     }
     Ok(out)
+}
+
+/// Changes a task at Google Tasks or Microsoft To Do. One that is gone
+/// there counts as changed.
+///
+/// # Errors
+/// [`CalendarError::Auth`] when the token may not change tasks (an account
+/// signed in before they were synced), or when the server cannot be reached.
+pub async fn update(
+    http: reqwest::Client,
+    source: Source,
+    token: &str,
+    base: &str,
+    list: &str,
+    id: &str,
+    c: &Change<'_>,
+) -> Result<()> {
+    let http = Http { http, token: token.to_owned() };
+    let base = url::Url::parse(base)?;
+    let (url, body) = match source {
+        Source::Google => {
+            let mut body = serde_json::json!({
+                "title": c.title,
+                "notes": c.notes,
+                "due": c.due.map(|d| format!("{d}T00:00:00.000Z")),
+                "status": if c.done { "completed" } else { "needsAction" },
+            });
+            // Google keeps a task completed while it has a completion time.
+            if let (false, Some(o)) = (c.done, body.as_object_mut()) {
+                o.insert("completed".into(), Value::Null);
+            }
+            (base.join(&format!("lists/{}/tasks/{}", part(list), part(id)))?, body)
+        }
+        Source::Microsoft => (
+            base.join(&format!("me/todo/lists/{}/tasks/{}", part(list), part(id)))?,
+            serde_json::json!({
+                "title": c.title,
+                "body": { "content": c.notes, "contentType": "text" },
+                "dueDateTime": c.due.map(|d| serde_json::json!({ "dateTime": format!("{d}T00:00:00"), "timeZone": "UTC" })),
+                "status": if c.done { "completed" } else { "notStarted" },
+            }),
+        ),
+        Source::Todoist => return Err(CalendarError::Status(405)),
+    };
+    http.send(reqwest::Method::PATCH, url, Some(&body)).await
+}
+
+/// Deletes a task at Google Tasks or Microsoft To Do. One that is gone there
+/// counts as deleted.
+///
+/// # Errors
+/// As for [`update`].
+pub async fn delete(http: reqwest::Client, source: Source, token: &str, base: &str, list: &str, id: &str) -> Result<()> {
+    let http = Http { http, token: token.to_owned() };
+    let base = url::Url::parse(base)?;
+    let url = match source {
+        Source::Google => base.join(&format!("lists/{}/tasks/{}", part(list), part(id)))?,
+        Source::Microsoft => base.join(&format!("me/todo/lists/{}/tasks/{}", part(list), part(id)))?,
+        Source::Todoist => return Err(CalendarError::Status(405)),
+    };
+    http.send(reqwest::Method::DELETE, url, None).await
+}
+
+/// A part of a path, encoded.
+fn part(s: &str) -> String {
+    url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>().replace('+', "%20")
 }
 
 #[cfg(test)]
@@ -274,6 +379,8 @@ mod tests {
             due: Some(date(2026, 11, 30)),
             estimate: None,
             list: "Errands".into(),
+            list_id: "A".into(),
+            id: "x1".into(),
         };
         assert_eq!(m, [want], "To Do");
 
@@ -295,5 +402,22 @@ mod tests {
 
         let base = serve(vec![]);
         assert!(matches!(fetch(Source::Todoist, "bad", &base).await, Err(CalendarError::Auth)), "a refused token");
+    }
+
+    #[tokio::test]
+    async fn sends_changes_and_deletions_to_google_and_microsoft() {
+        let http = reqwest::Client::new();
+        let c = Change { title: "Renew passport", notes: "Photo first", due: Some(date(2026, 11, 27)), done: true };
+        let base = serve(vec![("PATCH /lists/L%201/tasks/t1 ", "{}"), ("DELETE /lists/L%201/tasks/t1 ", "")]);
+        update(http.clone(), Source::Google, "tok", &base, "L 1", "t1", &c).await.unwrap();
+        delete(http.clone(), Source::Google, "tok", &base, "L 1", "t1").await.unwrap();
+        let base = serve(vec![("PATCH /me/todo/lists/A/tasks/x1 ", "{}"), ("DELETE /me/todo/lists/A/tasks/x1 ", "")]);
+        update(http.clone(), Source::Microsoft, "tok", &base, "A", "x1", &c).await.unwrap();
+        delete(http.clone(), Source::Microsoft, "tok", &base, "A", "x1").await.unwrap();
+        assert!(
+            matches!(update(http.clone(), Source::Microsoft, "tok", &base, "A", "other", &c).await, Err(CalendarError::Auth)),
+            "a token that may only read"
+        );
+        assert!(update(http, Source::Todoist, "tok", &base, "P", "8", &c).await.is_err(), "Todoist is only read");
     }
 }

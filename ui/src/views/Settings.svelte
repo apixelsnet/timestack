@@ -302,6 +302,17 @@
   // ---------------- the email of removed accounts (docs/features/14-mail-accounts-and-reading.md)
   const removedName = (r: RemovedMail) => (r.name && r.address && r.name !== r.address ? `${r.name} (${r.address})` : r.name || r.address || 'A removed account');
   const leftOver = $derived(app.removed.filter((r) => !r.deleting));
+  // Accounts whose tasks are kept in step (docs/features/21-tasks.md).
+  let taskSync = $state<string[]>([]);
+  $effect(() => { if (app.section === 'accounts' && !app.dialog) void backend.taskSyncAccounts().then((t) => (taskSync = t)).catch(() => {}); });
+  async function stopTaskSync(id: string, name: string) {
+    try {
+      await backend.stopTaskSync(id);
+      taskSync = taskSync.filter((t) => t !== id);
+      await reloadData();
+      toast(`Tasks of ${name} are no longer kept in step. They stay here as they are.`);
+    } catch (e) { fail(e); }
+  }
   const leftCount = $derived(leftOver.reduce((n, r) => n + r.emails, 0));
   const leftNames = $derived(leftOver.map(removedName).join(', '));
   /** Only what is named in the question is deleted, also when more shows by the time of the answer. */
@@ -474,7 +485,7 @@
         <div class="srow acct-row" role="listitem" class:bad={tone === 'bad'}>
           <span class="acct-ic {a.space ? 'sp-' + a.space : ''}" title={a.space ? spaceName(a.space) : 'Every space'}><Icon name={a.mail ? 'mail' : a.kind === 'ics' ? 'globe' : 'cal'} size={16} /></span>
           <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}{a.manual ? ' · Syncs only when you ask' : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
-          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing || syncingOne.includes(a.id)} /><RowMenu about={a.name} actions={[{ text: 'Sync now', run: () => { void syncOne(a); }, off: syncing || !!a.syncing || syncingOne.includes(a.id) }, a.manual ? { text: 'Sync automatically', run: () => { void setManual(a, false); } } : { text: 'Sync only when I ask', run: () => { void setManual(a, true); } }, ...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
+          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing || syncingOne.includes(a.id)} /><RowMenu about={a.name} actions={[{ text: 'Sync now', run: () => { void syncOne(a); }, off: syncing || !!a.syncing || syncingOne.includes(a.id) }, a.manual ? { text: 'Sync automatically', run: () => { void setManual(a, false); } } : { text: 'Sync only when I ask', run: () => { void setManual(a, true); } }, ...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), ...(taskSync.includes(a.id) ? [{ text: 'Stop syncing tasks', run: () => stopTaskSync(a.id, a.name) }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
       {/each}
       </div>{:else}<EmptyList icon="person" title="No accounts yet" text="Add Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any mailbox or CalDAV server, a calendar link, or a calendar file." />{/if}
     </div>
