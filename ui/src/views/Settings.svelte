@@ -361,7 +361,8 @@
     </div>
     <div class="sgroup"><h3>Taskbar and Widgets</h3>
       <div class="srow"><div class="tx"><b>Jump list</b><span>Right-click the TimeStack icon on the taskbar for New event, New email, Today and Start focus.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.jumplist} onchange={changed} aria-label="Jump list" /></div></div>
-      <div class="notyet"><Icon name="info" size={14} /><span>A Widgets card (Win+W) needs a packaged (MSIX) TimeStack, and this one is not packaged. The tray icon shows what is next instead.</span></div>
+      {#if app.store}<div class="srow"><div class="tx"><b>Widgets card</b><span>Open Widgets (Win+W), choose Add widgets, then TimeStack: Today. It shows what is next today, with Today and New event buttons.</span></div></div>
+      {:else}<div class="notyet"><Icon name="info" size={14} /><span>A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.</span></div>{/if}
     </div>
   {:else if app.section === 'appearance'}
     <h2>Appearance</h2><p class="sintro">Personalize the look of TimeStack. Changes apply immediately. For space colors, see <button class="linkbtn" onclick={() => go('spaces')}>Spaces</button>.</p>

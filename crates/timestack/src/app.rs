@@ -146,10 +146,16 @@ fn init_logging(dir: &Path) -> Option<WorkerGuard> {
     Some(guard)
 }
 
+/// The argument the package's COM server entry starts TimeStack with
+/// (`build/msix/AppxManifest.xml`).
+const WIDGET_SERVER: &str = "-RegisterProcessAsComServer";
+
 fn start(args: &[String], dir: PathBuf) -> Result<()> {
     let by_windows = args.iter().any(|a| a == "--autostart") || timestack_win::launched_at_startup();
     let start_uri = args.iter().position(|a| a == "--uri").and_then(|i| args.get(i + 1)).cloned();
-    let tray_only = args.iter().any(|a| a == "--tray");
+    // The Widgets board starts the Store copy this way when it is not running:
+    // it serves the card from the tray, with no window.
+    let tray_only = args.iter().any(|a| a == "--tray" || a == WIDGET_SERVER);
     // Started by a person (not by Windows, the tray switch or a link): the
     // window opens at once and shows how opening the data goes.
     let asked = !tray_only && start_uri.is_none() && !by_windows;
@@ -161,6 +167,10 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
     }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // This copy serves the card already.
+            if argv.iter().any(|a| a == WIDGET_SERVER) {
+                return;
+            }
             if let Some(uri) = argv.iter().position(|a| a == "--uri").and_then(|i| argv.get(i + 1)) {
                 handle_uri(app, uri);
                 return;
@@ -430,6 +440,7 @@ fn start_services(app: &AppHandle, settings: &AgentSettings, start_uri: Option<&
     let _ = app.state::<AppState>().secrets.delete("TimeStack/cloud-token");
     register_shortcut(app, &settings.global_key);
     sync_jumplist(settings.jumplist);
+    crate::widget::start(app);
     #[cfg(windows)]
     if let Ok(exe) = std::env::current_exe() {
         // Notifications show this icon; it ships inside the exe.
