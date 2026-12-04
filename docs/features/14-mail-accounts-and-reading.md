@@ -241,3 +241,11 @@ Verified: Rust tests (only the email asked for, one at a time; nothing comes bac
 - A test that is not in the repository, with the published 1.1.0-beta.14 and then this version on the same data folder: 15 checks passed. 460 emails of a mailbox removed in beta.14 were still there after the update, in no list, search or suggestion. **Cancel** deleted none, and **Delete email** only those; the 860 and 80 of two other mailboxes stayed. Then the one with 860 was removed, and the program was ended by force while it deleted them. Started again, it deleted the rest by itself. The last mailbox was unchanged, with the text of its emails, the mail servers still had everything, a sync brought nothing back, and beta.14 could still open the database.
 
 Not verified: real mailboxes; a database as large as that of a mailbox used for years, in the exe; writes that never pause for as long as one copy takes (the deletion waits, and from 256 MB on the database copies its log itself, with a wait); a full disk.
+
+## Result (2026-12-04) — sync one account, or only when asked
+Code: `sync_one` and `set_manual_sync` in `crates/timestack/src/commands.rs`; `Account.manual` and `sync_due` in `crates/timestack-core/src/account.rs`; `ensure_watcher` in `crates/timestack/src/mail.rs`; the account menu in `ui/src/views/Settings.svelte`.
+- Asked by the owner: a way to sync one account, or to sync it only by hand.
+- The menu of each account in Settings › Accounts has **Sync now**, which syncs that account alone (then the calendar copies), and **Sync only when I ask** or **Sync automatically**, with Undo. Such an account says "Syncs only when you ask" and is left out of the syncs every few minutes and of IDLE (its watcher stops); **Sync now** in Status, Refresh in Mail and its own **Sync now** still sync it. Older records sync automatically (`manual` false).
+
+Verified: `npm run check`; e2e (`ui/e2e/status.spec.ts`: Sync now on one account shows Syncing…, then Connected and a message; the choice stays after a reload and goes back); Rust test `signs_in_with_the_login_when_set` (an account synced only when asked is never due).
+Not verified: in the exe with real accounts; that an IMAP watcher ends after the choice (it ends when its 25-minute wait ends or mail arrives).

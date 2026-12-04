@@ -21,7 +21,7 @@
   import { fmtT, nowMinutes, zoneName, zones } from '../lib/time';
   import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
-  import { KEY_DEFAULTS, defaultSettings, type BackupStatus, type OlderStatus, type RemovedMail, type TbProfile, type Keys, type Tone } from '../lib/types';
+  import { KEY_DEFAULTS, defaultSettings, type Account, type BackupStatus, type OlderStatus, type RemovedMail, type TbProfile, type Keys, type Tone } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
@@ -259,6 +259,24 @@
     try { const n = await backend.mailFreeSpace(); mailStore = await backend.mailStorage(); toast(n ? `Removed the bodies of ${n.toLocaleString('en-US')} older emails.` : 'Nothing to remove.'); } catch (e) { fail(e); }
   }
   let syncing = $state(false);
+  /** Accounts synced one by one now, from their menu. */
+  let syncingOne = $state<string[]>([]);
+  async function syncOne(a: Account) {
+    if (syncingOne.includes(a.id)) return;
+    syncingOne = [...syncingOne, a.id];
+    try {
+      const problem = await backend.syncOne(a.id);
+      await reloadData();
+      toast(problem ?? `${a.name} is up to date.`);
+    } catch (e) { fail(e); } finally { syncingOne = syncingOne.filter((x) => x !== a.id); }
+  }
+  async function setManual(a: Account, manual: boolean) {
+    try {
+      await backend.setManualSync(a.id, manual);
+      app.accounts = app.accounts.map((x) => (x.id === a.id ? { ...x, manual } : x));
+      toast(manual ? `${a.name} now syncs only when you choose Sync now.` : `${a.name} now syncs automatically.`, { action: 'Undo', fn: () => { void setManual(a, !manual); } });
+    } catch (e) { fail(e); }
+  }
   async function syncAll() {
     syncing = true;
     try {
@@ -451,11 +469,11 @@
     <div class="sgroup"><h3 id="acct-list-h">Connected accounts</h3>
       {#if app.accounts.length}<div class="glist" role="list" aria-labelledby="acct-list-h">
       {#each app.accounts as a (a.id)}
-        {@const [tone, word] = accountTone(a, syncing)}
+        {@const [tone, word] = accountTone(a, syncing || syncingOne.includes(a.id))}
         <div class="srow acct-row" role="listitem" class:bad={tone === 'bad'}>
           <span class="acct-ic {a.space ? 'sp-' + a.space : ''}" title={a.space ? spaceName(a.space) : 'Every space'}><Icon name={a.mail ? 'mail' : a.kind === 'ics' ? 'globe' : 'cal'} size={16} /></span>
-          <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
-          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing} /><RowMenu about={a.name} actions={[...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
+          <div class="tx"><b>{a.name}</b><span>{a.kind === 'imap' ? 'Mailbox (IMAP)' : a.kind === 'ics' ? 'Calendar link' : a.kind === 'caldav' ? 'CalDAV' : a.kind === 'google' ? 'Google Calendar' : a.kind === 'microsoft' ? 'Outlook calendar' : a.kind}{a.user ? ' · ' + a.user : ''}{a.login ? ` (signs in as ${a.login})` : ''}{a.aliases?.length ? ` · ${a.aliases.length} other ${a.aliases.length === 1 ? 'address' : 'addresses'}` : ''}</span><span>{a.space ? `${spaceName(a.space)} space` : 'Every space'}{a.synced ? ` · ${a.error ? 'Last synced' : 'Synced'} ${ago(a.synced)}` : ''}{a.manual ? ' · Syncs only when you ask' : ''}</span>{#if a.error}<span class="err-text">{a.error}</span>{/if}</div>
+          <div class="ctl"><Status {tone} label={word} busy={syncing || !!a.syncing || syncingOne.includes(a.id)} /><RowMenu about={a.name} actions={[{ text: 'Sync now', run: () => { void syncOne(a); }, off: syncing || !!a.syncing || syncingOne.includes(a.id) }, a.manual ? { text: 'Sync automatically', run: () => { void setManual(a, false); } } : { text: 'Sync only when I ask', run: () => { void setManual(a, true); } }, ...(a.kind === 'imap' ? [{ text: 'Edit addresses', run: () => { app.dialog = { kind: 'addresses', account: a }; } }] : []), { text: 'Remove', danger: true, run: () => removeAccount(a.id, a.name) }]} /></div></div>
       {/each}
       </div>{:else}<EmptyList icon="person" title="No accounts yet" text="Add Google, Microsoft 365 or Outlook.com, iCloud, Fastmail, any mailbox or CalDAV server, a calendar link, or a calendar file." />{/if}
     </div>

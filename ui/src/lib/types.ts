@@ -166,6 +166,8 @@ export interface Account {
   login?: string;
   /** IMAP: other addresses this mailbox sends from. */
   aliases?: string[];
+  /** Synced only when asked, not every few minutes. */
+  manual?: boolean;
 }
 
 export interface Calendar {

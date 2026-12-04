@@ -272,6 +272,7 @@ mod tests {
             smtp: String::new(),
             login: String::new(),
             aliases: vec![],
+            manual: false,
         }
     }
 

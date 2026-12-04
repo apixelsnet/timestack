@@ -7,7 +7,7 @@ use std::sync::MutexGuard;
 
 use jiff::civil::Date;
 use serde::Serialize;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use timestack_calendar::{caldav, feed, ics, map};
 use timestack_core::quickadd::{self, QuickAdd};
 use timestack_core::settings::AgentSettings;
@@ -359,6 +359,7 @@ fn new_account(kind: AccountKind, name: String, url: String, user: String, space
         smtp: String::new(),
         login: String::new(),
         aliases: Vec::new(),
+        manual: false,
     })
 }
 
@@ -459,6 +460,31 @@ pub async fn mail_removed_delete(app: tauri::AppHandle, accounts: Vec<Id>) -> Re
 #[tauri::command]
 pub async fn sync_now(app: tauri::AppHandle) -> Res<Vec<String>> {
     Ok(sync::sync_all(&app).await)
+}
+
+/// Syncs one account now, also one synced only when asked; returns its
+/// problem, if any.
+#[tauri::command]
+pub async fn sync_one(app: tauri::AppHandle, id: Id) -> Res<Option<String>> {
+    let account = sync::with_store(&app, |s| s.accounts())?.into_iter().find(|a| a.id == id);
+    let Some(account) = account else { return Err("The account is gone.".to_owned()) };
+    let problem = sync::sync_account(&app, account).await.err();
+    let _ = crate::mirror::run(&app).await;
+    Ok(problem)
+}
+
+/// Syncs an account every few minutes (`manual` false) or only when asked.
+#[tauri::command]
+pub async fn set_manual_sync(app: tauri::AppHandle, id: Id, manual: bool) -> Res<()> {
+    off_ui(app, move |app| {
+        sync::with_store(app, |s| match s.accounts()?.into_iter().find(|a| a.id == id) {
+            Some(now) => s.put_account(&Account { manual, ..now }),
+            None => Ok(()),
+        })?;
+        let _ = app.emit("accounts-changed", ());
+        Ok(())
+    })
+    .await
 }
 
 /// Signs in to Google or Microsoft in the browser and adds the account.

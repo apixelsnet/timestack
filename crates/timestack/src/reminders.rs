@@ -9,12 +9,13 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use jiff::civil::Date;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use timestack_core::reminders::{self, Due};
 use timestack_core::settings::AgentSettings;
 use timestack_core::sounds::Event;
-use timestack_core::{Item, now_ms};
+use timestack_core::{Habit, Id, Item, ItemKind, now_ms};
 
 use crate::app::AppState;
 use crate::notices::{self, Notice};
@@ -71,6 +72,56 @@ fn remind(app: &AppHandle, item: &Item, minutes: i32) {
     notices::show(app, &Notice { event: Event::Reminder, title: &item.title, line: &line, open: &open, actions: &actions });
 }
 
+/// Asks whether a habit's session that has just ended was done.
+fn ask_check_in(app: &AppHandle, item: &Item, habit: &Habit) {
+    let ended = item.end.map(hhmm).unwrap_or_default();
+    let line = format!("The session ended at {ended}. Did you do it?");
+    let done = format!("timestack://habit/{}/{}", habit.id, item.date);
+    let actions = [("Done", done.as_str())];
+    notices::show(
+        app,
+        &Notice { event: Event::Reminder, title: &habit.title, line: &line, open: "timestack://today", actions: &actions },
+    );
+}
+
+/// Logs a habit as done on a day, from the Done button of its question, and
+/// ticks that day's sessions of it. `rest` is `<habit id>/<yyyy-mm-dd>`.
+pub fn log_habit(app: &AppHandle, rest: &str) {
+    let Some((id, day)) = rest.split_once('/') else { return };
+    let Ok(day) = day.parse::<Date>() else { return };
+    let id = Id::from_string(id);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let ticked = with_store(&app, |st| {
+            let Some(mut habit) = st.habits()?.into_iter().find(|h| h.id == id) else { return Ok(Vec::new()) };
+            if !habit.done.contains(&day) {
+                habit.done.push(day);
+                st.put_habit(&habit)?;
+            }
+            let mut saved = Vec::new();
+            for mut it in st.items_between(day, day)? {
+                if it.habit.as_ref() == Some(&id) && it.kind == ItemKind::Event && it.series.is_none() && !it.done {
+                    it.done = true;
+                    saved.push(st.put_item(&it)?);
+                }
+            }
+            Ok(saved)
+        });
+        match ticked {
+            Ok(items) => {
+                for it in &items {
+                    if let Err(e) = crate::sync::push(&app, it).await {
+                        tracing::warn!("habit session: {e}");
+                    }
+                }
+                tracing::info!("habit logged from a notification");
+                let _ = app.emit("data-changed", ());
+            }
+            Err(e) => tracing::warn!("habit: {e}"),
+        }
+    });
+}
+
 /// Tells that a newer TimeStack is available (Updates: Ask before installing).
 pub fn notify_update(app: &AppHandle, version: &str) {
     let notice = Notice {
@@ -123,6 +174,13 @@ fn tick(app: &AppHandle) {
             }
             remind(app, it, d.minutes);
             newly.push(reminders::key(it));
+        }
+    }
+    if s.remind && !quiet {
+        let habits = with_store(app, |st| st.habits()).unwrap_or_default();
+        for c in reminders::check_ins(&items, &habits, today, minute, |k| fired.contains(k)) {
+            ask_check_in(app, &items[c.item], &habits[c.habit]);
+            newly.push(reminders::check_in_key(&items[c.item]));
         }
     }
     for key in snoozed_due() {

@@ -55,3 +55,10 @@ Not verified: seeing the notifications; hearing the sounds, or whether the file 
 
 ## Result (2026-12-01) — links of each copy
 Code: `crates/timestack-core/src/links.rs`, `show` in `crates/timestack/src/notices.rs`. Notifications of the Microsoft Store copy open `timestack-store:` links, and those of a copy from GitHub `timestack:` links, so each opens in the copy that showed it. See 44-microsoft-store.md, also for what was verified.
+
+## Result (2026-12-04) — a habit's session that ended
+Code: `check_ins` in `crates/timestack-core/src/reminders.rs`, `ask_check_in` and `log_habit` in `crates/timestack/src/reminders.rs`.
+- After a habit's session ends, a notification asks whether it was done, with **Done** (docs/features/23-habits.md). It follows the **Reminders** switch and Do not disturb hours, and is kept in the day's list of reminders shown (`reminded:<day>`, key `habit:<item>@<day>`), so a restart does not repeat it.
+
+Verified: Rust test `a_session_that_ended_is_asked_about_once`.
+Not verified: in the exe on this PC.

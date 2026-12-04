@@ -1,11 +1,12 @@
 //! When to remind: events coming up within the lead time, times missed while
-//! the PC slept, quiet hours, and the morning digest.
+//! the PC slept, quiet hours, the morning digest, and the question after a
+//! habit's session.
 //!
-//! Feature doc: docs/features/26-reminders.md
+//! Feature docs: docs/features/26-reminders.md, docs/features/23-habits.md
 
 use jiff::civil::Date;
 
-use crate::{Item, ItemKind};
+use crate::{Habit, Item, ItemKind};
 
 /// How far back a missed reminder is still shown, in minutes (after sleep).
 pub const CATCH_UP: i32 = 10;
@@ -121,6 +122,46 @@ pub fn digest(items: &[Item], today: Date, fmt_time: impl Fn(u16) -> String) -> 
     Some((format!("Today: {events}{tasks_words}"), first))
 }
 
+/// How long after a habit's session ends its question is still asked, in
+/// minutes, for a PC that slept through the end.
+pub const CHECK_IN_LATE: i32 = 120;
+
+/// A habit's session that has ended today and is not logged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CheckIn {
+    /// Index into the items given.
+    pub item: usize,
+    /// Index into the habits given.
+    pub habit: usize,
+}
+
+/// The key that marks the question after one session as asked.
+#[must_use]
+pub fn check_in_key(item: &Item) -> String {
+    format!("habit:{}", key(item))
+}
+
+/// The sessions of `today` to ask about at `now` (minutes from midnight):
+/// those of a habit that is not logged today, not ticked, that ended up to
+/// [`CHECK_IN_LATE`] minutes ago, and not asked about yet (`asked(key)`).
+/// One a habit.
+#[must_use]
+pub fn check_ins(items: &[Item], habits: &[Habit], today: Date, now: u16, asked: impl Fn(&str) -> bool) -> Vec<CheckIn> {
+    let mut out: Vec<CheckIn> = Vec::new();
+    for (index, it) in items.iter().enumerate() {
+        if it.date != today || it.done || it.kind != ItemKind::Event {
+            continue;
+        }
+        let (Some(id), Some(end)) = (it.habit.as_ref(), it.end) else { continue };
+        let Some(habit) = habits.iter().position(|h| h.id == *id && !h.done.contains(&today)) else { continue };
+        let since = i32::from(now) - i32::from(end);
+        if (0..=CHECK_IN_LATE).contains(&since) && !asked(&check_in_key(it)) && !out.iter().any(|c| c.habit == habit) {
+            out.push(CheckIn { item: index, habit });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date;
@@ -148,6 +189,44 @@ mod tests {
         let d = due(&[far], date(2026, 11, 24), 600, 15, |_| false, |_| false);
         assert_eq!(d, [Due { index: 0, minutes: 10, travel: 30 }], "a reminder to leave 30 minutes before the start");
         assert_eq!(leave_words(10), "Leave in 10 minutes", "leave");
+    }
+
+    #[test]
+    fn a_session_that_ended_is_asked_about_once() {
+        use crate::{DayPart, SpaceId};
+        let day = date(2026, 11, 24);
+        let habit = |id: &str, done: Vec<Date>| Habit {
+            id: Id::from_string(id),
+            title: id.to_owned(),
+            space: SpaceId::new("life"),
+            per_week: 3,
+            minutes: 30,
+            part: DayPart::Any,
+            done,
+        };
+        let session = |title: &str, h: &str, start: u16| {
+            let mut it = at(title, start);
+            it.habit = Some(Id::from_string(h));
+            it
+        };
+        let habits = vec![habit("run", vec![]), habit("read", vec![day])];
+        let mut ticked = session("ticked", "run", 540);
+        ticked.done = true;
+        let items = vec![
+            at("plain", 540),
+            session("going", "run", 590),
+            session("read", "read", 540),
+            ticked,
+            session("ended", "run", 540),
+            session("again", "run", 545),
+            session("long ago", "run", 300),
+        ];
+        let asked = check_ins(&items, &habits, day, 600, |_| false);
+        assert_eq!(asked, [CheckIn { item: 4, habit: 0 }], "ended, one a habit; not one going on, logged, ticked or too old");
+        let key = check_in_key(&items[4]);
+        let again = check_ins(&items, &habits, day, 600, |k| k == key);
+        assert_eq!(again, [CheckIn { item: 5, habit: 0 }], "the next session once the first was asked about");
+        assert!(check_ins(&items, &habits, date(2026, 11, 25), 600, |_| false).is_empty(), "another day");
     }
 
     #[test]

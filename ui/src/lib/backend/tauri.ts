@@ -44,6 +44,8 @@ export function tauriBackend(): Backend {
     mailRemovedDelete: (accounts) => invoke('mail_removed_delete', { accounts }),
     onRemoved: (handler) => { void listen('removed-mail', () => handler()); },
     syncNow: () => invoke('sync_now'),
+    syncOne: (id) => invoke('sync_one', { id }),
+    setManualSync: (id, manual) => invoke('set_manual_sync', { id, manual }),
     testReminder: () => invoke('test_reminder'),
     ownSounds: () => invoke('own_sounds'),
     keepOwnSound: (event, data) => invoke('keep_own_sound', { event, data }),

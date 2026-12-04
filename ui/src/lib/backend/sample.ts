@@ -378,6 +378,18 @@ export function sampleBackend(): Backend {
       }
       save(); return problems;
     },
+    syncOne: async (aid) => {
+      const a = db.accounts.find((x) => x.id === aid);
+      if (!a) throw new Error('The account is gone.');
+      await new Promise((r) => setTimeout(r, 300));
+      if (a.url.includes('fail.example')) a.error = 'The server did not answer.';
+      else { a.error = null; a.synced = Date.now(); }
+      save(); return a.error ? `${a.name}: ${a.error}` : null;
+    },
+    setManualSync: async (aid, manual) => {
+      const a = db.accounts.find((x) => x.id === aid);
+      if (a) { a.manual = manual; save(); }
+    },
     testReminder: async () => {},
     ownSounds: async () => ({ can: true, kept: Object.keys(sampleSounds) as NoticeKind[] }),
     keepOwnSound: async (event, data) => {

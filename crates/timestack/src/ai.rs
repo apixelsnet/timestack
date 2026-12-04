@@ -561,6 +561,7 @@ mod tests {
             smtp: String::new(),
             login: String::new(),
             aliases: Vec::new(),
+            manual: false,
         };
         s.put_account(&acct("home", "life")).unwrap();
         s.put_account(&acct("office", "work")).unwrap();
@@ -637,6 +638,7 @@ mod tests {
             smtp: String::new(),
             login: String::new(),
             aliases: Vec::new(),
+            manual: false,
         };
         s.put_account(&acct("work", "pixels@example.net")).unwrap();
         // Another of the person's own mailboxes, also in TimeStack: its email counts as someone else's here.

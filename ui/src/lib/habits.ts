@@ -62,6 +62,39 @@ export function ahead(x: Pick<HabitIn, 'habit' | 'today' | 'now' | 'items' | 'sp
     .sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? 0) - (b.start ?? 0));
 }
 
+/** A day of a habit to ask about: today's session that has ended, else yesterday, when it is not logged. */
+export interface Ask {
+  date: string;
+  /** The session of that day, or null for an every-day habit without one. */
+  item: Item | null;
+  /** What it is remembered by once skipped. */
+  key: string;
+}
+
+/**
+ * What to ask about a habit on Today: a session of today that has ended, else yesterday when it had a
+ * session or the habit is every day, so a day is not lost to a forgotten tick. Nothing for a day that is
+ * logged or skipped, or for yesterday of a habit with nothing logged before it (a new one).
+ */
+export function toAsk(x: Pick<HabitIn, 'habit' | 'today' | 'now' | 'items' | 'spaceOf'>, skipped: (key: string) => boolean): Ask | null {
+  const h = x.habit, yesterday = addKey(x.today, -1);
+  const of = (date: string) => x.items.filter((it) => it.date === date && isSession(h, it, x.spaceOf))
+    .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+  const ask = (date: string, item: Item | null): Ask | null => {
+    const key = `${h.id}@${date}`;
+    return h.done.includes(date) || skipped(key) ? null : { date, item, key };
+  };
+  const ended = of(x.today).filter((it) => (it.end ?? it.start ?? 0) <= x.now);
+  if (ended.length) {
+    const now = ask(x.today, ended[ended.length - 1]);
+    if (now) return now;
+  }
+  if (!h.done.some((d) => d < yesterday)) return null;
+  const before = of(yesterday);
+  if (before.length) return ask(yesterday, before[0]);
+  return h.perWeek >= 7 ? ask(yesterday, null) : null;
+}
+
 /** Sessions still to plan in a week. Several on one day, done or planned, are one. */
 export function needIn(h: Habit, planned: Item[], week: string): number {
   const end = addKey(week, 7);

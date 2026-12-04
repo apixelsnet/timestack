@@ -141,6 +141,7 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
         smtp: String::new(),
         login: String::new(),
         aliases: Vec::new(),
+        manual: false,
     };
     {
         let state = app.state::<AppState>();
