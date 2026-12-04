@@ -27,4 +27,5 @@ Code: `.github/workflows/macos.yml`, `docs/MAINTAINER-GUIDE.md` part 7.
 - Linux (doc 34): built, tested and started under Xvfb on every full build; no package is offered since the AppImage was removed.
 
 Verified: run 47297783060 (by hand, on main) passed Rust, the front end, SQLite3 Multiple Ciphers and the tests on macOS, built the universal app, and failed at signing with the empty identity, which this change fixes.
-Not verified: a run with the fix (it runs once this is merged); the .dmg on a Mac; signing and notarization with real Apple secrets.
+Verified: run 47302793865 (by hand, on this branch) passed every step with the fix: tests, the universal app, the .dmg signed ad hoc, and the upload.
+Not verified: the .dmg on a Mac; signing and notarization with real Apple secrets.
