@@ -15,7 +15,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use timestack_core::{Account, AccountKind, Id, now_ms};
 use timestack_mail::imap::{Conn, Fetched};
-use timestack_mail::{MailError, gmail};
+use timestack_mail::{MailError, gmail, graph};
 use timestack_store::Store;
 
 use crate::mail::{self, Period, Sent};
@@ -182,14 +182,13 @@ fn day_key(id: &Id) -> String {
     format!("older-day:{id}")
 }
 
-/// Outlook's link for the next sync tells only of changes to the email its
-/// first sync took in, so older email would never be updated.
+/// Mailboxes whose older email can be downloaded: all kinds with mail.
 fn available(account: &Account) -> bool {
-    matches!(account.kind, AccountKind::Imap | AccountKind::Google)
+    account.mail && matches!(account.kind, AccountKind::Imap | AccountKind::Google | AccountKind::Microsoft)
 }
 
 fn has_mail(account: &Account) -> bool {
-    available(account) || account.kind == AccountKind::Microsoft
+    available(account)
 }
 
 /// The bytes left of a day's limit, by what is kept under [`day_key`].
@@ -249,6 +248,8 @@ async fn cost(app: &AppHandle, account: &Account, period: Period) -> Result<(usi
     }
     let emails = if account.kind == AccountKind::Google {
         gmail_ids(app, account, period).await?.len()
+    } else if account.kind == AccountKind::Microsoft {
+        outlook_folders(app, account, period).await?.iter().map(|f| f.ids.len()).sum()
     } else {
         let mut conn = mail::connect(app, account).await?;
         let folders = imap_folders(app, account, &mut conn, period).await;
@@ -427,6 +428,8 @@ impl Run<'_> {
         tell(self.app);
         let end = if self.account.kind == AccountKind::Google {
             self.gmail().await?
+        } else if self.account.kind == AccountKind::Microsoft {
+            self.outlook().await?
         } else {
             let mut conn = mail::connect(self.app, self.account).await?;
             let end = self.imap(&mut conn).await;
@@ -566,6 +569,53 @@ impl Run<'_> {
     }
 }
 
+impl Run<'_> {
+    /// As [`Run::gmail`], folder by folder. Once a folder's emails are all
+    /// here (or given up), the link that lists them is left for its next sync,
+    /// so changes to them reach this PC from then on.
+    async fn outlook(&mut self) -> Result<Option<End>, String> {
+        let mut folders = outlook_folders(self.app, self.account, self.period).await?;
+        with_job(&self.account.id, |job| {
+            for f in &mut folders {
+                f.ids.retain(|m| !job.given_up(&m.id));
+            }
+        });
+        self.begin(folders.iter().map(|f| f.ids.len()).sum());
+        for f in &folders {
+            let failed_before = self.some_failed;
+            self.some_failed = false;
+            for some in f.ids.chunks(BATCH) {
+                if let Some(end) = self.stopped()? {
+                    return Ok(Some(end));
+                }
+                let c = graph_client(self.app, self.account).await?;
+                let mut missing = Vec::new();
+                for m in some {
+                    match c.mime(&m.id).await {
+                        Ok(raw) => {
+                            self.downloaded(raw.len())?;
+                            let email = Email { raw, seen: m.is_read, flagged: m.flagged() };
+                            self.keep(f.role, m.id.clone(), m.id.clone(), email).await?;
+                        }
+                        Err(MailError::Gone) => {}
+                        Err(e) => {
+                            tracing::warn!("older mail: an email was not sent: {e}");
+                            missing.push(m.id.clone());
+                        }
+                    }
+                }
+                self.batch_done(&missing, some.len(), missing.len() < some.len())?;
+            }
+            if !self.some_failed {
+                let (key, link) = (mail::graph_next_key(self.account, f.wk), f.link.clone());
+                with_store(self.app, |s| s.set_meta(&key, Some(&link)))?;
+            }
+            self.some_failed |= failed_before;
+        }
+        Ok(None)
+    }
+}
+
 /// An email as its server sent it.
 struct Email {
     raw: Vec<u8>,
@@ -650,6 +700,49 @@ async fn imap_folders(app: &AppHandle, account: &Account, conn: &mut Conn, perio
         }
         uids.reverse();
         out.push(Folder { path, role, validity, uids });
+    }
+    Ok(out)
+}
+
+/// An Outlook folder: its emails of the period that this PC does not have,
+/// newest first, and the link that lists all of the period, for its syncs.
+struct OutlookFolder {
+    wk: &'static str,
+    role: &'static str,
+    link: String,
+    ids: Vec<graph::MsMail>,
+}
+
+async fn graph_client(app: &AppHandle, account: &Account) -> Result<graph::Client, String> {
+    let token = crate::providers::access_token(app, account).await?;
+    Ok(graph::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind)))
+}
+
+/// As [`imap_folders`], for an Outlook mailbox: the period of each folder is
+/// listed afresh (IDs, flags and dates only). Those a sync still has to ask
+/// for again are left to it.
+async fn outlook_folders(app: &AppHandle, account: &Account, period: Period) -> Result<Vec<OutlookFolder>, String> {
+    if account.synced == 0 {
+        return Err(FIRST_SYNC.to_owned());
+    }
+    let c = graph_client(app, account).await?;
+    let since = period.graph();
+    let mut out = Vec::new();
+    for (wk, role) in graph::FOLDERS.into_iter().filter(|(_, role)| ROLES.contains(role)) {
+        let listed = c.delta(wk, &since, None).await.map_err(|e| e.to_string())?;
+        let late: HashSet<String> = missed::all(app, &format!("graphmail-missed:{}:{wk}", account.id))?.into_iter().collect();
+        let mut found: Vec<graph::MsMail> = listed.changed.into_iter().filter(|m| !late.contains(&m.id)).collect();
+        found.sort_by(|a, b| b.received_date_time.cmp(&a.received_date_time));
+        let mut ids = Vec::new();
+        for some in found.chunks(LOOK_UP) {
+            let (some, account) = (some.to_vec(), account.clone());
+            let keys: Vec<String> = some.iter().map(|m| m.id.clone()).collect();
+            let new: HashSet<String> =
+                in_background(app, move |app| with_store(app, |s| mail::not_here(s, &account, &keys))).await?.into_iter().collect();
+            ids.extend(some.into_iter().filter(|m| new.contains(&m.id)));
+            tokio::time::sleep(PAUSE).await;
+        }
+        out.push(OutlookFolder { wk, role, link: listed.link, ids });
     }
     Ok(out)
 }
