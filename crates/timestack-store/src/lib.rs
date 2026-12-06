@@ -694,6 +694,17 @@ impl Store {
         Ok(self.conn.query_row("SELECT value FROM meta WHERE key=?1", [key], |r| r.get(0)).optional()?)
     }
 
+    /// The values TimeStack keeps for itself whose keys start with `prefix`,
+    /// with their keys, in key order.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn meta_prefixed(&self, prefix: &str) -> Result<Vec<(String, String)>> {
+        let mut st = self.conn.prepare("SELECT key, value FROM meta WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key")?;
+        let rows = st.query_map([prefix], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Keeps a value for TimeStack itself; `None` removes it. Not logged.
     ///
     /// # Errors

@@ -94,14 +94,22 @@ pub fn available() -> serde_json::Value {
     serde_json::json!({ "google": provider(AccountKind::Google).is_some(), "microsoft": provider(AccountKind::Microsoft).is_some() })
 }
 
-/// Signs in through the browser and adds the account.
-pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>) -> Result<Account, String> {
+/// A sign-in through the browser: the provider, its tokens, the lasting
+/// refresh token and the email address signed in with.
+struct Authorized {
+    provider: oauth::Provider,
+    tokens: oauth::Tokens,
+    refresh: String,
+    email: String,
+}
+
+async fn authorize(app: &AppHandle, kind: AccountKind, hint: Option<&str>) -> Result<Authorized, String> {
     let p = provider(kind).ok_or_else(|| "Sign-in for this provider is not set up in this build of TimeStack.".to_owned())?;
     let lb = oauth::Loopback::bind().await.map_err(|e| e.to_string())?;
     let redirect = lb.redirect.clone();
     let pkce = oauth::Pkce::new().map_err(|e| e.to_string())?;
     let state = oauth::random_token().map_err(|e| e.to_string())?;
-    let link = oauth::auth_link(&p, &redirect, &pkce, &state, None).map_err(|e| e.to_string())?;
+    let link = oauth::auth_link(&p, &redirect, &pkce, &state, hint).map_err(|e| e.to_string())?;
     let http = crate::net::api(app);
     let wait = tokio::spawn({
         let state = state.clone();
@@ -128,12 +136,42 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
         }
         None => String::new(),
     };
+    Ok(Authorized { provider: p, tokens, refresh, email })
+}
+
+/// Keeps a sign-in of an account: its refresh token in the secret store, its
+/// access token for the next hour, and what it allows for tasks.
+fn keep(app: &AppHandle, account: &Id, signed: &Authorized) -> Result<(), String> {
+    {
+        let state = app.state::<AppState>();
+        state.secrets.set(&Account::secret_key_of(account), &signed.refresh).map_err(|e| e.to_string())?;
+        if let Ok(mut t) = state.tokens.lock() {
+            let until = now_ms() + signed.tokens.expires_in.unwrap_or(3000) * 1000;
+            t.insert(account.to_string(), (signed.tokens.access_token.clone(), until));
+        }
+    }
+    note_grant(app, account, &signed.provider, &signed.tokens);
+    Ok(())
+}
+
+/// Records what a token allows for tasks, when the provider said.
+fn note_grant(app: &AppHandle, account: &Id, p: &oauth::Provider, tokens: &oauth::Tokens) {
+    if let Some(write) = tokens.can_change_tasks(p)
+        && let Err(e) = crate::task_sync::granted(app, account, write)
+    {
+        tracing::warn!("task access: {e}");
+    }
+}
+
+/// Signs in through the browser and adds the account.
+pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>) -> Result<Account, String> {
+    let signed = authorize(app, kind, None).await?;
     let account = Account {
         id: Id::generate().map_err(|e| e.to_string())?,
         kind,
-        name: p.name.to_owned(),
+        name: signed.provider.name.to_owned(),
         url: String::new(),
-        user: email,
+        user: signed.email.clone(),
         space,
         synced: 0,
         error: None,
@@ -143,14 +181,35 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
         aliases: Vec::new(),
         manual: false,
     };
-    {
-        let state = app.state::<AppState>();
-        state.secrets.set(&account.secret_key(), &refresh).map_err(|e| e.to_string())?;
-        if let Ok(mut t) = state.tokens.lock() {
-            t.insert(account.id.to_string(), (tokens.access_token.clone(), now_ms() + tokens.expires_in.unwrap_or(3000) * 1000));
-        }
-    }
+    keep(app, &account.id, &signed)?;
     with_store(app, |s| s.put_account(&account))?;
+    Ok(account)
+}
+
+/// Signs an account in again through the browser, as the same person: its
+/// access is renewed with every permission this version asks for, and the
+/// account, its calendars and its email stay as they are.
+///
+/// # Errors
+/// When the sign-in fails or is made as someone else.
+pub async fn sign_in_again(app: &AppHandle, id: &Id) -> Result<Account, String> {
+    let account =
+        with_store(app, |s| s.accounts())?.into_iter().find(|a| &a.id == id).ok_or_else(|| "The account is gone.".to_owned())?;
+    let hint = Some(account.user.as_str()).filter(|u| !u.is_empty());
+    let signed = authorize(app, account.kind, hint).await?;
+    if !account.user.is_empty() && !signed.email.is_empty() && !signed.email.eq_ignore_ascii_case(&account.user) {
+        return Err(format!(
+            "You signed in as {}. Sign in as {} to renew this account, or add {} as another account.",
+            signed.email, account.user, signed.email
+        ));
+    }
+    // The account may have been removed while the browser was open.
+    if !with_store(app, |s| s.accounts())?.iter().any(|a| &a.id == id) {
+        return Err("The account is gone.".to_owned());
+    }
+    keep(app, id, &signed)?;
+    let account = Account { error: None, ..account };
+    with_store(app, |s| s.set_account_status(&account))?;
     Ok(account)
 }
 
@@ -193,6 +252,7 @@ pub async fn access_token(app: &AppHandle, account: &Account) -> Result<String, 
     if let Ok(mut t) = state.tokens.lock() {
         t.insert(key, (tokens.access_token.clone(), now_ms() + tokens.expires_in.unwrap_or(3000) * 1000));
     }
+    note_grant(app, &account.id, &p, &tokens);
     Ok(tokens.access_token)
 }
 

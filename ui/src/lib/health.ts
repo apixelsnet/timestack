@@ -19,6 +19,7 @@ export function aiConn() {
 export function accountTone(a: Account, syncing: boolean): [Tone, string] {
   if (syncing || a.syncing) return ['wait', 'Syncing…'];
   if (a.error) return ['bad', 'Problem'];
+  if (a.renew) return ['wait', 'Sign in again'];
   if (!a.synced) return ['wait', 'Not synced yet'];
   return ['ok', 'Connected'];
 }
@@ -36,7 +37,12 @@ export function backupTone(bk: BackupStatus, auto: boolean, every: string, now =
 export function attention(): Record<string, string> {
   const out: Record<string, string> = {};
   const bad = app.accounts.filter((a) => a.error).length;
-  if (bad) out.accounts = `${bad} ${bad === 1 ? 'account has a problem' : 'accounts have a problem'}`;
+  const renew = app.accounts.filter((a) => !a.error && a.renew).length;
+  const parts = [
+    bad ? `${bad} ${bad === 1 ? 'account has a problem' : 'accounts have a problem'}` : '',
+    renew ? `${renew} ${renew === 1 ? 'account needs' : 'accounts need'} to be signed in again` : '',
+  ].filter(Boolean);
+  if (parts.length) out.accounts = parts.join('; ');
   const c = aiConn();
   if (app.settings.aiOn && c && !c.ok) out.ai = 'AI is not connected';
   return out;

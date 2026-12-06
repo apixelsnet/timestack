@@ -230,6 +230,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::sync_one,
             commands::set_manual_sync,
             commands::sign_in,
+            commands::sign_in_again,
             commands::test_reminder,
             commands::own_sounds,
             commands::keep_own_sound,
