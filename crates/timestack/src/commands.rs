@@ -652,10 +652,10 @@ pub async fn mail_needs(app: tauri::AppHandle, accounts: Vec<String>) -> Res<Vec
     .await
 }
 
-/// Unread counts by folder and stack.
+/// Unread and total emails by account and list, for the folder pane.
 #[tauri::command]
-pub async fn mail_counts(app: tauri::AppHandle, accounts: Vec<String>) -> Res<std::collections::HashMap<String, i64>> {
-    with_state(app, move |state| store(state)?.mail_counts(&accounts).map_err(msg)).await
+pub async fn mail_folder_counts(app: tauri::AppHandle, accounts: Vec<String>) -> Res<Vec<timestack_store::FolderCount>> {
+    with_state(app, move |state| store(state)?.folder_counts(&accounts).map_err(msg)).await
 }
 
 /// A message's cleaned HTML and text, and its conversation.

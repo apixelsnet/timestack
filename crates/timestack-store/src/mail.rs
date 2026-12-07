@@ -26,6 +26,20 @@ const COPIES: &str = "SELECT d.id FROM messages m JOIN messages d ON d.account=m
 use crate::removed::KEPT;
 use crate::{Result, Store, StoreError, read_all};
 
+/// The unread and total emails of one account's list, for the folder pane.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderCount {
+    /// The account's ID.
+    pub account: String,
+    /// A folder, `stack:<name>` or `starred`.
+    pub folder: String,
+    /// Unread emails, as the list counts them.
+    pub unread: i64,
+    /// Every email the list shows; 0 for a list without a total.
+    pub total: i64,
+}
+
 /// What a mail list shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MailQuery {
@@ -483,6 +497,79 @@ impl Store {
         Ok(out)
     }
 
+    /// Unread and total emails by account and list, for the folder pane
+    /// (docs/features/14-mail-accounts-and-reading.md): every folder, the
+    /// inbox's stacks (`stack:<name>`) and `starred`.
+    ///
+    /// Unread is counted as in [`Store::mail_counts`]. A total counts the
+    /// emails its list shows, copies of an email delivered twice included, as
+    /// leaving them out would read every email of the mailbox. Snoozed has no
+    /// total for the same reason: no index holds when an email is snoozed to.
+    ///
+    /// # Errors
+    /// When SQLite fails.
+    pub fn folder_counts(&self, accounts: &[String]) -> Result<Vec<FolderCount>> {
+        let now = now_ms();
+        let filter =
+            if accounts.is_empty() { KEPT.to_owned() } else { format!("m.account IN ({})", vec!["?"; accounts.len()].join(",")) };
+        let mut out: HashMap<(String, String), (i64, i64)> = HashMap::new();
+        // Unread, by folder and by the inbox's stacks.
+        for (account, folder, stack, n) in self.tally(
+            &format!(
+                "SELECT m.account, m.folder, m.stack, COUNT(*) FROM messages m INDEXED BY messages_unread
+                 WHERE m.unread=1 AND m.muted=0 AND (m.snoozed IS NULL OR m.snoozed<={now}) AND {filter} AND {ONE_COPY}
+                 GROUP BY 1, 2, 3"
+            ),
+            accounts,
+        )? {
+            if folder == "inbox" {
+                out.entry((account.clone(), format!("stack:{stack}"))).or_default().0 += n;
+            }
+            out.entry((account, folder)).or_default().0 += n;
+        }
+        // Totals of every folder but the inbox, from the account index alone.
+        for (account, folder, _, n) in self.tally(
+            &format!(
+                "SELECT m.account, m.folder, '', COUNT(*) FROM messages m INDEXED BY messages_by_account
+                 WHERE m.folder<>'inbox' AND {filter} GROUP BY 1, 2"
+            ),
+            accounts,
+        )? {
+            out.entry((account, folder)).or_default().1 += n;
+        }
+        // The inbox and its stacks, without the emails snoozed until later.
+        for (account, _, stack, n) in self.tally(
+            &format!(
+                "SELECT m.account, 'inbox', m.stack, COUNT(*) FROM messages m INDEXED BY messages_by_account
+                 WHERE m.folder='inbox' AND (m.snoozed IS NULL OR m.snoozed<={now}) AND {filter} GROUP BY 1, 3"
+            ),
+            accounts,
+        )? {
+            out.entry((account.clone(), format!("stack:{stack}"))).or_default().1 += n;
+            out.entry((account, "inbox".to_owned())).or_default().1 += n;
+        }
+        for (account, _, _, n) in self.tally(
+            &format!(
+                "SELECT m.account, 'starred', '', COUNT(*) FROM messages m INDEXED BY messages_starred
+                 WHERE m.starred=1 AND m.folder<>'trash' AND {filter} GROUP BY 1"
+            ),
+            accounts,
+        )? {
+            out.entry((account, "starred".to_owned())).or_default().1 += n;
+        }
+        let mut list: Vec<FolderCount> =
+            out.into_iter().map(|((account, folder), (unread, total))| FolderCount { account, folder, unread, total }).collect();
+        list.sort_by(|a, b| a.account.cmp(&b.account).then_with(|| a.folder.cmp(&b.folder)));
+        Ok(list)
+    }
+
+    /// Rows of account, folder, stack and a count.
+    fn tally(&self, sql: &str, accounts: &[String]) -> Result<Vec<(String, String, String, i64)>> {
+        let mut stmt = self.conn.prepare(sql)?;
+        let rows = stmt.query_map(params_from_iter(accounts.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// People in mail whose name or address has `query` in it: who wrote,
     /// and who was written to, most often first, from the newest 2000
     /// emails that match. Each address comes once, with the name it had last.
@@ -758,6 +845,37 @@ mod tests {
         assert!(s.unqueue_mail("o1").unwrap().is_some(), "undo takes it back");
         assert!(s.outbox().unwrap().is_empty(), "outbox empty");
         assert_eq!(s.message_raw(&Id::from_string("4")).unwrap().as_deref(), Some(&b"raw"[..]), "raw kept");
+    }
+
+    #[test]
+    fn folder_counts_give_unread_and_total_by_account() {
+        let mut s = Store::open_in_memory().unwrap();
+        s.put_message(&msg("1", "inbox", "Lunch", 3), "", "", None).unwrap();
+        let mut read = msg("2", "inbox", "Digest", 2);
+        read.unread = false;
+        read.stack = Stack::Newsletters;
+        read.starred = true;
+        s.put_message(&read, "", "", None).unwrap();
+        let mut later = msg("3", "inbox", "Later", 1);
+        later.snoozed = Some(now_ms() + 3_600_000);
+        s.put_message(&later, "", "", None).unwrap();
+        let mut old = msg("4", "archive", "Invoice", 0);
+        old.unread = false;
+        s.put_message(&old, "", "", None).unwrap();
+        let mut other = msg("5", "inbox", "Other mailbox", 4);
+        other.account = Id::from_string("B");
+        s.put_message(&other, "", "", None).unwrap();
+
+        let counts = s.folder_counts(&["A".to_owned()]).unwrap();
+        let get = |f: &str| counts.iter().find(|c| c.folder == f).map(|c| (c.unread, c.total));
+        assert!(counts.iter().all(|c| c.account == "A"), "only the accounts asked for");
+        assert_eq!(get("inbox"), Some((1, 2)), "the inbox without the snoozed email");
+        assert_eq!(get("stack:people"), Some((1, 1)), "a stack");
+        assert_eq!(get("stack:newsletters"), Some((0, 1)), "a stack with nothing unread");
+        assert_eq!(get("archive"), Some((0, 1)), "another folder");
+        assert_eq!(get("starred"), Some((0, 1)), "starred");
+        let all = s.folder_counts(&[]).unwrap();
+        assert_eq!(all.iter().filter(|c| c.folder == "inbox").count(), 2, "every kept account when none are named");
     }
 
     #[test]

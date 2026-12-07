@@ -69,6 +69,10 @@ export const PATHS: Record<string, string> = {
   chart: '<path d="M2.5 13.5h11"/><path class="bar" d="M4.5 11V8.5"/><path class="bar" d="M8 11V4.5"/><path class="bar" d="M11.5 11V6.5"/>',
   ext: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5V13a.5.5 0 0 1-.5.5h-8A.5.5 0 0 1 3 13V5a.5.5 0 0 1 .5-.5H7"/>',
   chevron: '<path d="m4 6 4 4 4-4"/>',
+  // Folder pane (docs/features/11-design.md): a folder of the person's own, Spam, and emails sent later.
+  folder: '<path d="M1.8 3.6h4.4l1.5 1.5h6.5v7.7a.8.8 0 0 1-.8.8H2.6a.8.8 0 0 1-.8-.8z"/>',
+  spam: '<circle cx="8" cy="8" r="6"/><path d="m3.8 12.2 8.4-8.4"/>',
+  schedule: '<rect x="2.2" y="3" width="11.6" height="10.8" rx="1.6"/><path d="M2.2 6.4h11.6M5.2 1.8v2.4M10.8 1.8v2.4M8 8.2v2l1.4 1"/>',
   refresh: '<path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7M13.2 2.6v2.8h-2.8"/>',
   // Status marks (docs/features/11-design.md): a filled circle with a cut-out sign, so each state differs by shape as well as color.
   stOk: '<path fill-rule="evenodd" d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm3.03 4.72a.75.75 0 0 1 0 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-1.5-1.5a.75.75 0 1 1 1.06-1.06l.97.97 2.97-2.97a.75.75 0 0 1 1.06 0Z"/>',

@@ -3,7 +3,7 @@
 // Feature doc: docs/features/03-window-shell.md
 import { tick as settled } from 'svelte';
 import { backend } from './backend';
-import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Scope, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type FolderCount, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Scope, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -88,7 +88,7 @@ class AppState {
   older = $state<OlderStatus[]>([]);
   /** Removed accounts with email on this PC (docs/features/14-mail-accounts-and-reading.md). */
   removed = $state<RemovedMail[]>([]);
-  mail = $state({ folder: 'inbox', chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false,
+  mail = $state({ folder: 'inbox', acct: null as string | null, tallies: [] as FolderCount[], chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false,
     /** The list on screen, and how far Mark all as read is while it runs. */
     key: '', marking: null as { done: number; total: number } | null });
   /** The email being written; `draftId` once it is kept in Drafts (docs/features/15-mail-writing.md). */
@@ -260,7 +260,7 @@ export function runCommand(cmd: string) {
   } else if (cmd === 'new-mail') { app.nav = 'mail'; newMail(); }
   else if (cmd === 'update') { void backend.updateStatus().then((s) => { if (s.offer) app.update = s.offer; else { app.nav = 'settings'; app.section = 'about'; } }); }
   else if (cmd === 'focus') { app.nav = 'today'; if (!app.focus.on) startFocus(app.settings.focusMin, ''); }
-  else if (cmd === 'followups') { app.nav = 'mail'; app.mail.folder = 'followups'; app.mail.sel = null; app.mail.body = null; void loadMail(); }
+  else if (cmd === 'followups') { app.nav = 'mail'; mailGo('followups'); }
   else if (cmd === 'contacts') app.nav = 'contacts';
   else if (cmd === 'inbox') showInbox();
   else if (cmd.startsWith('mail:')) { showInbox(); void openMail(cmd.slice(5)).catch(fail); }
@@ -642,13 +642,20 @@ export const daysTo = (k: string) => daysBetween(app.today, k);
 export const mailAccounts = () => app.accounts.filter((a) => a.mail);
 /** Mail accounts in the space that is showing. */
 export const spaceMailIds = () => mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space).map((a) => a.id);
+/** The accounts of the list showing: one account's folder (from its section of the folder pane), or the space's. */
+export const listMailIds = () => { const ids = spaceMailIds(); return app.mail.acct && ids.includes(app.mail.acct) ? [app.mail.acct] : ids; };
+/** Opens a list of the folder pane: the space's (`acct` null) or one account's. */
+export function mailGo(folder: string, acct: string | null = null) {
+  app.mail.folder = folder; app.mail.acct = acct; app.mail.sel = null; app.mail.body = null;
+  void loadMail();
+}
 
 /** Emails a list shows at first, and adds each time it is scrolled to its end. */
 export const MAIL_PAGE = 50;
 /** The most emails the backend sends in one page. */
 const MAIL_PAGE_MAX = 200;
 /** Which list is showing; another one (space, folder, chips, search) starts again from one page. */
-const mailKey = () => `${app.space}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`;
+const mailKey = () => `${app.space}|${app.mail.acct ?? ''}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`;
 let shownKey = '';
 /** Emails asked for in the list showing: a reload (a sync, a star) keeps the pages scrolled to. */
 let wanted = MAIL_PAGE;
@@ -696,13 +703,14 @@ async function loadMailNow() {
   const gen = ++mailGen;
   const key = mailKey();
   if (key !== shownKey) { shownKey = key; wanted = MAIL_PAGE; }
-  const accounts = spaceMailIds();
+  const accounts = spaceMailIds(), listed = listMailIds();
   // An empty account list means every account to the backend, so a space with no mailbox of its own shows no mail here.
-  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.needs = []; app.mail.outbox = []; app.mail.more = false; app.mail.key = key; return; }
+  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.tallies = []; app.mail.needs = []; app.mail.outbox = []; app.mail.more = false; app.mail.key = key; return; }
   const count = wanted;
-  const [list, counts, needs, outbox] = await Promise.all([
-    mailRows(listQuery(accounts), 0, count),
-    backend.mailCounts(accounts),
+  // Scheduled is the outbox's emails sent later: no stored email is in it.
+  const [list, tallies, needs, outbox] = await Promise.all([
+    app.mail.folder === 'scheduled' ? Promise.resolve([] as Message[]) : mailRows(listQuery(listed), 0, count),
+    backend.mailFolderCounts(accounts),
     backend.mailNeeds(accounts),
     backend.mailOutbox().catch(() => [] as OutboxItem[]),
   ]);
@@ -712,8 +720,16 @@ async function loadMailNow() {
   app.mail.list = list;
   app.mail.key = key;
   app.mail.more = list.length >= count;
-  app.mail.counts = counts;
+  app.mail.tallies = tallies;
+  app.mail.counts = unreadByList(tallies);
   app.mail.needs = needs;
+}
+
+/** Unread emails by list over every account counted: the rail's count and the space's lists. */
+function unreadByList(tallies: FolderCount[]) {
+  const out: Record<string, number> = {};
+  for (const c of tallies) if (c.unread) out[c.folder] = (out[c.folder] ?? 0) + c.unread;
+  return out;
 }
 
 let loadingMore = false;
@@ -723,7 +739,7 @@ export async function loadMoreMail() {
   loadingMore = true;
   const gen = mailGen, key = mailKey(), offset = wanted;
   try {
-    const rows = await mailRows(listQuery(spaceMailIds()), offset, MAIL_PAGE);
+    const rows = await mailRows(listQuery(listMailIds()), offset, MAIL_PAGE);
     if (gen !== mailGen || key !== mailKey()) return;
     wanted = offset + MAIL_PAGE;
     // Mail that came in meanwhile moves the rest down a row or more: those already listed stay once.
@@ -801,7 +817,7 @@ async function marking(work: () => Promise<Marked>): Promise<Marked | null> {
  * seen: `name` is the list, and `count` its unread emails, when known.
  */
 export async function markAllRead(ids: string[] | null, ask: { name: string; count: number | null } | null = null) {
-  const accounts = spaceMailIds();
+  const accounts = listMailIds();
   if (!accounts.length || !mailListed()) return;
   // The list as it is now, also when the answer comes later.
   const filter = listFilter(accounts);
@@ -831,10 +847,7 @@ async function undoRead(ids: string[]) {
 /** Opens Sent, where emails still waiting to send are listed first. */
 export function showOutbox() {
   app.nav = 'mail';
-  app.mail.folder = 'sent';
-  app.mail.sel = null;
-  app.mail.body = null;
-  void loadMail();
+  mailGo('sent');
 }
 /** Takes an email out of the outbox and opens it again to change it. */
 export async function editOutbox(id: string) {
@@ -1018,7 +1031,9 @@ export async function sendMail(d: DraftIn & { draftId?: string }) {
     const id = await backend.mailSend({ ...draft, fromName: app.settings.senderNames?.[d.account] ?? '' });
     app.compose = null;
     // Sent (or waiting in the outbox, where Undo opens it again): no longer a draft.
-    if (draftId) { await backend.mailDraftDelete(draftId).catch(() => {}); if (app.mail.folder === 'drafts') void loadMail(); }
+    if (draftId) await backend.mailDraftDelete(draftId).catch(() => {});
+    // The outbox, Drafts and the counts of Sent and Scheduled in the folder pane.
+    void loadMail();
     const later = d.sendAt && d.sendAt > Date.now() + 60_000;
     toast(later ? `Scheduled for ${new Date(d.sendAt ?? 0).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 })}.` : 'Sending…', {
       action: 'Undo',
@@ -1080,6 +1095,7 @@ export function aiAuto(kind: string): boolean {
 export async function openSource(s: AiSource) {
   app.nav = 'mail';
   app.mail.folder = '';
+  app.mail.acct = null;
   app.mail.chips = [];
   app.mail.q = s.subject;
   await loadMail();

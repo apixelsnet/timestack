@@ -238,7 +238,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::add_imap,
             commands::set_aliases,
             commands::mail_list,
-            commands::mail_counts,
+            commands::mail_folder_counts,
             commands::mail_needs,
             commands::mail_body,
             commands::mail_action,

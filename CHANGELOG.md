@@ -12,6 +12,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Tasks stay in step with Google Tasks and Microsoft To Do.** After you import an account's tasks, changes go both ways: a task changed, checked off or deleted here changes there, and new tasks and changes there come in when the account syncs. **Stop syncing tasks** in the account's menu (Settings › Accounts) ends it. TimeStack now asks to change tasks, not only read them. An account added earlier still brings in its tasks; Today and Settings › Accounts ask to **Sign in again**, and the changes you make here wait on this PC until you do. A change that cannot be sent for another reason, such as no connection, is sent at the next sync. Todoist tasks still come in once.
 - **Sign in again** in the menu of a Google or Microsoft account renews its access in place. The account, its calendars and its email stay; signing in as another person is refused.
 - **Older email for Outlook.** **Download older email** in Settings › Storage now works for Outlook mailboxes too, with the same cost shown first and the same daily limit.
+- **A colored folder pane in Mail.** Each folder has a color, and its count shows unread and total, such as "14 / 41" (Settings › Mail › **Folder counts** shows unread only). Add folders to **Favorites** from their **⋯** menu, open the folders of each account in a section of its own, and find emails sent later in **Scheduled**. In a narrow window, **Folders** opens the pane.
 - **A Windows Widgets card** in TimeStack from the Microsoft Store: open Widgets (Win+W) and add **TimeStack: Today** to see what is next today, with Today and New event buttons. The Store copy now installs the Windows App Runtime with it.
 - **Downloads you can check.** Each release on GitHub has `SHA256SUMS.txt` with the SHA-256 of its files, and a build attestation that `gh attestation verify` checks. See SECURITY.md › Checking a download.
 
@@ -19,6 +20,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.
 
 ### Fixed
+- The folder pane of Mail could not be opened in a window narrower than 1180 px.
 - serde_json is updated to 1.0.157 for two advisories: very deeply nested JSON from a server could overflow the stack (RUSTSEC-2026-0650), and a check of raw JSON values could be skipped (RUSTSEC-2026-0649).
 - Changing an Outlook event no longer cuts its notes to their first lines.
 

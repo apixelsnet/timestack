@@ -13,7 +13,7 @@ mod removed;
 mod schema;
 
 pub use crypt::{DbKey, FileState};
-pub use mail::{MailQuery, Outgoing, Place};
+pub use mail::{FolderCount, MailQuery, Outgoing, Place};
 pub use removed::{Log, LogCopier, RemovedMail};
 pub use schema::Upgrade;
 

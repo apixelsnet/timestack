@@ -449,15 +449,22 @@ export function sampleBackend(): Backend {
       .map((m) => ({ ...m, needsReply: m.needsReply && !db.mail.some((x) => x.folder === 'sent' && x.thread === m.thread && x.account === m.account && x.date > m.date) }))
       .filter((m) => m.needsReply || (m.suggestion && !m.tasked))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date).slice(0, 3),
-    mailCounts: async (accounts) => {
-      const out: Record<string, number> = {}, now = Date.now();
+    mailFolderCounts: async (accounts) => {
+      // As the store counts them: unread as listed, totals with copies, the inbox without what is snoozed until later.
+      const out = new Map<string, { account: string; folder: string; unread: number; total: number }>(), now = Date.now();
+      const add = (account: string, folder: string, unread: number, total: number) => {
+        const k = `${account}|${folder}`, c = out.get(k) ?? { account, folder, unread: 0, total: 0 };
+        c.unread += unread; c.total += total; out.set(k, c);
+      };
       for (const m of db.mail) {
-        if (!m.unread || m.muted || (m.snoozed && m.snoozed > now) || (accounts.length && !accounts.includes(m.account)) || shadowed(m)) continue;
-        const f = m.folder;
-        out[f] = (out[f] ?? 0) + 1;
-        if (f === 'inbox') out[`stack:${m.stack}`] = (out[`stack:${m.stack}`] ?? 0) + 1;
+        if (accounts.length && !accounts.includes(m.account)) continue;
+        const later = !!m.snoozed && m.snoozed > now, unread = m.unread && !m.muted && !later && !shadowed(m) ? 1 : 0;
+        const total = m.folder === 'inbox' && later ? 0 : 1;
+        add(m.account, m.folder, unread, total);
+        if (m.folder === 'inbox') add(m.account, `stack:${m.stack}`, unread, total);
+        if (m.starred && m.folder !== 'trash') add(m.account, 'starred', 0, 1);
       }
-      return out;
+      return [...out.values()];
     },
     mailBody: async (mid) => {
       const m = db.mail.find((x) => x.id === mid);

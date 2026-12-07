@@ -148,6 +148,8 @@ export interface AiDoKinds { quick: AiQuick; slots: string; quickadd: AiEvent; t
 export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null; encrypt?: boolean; sign?: boolean; followUp?: number | null }
 
 /** An email waiting in the outbox: during the Undo time, scheduled, or failed and tried again each minute. */
+/** Unread and total emails of one account's list (`inbox`, `stack:<name>`, `starred`, or a folder). */
+export interface FolderCount { account: string; folder: string; unread: number; total: number }
 export interface OutboxItem { id: string; account: string; sendAt: number; sender: string; recipients: string[]; draft: string; error: string | null }
 
 export type AccountKind = 'caldav' | 'ics' | 'google' | 'microsoft' | 'imap';
@@ -271,6 +273,12 @@ export interface Settings {
   blockImages: boolean;
   /** Senders whose remote images always show while images are blocked (lowercase addresses). */
   imagesFrom: string[];
+  /** Counts in the folder pane: unread and total ("14 / 41"), or unread only. */
+  folderCounts: 'both' | 'unread';
+  /** Lists pinned to the top of the folder pane: a list (`inbox`, `stack:people`, `archive`), or `<account>|<folder>`. */
+  mailFavorites: string[];
+  /** Sections of the folder pane opened or folded by the person: `favorites`, `space`, `acct:<id>`. */
+  mailPane: Record<string, boolean>;
   /** How an email and its conversation show: stacked on one page (the default), as cards, or as chat bubbles. */
   mailView: 'stacked' | 'cards' | 'chat';
   undoSecs: number;
@@ -385,7 +393,7 @@ export function defaultSettings(): Settings {
     theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
-    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
+    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiOpening: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,

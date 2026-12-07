@@ -1,33 +1,35 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, tally, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
   import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem } from '../lib/types';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
+  import MailPane, { STACKS, ACCOUNT_LISTS } from '../components/MailPane.svelte';
   import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 19-attachments
-  const STACKS: [string, string, string][] = [['people', 'People', 'people'], ['plans', 'Plans', 'plans'], ['updates', 'Updates', 'updates'], ['newsletters', 'Newsletters', 'newsletters'], ['receipts', 'Receipts', 'receipts']];
-  const FOLDERS: [string, string, string][] = [['starred', 'Starred', 'starO'], ['snoozed', 'Snoozed', 'snooze'], ['drafts', 'Drafts', 'draft'], ['sent', 'Sent', 'sent'], ['archive', 'Archive', 'archive'], ['spam', 'Spam', 'shield'], ['trash', 'Trash', 'trash']];
   const CHIPS: [string, string][] = [['unread', 'Unread'], ['starred', 'Starred'], ['att', 'Attachments'], ['plan', 'Has a date']];
   // The list starts over, without row motion, when what it shows changes; rows move only when mail comes or goes.
   const listKey = $derived(`${app.space}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`);
   const sel = $derived(app.mail.list.find((m) => m.id === app.mail.sel) ?? (app.mail.open?.id === app.mail.sel ? app.mail.open : null));
   const acct = (id: string) => app.accounts.find((a) => a.id === id);
   const title = $derived.by(() => {
-    const f = app.mail.folder;
+    const f = app.mail.folder, a = app.mail.acct ? acct(app.mail.acct) : null;
+    // One account's folder, from its section of the folder pane.
+    if (a) return `${ACCOUNT_LISTS.find((l) => l.id === f)?.label ?? f} · ${a.name}`;
     if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
     if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
     if (f === '') return 'All mail';
-    return { files: 'Attachments', followups: 'Waiting for reply', starred: 'Starred', snoozed: 'Snoozed', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
+    return { files: 'Attachments', followups: 'Waiting for reply', starred: 'Starred', snoozed: 'Snoozed', scheduled: 'Scheduled', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
   });
+  // The folder pane in a narrow window: a drawer, opened with Folders.
+  let paneOpen = $state(false);
   let snoozeOpen = $state(false);
   // Contacts for Add to Contacts, and follow-ups (docs/features/38-contacts.md, 39-follow-ups.md).
   $effect(() => { if (!app.peopleRead) void loadPeople(); });
   const followShown = $derived(app.followUps.filter((f) => spaceMailIds().includes(f.account)));
-  const dueCount = $derived(followShown.filter((f) => f.state === 'due').length);
   async function followDone(id: string) { try { await backend.followUpDone(id); await loadFollowUps(); toast('Put away.'); } catch (e) { fail(e); } }
   const subjectOf = (m: Message) => (m.protection === 'encrypted' && m.subject === '...' ? 'Encrypted email' : m.subject);
   const sigWord = (s: { state: string } | undefined, enc: boolean) => !s || s.state === 'none' ? (enc ? 'Encrypted: only you and the other recipients can read it.' : '') : s.state === 'verified' ? `${enc ? 'Encrypted and signed' : 'Signed'} by the sender; the signature matches their key in Contacts.` : s.state === 'unknown' ? `${enc ? 'Encrypted and signed' : 'Signed'}, but the sender's key is not in Contacts, so the signature was not checked.` : `${enc ? 'Encrypted, but the' : 'The'} signature does not match: the email was changed, or it is not from the sender's key.`;
@@ -52,7 +54,6 @@
     if (m.folder === 'drafts' && !m.remote && (await openDraft(m.id))) return;
     await openMail(m.id);
   }
-  function go(folder: string) { app.mail.folder = folder; app.mail.sel = null; app.mail.body = null; void loadMail(); }
   function chip(k: string) { app.mail.chips = app.mail.chips.includes(k) ? app.mail.chips.filter((x) => x !== k) : [...app.mail.chips, k]; void loadMail(); }
   let qTimer: ReturnType<typeof setTimeout> | undefined;
   function search() { clearTimeout(qTimer); qTimer = setTimeout(() => void loadMail(), 200); }
@@ -66,6 +67,8 @@
     return scheduled(o) ? `Scheduled for ${when(o.sendAt)}` : 'Sending…';
   }
   const failing = $derived(app.mail.outbox.filter((o) => o.error).length);
+  // Sent lists first what is sending or failed; Scheduled what waits for its time.
+  const outboxHere = $derived(app.mail.folder === 'scheduled' ? app.mail.outbox.filter(scheduled) : app.mail.folder === 'sent' ? app.mail.outbox.filter((o) => !scheduled(o)) : []);
   const initials = (n: string) => n.split(/[\s,@.]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   function rel(ms: number) {
     const d = new Date(ms), k = keyOf(d);
@@ -275,7 +278,7 @@
   const anyUnread = $derived(shown.some((x) => x.unread) || (!needsOn && (counted ? (app.mail.counts[app.mail.folder] ?? 0) > 0 : app.mail.more)));
   // The line under the filters: What needs me, also while emails are selected, and Mark all as read.
   const needsHere = $derived(app.settings.aiOn && app.mail.folder === 'inbox');
-  const markHere = $derived(!chosen.length && (!!app.mail.marking || (anyUnread && !['files', 'followups'].includes(app.mail.folder))));
+  const markHere = $derived(!chosen.length && (!!app.mail.marking || (anyUnread && !['files', 'followups', 'scheduled'].includes(app.mail.folder))));
   const markingText = $derived(!app.mail.marking ? '' : app.mail.marking.total ? `Marking ${app.mail.marking.done.toLocaleString('en-US')} of ${app.mail.marking.total.toLocaleString('en-US')}…` : 'Marking…');
   // Also for what happens outside this view, such as which email opens after one is archived.
   $effect(() => { mailShown.ids = () => shown.map((x) => x.id); return () => { mailShown.ids = null; }; });
@@ -403,27 +406,11 @@
     </div>
   </div>
 {:else}
-  <aside class="mnav">
-    <div>
-      <button class="fold" aria-pressed={app.mail.folder === 'inbox'} onclick={() => go('inbox')}><Icon name="inbox" size={15} />{app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`}<small class={app.mail.counts.inbox ? 'unread' : ''}>{tally(app.mail.counts.inbox)}</small></button>
-      {#each STACKS as [id, label, icon] (id)}<button class="fold sub" aria-pressed={app.mail.folder === 'stack:' + id} onclick={() => go('stack:' + id)}><Icon name={icon} size={15} />{label}<small class={app.mail.counts['stack:' + id] ? 'unread' : ''}>{tally(app.mail.counts['stack:' + id])}</small></button>{/each}
-    </div>
-    <div>
-      <button class="fold" aria-pressed={app.mail.folder === 'files'} onclick={() => go('files')}><Icon name="clip" size={15} />Attachments<small></small></button>
-      {#each FOLDERS as [id, label, icon] (id)}<button class="fold" aria-pressed={app.mail.folder === id} onclick={() => go(id)}><Icon name={icon} size={15} />{label}<small class={id === 'sent' && failing ? 'unread' : ''} title={id === 'sent' && app.mail.outbox.length ? 'Waiting to send' : undefined}>{id === 'drafts' && app.mail.counts.drafts ? tally(app.mail.counts.drafts) : id === 'sent' && app.mail.outbox.length ? app.mail.outbox.length : ''}</small></button>{/each}
-      <button class="fold" aria-pressed={app.mail.folder === 'followups'} onclick={() => go('followups')}><Icon name="bell" size={15} />Waiting for reply<small class={dueCount ? 'unread' : ''} title={dueCount ? 'No reply yet' : undefined}>{dueCount || (followShown.length || '')}</small></button>
-    </div>
-    <div><h4>Accounts</h4>
-      {#each mailAccounts().filter((a) => app.space === 'all' || !a.space || a.space === app.space) as a (a.id)}
-        <div class="fold {a.space ? 'sp-' + a.space : ''}" style="cursor:default"><span class="dot"></span><span style="display:flex;flex-direction:column;min-width:0"><span>{a.name}</span>{#each [a.user, ...(a.aliases ?? [])] as addr (addr)}<span style="font-size:11px;color:var(--faint);font-weight:500;overflow:hidden;text-overflow:ellipsis">{addr}</span>{/each}{#if a.error}<span style="font-size:11px;color:var(--faint);font-weight:500">{a.error}</span>{/if}</span></div>
-      {/each}
-      <button class="fold" style="color:var(--muted)" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}>+ Add account</button>
-    </div>
-  </aside>
+  <MailPane open={paneOpen} onpick={() => (paneOpen = false)} />
 
   <div class="mlistcol">
     <div class="mlist-h">
-      <div class="ttl"><h2>{title}</h2><button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
+      <div class="ttl"><button class="btn ghost icon sm folders-btn" aria-label="Folders" title="Folders" aria-expanded={paneOpen} onclick={() => (paneOpen = !paneOpen)}><Icon name="folder" size={16} /></button><h2>{title}</h2><button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
       <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:value={app.mail.q} oninput={search} onkeydown={(e) => { if (e.key === 'Enter' && question) { e.preventDefault(); void askMail(); } }} placeholder={app.settings.aiOn ? 'Search all mail, or ask a question' : 'Search all mail'} autocomplete="off" /></label>
       {#if question}<button class="aiaskmail" disabled={askBusy} onclick={askMail}><Icon name="spark" size={14} /><span>{askBusy ? 'Reading your email…' : `Ask AI: ${app.mail.q.trim()}`}</span><span class="grow"></span><span class="kbd">Enter</span></button>{/if}
       {#if chosen.length}
@@ -471,10 +458,10 @@
           <button class="msg file {sp ? 'sp-' + sp : ''}" aria-current={app.mail.sel === m.id} onclick={() => backend.mailAttachment(m.id, a.index).then(() => openMail(m.id)).catch(fail)}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{size(a.size)} · from {m.from.name || m.from.address} · {m.subject}</span></span></button>
         {:else}<div class="empty" style="padding:24px">No attachments here.</div>{/each}
       {:else}
-        {#if app.mail.folder === 'sent' && app.mail.outbox.length && !app.mail.q.trim()}
-          <section class="obox" aria-label="Waiting to send">
-            <h3>Waiting to send</h3>
-            {#each app.mail.outbox as o (o.id)}
+        {#if outboxHere.length && !app.mail.q.trim()}
+          <section class="obox" aria-label={app.mail.folder === 'scheduled' ? 'Scheduled' : 'Waiting to send'}>
+            {#if app.mail.folder !== 'scheduled'}<h3>Waiting to send</h3>{/if}
+            {#each outboxHere as o (o.id)}
               {@const d = draftOf(o)}
               <div class="orow" in:rise={{ y: -8 }}>
                 <span class="av" style="--c:var(--accent)">{initials(o.recipients[0] ?? 'You')}</span>
@@ -490,7 +477,7 @@
               </div>
             {/each}
           </section>
-        {:else if app.mail.folder !== 'sent' && failing}
+        {:else if !['sent', 'scheduled'].includes(app.mail.folder) && failing}
           <div class="banner" role="alert" style="--c:var(--danger);margin:8px 14px"><span class="ic"><Icon name="sent" size={18} /></span><div class="tx"><b>{failing === 1 ? '1 email is not sent yet' : `${failing} emails are not sent yet`}</b><span>TimeStack tries again each minute.</span></div><button class="btn sm" onclick={showOutbox}>Show</button></div>
         {/if}
         {#if asked && asked.q === app.mail.q.trim()}
@@ -519,7 +506,7 @@
                 {#if m.snoozed && m.snoozed > Date.now()}<span class="pill" style="--c:var(--shared)"><Icon name="snooze" size={11} /> {new Date(m.snoozed).toLocaleString('en-US', { weekday: 'short', hour: 'numeric' })}</span>{/if}
               </span></span></button>
           </div>
-        {:else}{#if !(asked && asked.q === app.mail.q.trim())}<p class="empty">{needsOn ? 'Nothing here needs you now. To see all email, choose “0 need you”.' : !spaceMailIds().length ? `No mailbox belongs to ${spaceName(app.space)}.` : app.mail.q.trim() ?'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : 'Nothing here.'}</p>{/if}{/each}
+        {:else}{#if !(asked && asked.q === app.mail.q.trim()) && !(app.mail.folder === 'scheduled' && outboxHere.length)}<p class="empty">{needsOn ? 'Nothing here needs you now. To see all email, choose “0 need you”.' : !spaceMailIds().length ? `No mailbox belongs to ${spaceName(app.space)}.` : app.mail.q.trim() ?'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : app.mail.folder === 'scheduled' ? 'Nothing is scheduled. In a new email, choose Send later beside Send.' : 'Nothing here.'}</p>{/if}{/each}
         {#if app.mail.more && !needsOn}<div class="more" {@attach nearEnd}><button class="btn sm ghost" onclick={() => void loadMoreMail()}>Show more</button></div>{/if}
       {/if}
       </div>{/key}

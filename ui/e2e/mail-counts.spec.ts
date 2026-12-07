@@ -34,8 +34,8 @@ test('more than 999 unread: exact in the folder list, 999+ on the Mail button, a
   const exact = unread.toLocaleString('en-US');
   expect(exact, 'written with a comma').toMatch(/^1,\d{3}$/);
   const folders = app.locator('.mnav .fold');
-  await expect(folders.filter({ hasText: 'All inboxes' }).locator('small')).toHaveText(exact);
-  await expect(folders.filter({ hasText: 'Newsletters' }).locator('small')).toHaveText(/^1,2\d{2}$/);
+  await expect(folders.filter({ hasText: 'All inboxes' }).locator('.n b')).toHaveText(exact);
+  await expect(folders.filter({ hasText: 'Newsletters' }).locator('.n b')).toHaveText(/^1,2\d{2}$/);
 
   const badge = app.locator('.nav .badge');
   await expect(badge.locator('[aria-hidden]')).toHaveText('999+');
@@ -78,7 +78,7 @@ test('Mark all as read takes in every one of more than 999 emails, beyond the pa
   await app.getByRole('button', { name: 'Mark all as read' }).click();
   await ask.getByRole('button', { name: 'Mark as read' }).click();
   await expect(badge).toHaveCount(0);
-  await expect(app.locator('.mnav .fold').filter({ hasText: 'All inboxes' }).locator('small')).toHaveText('');
+  await expect(app.locator('.mnav .fold').filter({ hasText: 'All inboxes' }).locator('.n b')).toHaveCount(0);
 });
 
 test('999 or fewer unread show as they are', async ({ app }) => {

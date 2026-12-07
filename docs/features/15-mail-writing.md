@@ -70,3 +70,11 @@ Code: `save_draft`, `open_draft`, `delete_draft` and the draft case of `apply_lo
 
 Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: a new email closed, listed in Drafts as "To: …", opened again with its text, discarded; `contacts-tools.spec.ts`: the reminder menu; the whole suite, 105 tests); screenshots of Compose in the dark theme; the remote build.
 Not verified: drafts with the Windows build against real mailboxes. Drafts are not put on the server (IMAP APPEND, Gmail drafts, Graph), so they do not show in other mail apps.
+
+## Result (2026-12-07) — Scheduled
+Code: `ui/src/components/MailPane.svelte`, `outboxHere` in `ui/src/views/Mail.svelte`, `sendMail` in `ui/src/lib/state.svelte.ts`.
+- Emails sent later are listed in **Scheduled** in the folder pane, with their time, **Send now** and **Edit**; its count is how many are scheduled. **Sent** keeps **Waiting to send** for emails in their Undo time and those the server refused. Empty, Scheduled says "Nothing is scheduled. In a new email, choose Send later beside Send."
+- The folder counts are read again as soon as an email is sent or scheduled.
+
+Verified: e2e on the sample (`ui/e2e/mail.spec.ts` › send later at a date and time of your own: listed in Scheduled with its count, not in Sent; Send now moves it to Sent).
+Not verified: in the exe.

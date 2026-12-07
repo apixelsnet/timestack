@@ -55,7 +55,7 @@ export function tauriBackend(): Backend {
     addImap: (name, address, login, password, imap, smtp, space, aliases) => invoke('add_imap', { mailbox: { name, address, login, password, imap, smtp, space, aliases } }),
     setAliases: (id, text) => invoke('set_aliases', { id, text }),
     mailList: (q) => invoke('mail_list', { ...q }),
-    mailCounts: (accounts) => invoke('mail_counts', { accounts }),
+    mailFolderCounts: (accounts) => invoke('mail_folder_counts', { accounts }),
     mailNeeds: (accounts) => invoke('mail_needs', { accounts }),
     mailBody: (id) => invoke('mail_body', { id }),
     mailAction: (ids, action) => invoke('mail_action', { ids, action }),
