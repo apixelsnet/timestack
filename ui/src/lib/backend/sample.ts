@@ -233,6 +233,7 @@ export function sampleBackend(): Backend {
         case 'text': return true;
         case 'from': return has(m.from, w.value);
         case 'to': return [...m.to, ...m.cc].some((c) => has(c, w.value));
+        case 'with': return w.value.split(',').filter(Boolean).some((v) => [m.from, ...m.to, ...m.cc].some((c) => has(c, v)));
         case 'subject': return m.subject.toLowerCase().includes(w.value.toLowerCase());
         case 'has': return w.value === 'file' ? m.attachments.length > 0 : /https:\/\/(teams\.microsoft\.com|zoom\.us|meet\.google\.com)/.test(m.text);
         case 'is': return w.value === 'unread' ? m.unread : w.value === 'read' ? !m.unread : m[w.value];

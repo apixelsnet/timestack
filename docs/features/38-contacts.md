@@ -28,3 +28,12 @@ Not verified: a .vcf file exported from Outlook or Apple Contacts.
 Code: `ui/src/views/Contacts.svelte`. The labels are above the fields, with **Create person** or **Save changes**.
 
 Verified: e2e (`ui/e2e/contacts-tools.spec.ts`).
+
+## Result (2026-12-07) — a person's email and files, and their card from an email
+Code: `ui/src/components/PersonMail.svelte` (Recent email and Files), `ui/src/components/PersonCard.svelte` (the card from an email), `showPersonMail` in `ui/src/lib/state.svelte.ts`, the sender in `ui/src/views/Mail.svelte`, `views/Contacts.svelte`; the `with:` search word in `crates/timestack-core/src/mailsearch.rs` and `crates/timestack-store/src/mail.rs`.
+- Under a person's details in Contacts: **Recent email**, the newest email of each of the 5 newest conversations with any of their addresses (every folder but Spam and Trash), each opening in Mail, and **Show all**, which searches Mail for `with:` and their addresses. **Files**, the 6 newest attachments of email with them, opening as in Attachments, shows only when there are some. Both are read after the card shows. **Upcoming events** waits for guests on events (docs/features/20-event-editing-and-quick-add.md), rather than showing empty.
+- In the reader, the sender's name (a button) and picture open their card: name, address, title and company when they are in Contacts, the same two lists, and **Write**, **Search their email**, and **Open in Contacts** or **Add to Contacts**. People who are not in Contacts get a card too, made from mail. The card takes the keyboard's focus; Esc closes it and gives the focus back to the name, as does a click elsewhere.
+- `with:` (a search word): the email is from or to someone (Cc too) whose name or address contains it; several, split by commas, for any of them.
+
+Verified: `ui/e2e/contact-card.spec.ts` (a contact's recent email opens in Mail, Show all, the card from an email, Esc and the focus, Search their email, Add to Contacts); `mailsearch::tests::search_words` and `mail::tests::search_words_narrow_the_list` (`with:`); the remote CI.
+Not verified: a screen reader; a person with many addresses and much mail.

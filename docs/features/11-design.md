@@ -359,3 +359,12 @@ Code: `.qwrap`, `.qhelp`, `.qchips`, `.qx` in `ui/src/styles/app.css`; `SearchDi
 
 Verified: `ui/e2e/mail-search.spec.ts`.
 Not verified: dark and black screenshots; a screen reader.
+
+## Result (2026-12-07) — a person's card
+Code: `PersonCard.svelte`, `PersonMail.svelte`; `.whobtn`, `.whoav` in `ui/src/styles/app.css`.
+- The card from an email is a popover 360 px wide (never wider than the window less 16 px) under the sender's name, above it when there is no room: `--surface`, 1 px `--line`, 8 px corners, `--shadow`, 14 px padding, a 2 px accent ring when focused from the keyboard. Its head is the 34 px accent picture, the name 14/600 and the address 12 px `--muted`; its buttons are small: **Write** primary, **Search their email**, and **Open in Contacts** or **Add to Contacts** ghost.
+- **Recent email** and **Files** have 12/600 `--muted` heads; each row is 13 px with a gray 14 px icon, the subject or file name cut with an ellipsis, and the date in 12 px `--faint` tabular figures; hover is the gray of a row. **Show all** is an accent link. Loading shows two skeleton lines.
+- The sender's name underlines on hover; nothing else marks it, as in Outlook.
+
+Verified: `ui/e2e/contact-card.spec.ts`.
+Not verified: dark and black screenshots; a screen reader.

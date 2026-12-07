@@ -4,7 +4,7 @@
 
 export type SearchWord =
   | { kind: 'text'; value: string }
-  | { kind: 'from' | 'to' | 'subject' | 'in' | 'space' | 'stack'; value: string }
+  | { kind: 'from' | 'to' | 'with' | 'subject' | 'in' | 'space' | 'stack'; value: string }
   | { kind: 'has'; value: 'file' | 'link' }
   | { kind: 'is'; value: 'unread' | 'read' | 'starred' | 'pinned' | 'muted' }
   | { kind: 'after' | 'before'; value: string };
@@ -16,7 +16,7 @@ export const STACKS = ['people', 'plans', 'updates', 'newsletters', 'receipts'];
 
 /** The search words the search box offers, with what each does. */
 export const SEARCH_HELP: [string, string][] = [
-  ['from:', 'Sender name or address'], ['to:', 'Recipient, Cc included'], ['subject:', 'Words in the subject'],
+  ['from:', 'Sender name or address'], ['to:', 'Recipient, Cc included'], ['with:', 'Sender or recipient'], ['subject:', 'Words in the subject'],
   ['has:file', 'With attachments'], ['has:link', 'With a meeting link'], ['is:unread', 'Also read, starred, pinned, muted'],
   ['in:', 'A folder, such as in:archive'], ['after:', 'A date, such as after:2026-11-01'], ['before:', 'Before a date'],
   ['space:', 'The mail of a space'], ['stack:', 'People, plans, updates, newsletters, receipts'],
@@ -44,7 +44,7 @@ function word(piece: string): SearchWord | null {
   const key = piece.slice(0, i).toLowerCase(), value = piece.slice(i + 1).trim(), lower = value.toLowerCase();
   if (!value) return null;
   switch (key) {
-    case 'from': case 'subject': case 'in': case 'space': return { kind: key, value };
+    case 'from': case 'with': case 'subject': case 'in': case 'space': return { kind: key, value };
     case 'to': case 'cc': return { kind: 'to', value };
     case 'has':
       if (['file', 'files', 'attachment', 'attachments'].includes(lower)) return { kind: 'has', value: 'file' };
@@ -78,6 +78,7 @@ export function chipText(w: SearchWord): string | null {
     case 'text': return w.value.includes(':') ? `Searched as text: ${w.value}` : null;
     case 'from': return `From: ${w.value}`;
     case 'to': return `To: ${w.value}`;
+    case 'with': return `With: ${w.value.split(',').join(', ')}`;
     case 'subject': return `Subject: ${w.value}`;
     case 'has': return w.value === 'file' ? 'Has files' : 'Has a meeting link';
     case 'is': return STATE[w.value];
@@ -104,6 +105,6 @@ export function standardFolder(name: string): string | null {
 
 /** The search word being typed at the end of a search, for suggestions: `from:pri` gives ['from', 'pri']. */
 export function typingWord(q: string): [string, string] | null {
-  const m = /(?:^|\s)(from|to|cc):("?)([^\s"]*)$/i.exec(q);
+  const m = /(?:^|\s)(from|to|cc|with):("?)([^\s"]*)$/i.exec(q);
   return m ? [m[1].toLowerCase(), m[3]] : null;
 }
