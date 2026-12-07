@@ -110,23 +110,42 @@ test('each account has a section of its own, folded until opened', async ({ app 
   await expect(pane(app).getByRole('button', { name: 'All accounts' })).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('in a narrow window the folder pane opens from Folders and closes after a choice or Esc', async ({ app }) => {
+test('in a narrow window the folder pane is icons, and opens whole from Folders until a choice or Esc', async ({ app }) => {
   await app.setViewportSize({ width: 1000, height: 760 });
   await nav(app, 'Mail');
-  await expect(pane(app)).toBeHidden();
-  const folders = app.getByRole('button', { name: 'Folders' });
+  const rail = app.locator('.mnav.folded');
+  await expect(rail).toBeVisible();
+  await expect(app.locator('#pane-space')).toHaveCount(0);
+  // The icons have their names, and a dot with the number for unread.
+  await expect(rail.getByRole('button', { name: /^People, \d+ unread$/ })).toHaveClass(/dot/);
+  await rail.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(app.locator('.mlist-h h2')).toHaveText('Archive');
+  const folders = app.getByRole('button', { name: 'Folders', exact: true });
   await folders.click();
-  await expect(pane(app)).toBeVisible();
+  await expect(row(app, 'Sent')).toBeVisible();
   await row(app, 'Sent').click();
-  await expect(pane(app)).toBeHidden();
+  await expect(rail).toBeVisible();
   await expect(app.locator('.mlist-h h2')).toHaveText('Sent');
-  await folders.click();
-  await expect(pane(app)).toBeVisible();
+  await rail.getByRole('button', { name: 'Show the folders' }).click();
+  await expect(row(app, 'Sent')).toBeVisible();
   await app.keyboard.press('Escape');
-  await expect(pane(app)).toBeHidden();
+  await expect(rail).toBeVisible();
   await app.setViewportSize({ width: 1400, height: 760 });
   await expect(folders).toBeHidden();
-  await expect(pane(app)).toBeVisible();
+  await expect(row(app, 'Sent')).toBeVisible();
+});
+
+test('Ctrl+Shift+B folds the folder pane to icons and back, and it stays so', async ({ app }) => {
+  await nav(app, 'Mail');
+  await expect(row(app, 'Sent')).toBeVisible();
+  await app.keyboard.press('Control+Shift+B');
+  await expect(app.locator('.mnav.folded')).toBeVisible();
+  await expect.poll(() => app.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').settings?.mailPaneNarrow)).toBe(true);
+  await app.reload();
+  await nav(app, 'Mail');
+  await expect(app.locator('.mnav.folded')).toBeVisible();
+  await app.locator('.mnav.folded').getByRole('button', { name: 'Show folder names' }).click();
+  await expect(row(app, 'Sent')).toBeVisible();
 });
 
 test('folders of your own: listed under their mailbox, made, renamed, moved to and deleted', async ({ app }) => {

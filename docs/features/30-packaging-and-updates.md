@@ -145,3 +145,9 @@ Code: the **Checksums** and **Attest the downloads** steps and the job's permiss
 Verified: the checks of `build/publish.sh` on made-up files (good, a changed file, a missing line; lines written by `sha256sum` in text and binary mode); `bash -n`; the workflow parses.
 Not verified: a Release run; `gh attestation verify` on a published file (the next pre-release).
 
+## Result (2026-12-07) — What's new
+Code: `ui/src/lib/whatsnew.ts`, `ui/src/components/WhatsNew.svelte`; `whatsNew` in `ui/src/App.svelte`; **What's new** in Settings › About.
+- On the first start of a version (major.minor) with highlights, **What's new in TimeStack 1.2** opens once: up to five highlights, each with **Show me**, and **See the full changelog**. A new copy shows nothing: its first version counts as seen (`whatsNewSeen`). Settings › About › **What's new** opens it at any time; it used to open the changelog.
+- Each highlight's title is the bold title of an entry under **Unreleased** in CHANGELOG.md; the e2e test fails when one is not there. When a version ships, its highlights stay with its number.
+Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
+Not verified: the first start after a real update.

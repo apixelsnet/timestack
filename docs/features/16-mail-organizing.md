@@ -148,3 +148,10 @@ Code: `crates/timestack/src/folders.rs`; `sync_folders`, `sync_gmail`, `sync_gra
 
 Verified: `npm run check`; e2e on the sample (`ui/e2e/mail-pane.spec.ts`: folders listed and indented under their mailbox; New folder with a refused name, then made; Move to with V, Undo; Rename keeps the list on it; Delete asks with the IMAP text, then the list goes back to the inbox; dragging to a folder, refused for another mailbox's email); the whole suite (196 pass); Rust tests for the tree of folders, folder names, modified UTF-7 and Gmail's labels; the full remote build.
 Not verified: against real IMAP, Gmail and Outlook mailboxes (create, rename, delete, the sync of their folders, moves); how long the first sync of a mailbox with hundreds of folders takes; older email in folders of your own (Download older email reads the standard folders only).
+
+## Result (2026-12-07) — why an email is in its stack
+Code: `ui/src/lib/stackwhy.ts`; `toPeople` in `ui/src/views/Mail.svelte`; the `stack:<name>` action in `crates/timestack/src/mail.rs` (`apply`); `Stack::named` in `crates/timestack-core/src/mail.rs`, now also used by `rules::apply`.
+- An inbox email not in People says why above its text, as the classifier in `crates/timestack-mail/src/stacks.rs` decides: "In Updates: sent by an automated sender.", "it reads like a notification", "it comes from a mailing list", "it is an invitation or a booking", "the subject mentions an order, a receipt or a delivery", or "your rule … puts it here." when a rule of yours does (the last that matches, as rules apply).
+- **Move to People** moves the email to People here and adds a rule, From contains the address, Stack: People, named "<sender> to People" (or turns the sender's own From rule to People), so the sender's next emails go there too. **Undo** puts the email and the rules back. Rules apply to new email, as before.
+Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
+Not verified: on the real exe (the action is kept in TimeStack, as pin and mute are).

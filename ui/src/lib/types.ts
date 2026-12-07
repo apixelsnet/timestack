@@ -287,6 +287,14 @@ export interface Settings {
   mailFavorites: string[];
   /** Sections of the folder pane opened or folded by the person: `favorites`, `space`, `acct:<id>`. */
   mailPane: Record<string, boolean>;
+  /** The folder pane folded to icons (Ctrl+Shift+B); it also folds by itself in a window under 1000 px. */
+  mailPaneNarrow: boolean;
+  /** First-visit hints, one per page (docs/features/03-window-shell.md). */
+  showTips: boolean;
+  /** Hints already closed, by id. */
+  tipsSeen: string[];
+  /** The version whose What's new was shown (major.minor); empty before the first. */
+  whatsNewSeen: string;
   /** How an email and its conversation show: stacked on one page (the default), as cards, or as chat bubbles. */
   mailView: 'stacked' | 'cards' | 'chat';
   undoSecs: number;
@@ -401,7 +409,7 @@ export function defaultSettings(): Settings {
     theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
-    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', mentionSeen: false, savedSearches: [], mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
+    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', mentionSeen: false, mailPaneNarrow: false, showTips: true, tipsSeen: [], whatsNewSeen: '', savedSearches: [], mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiOpening: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,

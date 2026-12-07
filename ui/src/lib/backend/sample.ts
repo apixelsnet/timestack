@@ -578,6 +578,7 @@ export function sampleBackend(): Backend {
         else if (action === 'mute') m.muted = true; else if (action === 'unmute') m.muted = false;
         else if (action === 'unsnooze') m.snoozed = null;
         else if (action.startsWith('snooze:')) m.snoozed = Number(action.slice(7));
+        else if (action.startsWith('stack:')) m.stack = action.slice(6) as typeof m.stack;
       }
       if (action.startsWith('move:f:') && !moved.length && ids.length) throw new Error('That folder is not in this mailbox. Use Refresh in Mail, then try again.');
       save();

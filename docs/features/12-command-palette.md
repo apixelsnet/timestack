@@ -27,3 +27,12 @@ Verified: the release exe, Ctrl+Alt+Space sent through Windows (SendKeys) opened
 ## Result (2026-12-07) — saved searches
 Code: `ui/src/components/Palette.svelte`. Saved searches of Mail (docs/features/10-filters-and-lenses.md) are a **Saved searches** group: three with nothing typed, five that match the name or the search; Enter opens Mail on that search.
 Verified: `ui/e2e/mail-search.spec.ts`.
+
+## Result (2026-12-07) — folders, people, emails, shortcuts and recent commands
+Code: `ui/src/components/Palette.svelte`.
+- With something typed (two characters for people and emails), new groups: **Mail folders** (the inbox, its stacks, the space's lists and folders of your own), **People** (as suggested for addresses), **Emails** (subject search, four, of the space's mailboxes; Enter opens Mail on that search and the email), and **Settings**, which now also matches the page's name, six at most.
+- An action shows its shortcut at the right: quick add, **C** for New email in Mail, **?** for Keyboard shortcuts, **0** for all spaces, **Ctrl+Shift+B** for Fold the folder pane. New actions: **New email**, **Keyboard shortcuts**, **What's new**, **Fold the folder pane**.
+- The last three actions run lead the list as **Recent** before anything is typed. They are kept on this PC only (`timestack-palette-recent` in the window's storage), five at most.
+- Quick add has **Examples**: six (one read with AI, shown only with AI on), each with what it makes; choosing one puts it in the box to change before Enter.
+Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
+Not verified: the email search against a large real mailbox (it is the store's subject search, four results).

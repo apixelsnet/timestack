@@ -62,3 +62,9 @@ Code: `Scope` and `series_with` in `crates/timestack-core/src/item.rs`; `Remote.
 
 Verified: `npm run check`; e2e (`ui/e2e/accounts-repeat.spec.ts`: a time of a sample Google series changed alone, then every time with a new title and time, then deleted every time); Rust tests (`a_change_to_one_time_goes_to_every_time`; the series ID read from Google and Graph).
 Not verified: real Google and Microsoft accounts; a series with exceptions changed every time; a time moved to another day with All events at a real server.
+
+## Result (2026-12-07) — quick add examples
+Code: `EXAMPLES` in `ui/src/components/Palette.svelte`.
+- Under the box, **Examples** lists six phrases with what each makes; choosing one puts it in the box, where the preview shows it, to change before Enter. The one read with AI shows only with AI on.
+
+Verified: `ui/e2e/find-features.spec.ts` (an example put in the box and read as a task).

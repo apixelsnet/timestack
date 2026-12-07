@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import Tip from '../components/Tip.svelte';
   import PersonMail from '../components/PersonMail.svelte';
   import { app, loadPeople, newMail, fail, toast, openItem, ensureRange } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
@@ -148,6 +149,7 @@
 </div>
 
 <div class="cmain">
+  <Tip id="contacts" style="margin-bottom:12px" text="Choose a person for their recent email and files. Ctrl+K finds people too." />
   {#if edit}
     <form class="pcard" in:rise={{ y: 8 }} onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={edit.id ? `Edit ${edit.name}` : 'New person'}>
       <h3>{edit.id ? `Edit ${edit.name}` : 'New person'}</h3>
