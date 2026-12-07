@@ -59,6 +59,10 @@ fn server() -> (url::Url, Arc<Mutex<Vec<String>>>) {
                 } else {
                     reply("", "201 Created")
                 }
+            } else if line.starts_with("OPTIONS /cal/ana/home/ ") {
+                "HTTP/1.1 200 OK\r\nDAV: 1, 3, access-control, calendar-access\r\nDAV: calendar-auto-schedule, calendar-schedule\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+            } else if line.starts_with("OPTIONS ") {
+                "HTTP/1.1 200 OK\r\nDAV: 1, 2, calendar-access\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
             } else if line.starts_with("DELETE ") {
                 reply("", "204 No Content")
             } else {
@@ -123,4 +127,12 @@ async fn the_password_goes_only_to_the_account_server_over_https() {
     let local = Client::new(&base, "ana", "pw").unwrap();
     assert!(matches!(local.delete(&away, "").await, Err(CalendarError::Unsafe(_))), "a test server cannot send it elsewhere");
     assert!(seen.lock().unwrap().is_empty(), "nothing was sent");
+}
+
+#[tokio::test]
+async fn finds_whether_the_server_sends_invitations() {
+    let (base, _) = server();
+    let c = Client::new(&base, "ana", "secret").unwrap();
+    assert!(c.schedules(&base.join("/cal/ana/home/").unwrap()).await.unwrap(), "calendar-auto-schedule listed");
+    assert!(!c.schedules(&base.join("/cal/ana/other/").unwrap()).await.unwrap(), "not listed");
 }

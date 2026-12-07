@@ -57,6 +57,7 @@ export function tauriBackend(): Backend {
     mailList: (q) => invoke('mail_list', { ...q }),
     mailFolderCounts: (accounts) => invoke('mail_folder_counts', { accounts }),
     mailUnreadCount: (f) => invoke('mail_unread_count', { accounts: f.accounts, query: f.query, spaceAccounts: f.spaceAccounts ?? null }),
+    freeBusy: (calendar, guests, from, days) => invoke('free_busy', { calendar, guests, from, days }),
     mailFolders: (accounts) => invoke('mail_own_folders', { accounts }),
     mailFolderNew: (account, name, parent) => invoke('mail_folder_new', { account, name, parent }),
     mailFolderRename: (account, folder, name) => invoke('mail_folder_rename', { account, folder, name }),

@@ -140,16 +140,96 @@ pub async fn save_item(app: tauri::AppHandle, mut item: Item, scope: Option<Scop
     item.meeting = timestack_core::meeting::checked(&item.meeting).unwrap_or_default();
     item.travel = item.travel.filter(|t| *t > 0).map(|t| t.min(600));
     let scope = scope.unwrap_or_default();
+    let before = sync::with_store(&app, |s| s.item(&item.id))?;
+    guests_allowed(&app, &item, before.as_ref())?;
     // Every time of a series changes at the server first: this time comes back with the next sync.
     if scope == Scope::All && item.remote.as_ref().is_some_and(|r| r.recurring) {
-        sync::push_scoped(&app, &item, scope).await.map_err(|e| format!("The server did not take the change: {e}"))?;
+        sync::push_scoped(&app, &item, scope, before.as_ref())
+            .await
+            .map_err(|e| format!("The server did not take the change: {e}"))?;
         return Ok(item);
     }
     let saved = sync::with_store(&app, |s| s.put_item(&item))?;
-    let pushed = sync::push_scoped(&app, &saved, scope)
+    let pushed = sync::push_scoped(&app, &saved, scope, before.as_ref())
         .await
         .map_err(|e| format!("Saved on this PC, but the server did not take the change: {e}"))?;
     Ok(pushed.unwrap_or(saved))
+}
+
+/// Guests can be changed only on your own events, on a calendar whose server
+/// sends the invitations (docs/features/45-guests.md). Guests an event
+/// already had are kept whatever its calendar.
+fn guests_allowed(app: &tauri::AppHandle, item: &Item, before: Option<&Item>) -> Res<()> {
+    if !crate::providers::guests_changed(before, item) {
+        return Ok(());
+    }
+    if !item.organizer.is_empty() {
+        return Err(format!("This event is {}'s; only they can change its guests.", item.organizer));
+    }
+    let cal = sync::with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar);
+    if !cal.is_some_and(|c| c.invites) {
+        return Err(NO_INVITES.to_owned());
+    }
+    if let Some(bad) = item.guests.iter().find(|g| !timestack_core::contact::is_address(&g.address)) {
+        return Err(format!("{} is not an email address.", bad.address));
+    }
+    Ok(())
+}
+
+/// Why a calendar cannot have guests; the window says the same.
+const NO_INVITES: &str = "This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.";
+
+/// When each guest is busy, `days` days from the start of `from`, as the
+/// server of `calendar` shares it. Asked only while the event window is open
+/// with guests in it.
+#[tauri::command]
+pub async fn free_busy(app: tauri::AppHandle, calendar: CalendarId, guests: Vec<String>, from: Date, days: u8) -> Res<FreeBusy> {
+    let guests: Vec<String> = guests.iter().map(|g| g.trim().to_lowercase()).filter(|g| g.contains('@')).take(20).collect();
+    let cal = sync::with_store(&app, |s| s.calendars())?
+        .into_iter()
+        .find(|c| c.id == calendar)
+        .ok_or_else(|| "The calendar is gone.".to_owned())?;
+    let none = |note: &str| FreeBusy {
+        people: guests.iter().map(|g| PersonBusy { address: g.clone(), busy: None }).collect(),
+        note: Some(note.to_owned()),
+    };
+    if guests.is_empty() {
+        return Ok(FreeBusy { people: Vec::new(), note: None });
+    }
+    if !matches!(cal.source, timestack_core::Source::Google | timestack_core::Source::Microsoft) {
+        return Ok(none("This calendar does not show when guests are free."));
+    }
+    let account = sync::with_store(&app, |s| s.accounts())?
+        .into_iter()
+        .find(|a| cal.id.as_str().split(':').next() == Some(a.id.as_str()))
+        .ok_or_else(|| "The account of this calendar is gone.".to_owned())?;
+    let tz = jiff::tz::TimeZone::system();
+    let start = tz.to_timestamp(from.at(0, 0, 0, 0)).map_err(msg)?;
+    let end =
+        tz.to_timestamp(from.saturating_add(jiff::Span::new().days(i64::from(days.clamp(1, 14)))).at(0, 0, 0, 0)).map_err(msg)?;
+    let (busy, note) = crate::providers::free_busy(&app, &cal, &account, &guests, start, end).await?;
+    Ok(FreeBusy {
+        people: busy
+            .into_iter()
+            .map(|b| PersonBusy { address: b.address, busy: b.busy.map(|v| v.into_iter().map(|(s, e)| [s, e]).collect()) })
+            .collect(),
+        note,
+    })
+}
+
+/// When guests are busy, for the event window.
+#[derive(serde::Serialize)]
+pub struct FreeBusy {
+    people: Vec<PersonBusy>,
+    note: Option<String>,
+}
+
+/// When one guest is busy: start and end in Unix milliseconds; `None` when
+/// not shared.
+#[derive(serde::Serialize)]
+pub struct PersonBusy {
+    address: String,
+    busy: Option<Vec<[i64; 2]>>,
 }
 
 /// Deletes an item, or one time of a repeating item; an event of an account

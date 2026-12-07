@@ -374,3 +374,11 @@ Code: `.msugs` and `.cbody .mention` in `ui/src/components/Compose.svelte`.
 - A mention is accent text at 600, no fill and no border, kept on one line. The list of people to mention is the To suggestions list, 300 px wide, under the @ and kept inside the window of the new email.
 
 Verified: `ui/e2e/mail-mentions.spec.ts`.
+
+## Result (2026-12-07) — guests and free/busy
+Code: `ui/src/components/GuestsField.svelte`; `.dguests` in `ui/src/styles/app.css`.
+- A guest is a chip with a 1 px `--line` border and 4 px corners: the name, then the answer in `--muted` 11.5 px (Declined in `--danger`), then a 20 px × button.
+- Free/busy rows: the name in a 104 px column, then a 16 px bar with a `--line` border; busy times solid `--line-strong`, the event's own time a 1.5 px `--accent` outline with no fill, a guest who does not share a dashed `--line-strong` bar saying "Not shared". The day's first and last hour and the date sit above in 11 px `--muted`.
+- Find a time offers up to three small buttons.
+
+Verified: `ui/e2e/event-guests.spec.ts`.

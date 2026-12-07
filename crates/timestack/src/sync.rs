@@ -195,6 +195,7 @@ pub fn calendar_for(account: &Account, key: &str, name: String, color: Option<Co
         visible: true,
         read_only,
         remote: String::new(),
+        invites: false,
     }
 }
 
@@ -237,6 +238,7 @@ async fn sync_caldav(app: &AppHandle, account: &Account) -> Result<usize, String
         let color = rc.color.as_deref().and_then(|c| c.parse::<Color>().ok());
         let mut cal = calendar_for(account, &key_of(rc.url.as_str()), rc.name.clone(), color, false);
         cal.remote = rc.url.to_string();
+        cal.invites = sends_invitations(&client, &rc.url).await;
         let cal = ensure_calendar(app, cal)?;
         let resources = client.events(&rc.url, from_ts, to_ts).await.map_err(|e| e.to_string())?;
         let mut events = Vec::new();
@@ -247,10 +249,22 @@ async fn sync_caldav(app: &AppHandle, account: &Account) -> Result<usize, String
                 events.push(ev);
             }
         }
-        let items = map::to_items(&events, &cal.id, &tz, from, to, &origins);
+        let items: Vec<Item> = map::to_items(&events, &cal.id, &tz, from, to, &origins)
+            .into_iter()
+            .map(|it| crate::providers::without_me(it, account))
+            .collect();
         total += with_store(app, |s| s.replace_calendar_items(&cal.id, &items))?;
     }
     Ok(total)
+}
+
+/// Whether a CalDAV calendar's server sends invitations itself (RFC 6638),
+/// so it can have guests (docs/features/45-guests.md). iCloud lists it, but
+/// its invitations are not reliable: it is left off until a test with a real
+/// account shows otherwise.
+async fn sends_invitations(client: &timestack_calendar::caldav::Client, url: &url::Url) -> bool {
+    let icloud = url.host_str().is_some_and(|h| h == "icloud.com" || h.ends_with(".icloud.com"));
+    !icloud && client.schedules(url).await.unwrap_or(false)
 }
 
 /// Finds the account a calendar belongs to.
@@ -266,14 +280,16 @@ fn account_of(app: &AppHandle, cal: &Calendar) -> Result<Account, String> {
 /// version. Returns the item as stored when the server gave it a new ID.
 /// Items of local calendars are left alone. `scope` says, for one time of a
 /// Google or Microsoft event that repeats, whether every time changes.
-pub async fn push_scoped(app: &AppHandle, item: &Item, scope: Scope) -> Result<Option<Item>, String> {
+/// `before` is the item as it was before this change: guests go only when
+/// they were changed.
+pub async fn push_scoped(app: &AppHandle, item: &Item, scope: Scope, before: Option<&Item>) -> Result<Option<Item>, String> {
     if item.task_link.is_some() {
         return crate::task_sync::push(app, item).await.map(|()| None);
     }
     let Some(cal) = with_store(app, |s| s.calendars())?.into_iter().find(|c| c.id == item.calendar) else { return Ok(None) };
     if matches!(cal.source, Source::Google | Source::Microsoft) {
         let account = account_of(app, &cal)?;
-        return crate::providers::push(app, &cal, &account, item, scope).await;
+        return crate::providers::push(app, &cal, &account, item, scope, before).await;
     }
     if cal.source != Source::CalDav {
         return Ok(None);
@@ -283,6 +299,7 @@ pub async fn push_scoped(app: &AppHandle, item: &Item, scope: Scope) -> Result<O
     }
     let account = account_of(app, &cal)?;
     let client = caldav_client(app, &account)?;
+    let invites = cal.invites && item.organizer.is_empty() && account.user.contains('@');
     let mut remote = item.remote.clone().unwrap_or_else(|| Remote {
         uid: format!("{}@timestack", item.id),
         href: String::new(),
@@ -306,6 +323,10 @@ pub async fn push_scoped(app: &AppHandle, item: &Item, scope: Scope) -> Result<O
         rrule: item.repeat.as_deref(),
         exdates: &item.skip,
         url: &item.meeting,
+        // A server that schedules emails the guests of your own events; events
+        // you were invited to are written without them, as before.
+        organizer: if invites { &account.user } else { "" },
+        guests: if invites { &item.guests } else { &[] },
     };
     let text = ics::write(&[out], &TimeZone::system(), jiff::ZonedDateTime::now().datetime());
     let etag = client

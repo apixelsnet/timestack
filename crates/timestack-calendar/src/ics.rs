@@ -98,6 +98,19 @@ pub struct VEvent {
     pub cancelled: bool,
     /// URL, or a call link a server adds (X-GOOGLE-CONFERENCE, Teams).
     pub url: String,
+    /// ORGANIZER's address, in lower case.
+    pub organizer: String,
+    /// ATTENDEEs: the people invited, with their answers (PARTSTAT).
+    pub attendees: Vec<timestack_core::Guest>,
+}
+
+/// The address of a `mailto:` value, in lower case; empty for others.
+fn mailto(v: &str) -> String {
+    let v = v.trim();
+    match v.get(..7) {
+        Some(p) if p.eq_ignore_ascii_case("mailto:") => v[7..].trim().to_lowercase(),
+        _ => String::new(),
+    }
 }
 
 /// Joins folded lines (a line starting with a space or tab continues the one before).
@@ -240,6 +253,19 @@ pub fn parse(text: &str) -> Vec<VEvent> {
                     "EXDATE" => ev.exdates.extend(value.split(',').filter_map(|v| when(v, &params))),
                     "RECURRENCE-ID" => ev.recurrence_id = when(&value, &params),
                     "STATUS" => ev.cancelled = value.trim().eq_ignore_ascii_case("CANCELLED"),
+                    "ORGANIZER" => ev.organizer = mailto(&value),
+                    "ATTENDEE" => {
+                        let param = |k: &str| params.iter().find(|(p, _)| p == k).map(|(_, v)| v.as_str()).unwrap_or_default();
+                        let address = mailto(&value);
+                        if address.contains('@')
+                            && !param("CUTYPE").eq_ignore_ascii_case("ROOM")
+                            && !param("CUTYPE").eq_ignore_ascii_case("RESOURCE")
+                        {
+                            let mut g = timestack_core::Guest::new(&address, param("CN"));
+                            g.answer = timestack_core::Answer::parse(param("PARTSTAT"));
+                            ev.attendees.push(g);
+                        }
+                    }
                     "URL"
                     | "X-GOOGLE-CONFERENCE"
                     | "X-MICROSOFT-SKYPETEAMSMEETINGURL"
@@ -285,6 +311,34 @@ pub struct Out<'a> {
     pub exdates: &'a [Date],
     /// The meeting link (URL); empty for none.
     pub url: &'a str,
+    /// ORGANIZER's address; written only with guests.
+    pub organizer: &'a str,
+    /// The people invited, as ATTENDEEs; a server that schedules sends
+    /// them the invitations.
+    pub guests: &'a [timestack_core::Guest],
+}
+
+/// A content line ending in CRLF, folded at 75 bytes (RFC 5545 3.1), never
+/// inside a character.
+fn fold(line: &str) -> String {
+    let mut out = String::with_capacity(line.len() + 8);
+    let mut width = 0;
+    for c in line.chars() {
+        if width + c.len_utf8() > 75 {
+            out.push_str("\r\n ");
+            width = 1;
+        }
+        out.push(c);
+        width += c.len_utf8();
+    }
+    out.push_str("\r\n");
+    out
+}
+
+/// A parameter value, quoted when it holds characters that would end it.
+fn param_value(v: &str) -> String {
+    let v: String = v.chars().filter(|c| !matches!(c, '"' | '\r' | '\n')).collect();
+    if v.contains([';', ':', ',']) { format!("\"{v}\"") } else { v }
 }
 
 /// Writes events as one calendar file. Times are written in UTC from `tz`.
@@ -324,6 +378,19 @@ pub fn write(events: &[Out<'_>], tz: &TimeZone, stamp: DateTime) -> String {
         }
         if let Some(url) = timestack_core::meeting::checked(e.url) {
             s.push_str(&format!("URL:{url}\r\n"));
+        }
+        if !e.guests.is_empty() && e.organizer.contains('@') {
+            s.push_str(&format!("ORGANIZER:mailto:{}\r\n", e.organizer));
+            for g in e.guests {
+                let partstat = match g.answer {
+                    timestack_core::Answer::None => "NEEDS-ACTION;RSVP=TRUE",
+                    timestack_core::Answer::Accepted => "ACCEPTED",
+                    timestack_core::Answer::Declined => "DECLINED",
+                    timestack_core::Answer::Maybe => "TENTATIVE",
+                };
+                let cn = if g.name.is_empty() { String::new() } else { format!(";CN={}", param_value(&g.name)) };
+                s.push_str(&fold(&format!("ATTENDEE{cn};ROLE=REQ-PARTICIPANT;PARTSTAT={partstat}:mailto:{}", g.address)));
+            }
         }
         s.push_str("END:VEVENT\r\n");
     }
@@ -374,6 +441,8 @@ mod tests {
             rrule: Some("FREQ=WEEKLY"),
             exdates: &[],
             url: "https://meet.jit.si/TimeStack-test",
+            organizer: "",
+            guests: &[],
         };
         let text = write(&[out], &TimeZone::UTC, date(2026, 11, 24).at(10, 0, 0, 0));
         let back = parse(&text);
@@ -381,5 +450,43 @@ mod tests {
         assert_eq!(back[0].url, "https://meet.jit.si/TimeStack-test", "meeting link round trip");
         assert_eq!(back[0].start, Some(When::Utc(date(2026, 11, 27).at(12, 30, 0, 0))), "start in UTC");
         assert_eq!(back[0].rrule.as_deref(), Some("FREQ=WEEKLY"), "rule kept");
+        assert!(!text.contains("ORGANIZER") && !text.contains("ATTENDEE"), "no guests, no organizer");
+    }
+
+    #[test]
+    fn guests_round_trip_with_their_answers() {
+        let mut sam = timestack_core::Guest::new("Sam@Example.com", "Lee, Sam");
+        sam.answer = timestack_core::Answer::Accepted;
+        let guests = [sam, timestack_core::Guest::new("priya@contoso.com", "")];
+        let out = Out {
+            uid: "u2",
+            summary: "Planning",
+            location: "",
+            description: "",
+            date: date(2026, 12, 9),
+            end_date: None,
+            times: Some((600, 660)),
+            rrule: None,
+            exdates: &[],
+            url: "",
+            organizer: "ana@fastmail.com",
+            guests: &guests,
+        };
+        let text = write(&[out], &TimeZone::UTC, date(2026, 12, 7).at(10, 0, 0, 0));
+        assert!(text.contains("ORGANIZER:mailto:ana@fastmail.com\r\n"), "organizer: {text}");
+        assert!(text.contains("CN=\"Lee, Sam\""), "a name with a comma is quoted: {text}");
+        let unfolded = text.replace("\r\n ", "");
+        assert!(unfolded.contains("PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:priya@contoso.com"), "a new guest is asked: {text}");
+        assert!(text.lines().all(|l| l.len() <= 76), "lines folded: {text}");
+        let back = parse(&text);
+        assert_eq!(back[0].organizer, "ana@fastmail.com", "organizer read");
+        assert_eq!(back[0].attendees.len(), 2, "both guests read");
+        assert_eq!(back[0].attendees[0].address, "sam@example.com", "address in lower case");
+        assert_eq!(back[0].attendees[0].name, "Lee, Sam", "name read");
+        assert_eq!(back[0].attendees[0].answer, timestack_core::Answer::Accepted, "answer read");
+        assert_eq!(back[0].attendees[1].answer, timestack_core::Answer::None, "no answer yet");
+        let room =
+            parse("BEGIN:VEVENT\nUID:r\nDTSTART:20261209T100000Z\nATTENDEE;CUTYPE=ROOM:mailto:room4@contoso.com\nEND:VEVENT\n");
+        assert!(room[0].attendees.is_empty(), "rooms are not guests");
     }
 }

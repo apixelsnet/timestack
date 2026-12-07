@@ -73,3 +73,10 @@ Code: `start`, `sync_each`, `SLOTS` and `sync_account` in `crates/timestack/src/
 
 Verified: the remote build; `e2e:app` on its exe (65 pass, among them two mailboxes syncing at the same time).
 Not verified: syncs at the same time with real accounts; a change to an account during its sync.
+
+## Result (2026-12-07) — guests
+Code: `Client::schedules` in `crates/timestack-calendar/src/caldav.rs`; ATTENDEE, ORGANIZER, `fold` in `ics.rs`; `sends_invitations`, `push_scoped` in `crates/timestack/src/sync.rs`.
+- Each sync asks each calendar with OPTIONS whether its server sends invitations (`calendar-auto-schedule`, RFC 6638); iCloud stays off. On such calendars your events are written with ORGANIZER (your address) and an ATTENDEE per guest (CN, PARTSTAT, RSVP for new guests), lines folded at 75 bytes, and the server emails them. ATTENDEE and ORGANIZER are read on every calendar; rooms are left out. See docs/features/45-guests.md.
+
+Verified: `finds_whether_the_server_sends_invitations`, `guests_round_trip_with_their_answers`.
+Not verified: a real Fastmail or Nextcloud account.

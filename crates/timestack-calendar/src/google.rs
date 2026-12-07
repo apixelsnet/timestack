@@ -6,10 +6,10 @@
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use serde::Deserialize;
-use timestack_core::{CalendarId, Id, Item, Remote};
+use timestack_core::{Answer, CalendarId, Guest, Id, Item, Remote};
 
 use crate::map::item_id;
-use crate::{CalendarError, Result, USER_AGENT};
+use crate::{Busy, CalendarError, Result, USER_AGENT};
 
 /// The API's base address; tests point it at a mock server.
 pub const BASE: &str = "https://www.googleapis.com/calendar/v3/";
@@ -85,6 +85,36 @@ pub struct GEvent {
     /// Other video calls added to the event (Zoom and others, through add-ons).
     #[serde(default)]
     pub conference_data: Option<GConference>,
+    /// The people invited, with their answers.
+    #[serde(default)]
+    pub attendees: Vec<GAttendee>,
+    /// Who organizes it.
+    #[serde(default)]
+    pub organizer: Option<GAttendee>,
+}
+
+/// Someone invited to an event, or its organizer.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GAttendee {
+    /// Their address.
+    #[serde(default)]
+    pub email: String,
+    /// Their name.
+    #[serde(default)]
+    pub display_name: String,
+    /// needsAction, declined, tentative or accepted.
+    #[serde(default)]
+    pub response_status: String,
+    /// It is the signed-in person.
+    #[serde(default, rename = "self")]
+    pub me: bool,
+    /// It is the organizer.
+    #[serde(default)]
+    pub organizer: bool,
+    /// A room or other resource rather than a person.
+    #[serde(default)]
+    pub resource: bool,
 }
 
 /// An event's call: its ways in.
@@ -122,6 +152,7 @@ pub struct Client {
     http: reqwest::Client,
     base: url::Url,
     token: String,
+    notify: bool,
 }
 
 fn moment(t: &GTime, tz: &TimeZone) -> Option<(Date, Option<u16>)> {
@@ -175,7 +206,40 @@ pub fn to_item(ev: &GEvent, cal: &CalendarId, tz: &TimeZone) -> Option<Item> {
         recurring: ev.recurring_event_id.is_some(),
         series: ev.recurring_event_id.clone().unwrap_or_default(),
     });
+    it.guests = ev
+        .attendees
+        .iter()
+        .filter(|a| !a.me && !a.organizer && !a.resource && a.email.contains('@'))
+        .map(|a| Guest { answer: Answer::parse(&a.response_status), ..Guest::new(&a.email, &a.display_name) })
+        .collect();
+    // Someone else's event you were invited to: its guests are theirs to change.
+    if ev.attendees.iter().any(|a| a.me && !a.organizer) {
+        it.organizer = ev.organizer.as_ref().map(|o| o.email.to_lowercase()).unwrap_or_default();
+    }
     Some(it)
+}
+
+/// The `attendees` of an event's body: its guests and their answers.
+#[must_use]
+pub fn guests_body(item: &Item) -> serde_json::Value {
+    let status = |a: Answer| match a {
+        Answer::None => "needsAction",
+        Answer::Accepted => "accepted",
+        Answer::Declined => "declined",
+        Answer::Maybe => "tentative",
+    };
+    serde_json::Value::Array(
+        item.guests
+            .iter()
+            .map(|g| {
+                let mut a = serde_json::json!({ "email": g.address, "responseStatus": status(g.answer) });
+                if !g.name.is_empty() {
+                    a["displayName"] = serde_json::json!(g.name);
+                }
+                a
+            })
+            .collect(),
+    )
 }
 
 impl Client {
@@ -195,7 +259,62 @@ impl Client {
     /// # Errors
     /// When `base` is not a URL.
     pub fn with_http(http: reqwest::Client, token: &str, base: &str) -> Result<Self> {
-        Ok(Self { http, base: url::Url::parse(base)?, token: token.to_owned() })
+        Ok(Self { http, base: url::Url::parse(base)?, token: token.to_owned(), notify: false })
+    }
+
+    /// Has Google email the guests about each write and delete
+    /// (`sendUpdates=all`): invitations, changes and cancellations. Off by
+    /// default, as it is at Google.
+    #[must_use]
+    pub const fn send_updates(mut self, on: bool) -> Self {
+        self.notify = on;
+        self
+    }
+
+    /// When each of `people` is busy from `from` to `to` (RFC 3339). People
+    /// whose calendars are not shared with you come back with `None`.
+    ///
+    /// # Errors
+    /// When the token is refused or the server cannot be reached.
+    pub async fn free_busy(&self, people: &[String], from: &str, to: &str) -> Result<Vec<Busy>> {
+        let items: Vec<serde_json::Value> = people.iter().map(|p| serde_json::json!({ "id": p })).collect();
+        let body = serde_json::json!({ "timeMin": from, "timeMax": to, "items": items });
+        let resp = self
+            .http
+            .post(self.base.join("freeBusy")?)
+            .bearer_auth(&self.token)
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .json(&body)
+            .send()
+            .await?;
+        let v: serde_json::Value = match resp.status().as_u16() {
+            401 | 403 => return Err(CalendarError::Auth),
+            s if !(200..300).contains(&s) => return Err(CalendarError::Status(s)),
+            _ => serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?,
+        };
+        let calendars = v.get("calendars").and_then(serde_json::Value::as_object);
+        Ok(people
+            .iter()
+            .map(|p| {
+                let c = calendars.and_then(|m| m.iter().find(|(k, _)| k.eq_ignore_ascii_case(p))).map(|(_, c)| c);
+                let busy = c.filter(|c| c.get("errors").is_none()).map(|c| {
+                    c.get("busy")
+                        .and_then(serde_json::Value::as_array)
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|b| {
+                                    Some((
+                                        crate::rfc3339_ms(b.get("start")?.as_str()?)?,
+                                        crate::rfc3339_ms(b.get("end")?.as_str()?)?,
+                                    ))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                });
+                Busy { address: p.to_lowercase(), busy }
+            })
+            .collect())
     }
 
     async fn get<T: serde::de::DeserializeOwned>(&self, url: url::Url) -> Result<T> {
@@ -279,6 +398,9 @@ impl Client {
         let at = |path: &str| -> Result<url::Url> {
             let mut u = self.base.join(path)?;
             u.query_pairs_mut().append_pair("conferenceDataVersion", "1");
+            if self.notify {
+                u.query_pairs_mut().append_pair("sendUpdates", "all");
+            }
             Ok(u)
         };
         let req = match event_id {
@@ -323,7 +445,10 @@ impl Client {
     /// # Errors
     /// When the server refuses; an event already gone is not an error.
     pub async fn delete(&self, calendar: &str, event_id: &str) -> Result<()> {
-        let u = self.base.join(&format!("calendars/{}/events/{}", url_part(calendar), url_part(event_id)))?;
+        let mut u = self.base.join(&format!("calendars/{}/events/{}", url_part(calendar), url_part(event_id)))?;
+        if self.notify {
+            u.query_pairs_mut().append_pair("sendUpdates", "all");
+        }
         let resp = self.http.delete(u).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT).send().await?;
         match resp.status().as_u16() {
             401 | 403 => Err(CalendarError::Auth),

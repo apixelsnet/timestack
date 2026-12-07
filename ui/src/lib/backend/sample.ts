@@ -309,6 +309,11 @@ export function sampleBackend(): Backend {
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
     saveItem: async (item, scope) => {
       if (item.calendar === 'birthdays') throw new Error("Birthdays come from Contacts; change the person's birthday there.");
+      const had = (db.items.find((x) => x.id === item.id)?.guests ?? []).map((g) => g.address).sort().join();
+      if ((item.guests ?? []).map((g) => g.address).sort().join() !== had) {
+        if (item.organizer) throw new Error(`This event is ${item.organizer}'s; only they can change its guests.`);
+        if (!db.calendars.find((c) => c.id === item.calendar)?.invites) throw new Error('This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.');
+      }
       let it: Item = { ...item, updated: Date.now(), meeting: checkedLink(item.meeting ?? ''), travel: item.travel && item.travel > 0 ? Math.min(item.travel, 600) : null };
       if (it.meetingNew === 'meet' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'google') { it.meeting = 'https://meet.google.com/abc-defg-hij'; it.meetingNew = null; }
       if (it.meetingNew === 'teams' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'microsoft') { it.meeting = 'https://teams.microsoft.com/l/meetup-join/sample'; it.meetingNew = null; }
@@ -374,7 +379,7 @@ export function sampleBackend(): Backend {
       const today = todayKey();
       for (const [key, cname, color] of [['home', 'Home', '#C4314B'], ['family', 'Family', '#498205']]) {
         const cid = `${aid}:${key}`;
-        db.calendars.push({ id: cid, name: cname, source: 'caldav', account: user, color, space, visible: true, readOnly: false, remote: `${url}${key}/` });
+        db.calendars.push({ id: cid, name: cname, source: 'caldav', account: user, color, space, visible: true, readOnly: false, remote: `${url}${key}/`, invites: url.includes('fastmail') });
         const title = key === 'home' ? 'Plumber visit' : 'Family dinner';
         const day = addKey(today, key === 'home' ? 1 : 2);
         db.items.push({ id: `${cid}~1`, kind: 'event', title, calendar: cid, space: null, date: day, endDate: null, start: H(key === 'home' ? 15 : 19), end: H(key === 'home' ? 16 : 21),
@@ -467,11 +472,12 @@ export function sampleBackend(): Backend {
       const acc: Account = { id: aid, kind: provider, name: google ? 'Google' : 'Microsoft', url: '', user, space, synced: Date.now(), error: null, mail: false, smtp: '' };
       db.accounts.push(acc);
       const cid = `${aid}:main`, today = todayKey();
-      db.calendars.push({ id: cid, name: google ? user : 'Calendar', source: provider, account: user, color: google ? '#039BE5' : '#0F6CBD', space, visible: true, readOnly: false, remote: google ? user : 'AAMk' });
+      db.calendars.push({ id: cid, name: google ? user : 'Calendar', source: provider, account: user, color: google ? '#039BE5' : '#0F6CBD', space, visible: true, readOnly: false, remote: google ? user : 'AAMk', invites: true });
       const title = google ? 'Dentist (Google)' : 'Quarterly review (Outlook)';
       db.items.push({ id: `${cid}~1`, kind: 'event', title, calendar: cid, space: null, date: addKey(today, 2), endDate: null, start: H(google ? 11 : 15), end: H(google ? 12 : 16),
         icon: google ? 'health' : 'meet', location: '', notes: '', tags: [], done: false, estimate: null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null,
-        remote: { uid: 'p1', href: '', etag: '"1"', recurring: false } });
+        remote: { uid: 'p1', href: '', etag: '"1"', recurring: false },
+        guests: google ? [] : [{ address: 'kim@contoso.com', name: 'Kim Park', answer: 'accepted' }, { address: 'priya@contoso.com', name: 'Priya Shah', answer: 'none' }] });
       // A weekly event at the provider, as its times come: each one on its own, with the series it belongs to.
       const weekly = google ? 'Team sync (Google)' : 'Team sync (Outlook)';
       for (const w of [1, 8, 15]) {
@@ -504,6 +510,23 @@ export function sampleBackend(): Backend {
       .map((m) => ({ ...m, needsReply: m.needsReply && !db.mail.some((x) => x.folder === 'sent' && x.thread === m.thread && x.account === m.account && x.date > m.date) }))
       .filter((m) => m.needsReply || (m.suggestion && !m.tasked))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date).slice(0, 3),
+    // Sample free/busy: Sam and Kim share theirs (busy mornings and over lunch); everyone else does not.
+    freeBusy: async (calendar, guests, from, days) => {
+      await wait(150);
+      const cal = db.calendars.find((c) => c.id === calendar);
+      if (!cal || (cal.source !== 'google' && cal.source !== 'microsoft')) return { people: guests.map((address) => ({ address, busy: null })), note: 'This calendar does not show when guests are free.' };
+      const at = (k: string, m: number) => { const d = parseKey(k); d.setHours(0, m, 0, 0); return d.getTime(); };
+      return {
+        people: guests.map((address) => {
+          const shared = /^(sam|kim)/.test(address);
+          if (!shared) return { address, busy: null };
+          const busy: [number, number][] = [];
+          for (let i = 0; i < days; i++) { const k = addKey(from, i); busy.push(address.startsWith('sam') ? [at(k, 9 * 60), at(k, 11 * 60)] : [at(k, 12 * 60), at(k, 13 * 60)]); }
+          return { address, busy };
+        }),
+        note: null,
+      };
+    },
     mailUnreadCount: async (f) => Math.min(1000, listed({ folder: 'all', starred: false, files: false, plan: false, ...f }).filter((m) => m.unread).length),
     mailFolderCounts: async (accounts) => {
       // As the store counts them: unread as listed, totals with copies, the inbox without what is snoozed until later.

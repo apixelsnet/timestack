@@ -110,7 +110,7 @@ pub fn log_habit(app: &AppHandle, rest: &str) {
         match ticked {
             Ok(items) => {
                 for it in &items {
-                    if let Err(e) = crate::sync::push_scoped(&app, it, timestack_core::Scope::One).await {
+                    if let Err(e) = crate::sync::push_scoped(&app, it, timestack_core::Scope::One, Some(it)).await {
                         tracing::warn!("habit session: {e}");
                     }
                 }

@@ -6,10 +6,10 @@
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use serde::Deserialize;
-use timestack_core::{CalendarId, Id, Item, Remote};
+use timestack_core::{Answer, CalendarId, Guest, Id, Item, Remote};
 
 use crate::map::item_id;
-use crate::{CalendarError, Result, USER_AGENT};
+use crate::{Busy, CalendarError, Result, USER_AGENT};
 
 /// The API's base address; tests point it at a mock server.
 pub const BASE: &str = "https://graph.microsoft.com/v1.0/";
@@ -94,6 +94,64 @@ pub struct MsEvent {
     /// The Teams call, when the event has one.
     #[serde(default)]
     pub online_meeting: Option<MsOnlineMeeting>,
+    /// The people invited, with their answers.
+    #[serde(default)]
+    pub attendees: Vec<MsAttendee>,
+    /// The signed-in person organizes it.
+    #[serde(default = "yes")]
+    pub is_organizer: bool,
+    /// Who organizes it.
+    #[serde(default)]
+    pub organizer: Option<MsRecipient>,
+}
+
+const fn yes() -> bool {
+    true
+}
+
+/// Someone invited to an event.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MsAttendee {
+    /// required, optional or resource.
+    #[serde(default, rename = "type")]
+    pub kind: String,
+    /// Their answer.
+    #[serde(default)]
+    pub status: MsResponse,
+    /// Who.
+    #[serde(default)]
+    pub email_address: MsAddress,
+}
+
+/// An answer to an invitation.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MsResponse {
+    /// none, organizer, tentativelyAccepted, accepted, declined or notResponded.
+    #[serde(default)]
+    pub response: String,
+}
+
+/// A name and address.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MsAddress {
+    /// The name.
+    #[serde(default)]
+    pub name: String,
+    /// The address.
+    #[serde(default)]
+    pub address: String,
+}
+
+/// An event's organizer.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MsRecipient {
+    /// Who.
+    #[serde(default)]
+    pub email_address: MsAddress,
 }
 
 /// An event's online meeting.
@@ -173,7 +231,37 @@ pub fn to_item(ev: &MsEvent, cal: &CalendarId, tz: &TimeZone) -> Option<Item> {
     let recurring = ev.kind == "occurrence" || ev.kind == "exception";
     let series = if recurring { ev.series_master_id.clone().unwrap_or_default() } else { String::new() };
     it.remote = Some(Remote { uid: ev.id.clone(), href: String::new(), etag: ev.change_key.clone(), recurring, series });
+    it.guests = ev
+        .attendees
+        .iter()
+        .filter(|a| a.kind != "resource" && a.email_address.address.contains('@'))
+        .map(|a| Guest {
+            answer: Answer::parse(&a.status.response),
+            ..Guest::new(&a.email_address.address, &a.email_address.name)
+        })
+        .collect();
+    if !ev.is_organizer {
+        it.organizer = ev.organizer.as_ref().map(|o| o.email_address.address.to_lowercase()).unwrap_or_default();
+    }
     Some(it)
+}
+
+/// The `attendees` of an event's body: its guests. Outlook sends the
+/// invitations, changes and cancellations itself.
+#[must_use]
+pub fn guests_body(item: &Item) -> serde_json::Value {
+    serde_json::Value::Array(
+        item.guests
+            .iter()
+            .map(|g| {
+                let mut who = serde_json::json!({ "address": g.address });
+                if !g.name.is_empty() {
+                    who["name"] = serde_json::json!(g.name);
+                }
+                serde_json::json!({ "emailAddress": who, "type": "required" })
+            })
+            .collect(),
+    )
 }
 
 /// A Graph connection with an access token.
@@ -231,6 +319,62 @@ impl Client {
             .or_else(|| v.get("userPrincipalName").and_then(|m| m.as_str()))
             .unwrap_or_default()
             .to_owned())
+    }
+
+    /// When each of `people` is busy from `from` to `to` (UTC, as
+    /// `2026-12-07T00:00:00`). People whose free/busy is not shared come
+    /// back with `None`. Microsoft offers this to work and school accounts
+    /// only; for others the call fails.
+    ///
+    /// # Errors
+    /// When the token is refused or the server refuses the question.
+    pub async fn schedule(&self, people: &[String], from: &str, to: &str) -> Result<Vec<Busy>> {
+        let body = serde_json::json!({
+            "schedules": people,
+            "startTime": { "dateTime": from, "timeZone": "UTC" },
+            "endTime": { "dateTime": to, "timeZone": "UTC" },
+            "availabilityViewInterval": 30,
+        });
+        let resp = self
+            .http
+            .post(self.base.join("me/calendar/getSchedule")?)
+            .bearer_auth(&self.token)
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .header("Prefer", "outlook.timezone=\"UTC\"")
+            .json(&body)
+            .send()
+            .await?;
+        let page: Page<serde_json::Value> = match resp.status().as_u16() {
+            401 => return Err(CalendarError::Auth),
+            s if !(200..300).contains(&s) => return Err(CalendarError::Status(s)),
+            _ => serde_json::from_str(&crate::read_text(resp, crate::MAX_JSON_BYTES).await?)?,
+        };
+        let utc = |v: &serde_json::Value| -> Option<i64> {
+            let s = v.get("dateTime")?.as_str()?;
+            let dt: DateTime = s.get(..19).unwrap_or(s).parse().ok()?;
+            TimeZone::UTC.to_timestamp(dt).ok().map(jiff::Timestamp::as_millisecond)
+        };
+        Ok(people
+            .iter()
+            .map(|p| {
+                let s = page
+                    .value
+                    .iter()
+                    .find(|s| s.get("scheduleId").and_then(|i| i.as_str()).is_some_and(|i| i.eq_ignore_ascii_case(p)));
+                let busy = s.filter(|s| s.get("error").is_none_or(serde_json::Value::is_null)).map(|s| {
+                    s.get("scheduleItems")
+                        .and_then(serde_json::Value::as_array)
+                        .map(|a| {
+                            a.iter()
+                                .filter(|i| i.get("status").and_then(|x| x.as_str()) != Some("free"))
+                                .filter_map(|i| Some((utc(i.get("start")?)?, utc(i.get("end")?)?)))
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                });
+                Busy { address: p.to_lowercase(), busy }
+            })
+            .collect())
     }
 
     /// Reads one event, such as the series a time belongs to.
@@ -443,6 +587,38 @@ mod tests {
         assert_eq!(remote.series, "s1", "the series it belongs to");
         let body = body(&a, &TimeZone::UTC);
         assert_eq!(body["start"]["dateTime"], "2026-11-24T15:00:00", "body time");
+    }
+
+    #[tokio::test]
+    async fn guests_answers_and_free_busy() {
+        let base = serve(vec![
+            ("calendarView/delta", r#"{"value":[
+ {"id":"m1","subject":"Planning","type":"singleInstance","isOrganizer":true,"start":{"dateTime":"2026-12-09T10:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-09T11:00:00.0000000","timeZone":"UTC"},
+  "attendees":[{"type":"required","status":{"response":"accepted"},"emailAddress":{"name":"Sam Lee","address":"Sam@Example.com"}},
+   {"type":"optional","status":{"response":"none"},"emailAddress":{"address":"priya@contoso.com"}},
+   {"type":"resource","status":{"response":"accepted"},"emailAddress":{"address":"room4@contoso.com"}}]},
+ {"id":"m2","subject":"Their review","type":"singleInstance","isOrganizer":false,"organizer":{"emailAddress":{"name":"Kim","address":"Kim@Example.com"}},"start":{"dateTime":"2026-12-10T10:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-10T11:00:00.0000000","timeZone":"UTC"}}],
+ "@odata.deltaLink":"https://graph/delta?token=x"}"#.to_owned()),
+            ("getSchedule", r#"{"value":[
+ {"scheduleId":"sam@example.com","scheduleItems":[{"status":"busy","start":{"dateTime":"2026-12-09T09:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-09T09:30:00.0000000","timeZone":"UTC"}},{"status":"free","start":{"dateTime":"2026-12-09T12:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-09T13:00:00.0000000","timeZone":"UTC"}}]},
+ {"scheduleId":"priya@contoso.com","error":{"message":"not shared","responseCode":"ErrorNoFreeBusyAccess"}}]}"#.to_owned()),
+        ]);
+        let c = Client::new("t", &base).unwrap();
+        let d = c.delta("C1", "a", "b", None).await.unwrap();
+        let cal = CalendarId::new("A:c1");
+        let mine = to_item(&d.changed[0], &cal, &TimeZone::UTC).unwrap();
+        let who: Vec<_> = mine.guests.iter().map(|g| (g.address.as_str(), g.answer)).collect();
+        assert_eq!(who, [("sam@example.com", Answer::Accepted), ("priya@contoso.com", Answer::None)], "rooms left out");
+        assert!(mine.organizer.is_empty(), "your own event");
+        let theirs = to_item(&d.changed[1], &cal, &TimeZone::UTC).unwrap();
+        assert_eq!(theirs.organizer, "kim@example.com", "invited by someone else");
+        let sent = guests_body(&mine);
+        assert_eq!(sent[0]["emailAddress"]["address"], "sam@example.com", "guest sent");
+        assert_eq!(sent[1]["emailAddress"].get("name"), None, "no empty name");
+        let people = ["sam@example.com".to_owned(), "priya@contoso.com".to_owned()];
+        let fb = c.schedule(&people, "2026-12-09T00:00:00", "2026-12-10T00:00:00").await.unwrap();
+        assert_eq!(fb[0].busy, Some(vec![(1_796_806_800_000, 1_796_808_600_000)]), "busy, free times left out");
+        assert_eq!(fb[1].busy, None, "not shared");
     }
 
     #[tokio::test]

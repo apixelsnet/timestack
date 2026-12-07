@@ -142,6 +142,11 @@ pub struct Calendar {
     /// Its address on the server (CalDAV collection URL); empty for local.
     #[serde(default)]
     pub remote: String,
+    /// Its server sends invitations to an event's guests and records their
+    /// answers: Google, Microsoft, and CalDAV servers that schedule
+    /// (docs/features/45-guests.md).
+    #[serde(default)]
+    pub invites: bool,
 }
 
 const fn yes() -> bool {
@@ -161,6 +166,7 @@ pub fn local_calendar() -> Calendar {
         visible: true,
         read_only: false,
         remote: String::new(),
+        invites: false,
     }
 }
 
@@ -245,6 +251,71 @@ pub struct Item {
     /// is there.
     #[serde(default)]
     pub task_link: Option<TaskLink>,
+    /// The people invited, with their answers (docs/features/45-guests.md).
+    #[serde(default)]
+    pub guests: Vec<Guest>,
+    /// Who invited you, when the event is someone else's; empty when it is
+    /// yours. Its guests are then shown, not changed.
+    #[serde(default)]
+    pub organizer: String,
+}
+
+/// Someone invited to an event.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guest {
+    /// Their email address, in lower case.
+    pub address: String,
+    /// Their name, when known.
+    #[serde(default)]
+    pub name: String,
+    /// Their answer.
+    #[serde(default)]
+    pub answer: Answer,
+}
+
+impl Guest {
+    /// A guest with no answer yet; the address is kept in lower case.
+    #[must_use]
+    pub fn new(address: &str, name: &str) -> Self {
+        Self { address: address.trim().to_lowercase(), name: name.trim().to_owned(), answer: Answer::None }
+    }
+}
+
+/// A guest's answer to an invitation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Answer {
+    /// No answer yet.
+    #[default]
+    None,
+    /// Accepted.
+    Accepted,
+    /// Declined.
+    Declined,
+    /// Maybe (tentative).
+    Maybe,
+}
+
+impl Answer {
+    /// From an iCalendar PARTSTAT, a Google `responseStatus` or a Microsoft
+    /// `response`, in any case.
+    ///
+    /// ```
+    /// use timestack_core::Answer;
+    /// assert_eq!(Answer::parse("ACCEPTED"), Answer::Accepted);
+    /// assert_eq!(Answer::parse("tentativelyAccepted"), Answer::Maybe);
+    /// assert_eq!(Answer::parse("needsAction"), Answer::None);
+    /// ```
+    #[must_use]
+    pub fn parse(s: &str) -> Self {
+        match s.to_ascii_lowercase().as_str() {
+            "accepted" | "organizer" => Self::Accepted,
+            "declined" => Self::Declined,
+            "tentative" | "tentativelyaccepted" => Self::Maybe,
+            _ => Self::None,
+        }
+    }
 }
 
 /// Where a task kept in step with Google Tasks or Microsoft To Do is there.
@@ -358,6 +429,8 @@ impl Item {
             travel: None,
             habit: None,
             task_link: None,
+            guests: Vec::new(),
+            organizer: String::new(),
         }
     }
 

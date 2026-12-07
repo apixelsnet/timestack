@@ -9,12 +9,12 @@
   import { backend } from '../lib/backend';
   import { stacks, freeGaps, loadWord, type Placed, type Span } from '../lib/day';
   import { DOW, MON, MONL, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
-  import type { AiAnswer, Item } from '../lib/types';
+  import { ANSWERS, type AiAnswer, type Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
   import { rise, MS } from '../lib/motion';
   import { joinLink, joinLabel } from '../lib/mailtools';
-  import { openPerson } from '../lib/state.svelte';
+  import { openPerson, personOf } from '../lib/state.svelte';
 
   const H0 = 7, H1 = 24;
   const ROW = $derived(app.settings.density === 'compact' ? 36 : 46);
@@ -338,6 +338,8 @@
           <div class="row"><span>Type</span><span>{it.kind === 'task' ? 'Task' : it.kind === 'focus' ? 'Focus block' : 'Event'}{it.estimate ? ' · ' + fmtDur(it.estimate) : ''}</span></div>
           {#if it.repeat || it.remote?.recurring}<div class="row"><span>Repeats</span><span>{it.repeat ? describeRule(it.repeat) : 'Yes, on its calendar'}</span></div>{/if}
           {#if it.location}<div class="row"><span>Where</span><span>{it.location}</span></div>{/if}
+          {#if it.organizer}<div class="row"><span>Invited by</span><span>{personOf(it.organizer)?.name || it.organizer}</span></div>{/if}
+          {#if it.guests?.length}<div class="row"><span>Guests</span><ul class="dguests">{#each it.guests as g (g.address)}<li><button type="button" class="linkish" title={g.address} onclick={() => void openPerson(g.name, g.address)}>{g.name || personOf(g.address)?.name || g.address}</button> <small>{ANSWERS[g.answer]}</small></li>{/each}</ul></div>{/if}
           {#if it.travel && it.start !== null}<div class="row"><span>Travel</span><span>{it.travel} minutes · leave at {t(Math.max(0, it.start - it.travel))}</span></div>{/if}
           {#if it.meetingNew && !it.meeting}<div class="row"><span>Meeting</span><span>{it.meetingNew === 'meet' ? 'Google Meet' : 'Teams'} makes the link when the event reaches its calendar.</span></div>{/if}
           {#if it.notes}<div class="row"><span>Notes</span><span class="notes">{plain(it.notes)}</span></div>{/if}

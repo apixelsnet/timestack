@@ -51,7 +51,20 @@ export interface Item {
   meetingNew?: 'meet' | 'teams' | null;
   /** Minutes to get there, kept free before the start. */
   travel?: number | null;
+  /** The people invited, with their answers (docs/features/45-guests.md). */
+  guests?: Guest[];
+  /** Who invited you, when the event is someone else's; empty when it is yours. */
+  organizer?: string;
 }
+
+/** Why a calendar cannot have guests; the app says the same when saving (docs/features/45-guests.md). */
+/** A guest's answer as shown. */
+export const ANSWERS: Record<Guest['answer'], string> = { none: 'No answer yet', accepted: 'Accepted', declined: 'Declined', maybe: 'Maybe' };
+export const NO_INVITES = 'This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.';
+/** Someone invited to an event, and their answer. */
+export interface Guest { address: string; name: string; answer: 'none' | 'accepted' | 'declined' | 'maybe' }
+/** When guests are busy: start and end in Unix milliseconds; null when not shared. */
+export interface FreeBusy { people: { address: string; busy: [number, number][] | null }[]; note: string | null }
 
 export interface Remote { uid: string; href: string; etag: string; recurring: boolean; series?: string }
 /** Which times of an event that repeats at Google or Microsoft a change is for. */
@@ -190,6 +203,8 @@ export interface Calendar {
   visible: boolean;
   readOnly: boolean;
   remote: string;
+  /** Its server sends invitations to guests (docs/features/45-guests.md). */
+  invites?: boolean;
 }
 
 /** The time of day a habit is for (docs/features/23-habits.md). */

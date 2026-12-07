@@ -44,3 +44,12 @@ Not verified: a real Google sign-in with this build on this PC.
 Code: `GEvent.recurring_event_id` kept as `Remote.series`, `Client::event`. A time of a repeating event is changed alone with a PATCH of its own ID, or every time with a PATCH of the event it comes from (read first, with its ETag). Every time is deleted with a DELETE of that event. See docs/features/20-event-editing-and-quick-add.md.
 
 Verified: Rust test (the series ID of a time). Not verified: a real Google account.
+
+## Result (2026-12-07) — guests
+Code: `GAttendee`, `guests_body`, `send_updates`, `free_busy` in `crates/timestack-calendar/src/google.rs`; `push`, `free_busy` in `crates/timestack/src/providers.rs`.
+- Events are read with their `attendees` (answers from `responseStatus`; you, the organizer and rooms left out) and `organizer`. Your own events send `attendees` when their guests were changed here; writes and deletes of events with guests add `sendUpdates=all`, so Google emails the invitations, changes and cancellations. Free/busy comes from `freeBusy`. See docs/features/45-guests.md.
+- Each Google calendar is read again in full once after this change, so stored events have their guests.
+- The sign-in permission does not change (`auth/calendar` covers `freeBusy`).
+
+Verified: `guests_answers_invitations_and_free_busy`.
+Not verified: a real Google account.

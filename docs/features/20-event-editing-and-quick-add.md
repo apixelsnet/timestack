@@ -62,3 +62,11 @@ Code: `Scope` and `series_with` in `crates/timestack-core/src/item.rs`; `Remote.
 
 Verified: `npm run check`; e2e (`ui/e2e/accounts-repeat.spec.ts`: a time of a sample Google series changed alone, then every time with a new title and time, then deleted every time); Rust tests (`a_change_to_one_time_goes_to_every_time`; the series ID read from Google and Graph).
 Not verified: real Google and Microsoft accounts; a series with exceptions changed every time; a time moved to another day with All events at a real server.
+
+## Result (2026-12-07) — guests, and new events on Google and Microsoft calendars
+Code: `writable`, `pick` and `save` in `ui/src/components/EventEditor.svelte`; `ui/src/components/GuestsField.svelte`.
+- **Calendar** in the window of a new event lists every calendar that can be changed, Google and Microsoft ones too, not only On this PC and CalDAV.
+- **Guests**, before Notes, for events: see docs/features/45-guests.md. Find a time moves the event to the time picked, keeping its length.
+
+Verified: `ui/e2e/event-guests.spec.ts`.
+Not verified: a new event saved to a real Google or Microsoft calendar.

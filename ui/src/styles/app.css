@@ -293,6 +293,10 @@ button{cursor:pointer}
 .det .when{color:var(--muted); font-size:13px; margin-top:4px}
 .rows{display:flex; flex-direction:column; border-top:1px solid var(--line)}
 .row{display:grid; grid-template-columns:96px minmax(0,1fr); gap:10px; padding:8px 0; border-bottom:1px solid var(--line); font-size:13px}
+.dguests{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px}
+.dguests small{color:var(--muted); font-size:12px}
+.dguests .linkish{border:0; background:none; padding:0; color:var(--accent); cursor:pointer; font:inherit}
+.dguests .linkish:hover{text-decoration:underline}
 .row > span:first-child{color:var(--faint); font-size:12px; font-weight:600}
 .linkbtn{border:0; background:none; padding:0; color:var(--accent); font:inherit; cursor:pointer; text-decoration:underline; text-align:left}
 .callout{font-size:12.5px; color:var(--muted); background:var(--sunken); border-radius:4px; padding:10px 12px; margin:0}

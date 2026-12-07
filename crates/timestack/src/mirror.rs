@@ -194,6 +194,8 @@ impl Writer {
                     rrule: None,
                     exdates: &[],
                     url: "",
+                    organizer: "",
+                    guests: &[],
                 };
                 let text = ics::write(&[out], &tz, jiff::ZonedDateTime::now().datetime());
                 // Overwrite our own copy whatever its version (If-None-Match only for new ones).
@@ -243,6 +245,9 @@ pub fn ics_text(app: &AppHandle, space: Option<&str>) -> Result<String, String> 
             rrule: None,
             exdates: &[],
             url: &it.meeting,
+            // Copies and exports never carry the guests.
+            organizer: "",
+            guests: &[],
         })
         .collect();
     Ok(ics::write(&outs, &TimeZone::system(), jiff::ZonedDateTime::now().datetime()))
