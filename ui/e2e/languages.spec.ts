@@ -126,3 +126,18 @@ test('plurals follow the rules of each language', async ({ app }) => {
     'رسالة واحدة | رسالتان | 5 رسائل | 11 رسالة',
   ]);
 });
+
+test('Today, Calendar and repeat rules follow the language, with its own day and month names', async ({ app }) => {
+  await settings(app, 'Language and time');
+  await language(app).selectOption('de');
+  await app.locator('.rail .nav', { hasText: 'Heute' }).click();
+  const today = await app.evaluate(() => new Date().toLocaleDateString('de', { weekday: 'long', month: 'long', day: 'numeric' }));
+  await expect(app.locator('.todaypage h2').first()).toHaveText(today);
+  await app.locator('.rail .nav', { hasText: 'Kalender' }).click();
+  await expect(app.getByRole('group', { name: 'Ansicht' }).getByRole('button')).toHaveText(['Tag', 'Woche', 'Monat', 'Agenda']);
+  const rules = await app.evaluate(async () => {
+    const recur = await import('/src/lib/recur.ts');
+    return [recur.describeRule('FREQ=WEEKLY;BYDAY=MO,WE'), recur.describeRule('FREQ=DAILY;COUNT=3')];
+  });
+  expect(rules).toEqual(['Jede Woche am Montag, Mittwoch', 'Jeden Tag, 3-mal']);
+});

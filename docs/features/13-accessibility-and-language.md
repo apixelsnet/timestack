@@ -31,3 +31,13 @@ Code: `ui/src/lib/i18n.svelte.ts` (`LANGUAGES`, `resolveLanguage`, `setLanguage`
 Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete, same places); `e2e/languages.spec.ts` (German at once and after a restart, back to Windows' language, Arabic right to left, the first-start notice once in French, the report links from Settings, the notice, the palette and About, plural forms in German, Japanese and Arabic); the other e2e tests unchanged in English; Arabic screenshots at 900 px of Settings, Today, Calendar and Mail.
 
 Not verified: the pages' own texts (Today, Calendar, Mail, Contacts, Insights, every Settings page, dialogs, notices), month and day names from `Intl`, and the Rust texts (tray menu, notifications, sign-in page) are still English and come next; a review by native speakers; Windows' language in the exe's WebView2.
+
+## Result (2026-12-08) — languages, Today, Calendar and Insights
+Code: `ui/src/lib/lang.ts` (`tr`, `trn`, `msg`, `around`; a plain module, so `time.ts`, `recur.ts`, `day.ts` and their tests use it; `i18n.svelte.ts` hands it the window's language), `ui/src/lib/time.ts` (`dow`, `dowLong`, `dowNarrow`, `mon`, `monLong`, `dateText`, `whenText`, `timeText`), `ui/src/lib/recur.ts`, `ui/src/views/Today.svelte`, `Calendar.svelte`, `Insights.svelte`.
+- Day and month names, dates and the week range come from `Intl` in the language showing, no longer from English lists; repeat rules are built from translated parts (`{rule} on {days}`, `{rule}, until {date}` …) with the days joined by `Intl.ListFormat`.
+- A number shown in bold inside a sentence ("**3** left today") is cut out of the translated text with `around()`, so the word order is the language's own.
+- Translated: Today (greeting, brief, tasks, habits, countdowns, focus timer, Close the day), Calendar (views, bar, filters, stacks, event panel, free time, callouts), Insights (weekly review, mosaic, records, milestones), repeat rules and durations: 452 texts in six languages.
+
+Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete); `e2e/languages.spec.ts` adds Today's date in German, the Calendar view names and two repeat rules; the other 208 e2e tests unchanged in English.
+
+Not verified: Mail, Contacts, the Settings pages, dialogs, notices from `state.svelte.ts`, progress names and the Rust texts (tray menu, notifications, sign-in page) are still English and come next; 12- or 24-hour times still follow the English setting; a review by native speakers.

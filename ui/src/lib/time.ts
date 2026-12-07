@@ -1,9 +1,32 @@
-// Dates as 'YYYY-MM-DD' keys in local time; times as minutes from midnight.
+// Dates as 'YYYY-MM-DD' keys in local time; times as minutes from midnight. Day and month names, and
+// dates written out, come from Intl in the language of the window (docs/features/13-accessibility-and-language.md).
+import { langNow, tr } from './lang';
 
-export const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-export const DOWL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const names = new Map<string, string[]>();
+function namesOf(what: 'weekday' | 'month', width: 'narrow' | 'short' | 'long'): string[] {
+  const key = `${langNow()}|${what}|${width}`;
+  let out = names.get(key);
+  if (!out) {
+    const f = new Intl.DateTimeFormat(langNow(), { [what]: width, timeZone: 'UTC' });
+    // January 1, 2023 was a Sunday.
+    out = Array.from({ length: what === 'weekday' ? 7 : 12 }, (_, i) => f.format(what === 'weekday' ? Date.UTC(2023, 0, 1 + i) : Date.UTC(2023, i, 1)));
+    names.set(key, out);
+  }
+  return out;
+}
+/** Day names from Sunday (0): Tue, Tuesday, T. */
+export const dow = (day: number) => namesOf('weekday', 'short')[day];
+export const dowLong = (day: number) => namesOf('weekday', 'long')[day];
+export const dowNarrow = (day: number) => namesOf('weekday', 'narrow')[day];
+/** Month names from January (0): Nov, November. */
+export const mon = (month: number) => namesOf('month', 'short')[month];
+export const monLong = (month: number) => namesOf('month', 'long')[month];
+/** A date written out in the language of the window, such as `{ weekday: 'short', month: 'short', day: 'numeric' }`: Tue, Nov 24. */
+export const dateText = (d: Date | number, o: Intl.DateTimeFormatOptions) => new Date(d).toLocaleDateString(langNow(), o);
+/** A date and time written out in the language of the window. */
+export const whenText = (d: Date | number, o: Intl.DateTimeFormatOptions) => new Date(d).toLocaleString(langNow(), o);
+/** A time of day written out in the language of the window. */
+export const timeText = (d: Date | number, o: Intl.DateTimeFormatOptions) => new Date(d).toLocaleTimeString(langNow(), o);
 
 export const pad = (n: number) => String(n).padStart(2, '0');
 export const keyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -31,14 +54,14 @@ export function fmtT(min: number, h12: boolean): string {
 }
 export function fmtDur(min: number): string {
   const m = Math.round(min), H = Math.floor(m / 60), M = m % 60;
-  return H && M ? `${H} h ${M} m` : H ? `${H} h` : `${M} m`;
+  return H && M ? tr('{h} h {m} m', { h: H, m: M }) : H ? tr('{h} h', { h: H }) : tr('{m} m', { m: M });
 }
-export const fmtDay = (d: Date) => `${DOW[d.getDay()]}, ${MON[d.getMonth()]} ${d.getDate()}`;
+export const fmtDay = (d: Date) => dateText(d, { weekday: 'short', month: 'short', day: 'numeric' });
 export const fmtDayKey = (k: string) => fmtDay(parseKey(k));
 export const fmtClock = (secs: number) => `${Math.floor(secs / 60)}:${pad(Math.max(0, secs) % 60)}`;
 export function halfHours(from: number, to: number, h12: boolean): [number, string][] {
   const out: [number, string][] = [];
-  for (let m = from; m <= to; m += 30) out.push([m, m === 1440 ? 'midnight' : fmtT(m, h12)]);
+  for (let m = from; m <= to; m += 30) out.push([m, m === 1440 ? tr('midnight') : fmtT(m, h12)]);
   return out;
 }
 
