@@ -51,3 +51,15 @@ Code: `ui/src/views/Mail.svelte`, `Contacts.svelte`, `ui/src/components/` (`Comp
 Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete); `e2e/languages.spec.ts` adds Mail and Contacts in German; the other 214 e2e tests unchanged in English.
 
 Not verified: the Settings pages, the other dialogs, notices from `state.svelte.ts`, progress names and the Rust texts are still English and come next; 12- or 24-hour times still follow the English setting; a review by native speakers.
+
+## Result (2026-12-08) — languages, Settings
+Code: `ui/src/views/Settings.svelte`, every dialog in `ui/src/views/settings/`, `ui/src/lib/settings-index.ts` (`pageName()`), `notify.ts`, `help.ts`, `ui/src/components/Help.svelte`, `Welcome.svelte`.
+- Stored choices keep their English value (Mark as read, email notifications, rule fields); only the label shown is translated, so a setting chosen in one language reads the same in another.
+- Sentences with a link or a page name inside are built from one translated sentence with a `{page}` place, not from pieces. Brand and product names, code (the `gpg` command, `timestack mcp`, the PGP block), and sample names stay as written.
+- **Report a translation problem** sends the English page name ("Settings › About"), so reports read the same whatever the language.
+- The settings search still matches the English words of each page beside the translated names; the date format setting is not used anywhere yet (it was not before either).
+- Translated: every Settings page and dialog, the field help, the notice and digest choices: 774 texts in six languages, 1,663 in all.
+
+Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete); `e2e/languages.spec.ts` adds the Settings pages in German, with the stored value of Mark as read staying English; the rest of the e2e suite in English.
+
+Not verified: the other dialogs (event editor, plan, first start), notices from `state.svelte.ts`, progress names and the Rust texts (tray, notifications, sign-in page) are still English and come next; 12- or 24-hour times still follow the English setting; a review by native speakers.

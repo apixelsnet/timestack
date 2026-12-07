@@ -5,6 +5,7 @@
   import { backend } from '../../lib/backend';
   import { HELP } from '../../lib/help';
   import { app, toast } from '../../lib/state.svelte';
+  import { tr } from '../../lib/i18n.svelte';
 
   const again = app.dialog?.kind === 'backuppass' && app.dialog.again;
   let password = $state('');
@@ -17,11 +18,11 @@
     try {
       await backend.backupPassword(password);
       close();
-      toast(again ? 'Backup password changed.' : 'Backup password set.');
-    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'The password could not be saved.'; } finally { password = ''; busy = false; }
+      toast(again ? tr('Backup password changed.') : tr('Backup password set.'));
+    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : tr('The password could not be saved.'); } finally { password = ''; busy = false; }
   }
 </script>
 
-<FormDialog title={again ? 'Change backup password' : 'Set backup password'} submit={again ? 'Change password' : 'Set password'} working="Saving…" {busy} ready={ok} {err} onsubmit={save} onclose={close}>
-  <NewPassword label="New backup password" repeat="Repeat the password" help={HELP.backupPassword} bind:value={password} bind:ok />
+<FormDialog title={again ? tr('Change backup password') : tr('Set backup password')} submit={again ? tr('Change password') : tr('Set password')} working={tr('Saving…')} {busy} ready={ok} {err} onsubmit={save} onclose={close}>
+  <NewPassword label={tr('New backup password')} repeat="Repeat the password" help={HELP.backupPassword} bind:value={password} bind:ok />
 </FormDialog>

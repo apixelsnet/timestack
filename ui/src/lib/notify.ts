@@ -3,11 +3,12 @@
 // Shared by Settings › Notifications and the first-start setup.
 // Feature doc: docs/features/26-reminders.md
 import type { NoticeKind, Settings } from './types';
+import { msg } from './lang';
 
 /** Reminder lead times in minutes; -1 is Never. */
-export const LEADS: [number, string][] = [[-1, 'Never'], [0, 'At the start'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before']];
+export const LEADS: [number, string][] = [[-1, msg('Never')], [0, msg('At the start')], [5, msg('5 minutes before')], [10, msg('10 minutes before')], [15, msg('15 minutes before')], [30, msg('30 minutes before')]];
 /** Digest times; 'off' is Off. */
-export const DIGESTS: [string, string][] = [['off', 'Off'], ...['06:30', '07:00', '07:30', '08:00', '08:30'].map((v): [string, string] => [v, v])];
+export const DIGESTS: [string, string][] = [['off', msg('Off')], ...['06:30', '07:00', '07:30', '08:00', '08:30'].map((v): [string, string] => [v, v])];
 
 export const remindValue = (s: Settings) => (s.remind ? s.lead : -1);
 export function setRemind(s: Settings, v: number) {
@@ -22,9 +23,9 @@ export function setDigest(s: Settings, v: string) {
 }
 
 /** Least minutes between two notifications of new email. */
-export const MAIL_EVERY: [number, string][] = [[0, 'As it arrives'], [5, 'Every 5 minutes at most'], [15, 'Every 15 minutes at most'], [30, 'Every 30 minutes at most'], [60, 'Every hour at most']];
+export const MAIL_EVERY: [number, string][] = [[0, msg('As it arrives')], [5, msg('Every 5 minutes at most')], [15, msg('Every 15 minutes at most')], [30, msg('Every 30 minutes at most')], [60, msg('Every hour at most')]];
 /** Which email brings a notification, as the agent reads it. */
-export const MAIL_RULES: [string, string][] = [['All email', 'All email'], ['Important people only', 'People only'], ['Off', 'Off']];
+export const MAIL_RULES: [string, string][] = [['All email', msg('All email')], ['Important people only', msg('People only')], ['Off', msg('Off')]];
 
 export const NOTICES: [NoticeKind, string][] = [['reminder', 'Event reminders'], ['mail', 'New email'], ['followUp', 'No reply yet'], ['digest', 'Morning digest'], ['update', 'TimeStack updates']];
 /** The sounds to choose from: value, name, and more about it. */

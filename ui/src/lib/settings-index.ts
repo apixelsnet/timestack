@@ -1,6 +1,6 @@
 // Settings pages and the words "Find a setting" searches.
 // Feature doc: docs/features/03-window-shell.md
-import { msg } from './i18n.svelte';
+import { msg, tr } from './i18n.svelte';
 
 export const SECTION_GROUPS: [string, [string, string, string][]][] = [
   [msg('General'), [['general', msg('General'), 'sliders'], ['appearance', msg('Appearance'), 'palette'], ['access', msg('Accessibility'), 'eye'], ['lang', msg('Language and time'), 'globe'], ['keys', msg('Keyboard'), 'keyboard'], ['notifications', msg('Notifications'), 'bell'], ['progress', msg('Progress'), 'star'], ['privacy', msg('Privacy and security'), 'lock']]],
@@ -11,23 +11,28 @@ export const SECTION_GROUPS: [string, [string, string, string][]][] = [
 ];
 /** Pages opened from a page: that page, and their own name. */
 export const SUBPAGES: Record<string, { parent: string; name: string }> = {
-  'notice-mail': { parent: 'notifications', name: 'Email by space' },
-  'notice-sounds': { parent: 'notifications', name: 'Sounds' },
-  'mail-images': { parent: 'mailset', name: 'Trusted senders' },
-  'mail-searches': { parent: 'mailset', name: 'Saved searches' },
-  'mail-rules': { parent: 'mailset', name: 'Rules' },
-  'mail-names': { parent: 'mailset', name: 'Names and signatures' },
-  'mail-signature': { parent: 'mail-names', name: 'Edit signature' },
-  'mail-templates': { parent: 'mailset', name: 'Templates' },
-  'mail-encryption': { parent: 'mailset', name: 'Encryption' },
-  'cal-clocks': { parent: 'calset', name: 'World clock' },
-  'acct-calendars': { parent: 'accounts', name: 'Calendars and spaces' },
-  'acct-copies': { parent: 'accounts', name: 'Copies in other calendars' },
-  'backup-restore': { parent: 'backup', name: 'Restore a backup' },
+  'notice-mail': { parent: 'notifications', name: msg('Email by space') },
+  'notice-sounds': { parent: 'notifications', name: msg('Sounds') },
+  'mail-images': { parent: 'mailset', name: msg('Trusted senders') },
+  'mail-searches': { parent: 'mailset', name: msg('Saved searches') },
+  'mail-rules': { parent: 'mailset', name: msg('Rules') },
+  'mail-names': { parent: 'mailset', name: msg('Names and signatures') },
+  'mail-signature': { parent: 'mail-names', name: msg('Edit signature') },
+  'mail-templates': { parent: 'mailset', name: msg('Templates') },
+  'mail-encryption': { parent: 'mailset', name: msg('Encryption') },
+  'cal-clocks': { parent: 'calset', name: msg('World clock') },
+  'acct-calendars': { parent: 'accounts', name: msg('Calendars and spaces') },
+  'acct-copies': { parent: 'accounts', name: msg('Copies in other calendars') },
+  'backup-restore': { parent: 'backup', name: msg('Restore a backup') },
 };
 /** The name of every page; those opened from a page after the name of that one. */
 export const SECTION_NAME: Record<string, string> = Object.fromEntries(SECTION_GROUPS.flatMap((g) => g[1].map((x) => [x[0], x[1]])));
 for (const [id, p] of Object.entries(SUBPAGES)) SECTION_NAME[id] = `${SECTION_NAME[p.parent]} › ${p.name}`;
+/** The name of a page in the language showing; those opened from a page after the name of that one. */
+export function pageName(id: string): string {
+  const p = SUBPAGES[id];
+  return p ? `${pageName(p.parent)} › ${tr(p.name)}` : tr(SECTION_NAME[id] ?? id);
+}
 
 export const SET_INDEX: [string, string][] = [
   ['Start with Windows, startup, autostart', 'general'], ['When Windows starts, tray', 'general'], ['When you close the window, tray', 'general'], ['Keep the window ready', 'general'],

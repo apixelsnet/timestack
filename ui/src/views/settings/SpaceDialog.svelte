@@ -3,12 +3,13 @@
   import FormDialog from '../../components/FormDialog.svelte';
   import { PALETTE } from '../../lib/settings-index';
   import { app, saveSpace, toast } from '../../lib/state.svelte';
+  import { tr, msg } from '../../lib/i18n.svelte';
 
   const id = app.dialog?.kind === 'space' ? app.dialog.id : null;
   const old = app.spaces.find((s) => s.id === id);
   /** Names offered for a new space, minus the ones already there. */
-  const IDEAS = ['Health', 'Family', 'School', 'Side project', 'Finances', 'Volunteering'];
-  const ideas = $derived(IDEAS.filter((n) => !app.spaces.some((s) => s.name.toLowerCase() === n.toLowerCase())));
+  const IDEAS = [msg('Health'), msg('Family'), msg('School'), msg('Side project'), msg('Finances'), msg('Volunteering')];
+  const ideas = $derived(IDEAS.map((n) => tr(n)).filter((n) => !app.spaces.some((s) => s.name.toLowerCase() === n.toLowerCase())));
 
   const used = new Set(app.spaces.map((s) => s.color.toUpperCase()));
   let name = $state(old?.name ?? '');
@@ -29,18 +30,18 @@
     try {
       await saveSpace(old ? { ...old, name: n, color: c } : { id: slug(n), name: n, color: c, schedule: [null, null, null, null, null, null, null], hold: false, goalHours: null });
       close();
-      if (!old) toast(`Added ${n}. Move calendars into it under Accounts.`);
-    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'The space could not be saved.'; } finally { busy = false; }
+      if (!old) toast(tr('Added {name}. Move calendars into it under Accounts.', { name: n }));
+    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : tr('The space could not be saved.'); } finally { busy = false; }
   }
 </script>
 
-<FormDialog title={old ? 'Edit space' : 'New space'} submit={old ? 'Save changes' : 'Create space'} working="Saving…" {busy} ready={!!name.trim() && !taken} {err} onsubmit={save} onclose={close}>
-  <div class="ff"><label for="space-name"><b>Name</b></label><input id="space-name" class="sinput" maxlength="24" placeholder="Such as Health" bind:value={name} />
-    {#if taken}<small class="err-text" role="alert">There is already a space called {name.trim()}.</small>{/if}
+<FormDialog title={old ? tr('Edit space') : tr('New space')} submit={old ? tr('Save changes') : tr('Create space')} working={tr('Saving…')} {busy} ready={!!name.trim() && !taken} {err} onsubmit={save} onclose={close}>
+  <div class="ff"><label for="space-name"><b>{tr('Name')}</b></label><input id="space-name" class="sinput" maxlength="24" placeholder={tr('Such as Health')} bind:value={name} />
+    {#if taken}<small class="err-text" role="alert">{tr('There is already a space called {name}.', { name: name.trim() })}</small>{/if}
     {#if !old && ideas.length}<div class="ideas">{#each ideas as n (n)}<button type="button" class="btn sm" aria-pressed={name === n} onclick={() => (name = n)}>{n}</button>{/each}</div>{/if}
   </div>
-  <fieldset class="ffs"><legend>Color</legend>
-    <div class="picker">{#each PALETTE as c (c)}<button type="button" class="sw" style="background:{c}" aria-label="Color {c}" aria-pressed={c.toLowerCase() === color.toLowerCase()} onclick={() => (color = c)}></button>{/each}<label>Custom <input type="color" bind:value={color} /></label></div>
+  <fieldset class="ffs"><legend>{tr('Color')}</legend>
+    <div class="picker">{#each PALETTE as c (c)}<button type="button" class="sw" style="background:{c}" aria-label={tr('Color {color}', { color: c })} aria-pressed={c.toLowerCase() === color.toLowerCase()} onclick={() => (color = c)}></button>{/each}<label>{tr('Custom')} <input type="color" bind:value={color} /></label></div>
   </fieldset>
 </FormDialog>
 

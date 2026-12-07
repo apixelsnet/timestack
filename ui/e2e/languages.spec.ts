@@ -154,3 +154,21 @@ test('Mail and Contacts follow the language', async ({ app }) => {
   await expect(app.getByRole('button', { name: 'Neu', exact: true })).toBeVisible();
   await expect(app.getByRole('textbox', { name: 'Kontakte durchsuchen' })).toBeVisible();
 });
+
+test('the Settings pages follow the language, and stored choices stay as they were', async ({ app }) => {
+  await settings(app, 'Language and time');
+  await language(app).selectOption('de');
+  await app.locator('.snav button', { hasText: 'Benachrichtigungen' }).click();
+  await expect(app.locator('.sbody > h2')).toHaveText('Benachrichtigungen');
+  const reminders = app.getByRole('combobox', { name: 'Terminerinnerungen' });
+  await expect(reminders).toBeVisible();
+  await expect(reminders.locator('option', { hasText: '10 Minuten vorher' })).toHaveCount(1);
+  await app.locator('.snav button', { hasText: 'Konten' }).click();
+  await expect(app.getByRole('heading', { name: 'Verbundene Konten' })).toBeVisible();
+  await app.locator('.snav button', { hasText: 'Mail' }).click();
+  const markRead = app.getByRole('combobox', { name: 'Als gelesen markieren' });
+  await markRead.selectOption({ label: 'Nie' });
+  // The label is German, the stored value stays the English key.
+  await expect.poll(() => app.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}').settings?.markRead, KEY)).toBe('Never');
+  await markRead.selectOption({ label: 'Beim Öffnen' });
+});
