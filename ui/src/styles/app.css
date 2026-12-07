@@ -11,6 +11,8 @@
   --sun1:#005FB8; --sun2:#005FB8; --sun3:#005FB8;
   --danger:#C42B1C; --warn:#9D5D00;
   --hatch:rgba(0,0,0,.06);
+  /* Folder colors (docs/features/11-design.md › folder pane): solid, at least 3:1 on the pane in every theme. */
+  --f-inbox:var(--accent); --f-star:#8F6A00; --f-snooze:#00787A; --f-sched:#3A5FCD; --f-draft:#7A4FBF; --f-sent:#0F7B0F; --f-arch:#C24E0C; --f-spam:#C42B1C; --f-trash:var(--muted); --f-tool:var(--faint);
   --shadow-sm:0 1px 2px rgba(0,0,0,.06);
   --shadow:0 2px 4px rgba(0,0,0,.04), 0 8px 16px rgba(0,0,0,.08);
   --font-ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
@@ -27,6 +29,7 @@
   --life:#F1707B; --work:#62ABF5; --studio:#F7894A; --shared:#4BC6CC; --free:#6CCB5F;
   --sun1:#60CDFF; --sun2:#60CDFF; --sun3:#60CDFF;
   --danger:#FF99A4; --warn:#FCE100; --hatch:rgba(255,255,255,.06);
+  --f-star:#FCE100; --f-snooze:#4CC9CC; --f-sched:#8FA8FF; --f-draft:#B9A2FF; --f-sent:#6CCB5F; --f-arch:#FF9A5A; --f-spam:#FF99A4;
   --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow:0 2px 4px rgba(0,0,0,.25), 0 8px 16px rgba(0,0,0,.3); --scroll:#6E6E6E; color-scheme:dark; } }
 :root[data-theme="dark"]{
   --bg:#202020; --surface:#2B2B2B; --sunken:#323232; --raised:#272727; --line:#3A3A3A; --line-strong:#4A4A4A;
@@ -36,6 +39,7 @@
   --life:#F1707B; --work:#62ABF5; --studio:#F7894A; --shared:#4BC6CC; --free:#6CCB5F;
   --sun1:#60CDFF; --sun2:#60CDFF; --sun3:#60CDFF;
   --danger:#FF99A4; --warn:#FCE100; --hatch:rgba(255,255,255,.06);
+  --f-star:#FCE100; --f-snooze:#4CC9CC; --f-sched:#8FA8FF; --f-draft:#B9A2FF; --f-sent:#6CCB5F; --f-arch:#FF9A5A; --f-spam:#FF99A4;
   --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow:0 2px 4px rgba(0,0,0,.25), 0 8px 16px rgba(0,0,0,.3); --scroll:#6E6E6E; color-scheme:dark; }
 /* Black background (Settings › Appearance): the dark theme with pure black panes for OLED screens. Layers are told apart by their lines. */
 @media (prefers-color-scheme: dark){ :root[data-black]:not([data-theme="light"]){
@@ -294,16 +298,33 @@ button{cursor:pointer}
 .callout{font-size:12.5px; color:var(--muted); background:var(--sunken); border-radius:4px; padding:10px 12px; margin:0}
 
 /* ---------- Mail ---------- */
-.mnav{width:232px; flex:none; border-right:1px solid var(--line); overflow:auto; padding:12px 10px; display:flex; flex-direction:column; gap:14px; background:var(--raised)}
-.mnav h4{font-size:11px; color:var(--faint); font-weight:600; margin:4px 8px 4px}
-.fold{display:flex; gap:9px; align-items:center; width:100%; border:0; background:transparent; padding:6px 9px; border-radius:8px; font-size:13px; font-weight:600; color:var(--fg); text-align:left}
+.mnav{width:240px; flex:none; border-right:1px solid var(--line); overflow:auto; padding:10px 8px; display:flex; flex-direction:column; gap:6px; background:var(--raised)}
+/* Folder pane (docs/features/11-design.md): sections that fold, colored icons, unread / total, the Windows 11 selection pill. */
+.fsec{display:flex; flex-direction:column}
+.fhead{display:flex; align-items:center; gap:6px; width:100%; border:0; background:transparent; color:var(--muted); font:inherit; font-size:12px; font-weight:600; padding:8px 8px 4px; border-radius:var(--r-sm); text-align:left; cursor:pointer}
+.fhead:hover{background:var(--sunken)}
+.fhead > svg{flex:none; transition:transform var(--t-normal) var(--ease-in)}
+.fhead[aria-expanded="false"] > svg{transform:rotate(-90deg)}
+.fhead .fl{min-width:0; display:flex; flex-direction:column}
+.fhead small{font-weight:400; color:var(--faint); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.frow{position:relative}
+.fold{position:relative; display:flex; gap:10px; align-items:center; width:100%; min-height:32px; border:0; background:transparent; padding:6px 10px 6px 12px; border-radius:var(--r-sm); font-size:13px; font-weight:400; color:var(--fg); text-align:left}
+.fold .fl{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .fold:hover{background:var(--sunken)}
-.fold[aria-pressed="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
-.fold.sub{padding-left:30px; font-weight:500; font-size:12.5px; color:var(--muted)}
+.fold[aria-pressed="true"]{background:var(--sunken); font-weight:600}
+.fold[aria-pressed="true"]::before{content:""; position:absolute; left:0; top:50%; width:3px; height:16px; margin-top:-8px; border-radius:2px; background:var(--accent)}
+.fold.sub{padding-left:38px; font-size:12.5px; color:var(--muted)}
 .fold.sub[aria-pressed="true"]{color:var(--fg)}
-.fold small{margin-left:auto; color:var(--faint); font-weight:600; font-size:11.5px}
-.fold .unread{color:var(--fg)}
-.fold svg{color:var(--faint); flex:none}
+.fold svg{color:var(--fc, var(--faint)); flex:none}
+.fold .n{margin-left:auto; color:var(--faint); font-size:11.5px; font-weight:400; font-variant-numeric:tabular-nums; white-space:nowrap}
+.fold .n b{color:var(--fg); font-weight:600}
+.frow .rowmenu{position:absolute; right:2px; top:50%; transform:translateY(-50%); opacity:0}
+.frow .rowmenu > .btn.icon{width:28px; height:28px; min-width:28px}
+.frow:hover .rowmenu,.frow:focus-within .rowmenu{opacity:1}
+.frow .rowmenu:has([aria-expanded="true"]){opacity:1; z-index:5}
+.frow:hover .fold .n,.frow:focus-within .fold .n{visibility:hidden}
+.ferr{margin:0 10px 4px 26px; font-size:11.5px; color:var(--danger)}
+.fold.addacct{color:var(--muted); margin-top:6px}
 .mlistcol{width:380px; flex:none; border-right:1px solid var(--line); display:flex; flex-direction:column; min-width:0}
 .mlist-h{padding:12px 14px 8px; display:flex; flex-direction:column; gap:8px; border-bottom:1px solid var(--line)}
 .mlist-h .ttl{display:flex; align-items:center; gap:8px}

@@ -180,7 +180,8 @@ test('the title of a mail list is whole, and its buttons stay inside', async ({ 
           const text = document.createRange();
           text.selectNodeContents(h);
           const title = text.getBoundingClientRect();
-          const buttons = [...document.querySelectorAll('.mlist-h .ttl button, .mlist-act button')].map((b) => b.getBoundingClientRect());
+          // Folders shows only in a narrow window, where the folder pane is a drawer.
+          const buttons = [...document.querySelectorAll('.mlist-h .ttl button, .mlist-act button')].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
           return {
             cut: h.scrollWidth > h.clientWidth || h.scrollHeight > h.clientHeight + 1,
             over: buttons.some((b) => b.left < title.right && b.right > title.left && b.top < title.bottom && b.bottom > title.top),
@@ -188,7 +189,7 @@ test('the title of a mail list is whole, and its buttons stay inside', async ({ 
             count: buttons.length,
           };
         });
-        expect(at, `${name}, ${width} px, ${font || 'the font of the app'}`).toEqual({ cut: false, over: false, outside: false, count: 4 });
+        expect(at, `${name}, ${width} px, ${font || 'the font of the app'}`).toEqual({ cut: false, over: false, outside: false, count: width > 1180 ? 4 : 5 });
       }
     }
   }

@@ -519,6 +519,7 @@
   {:else if app.section === 'mailset'}
     <h2>Mail</h2><p class="sintro">Choose how mail is displayed, sent and organized.</p>
     <div class="sgroup">
+      <div class="srow"><div class="tx"><b>Folder counts</b><span>{S.folderCounts === 'unread' ? 'Unread emails only.' : 'Unread and total emails, as in 14 / 41.'}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.folderCounts} onchange={changed} aria-label="Folder counts"><option value="both">Unread and total</option><option value="unread">Unread</option></select></div></div>
       <div class="srow"><div class="tx"><b>Reading view</b><span>{VIEW_SAID[S.mailView ?? 'stacked']}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.mailView} onchange={changed} aria-label="Reading view"><option value="stacked">Stacked</option><option value="cards">Cards</option><option value="chat">Chat</option></select></div></div>
       <div class="srow"><div class="tx"><b>Block remote images</b><span>Helps prevent senders from tracking when you open their mail. You can load images for one message or a trusted sender.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
       {#if S.blockImages}{@render more('mail-images', `Remote images load automatically${tail((S.imagesFrom ?? []).length, 'sender')}`)}{/if}

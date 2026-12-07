@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
+import type { FolderCount, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -68,7 +68,8 @@ export interface Backend {
   /** Other addresses a mailbox sends from, as typed or pasted: one per line, or separated by commas. */
   setAliases(id: string, text: string): Promise<Account>;
   mailList(q: MailQuery): Promise<Message[]>;
-  mailCounts(accounts: string[]): Promise<Record<string, number>>;
+  /** Unread and total emails by account and list, for the folder pane. */
+  mailFolderCounts(accounts: string[]): Promise<FolderCount[]>;
   /** The emails of Today's Email that needs you, at most three. */
   mailNeeds(accounts: string[]): Promise<Message[]>;
   mailBody(id: string): Promise<MailBody>;

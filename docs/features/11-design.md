@@ -330,3 +330,14 @@ Code: `.hask.top` and `.srow .tx .renew-text` in `ui/src/styles/app.css`; `accou
 
 Verified: e2e (`ui/e2e/tasks-import.spec.ts`).
 Not verified: dark and black; with a screen reader.
+
+## Result (2026-12-07) — the folder pane
+Code: `ui/src/components/MailPane.svelte`; tokens and `.mnav`, `.fsec`, `.fhead`, `.frow`, `.fold` in `ui/src/styles/app.css`.
+- Folder colors are solid tokens, `--f-<tone>`, for the icon only, never a fill: inbox `--accent`; star #8F6A00 / #FCE100; snooze #00787A / #4CC9CC; sched #3A5FCD / #8FA8FF; draft #7A4FBF / #B9A2FF; sent #0F7B0F / #6CCB5F; arch #C24E0C / #FF9A5A; spam #C42B1C / #FF99A4 (light / dark and black); trash `--muted`; stacks and tools `--faint`. Each is at least 3:1 on the pane.
+- A row is 32 px, 13 px text, a 16 px icon; stacks are indented to the text. The chosen row is the Windows 11 selection: the gray of hover, 600 weight, and a 3 × 16 px accent pill with 2 px corners at its left edge, no inset line.
+- Counts are at the end in 11.5 px tabular figures: the unread number in the text color and 600, " / " and the total in `--faint`. On hover or focus the count gives way to **⋯** (`RowMenu`); an open menu stays above the rows under it.
+- Section heads are 12/600 in `--muted` with a 12 px chevron that turns when folded, and the address under an account's name in 11 px `--faint`.
+- Below 1180 px the pane is a drawer opened by **Folders** in the title, closed by a choice or Esc.
+
+Verified: `ui/e2e/mail-pane.spec.ts` (contrast and distinct colors in light, dark and black; the drawer at 1000 px); the light and dark screenshots (`npm run screens`).
+Not verified: high contrast mode of Windows; a screen reader.

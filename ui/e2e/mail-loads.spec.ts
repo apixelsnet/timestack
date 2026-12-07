@@ -10,10 +10,10 @@ async function countLoads(app: Page) {
   await app.waitForTimeout(500);
   await app.evaluate(async () => {
     const path = '/src/lib/backend/index.ts';
-    const { backend } = (await import(/* @vite-ignore */ path)) as { backend: { mailCounts: (a: string[]) => Promise<unknown> } };
-    const read = backend.mailCounts.bind(backend);
+    const { backend } = (await import(/* @vite-ignore */ path)) as { backend: { mailFolderCounts: (a: string[]) => Promise<unknown> } };
+    const read = backend.mailFolderCounts.bind(backend);
     (globalThis as Win).__loads = 0;
-    backend.mailCounts = (a) => { (globalThis as Win).__loads += 1; return read(a); };
+    backend.mailFolderCounts = (a) => { (globalThis as Win).__loads += 1; return read(a); };
   });
 }
 async function loads(app: Page) {

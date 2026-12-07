@@ -191,16 +191,22 @@ test('send later at a date and time of your own', async ({ app }) => {
   await pick.getByLabel('Send at time').fill('09:30');
   await pick.getByLabel('Send at time').press('Enter');
   await expect(app.locator('.toast:not([inert])')).toContainText('Scheduled for Thu, Dec 3, 09:30');
-  // It waits in Sent, with its time, until it goes or Send now sends it.
+  // It waits in Scheduled, with its time, until it goes or Send now sends it; Sent does not list it.
   await app.clock.runFor(60_000);
-  await app.locator('.fold', { hasText: 'Sent' }).click();
-  const waiting = app.getByRole('region', { name: 'Waiting to send' });
+  const scheduled = app.locator('.mnav .fold', { hasText: 'Scheduled' });
+  await expect(scheduled.locator('.n')).toHaveText('1');
+  await app.locator('.mnav .fold', { hasText: 'Sent' }).click();
+  await expect(app.getByRole('region', { name: 'Waiting to send' })).toHaveCount(0);
+  await scheduled.click();
+  const waiting = app.getByRole('region', { name: 'Scheduled' });
   await expect(waiting).toContainText('Quarterly figures');
   await expect(waiting).toContainText('Scheduled for Thu, Dec 3, 09:30');
-  await expect(app.locator('.msg', { hasText: 'Quarterly figures' })).toHaveCount(0);
   await waiting.getByRole('button', { name: 'Send now' }).click();
-  await expect(app.locator('.msg', { hasText: 'Quarterly figures' })).toHaveCount(1);
   await expect(waiting).toHaveCount(0);
+  await expect(app.locator('.mlist .empty')).toContainText('Nothing is scheduled.');
+  await expect(scheduled.locator('.n')).toHaveText('');
+  await app.locator('.mnav .fold', { hasText: 'Sent' }).click();
+  await expect(app.locator('.msg', { hasText: 'Quarterly figures' })).toHaveCount(1);
 });
 
 test('an email the server refuses stays in Sent as not sent, with the reason, and can be changed', async ({ app }) => {
@@ -344,7 +350,6 @@ test('a mailbox takes other addresses in bulk and sends from them', async ({ app
 
   // New mail can send from any of them.
   await nav(app, 'Mail');
-  await expect(app.locator('.mnav')).toContainText('billing@own-domain.example');
   await app.getByRole('button', { name: 'New mail' }).click();
   await expect(app.locator('#cFrom option', { hasText: 'billing@own-domain.example' })).toHaveCount(1);
   await app.locator('#cFrom').selectOption({ label: 'pixels@own-domain.example · support@own-domain.example' });

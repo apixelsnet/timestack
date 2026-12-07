@@ -370,7 +370,7 @@
       {#each app.mail.needs as m (m.id)}
         {@const a = app.accounts.find((x) => x.id === m.account)}
         <div class="fe"><div class="row1"><span class="dot {a?.space ? 'sp-' + a.space : ''}"></span><b>{m.from.name || m.from.address}</b><span>{a?.name}</span></div><div class="s">{m.subject}</div>
-          <div class="acts"><button class="btn sm ghost" onclick={() => { app.nav = 'mail'; app.mail.folder = 'inbox'; void loadMail().then(() => openMail(m.id)).catch(fail); }}>Open</button>{#if m.needsReply}<button class="btn sm ghost" onclick={() => { void openMail(m.id).then(() => replyTo(m, 'reply')); }}>Reply</button>{/if}<button class="btn sm ghost" onclick={() => markRead(m)}>Mark as read</button></div></div>
+          <div class="acts"><button class="btn sm ghost" onclick={() => { app.nav = 'mail'; app.mail.folder = 'inbox'; app.mail.acct = null; void loadMail().then(() => openMail(m.id)).catch(fail); }}>Open</button>{#if m.needsReply}<button class="btn sm ghost" onclick={() => { void openMail(m.id).then(() => replyTo(m, 'reply')); }}>Reply</button>{/if}<button class="btn sm ghost" onclick={() => markRead(m)}>Mark as read</button></div></div>
       {:else}<p class="empty" style="padding:12px">{app.accounts.some((a) => a.mail) ? 'All caught up.' : 'No mailbox yet. Unread email that needs you shows here once one is connected.'}</p>{/each}
     </div>
 
