@@ -5,7 +5,7 @@
   import Icon from '../components/Icon.svelte';
   import { app, spaceOf, weekStartKey, saveItem, restDays, progressIn, fmtUnit, spaceById, aiRun, fail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import { addKey, parseKey, fmtDur, dateText, dowLong, dowNarrow } from '../lib/time';
+  import { addKey, parseKey, fmtDur, dateText, dowLong, dowNarrow, fmtDay } from '../lib/time';
   import { tr, trn } from '../lib/i18n.svelte';
   import { weekInsights } from '../lib/insights';
   import { records, milestones, tilesByDay, daySpace, GROUP_NAME, type Group, type Milestone, type Tile } from '../lib/progress';
@@ -66,7 +66,7 @@
     if (focus) parts.push(trn(focus, '{n} focus block', '{n} focus blocks'));
     if (tasks) parts.push(trn(tasks, '{n} task', '{n} tasks'));
     if (habits) parts.push(trn(habits, '{n} habit', '{n} habits'));
-    return tr('{date}: {tiles}', { date: dateText(d, { weekday: 'short', month: 'short', day: 'numeric' }), tiles: parts.length ? parts.join(', ') : tr('nothing yet') });
+    return tr('{date}: {tiles}', { date: fmtDay(d), tiles: parts.length ? parts.join(', ') : tr('nothing yet') });
   };
   /** 26 weeks up to the week shown, oldest first; days after today stay empty. */
   const yearWeeks = $derived(Array.from({ length: 26 }, (_, i) => addKey(ws, (i - 25) * 7)));

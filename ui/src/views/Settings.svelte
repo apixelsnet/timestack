@@ -18,7 +18,7 @@
   import { applyLook } from '../lib/look';
   import { setReplies } from '../lib/replies';
   import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, SUBPAGES, pageName, PROVIDERS, PALETTE, REPO, STORE, SUPPORT } from '../lib/settings-index';
-  import { fmtT, nowMinutes, zoneName, zones, dateText } from '../lib/time';
+  import { fmtT, nowMinutes, zoneName, zones, dayIn } from '../lib/time';
   import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
   import { tr, trn, msg, langNow, around, i18n, LANGUAGES, NOTICE, languageOf, resolveLanguage, reportUrl, setLanguage } from '../lib/i18n.svelte';
@@ -463,7 +463,7 @@
         <div class="notyet langnote" role="note"><Icon name="info" size={14} /><span><span>{tr(NOTICE)}</span>{#if tr(NOTICE) !== NOTICE}<span class="en" lang="en-US" dir="ltr">{NOTICE}</span>{/if}<button type="button" class="linkbtn" onclick={() => reportProblem('Settings › Language and time')}>{tr('Report a translation problem')}</button></span></div>
       {/if}
       <div class="srow"><div class="tx"><b>{tr('Time format')}</b><span>{tr('Now: {time}', { time: t(nowMinutes()) })}</span></div><div class="ctl"><div class="seg" role="group" aria-label={tr('Time format')}>{#each [[false, msg('24-hour')], [true, msg('12-hour')]] as [v, l] (l)}<button type="button" aria-pressed={S.h12 === v} onclick={() => { app.settings.h12 = v as boolean; changed(); }}>{tr(l as string)}</button>{/each}</div></div></div>
-      <div class="srow"><div class="tx"><b>{tr('Date format')}</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.dateFmt} onchange={changed} aria-label={tr('Date format')}><option value="us">{dateText(SAMPLE_DAY, { weekday: 'short' })}, {dateText(SAMPLE_DAY, { month: 'short' })} 24</option><option value="eu">{dateText(SAMPLE_DAY, { weekday: 'short' })} 24 {dateText(SAMPLE_DAY, { month: 'short' })}</option><option value="iso">2026-11-24</option></select></div></div>
+      <div class="srow"><div class="tx"><b>{tr('Date format')}</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.dateFmt} onchange={changed} aria-label={tr('Date format')}><option value="us">{dayIn('us', SAMPLE_DAY)}</option><option value="eu">{dayIn('eu', SAMPLE_DAY)}</option><option value="iso">{dayIn('iso', SAMPLE_DAY)}</option></select></div></div>
       <div class="srow"><div class="tx"><b>{tr('First day of the week')}</b></div><div class="ctl"><div class="seg" role="group" aria-label={tr('Week starts on')}>{#each [[1, tr('Monday')], [0, tr('Sunday')], [6, tr('Saturday')]] as [v, l] (v)}<button type="button" aria-pressed={S.weekStart === v} onclick={() => { app.settings.weekStart = v as number; changed(); }}>{l}</button>{/each}</div></div></div>
     </div>
   {:else if app.section === 'keys'}

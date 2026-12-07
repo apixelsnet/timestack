@@ -4,7 +4,7 @@
 import { tick as settled } from 'svelte';
 import { backend } from './backend';
 import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type FolderCount, type OwnFolder, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Scope, type Settings, type Space } from './types';
-import { addKey, dateText, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
+import { addKey, daysBetween, fmtDayKey, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey, useDayOrder } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
 import { langNow, msg, setLanguage, tr, trn } from './i18n.svelte';
@@ -105,6 +105,7 @@ class AppState {
 }
 
 export const app = new AppState();
+useDayOrder(() => app.settings.dateFmt ?? 'us');
 // The browser sample exposes the state so e2e tests can check numbers against the items.
 if (app.sample) Object.assign(globalThis, { __timestack: app, __timestackRun: (cmd: string) => runCommand(cmd) });
 let range = { from: '', to: '' };
@@ -391,7 +392,7 @@ export async function deleteItem(it: Item, all = false) {
     await backend.deleteItem(all && it.series ? it.series : it.id, remote ? (all ? 'all' : 'one') : undefined);
     if (app.cal.sel === it.id) app.cal.sel = null;
     await refresh();
-    if (it.series || remote) toast(all ? tr('Deleted every “{title}”.', { title: it.title }) : tr('Removed “{title}” on {date}.', { title: it.title, date: dateText(parseKey(it.date), { weekday: 'short', month: 'short', day: 'numeric' }) }));
+    if (it.series || remote) toast(all ? tr('Deleted every “{title}”.', { title: it.title }) : tr('Removed “{title}” on {date}.', { title: it.title, date: fmtDayKey(it.date) }));
     else toast(tr('Deleted “{title}”.', { title: it.title }), { action: msg('Undo'), fn: () => { void saveItem(it); } });
   } catch (e) { fail(e); }
 }
@@ -503,7 +504,7 @@ export async function quickAdd(text: string) {
     const space = app.settings.qaSpace === 'active' ? (app.space === 'all' ? null : app.space) : app.settings.qaSpace;
     const it = await backend.quickAdd(text, space);
     await refresh();
-    toast(tr('Added “{title}” on {date}.', { title: it.title, date: dateText(parseKey(it.date), { weekday: 'short', month: 'short', day: 'numeric' }) }), { action: msg('Show'), fn: () => openItem(it.id) });
+    toast(tr('Added “{title}” on {date}.', { title: it.title, date: fmtDayKey(it.date) }), { action: msg('Show'), fn: () => openItem(it.id) });
   } catch (e) { fail(e); }
 }
 
@@ -587,7 +588,7 @@ export async function logHabit(h: Habit, date = app.today) {
   await tickSessions(h, date, adding);
   if (!adding) return;
   if (date !== app.today) {
-    toast(date === addKey(app.today, -1) ? tr('“{title}” is logged for yesterday.', { title: h.title }) : tr('“{title}” is logged for {date}.', { title: h.title, date: dateText(parseKey(date), { weekday: 'short', month: 'short', day: 'numeric' }) }), { action: msg('Undo'), fn: () => { void logHabit({ ...h, done }, date); } });
+    toast(date === addKey(app.today, -1) ? tr('“{title}” is logged for yesterday.', { title: h.title }) : tr('“{title}” is logged for {date}.', { title: h.title, date: fmtDayKey(date) }), { action: msg('Undo'), fn: () => { void logHabit({ ...h, done }, date); } });
     return;
   }
   const news = progressNews(before);

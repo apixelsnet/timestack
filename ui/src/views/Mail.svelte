@@ -3,7 +3,7 @@
   import { app, spaceMailIds, spaceName, savedSearchOf, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
-  import { fmtT, keyOf, dowLong, dateText, whenText, timeText, parseKey } from '../lib/time';
+  import { fmtT, keyOf, dowLong, dateText, whenText, timeText, parseKey, fmtDay, fmtDayKey } from '../lib/time';
   import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem, PersonSuggestion } from '../lib/types';
   import { parseSearch, withoutPiece, chipText, typingWord, SEARCH_HELP } from '../lib/searchwords';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
@@ -153,7 +153,7 @@
     if (k === app.today) return tr('Today');
     const y = new Date(); y.setDate(y.getDate() - 1);
     if (k === keyOf(y)) return tr('Yesterday');
-    return new Date(ms).toLocaleDateString(langNow(), { weekday: 'short', month: 'short', day: 'numeric' });
+    return fmtDay(new Date(ms));
   }
   // A chat bubble holds an email's own words, without the email it quotes.
   function ownText(b: MailBody): string {
@@ -661,7 +661,7 @@
             {#if m.suggestion}
               {@const s = m.suggestion}{@const match = s.uid ? app.items.find((i) => i.remote?.uid === s.uid) : undefined}{@const moved = !!match && (match.date !== s.date || match.start !== s.start)}
               <div class="banner" style="--c:var(--{s.kind === 'due' ? 'studio' : 'free'})"><span class="ic"><Icon name={s.kind === 'due' ? 'task' : /flight/i.test(s.title) ? 'travel' : 'cal'} size={18} /></span>
-                <div class="tx"><b>{moved ? tr('This invitation changed') : s.kind === 'invite' ? tr('Invitation') : s.kind === 'due' ? tr('Due') : tr('Booking')} · {dateText(parseKey(s.date), { weekday: 'short', month: 'short', day: 'numeric' })}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}{match && !moved ? ' · ' + tr('On your calendar') : ''}</span></div>
+                <div class="tx"><b>{moved ? tr('This invitation changed') : s.kind === 'invite' ? tr('Invitation') : s.kind === 'due' ? tr('Due') : tr('Booking')} · {fmtDayKey(s.date)}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}{match && !moved ? ' · ' + tr('On your calendar') : ''}</span></div>
                 {#if match && moved}<button class="btn primary sm" onclick={() => saveItem({ ...match, date: s.date, start: s.start, end: s.end }, tr('Moved “{title}” to the new time.', { title: s.title }))}>{tr('Update the event')}</button>
                 {:else if match}<button class="btn sm" onclick={() => openItem(match.id)}>{tr('Show')}</button>
                 {:else if s.kind === 'invite'}<button class="btn primary sm" onclick={() => invite(m, 'yes')}>{tr('Accept')}</button><button class="btn sm" onclick={() => invite(m, 'maybe')}>{tr('Maybe')}</button><button class="btn ghost sm" onclick={() => invite(m, 'no')}>{tr('Decline')}</button>
