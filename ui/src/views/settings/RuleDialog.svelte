@@ -6,6 +6,7 @@
   import { ACTIONS, CATEGORIES, actionOf, isOn, ruleMatches, setOn } from '../../lib/mailrules';
   import { app, emails, mailAccounts, settingsChanged } from '../../lib/state.svelte';
   import type { MailRule, Message } from '../../lib/types';
+  import { tr } from '../../lib/i18n.svelte';
 
   const at = app.dialog?.kind === 'rule' ? app.dialog.at : null;
   const old = at === null ? null : app.settings.mailRules[at];
@@ -44,8 +45,8 @@
   <fieldset class="ffs"><legend>Then</legend>
     <div class="opts">
       {#each ACTIONS as [v, l] (v)}
-        <div class="opt"><label><input type="radio" name="rule-action" value={v} bind:group={action} />{l}</label>
-          {#if v === 'stack' && action === 'stack'}<select class="ssel" aria-label="Category" bind:value={category}>{#each CATEGORIES as [c, n] (c)}<option value={c}>{n}</option>{/each}</select>{/if}</div>
+        <div class="opt"><label><input type="radio" name="rule-action" value={v} bind:group={action} />{tr(l)}</label>
+          {#if v === 'stack' && action === 'stack'}<select class="ssel" aria-label="Category" bind:value={category}>{#each CATEGORIES as [c, n] (c)}<option value={c}>{tr(n)}</option>{/each}</select>{/if}</div>
       {/each}
     </div>
   </fieldset>

@@ -41,3 +41,13 @@ Code: `ui/src/lib/lang.ts` (`tr`, `trn`, `msg`, `around`; a plain module, so `ti
 Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete); `e2e/languages.spec.ts` adds Today's date in German, the Calendar view names and two repeat rules; the other 208 e2e tests unchanged in English.
 
 Not verified: Mail, Contacts, the Settings pages, dialogs, notices from `state.svelte.ts`, progress names and the Rust texts (tray menu, notifications, sign-in page) are still English and come next; 12- or 24-hour times still follow the English setting; a review by native speakers.
+
+## Result (2026-12-08) — languages, Mail and Contacts
+Code: `ui/src/views/Mail.svelte`, `Contacts.svelte`, `ui/src/components/` (`Compose`, `MailPane`, `MailFrame`, `OlderMail`, `PersonCard`, `PersonMail`, `MoveDialog`, `FolderDialog`, `SearchDialog`, `SearchList`, `MailTemplates`), `ui/src/lib/searchwords.ts`, `mailrules.ts`, `mailtools.ts`, `settings/RuleDialog.svelte`.
+- `SearchList` takes `count(n)` and `label` instead of a pair of English nouns, so each list counts with the language's plural forms.
+- Search words (`from:`, `is:unread` …) and the names of standard folders the server reports stay as typed; the AI's instructions stay English, only their labels change. Compose's follow-up choices read "{n} days" or "{n} weeks" in the language.
+- Translated: Mail (list, reading pane, folder pane and its dialogs, compose, schedule and follow-up, encryption notes, search chips and suggestions, older email), Contacts and the person card, mail rule texts: 891 texts in six languages.
+
+Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete); `e2e/languages.spec.ts` adds Mail and Contacts in German; the other 214 e2e tests unchanged in English.
+
+Not verified: the Settings pages, the other dialogs, notices from `state.svelte.ts`, progress names and the Rust texts are still English and come next; 12- or 24-hour times still follow the English setting; a review by native speakers.

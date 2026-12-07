@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { msg } from '../lib/i18n.svelte';
+  import { msg, tr, langNow, trn } from '../lib/i18n.svelte';
   /** The inbox's stacks: id, name, icon. */
   export const STACKS: [string, string, string][] = [['people', msg('People'), 'people'], ['plans', msg('Plans'), 'plans'], ['updates', msg('Updates'), 'updates'], ['newsletters', msg('Newsletters'), 'newsletters'], ['receipts', msg('Receipts'), 'receipts']];
   /** A list of the folder pane: its id, name, icon, and its color token (`--f-<tone>`). */
@@ -26,7 +26,7 @@
     ...SPACE_LISTS.filter((l) => ['drafts', 'sent', 'archive', 'spam', 'trash'].includes(l.id)),
   ];
   /** A total in a few characters: 812, 9,999, 12K. */
-  export const shortCount = (n: number) => (n >= 10_000 ? `${Math.floor(n / 1000)}K` : n.toLocaleString('en-US'));
+  export const shortCount = (n: number) => (n >= 10_000 ? `${Math.floor(n / 1000)}K` : n.toLocaleString(langNow()));
 </script>
 
 <script lang="ts">
@@ -35,7 +35,6 @@
   // Feature doc: docs/features/14-mail-accounts-and-reading.md (design: 11-design.md)
   import Icon from './Icon.svelte';
   import RowMenu from './RowMenu.svelte';
-  import { tr } from '../lib/i18n.svelte';
   import { app, spaceMailIds, spaceName, mailAccounts, mailGo, mailDo, loadMail, settingsChanged, tally, searchScope } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import type { OutboxItem, OwnFolder, SavedSearch } from '../lib/types';
@@ -59,13 +58,13 @@
     settingsChanged();
   }
   const RAIL = $derived([
-    { id: 'inbox', label: app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`, icon: 'inbox', tone: 'inbox' },
+    { id: 'inbox', label: app.space === 'all' ? tr('All inboxes') : tr('{space} inbox', { space: spaceName(app.space) }), icon: 'inbox', tone: 'inbox' },
     ...STACKS.map(([id, label, icon]) => ({ id: 'stack:' + id, label, icon, tone: 'tool' })),
     ...SPACE_LISTS, ...TOOL_LISTS,
   ]);
 
   const accounts = $derived(mailAccounts().filter((a) => spaceMailIds().includes(a.id)));
-  const inboxName = $derived(app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`);
+  const inboxName = $derived(app.space === 'all' ? tr('All inboxes') : `${spaceName(app.space)} inbox`);
   const later = (o: OutboxItem) => !o.error && o.sendAt > Date.now() + 60_000;
   const followShown = $derived(app.followUps.filter((f) => spaceMailIds().includes(f.account)));
   const dueCount = $derived(followShown.filter((f) => f.state === 'due').length);
@@ -80,12 +79,12 @@
   function nums(folder: string, acct: string | null): [number, number, string?] {
     const outbox = app.mail.outbox.filter((o) => !acct || o.account === acct);
     if (folder === 'scheduled') return [0, outbox.filter(later).length];
-    if (folder === 'followups') return dueCount ? [dueCount, 0, 'No reply yet'] : [0, followShown.length];
+    if (folder === 'followups') return dueCount ? [dueCount, 0, tr('No reply yet')] : [0, followShown.length];
     if (folder === 'files' || folder === 'snoozed') return [0, 0];
     const { unread, total } = count(folder, acct);
     if (folder === 'sent') {
       const waiting = outbox.filter((o) => !later(o)).length;
-      return waiting ? [waiting, 0, 'Waiting to send'] : [0, total];
+      return waiting ? [waiting, 0, tr('Waiting to send')] : [0, total];
     }
     // Drafts are yours: unread means nothing there.
     if (folder === 'drafts') return [0, total];
@@ -99,7 +98,7 @@
       const account = accounts.find((x) => x.id === a);
       const own = app.mail.own.find((o) => o.account === a && o.id === f);
       const list = own ? ownList(own) : ACCOUNT_LISTS.find((l) => l.id === f);
-      return account && list ? { list, acct: a, label: `${list.label} · ${account.name}`, own } : null;
+      return account && list ? { list, acct: a, label: `${tr(list.label)} · ${account.name}`, own } : null;
     }
     if (f === 'inbox') return { list: ACCOUNT_LISTS[0], acct: null, label: inboxName };
     const stack = STACKS.find((s) => 'stack:' + s[0] === f);
@@ -114,11 +113,11 @@
   function setFavorites(list: string[]) { app.settings.mailFavorites = list; settingsChanged(); }
   function menu(key: string, inFavorites: boolean, own?: OwnFolder) {
     const favs = app.settings.mailFavorites ?? [], at = favs.indexOf(key);
-    const remove = { text: 'Remove from Favorites', run: () => setFavorites(favs.filter((k) => k !== key)) };
+    const remove = { text: tr('Remove from Favorites'), run: () => setFavorites(favs.filter((k) => k !== key)) };
     const folder = own ? folderActions(own) : [];
-    if (!inFavorites) return [at >= 0 ? remove : { text: 'Add to Favorites', run: () => setFavorites([...favs, key]) }, ...folder];
+    if (!inFavorites) return [at >= 0 ? remove : { text: tr('Add to Favorites'), run: () => setFavorites([...favs, key]) }, ...folder];
     const move = (by: number) => () => { const l = [...favs]; [l[at], l[at + by]] = [l[at + by], l[at]]; setFavorites(l); };
-    return [{ text: 'Move up', run: move(-1), off: at <= 0 }, { text: 'Move down', run: move(1), off: at >= favs.length - 1 }, remove];
+    return [{ text: tr('Move up'), run: move(-1), off: at <= 0 }, { text: tr('Move down'), run: move(1), off: at >= favs.length - 1 }, remove];
   }
   /** New folder in it, Rename and Delete, for a folder of your own. Delete says what each kind of server does. */
   function folderActions(o: OwnFolder) {
@@ -126,15 +125,15 @@
     const kind = account?.kind;
     const inside = app.mail.own.some((x) => x.account === o.account && x.parent === o.id);
     const what = kind === 'google'
-      ? `Gmail deletes the label “${o.name}”${inside ? ' and the labels in it' : ''}. Its emails stay, in Archive.`
+      ? (inside ? tr('Gmail deletes the label “{name}” and the labels in it. Its emails stay, in Archive.', { name: o.name }) : tr('Gmail deletes the label “{name}”. Its emails stay, in Archive.', { name: o.name }))
       : kind === 'microsoft'
-        ? `Outlook moves “${o.name}”${inside ? ', the folders in it,' : ''} and its emails to Deleted Items.`
-        : `The server deletes “${o.name}”${inside ? ', the folders in it,' : ''} and every email in it. This cannot be undone.`;
+        ? (inside ? tr('Outlook moves “{name}”, the folders in it, and its emails to Deleted Items.', { name: o.name }) : tr('Outlook moves “{name}” and its emails to Deleted Items.', { name: o.name }))
+        : inside ? tr('The server deletes “{name}”, the folders in it, and every email in it. This cannot be undone.', { name: o.name }) : tr('The server deletes “{name}” and every email in it. This cannot be undone.', { name: o.name });
     return [
-      { text: 'New folder in it', run: () => { app.dialog = { kind: 'folder', account: o.account, id: null, parent: o.id, name: '' }; } },
-      { text: 'Rename', run: () => { app.dialog = { kind: 'folder', account: o.account, id: o.id, parent: o.parent, name: o.name }; } },
+      { text: tr('New folder in it'), run: () => { app.dialog = { kind: 'folder', account: o.account, id: null, parent: o.id, name: '' }; } },
+      { text: tr('Rename'), run: () => { app.dialog = { kind: 'folder', account: o.account, id: o.id, parent: o.parent, name: o.name }; } },
       { text: 'Delete', danger: true, run: () => {
-        app.dialog = { kind: 'confirm', title: `Delete “${o.name}”?`, about: account?.name ?? '', text: what, button: 'Delete folder', working: 'Deleting…',
+        app.dialog = { kind: 'confirm', title: tr('Delete “{name}”?', { name: o.name }), about: account?.name ?? '', text: what, button: tr('Delete folder'), working: tr('Deleting…'),
           run: async () => { await backend.mailFolderDelete(o.account, o.id); setFavorites((app.settings.mailFavorites ?? []).filter((k) => !k.endsWith(`|${o.id}`))); await loadMail(); } };
       } },
     ];
@@ -158,9 +157,9 @@
     const all = searches, at = all.findIndex((x) => x.id === s.id);
     const move = (by: number) => () => { const l = [...all]; [l[at], l[at + by]] = [l[at + by], l[at]]; setSearches(l); };
     return [
-      { text: 'Edit', run: () => { app.dialog = { kind: 'search', id: s.id }; } },
-      { text: 'Move up', run: move(-1), off: at <= 0 },
-      { text: 'Move down', run: move(1), off: at >= all.length - 1 },
+      { text: tr('Edit'), run: () => { app.dialog = { kind: 'search', id: s.id }; } },
+      { text: tr('Move up'), run: move(-1), off: at <= 0 },
+      { text: tr('Move down'), run: move(1), off: at >= all.length - 1 },
       { text: 'Delete', danger: true, run: () => setSearches(all.filter((x) => x.id !== s.id)) },
     ];
   }
@@ -181,7 +180,7 @@
     e.preventDefault();
     app.mail.drag = null;
     const n = drag.ids.length;
-    void mailDo(drag.ids, action, `Moved ${n} ${n === 1 ? 'email' : 'emails'} to ${label}.`);
+    void mailDo(drag.ids, action, trn(n, 'Moved {n} email to {folder}.', 'Moved {n} emails to {folder}.', { folder: tr(label) }));
   }
 
   /** Sections open or folded: Favorites and the space's mail start open, accounts folded. */
@@ -195,7 +194,7 @@
   {@const [u, t, why] = nums(folder, acct)}
   {@const total = app.settings.folderCounts === 'unread' ? 0 : t}
   <small class="n" title={why} aria-hidden="true">{#if u}<b>{tally(u)}</b>{/if}{#if total}<span class="tot">{u ? ' / ' : ''}{shortCount(total)}</span>{/if}</small>
-  {#if u || total}<span class="sr">{[u ? `${u.toLocaleString('en-US')} ${why ? why.toLowerCase() : 'unread'}` : '', total ? `${total.toLocaleString('en-US')} in all` : ''].filter(Boolean).join(', ')}</span>{/if}
+  {#if u || total}<span class="sr">{[u ? (why ? `${u.toLocaleString(langNow())} · ${why}` : tr('{n} unread', { n: u })) : '', total ? tr('{n} in all', { n: total }) : ''].filter(Boolean).join(', ')}</span>{/if}
 {/snippet}
 
 {#snippet row(list: PaneList, acct: string | null, label: string, key: string, inFavorites = false, sub = false, own: OwnFolder | undefined = undefined)}
@@ -212,7 +211,7 @@
 
 {#snippet owned(acct: string)}
   {#each ownOf(acct) as o (o.id)}{@render row(ownList(o), acct, o.name, `${acct}|${o.id}`, false, false, o)}{/each}
-  <button class="fold addacct newfolder" onclick={() => newFolder(acct)}><Icon name="add" size={14} />New folder</button>
+  <button class="fold addacct newfolder" onclick={() => newFolder(acct)}><Icon name="add" size={14} />{tr('New folder')}</button>
 {/snippet}
 
 {#snippet head(id: string, title: string, sub?: string)}
@@ -221,19 +220,19 @@
 
 <svelte:window onkeydown={(e) => { if (open && e.key === 'Escape') onpick?.(); }} />
 {#if narrow}
-<aside class="mnav folded" aria-label="Folders">
-  <button type="button" class="fold railbtn" title={small ? 'Show the folders' : 'Show folder names (Ctrl+Shift+B)'} aria-label={small ? 'Show the folders' : 'Show folder names'} onclick={unfold}><Icon name="chevron" size={14} /></button>
+<aside class="mnav folded" aria-label={tr('Folders')}>
+  <button type="button" class="fold railbtn" title={small ? tr('Show the folders') : tr('Show folder names (Ctrl+Shift+B)')} aria-label={small ? tr('Show the folders') : tr('Show folder names')} onclick={unfold}><Icon name="chevron" size={14} /></button>
   {#each RAIL as l, i (l.id)}
     {@const u = nums(l.id, null)[0]}
     {#if i === 1 || i === 1 + STACKS.length || i === 1 + STACKS.length + SPACE_LISTS.length}<hr />{/if}
-    <button type="button" class="fold" class:dot={u > 0} aria-pressed={current(l.id, null)} style="--fc:var(--f-{l.tone})" title={u ? `${l.label}: ${u.toLocaleString('en-US')} unread` : l.label} onclick={() => pick(l.id, null)}><Icon name={l.icon} size={16} /><span class="sr">{l.label}{u ? `, ${u.toLocaleString('en-US')} unread` : ''}</span></button>
+    <button type="button" class="fold" class:dot={u > 0} aria-pressed={current(l.id, null)} style="--fc:var(--f-{l.tone})" title={u ? `${tr(l.label)}: ${tr('{n} unread', { n: u })}` : tr(l.label)} onclick={() => pick(l.id, null)}><Icon name={l.icon} size={16} /><span class="sr">{tr(l.label)}{u ? ', ' + tr('{n} unread', { n: u }) : ''}</span></button>
   {/each}
 </aside>
 {:else}
-<aside class="mnav" class:open aria-label="Folders">
+<aside class="mnav" class:open aria-label={tr('Folders')}>
   {#if favorites.length}
     <div class="fsec">
-      {@render head('favorites', 'Favorites')}
+      {@render head('favorites', tr('Favorites'))}
       <div id="pane-favorites">{#if isOpen('favorites')}
         {#each favorites as { key, f } (key)}{#if f}{@render row(f.list, f.acct, f.label, key, true, false, f.own)}{/if}{/each}
       {/if}</div>
@@ -241,12 +240,12 @@
   {/if}
   {#if searches.length}
     <div class="fsec">
-      {@render head('searches', 'Searches')}
+      {@render head('searches', tr('Searches'))}
       <div id="pane-searches">{#if isOpen('searches')}
         {#each searches as s (s.id)}
           {@const n = searchUnread[s.id] ?? 0}
           <div class="frow">
-            <button class="fold" aria-pressed={current(`search:${s.id}`, null)} style="--fc:var(--f-tool)" title={s.query} onclick={() => pick(`search:${s.id}`, null)}><Icon name="search" size={16} /><span class="fl">{s.name}</span>{#if n}<small class="n" aria-hidden="true"><b>{n >= 1000 ? '999+' : tally(n)}</b></small><span class="sr">{n >= 1000 ? 'more than 999' : n.toLocaleString('en-US')} unread</span>{/if}</button>
+            <button class="fold" aria-pressed={current(`search:${s.id}`, null)} style="--fc:var(--f-tool)" title={s.query} onclick={() => pick(`search:${s.id}`, null)}><Icon name="search" size={16} /><span class="fl">{s.name}</span>{#if n}<small class="n" aria-hidden="true"><b>{n >= 1000 ? '999+' : tally(n)}</b></small><span class="sr">{n >= 1000 ? tr('more than 999 unread') : tr('{n} unread', { n })}</span>{/if}</button>
             <RowMenu about={s.name} actions={searchActions(s)} />
           </div>
         {/each}
@@ -254,7 +253,7 @@
     </div>
   {/if}
   <div class="fsec">
-    {@render head('space', app.space === 'all' ? 'All accounts' : spaceName(app.space))}
+    {@render head('space', app.space === 'all' ? tr('All accounts') : spaceName(app.space))}
     <div id="pane-space">{#if isOpen('space')}
       {@render row(ACCOUNT_LISTS[0], null, inboxName, 'inbox')}
       {#each STACKS as [id, label, icon] (id)}{@render row({ id: 'stack:' + id, label, icon, tone: 'tool' }, null, label, 'stack:' + id, false, true)}{/each}
@@ -278,6 +277,6 @@
   {:else if accounts[0]?.error}
     <p class="ferr">{accounts[0].name}: {accounts[0].error}</p>
   {/if}
-  <button class="fold addacct" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}><Icon name="add" size={14} />Add account</button>
+  <button class="fold addacct" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}><Icon name="add" size={14} />{tr('Add account')}</button>
 </aside>
 {/if}

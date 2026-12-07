@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import Tip from '../components/Tip.svelte';
-  import { tr } from '../lib/i18n.svelte';
+  import { tr, langNow, trn } from '../lib/i18n.svelte';
   import PersonMail from '../components/PersonMail.svelte';
   import { app, loadPeople, newMail, fail, toast, openItem, ensureRange } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
@@ -60,7 +60,7 @@
       await loadPeople();
       app.personOpen = out.id;
       edit = null;
-      toast(`Saved ${out.name}.`);
+      toast(tr('Saved {name}.', { name: out.name }));
     } catch (e) { err = e instanceof Error ? e.message : String(e); } finally { saving = false; }
   }
   async function remove(p: Person) {
@@ -68,7 +68,7 @@
       await backend.personDelete(p.id);
       await loadPeople();
       app.personOpen = null;
-      toast(`Deleted ${p.name}.`, { action: 'Undo', fn: () => { void backend.personSave(p).then(loadPeople).then(() => { app.personOpen = p.id; }); } });
+      toast(tr('Deleted {name}.', { name: p.name }), { action: tr('Undo'), fn: () => { void backend.personSave(p).then(loadPeople).then(() => { app.personOpen = p.id; }); } });
     } catch (e) { fail(e); }
   }
   async function star(p: Person) {
@@ -78,23 +78,23 @@
     const input = e.target as HTMLInputElement;
     const f = input.files?.[0];
     if (!f) return;
-    if (f.size > 8 * 1048576) { toast('The file is larger than 8 MB.'); return; }
+    if (f.size > 8 * 1048576) { toast(tr('The file is larger than 8 MB.')); return; }
     try {
       const [added, updated] = await backend.peopleImport(await f.text());
       await loadPeople();
-      toast(`Added ${added === 1 ? '1 person' : `${added} people`}${updated ? `, filled in ${updated}` : ''}.`);
+      toast(updated ? tr('Added {people}, filled in {n}.', { people: trn(added, '{n} person', '{n} people'), n: updated }) : tr('Added {people}.', { people: trn(added, '{n} person', '{n} people') }));
     } catch (x) { fail(x); }
     input.value = '';
   }
   async function exportAll() {
-    try { const p = await backend.peopleExport(); toast(`Saved ${p.split(/[\\/]/).pop()} to your Downloads folder.`); } catch (e) { fail(e); }
+    try { const p = await backend.peopleExport(); toast(tr('Saved {file} to your Downloads folder.', { file: p.split(/[\\/]/).pop() ?? '' })); } catch (e) { fail(e); }
   }
   async function useMailKey() {
     if (!edit) return;
     const address = edit.emails.find((x) => x.trim());
-    if (!address) { keyErr = 'Add their email address first.'; return; }
+    if (!address) { keyErr = tr('Add their email address first.'); return; }
     const k = await backend.pgpAutocryptKey(address).catch(() => null);
-    if (k) { edit.key = k; void checkKey(k); } else keyErr = 'No email from this address has sent a key along.';
+    if (k) { edit.key = k; void checkKey(k); } else keyErr = tr('No email from this address has sent a key along.');
   }
   // The birthday: a date, with "Year unknown" keeping only the day and month.
   const bdayDate = (b: string | null) => (b ? (b.startsWith('--') ? `2000-${b.slice(2)}` : b) : '');
@@ -105,7 +105,7 @@
   }
   function bdayText(b: string) {
     const [y, m, d] = b.startsWith('--') ? ['', b.slice(2, 4), b.slice(5, 7)] : b.split('-');
-    const date = new Date(2000, Number(m) - 1, Number(d)).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+    const date = new Date(2000, Number(m) - 1, Number(d)).toLocaleDateString(langNow(), { month: 'long', day: 'numeric' });
     return y ? `${date}, ${y}` : date;
   }
   function nextBirthday(b: string): string {
@@ -125,26 +125,26 @@
 
 <div class="cside">
   <div class="mlist-h">
-    <div class="ttl"><h2>Contacts</h2><span class="grow"></span>
-      <button class="btn sm" onclick={() => startEdit(blank())}><Icon name="add" size={13} />New</button>
+    <div class="ttl"><h2>{tr('Contacts')}</h2><span class="grow"></span>
+      <button class="btn sm" onclick={() => startEdit(blank())}><Icon name="add" size={13} />{tr('New')}</button>
     </div>
-    <label class="search"><Icon name="search" size={14} /><span class="sr">Search contacts</span><input bind:value={q} placeholder="Search" autocomplete="off" /></label>
+    <label class="search"><Icon name="search" size={14} /><span class="sr">{tr('Search contacts')}</span><input bind:value={q} placeholder={tr('Search')} autocomplete="off" /></label>
     <div class="ctools">
-      <button class="btn ghost sm" onclick={() => fileInput?.click()}><Icon name="import" size={13} />Import .vcf</button>
-      <button class="btn ghost sm" onclick={exportAll}><Icon name="export" size={13} />Export .vcf</button>
+      <button class="btn ghost sm" onclick={() => fileInput?.click()}><Icon name="import" size={13} />{tr('Import .vcf')}</button>
+      <button class="btn ghost sm" onclick={exportAll}><Icon name="export" size={13} />{tr('Export .vcf')}</button>
       <input type="file" accept=".vcf,text/vcard,text/x-vcard" hidden bind:this={fileInput} onchange={importFile} />
     </div>
   </div>
-  <div class="plist" role="list" aria-label="People">
+  <div class="plist" role="list" aria-label={tr('People')}>
     {#each shown as p (p.id)}
       <div role="listitem"><button class="prow" aria-current={app.personOpen === p.id && !edit} onclick={() => { edit = null; app.personOpen = p.id; }}>
         <span class="av" style="--c:var(--accent)">{initials(p.name)}</span>
         <span class="pt"><b>{p.name}</b><small>{p.emails[0] ?? p.phones[0] ?? p.company}</small></span>
         {#if p.favorite}<Icon name="star" size={13} />{/if}
-        {#if p.key}<span title="Has an encryption key"><Icon name="lock" size={13} /></span>{/if}
+        {#if p.key}<span title={tr('Has an encryption key')}><Icon name="lock" size={13} /></span>{/if}
       </button></div>
     {:else}
-      <p class="empty" style="padding:16px">{app.people.length ? 'No one matches.' : 'No one yet. Add people with New, import a .vcf file, or choose Add to Contacts on an email.'}</p>
+      <p class="empty" style="padding:16px">{app.people.length ? tr('No one matches.') : tr('No one yet. Add people with New, import a .vcf file, or choose Add to Contacts on an email.')}</p>
     {/each}
   </div>
 </div>
@@ -152,59 +152,59 @@
 <div class="cmain">
   <Tip id="contacts" style="margin-bottom:12px" text={tr('Choose a person for their recent email and files. Ctrl+K finds people too.')} />
   {#if edit}
-    <form class="pcard" in:rise={{ y: 8 }} onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={edit.id ? `Edit ${edit.name}` : 'New person'}>
-      <h3>{edit.id ? `Edit ${edit.name}` : 'New person'}</h3>
+    <form class="pcard" in:rise={{ y: 8 }} onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={edit.id ? tr('Edit {name}', { name: edit.name }) : tr('New person')}>
+      <h3>{edit.id ? tr('Edit {name}', { name: edit.name }) : tr('New person')}</h3>
       <div class="form">
-        <label for="pName">Name</label><input id="pName" class="sinput" bind:this={nameInput} bind:value={edit.name} />
-        <label for="pEmail0">Email</label>
-        <div class="multi">{#each edit.emails as _, i (i)}<div class="line"><input id={`pEmail${i}`} class="sinput" type="email" aria-label="Email {i + 1}" bind:value={edit.emails[i]} />{#if edit.emails.length > 1}<button type="button" class="btn ghost sm" aria-label="Remove email {i + 1}" onclick={() => { if (edit) edit.emails = edit.emails.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.emails.push('')}>Add an email</button></div>
-        <label for="pPhone0">Phone</label>
-        <div class="multi">{#each edit.phones as _, i (i)}<div class="line"><input id={`pPhone${i}`} class="sinput" type="tel" aria-label="Phone {i + 1}" bind:value={edit.phones[i]} />{#if edit.phones.length > 1}<button type="button" class="btn ghost sm" aria-label="Remove phone {i + 1}" onclick={() => { if (edit) edit.phones = edit.phones.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.phones.push('')}>Add a phone</button></div>
-        <label for="pCompany">Company</label><input id="pCompany" class="sinput" bind:value={edit.company} />
-        <label for="pTitle">Job title</label><input id="pTitle" class="sinput" bind:value={edit.title} />
-        <label for="pBday">Birthday</label>
+        <label for="pName">{tr('Name')}</label><input id="pName" class="sinput" bind:this={nameInput} bind:value={edit.name} />
+        <label for="pEmail0">{tr('Email')}</label>
+        <div class="multi">{#each edit.emails as _, i (i)}<div class="line"><input id={`pEmail${i}`} class="sinput" type="email" aria-label={tr('Email {n}', { n: i + 1 })} bind:value={edit.emails[i]} />{#if edit.emails.length > 1}<button type="button" class="btn ghost sm" aria-label={tr('Remove email {n}', { n: i + 1 })} onclick={() => { if (edit) edit.emails = edit.emails.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.emails.push('')}>{tr('Add an email')}</button></div>
+        <label for="pPhone0">{tr('Phone')}</label>
+        <div class="multi">{#each edit.phones as _, i (i)}<div class="line"><input id={`pPhone${i}`} class="sinput" type="tel" aria-label={tr('Phone {n}', { n: i + 1 })} bind:value={edit.phones[i]} />{#if edit.phones.length > 1}<button type="button" class="btn ghost sm" aria-label={tr('Remove phone {n}', { n: i + 1 })} onclick={() => { if (edit) edit.phones = edit.phones.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.phones.push('')}>{tr('Add a phone')}</button></div>
+        <label for="pCompany">{tr('Company')}</label><input id="pCompany" class="sinput" bind:value={edit.company} />
+        <label for="pTitle">{tr('Job title')}</label><input id="pTitle" class="sinput" bind:value={edit.title} />
+        <label for="pBday">{tr('Birthday')}</label>
         <div class="line"><input id="pBday" class="sinput" type="date" value={bdayDate(edit.birthday)} onchange={(e) => setBday(e.currentTarget.value, noYear(edit?.birthday ?? null))} />
-          <label class="chk"><input type="checkbox" checked={noYear(edit.birthday)} disabled={!edit.birthday} onchange={(e) => setBday(bdayDate(edit?.birthday ?? null), e.currentTarget.checked)} />Year unknown</label></div>
-        <label for="pAddr">Address</label><textarea id="pAddr" class="sinput" rows="2" bind:value={edit.address}></textarea>
-        <label for="pLink0">Web pages</label>
-        <div class="multi">{#each edit.links as _, i (i)}<div class="line"><input id={`pLink${i}`} class="sinput" type="url" placeholder="https://" aria-label="Web page {i + 1}" bind:value={edit.links[i]} />{#if edit.links.length > 1}<button type="button" class="btn ghost sm" aria-label="Remove web page {i + 1}" onclick={() => { if (edit) edit.links = edit.links.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.links.push('')}>Add a web page</button></div>
-        <label for="pNotes">Notes</label><textarea id="pNotes" class="sinput" rows="3" bind:value={edit.notes}></textarea>
-        <label for="pKey">Encryption key</label>
+          <label class="chk"><input type="checkbox" checked={noYear(edit.birthday)} disabled={!edit.birthday} onchange={(e) => setBday(bdayDate(edit?.birthday ?? null), e.currentTarget.checked)} />{tr('Year unknown')}</label></div>
+        <label for="pAddr">{tr('Address')}</label><textarea id="pAddr" class="sinput" rows="2" bind:value={edit.address}></textarea>
+        <label for="pLink0">{tr('Web pages')}</label>
+        <div class="multi">{#each edit.links as _, i (i)}<div class="line"><input id={`pLink${i}`} class="sinput" type="url" placeholder="https://" aria-label={tr('Web page {n}', { n: i + 1 })} bind:value={edit.links[i]} />{#if edit.links.length > 1}<button type="button" class="btn ghost sm" aria-label={tr('Remove web page {n}', { n: i + 1 })} onclick={() => { if (edit) edit.links = edit.links.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.links.push('')}>{tr('Add a web page')}</button></div>
+        <label for="pNotes">{tr('Notes')}</label><textarea id="pNotes" class="sinput" rows="3" bind:value={edit.notes}></textarea>
+        <label for="pKey">{tr('Encryption key')}</label>
         <div class="multi">
           <textarea id="pKey" class="sinput mono" rows="3" placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----" bind:value={edit.key} onchange={() => { if (edit) void checkKey(edit.key); }}></textarea>
-          <div class="line"><button type="button" class="btn ghost sm" onclick={useMailKey}>Use the key from their email</button>{#if edit.key}<button type="button" class="btn ghost sm" onclick={() => { if (edit) { edit.key = ''; keyInfo = null; keyErr = ''; } }}>Remove the key</button>{/if}</div>
-          {#if keyInfo}<small class="keyok"><Icon name="stOk" size={12} />Fingerprint {keyInfo.fingerprint.replace(/(.{4})/g, '$1 ').trim()} · {keyInfo.addresses.join(', ')}</small>{/if}
+          <div class="line"><button type="button" class="btn ghost sm" onclick={useMailKey}>{tr('Use the key from their email')}</button>{#if edit.key}<button type="button" class="btn ghost sm" onclick={() => { if (edit) { edit.key = ''; keyInfo = null; keyErr = ''; } }}>{tr('Remove the key')}</button>{/if}</div>
+          {#if keyInfo}<small class="keyok"><Icon name="stOk" size={12} />{tr('Fingerprint {fingerprint} · {addresses}', { fingerprint: keyInfo.fingerprint.replace(/(.{4})/g, '$1 ').trim(), addresses: keyInfo.addresses.join(', ') })}</small>{/if}
           {#if keyErr}<small class="err-text" role="alert">{keyErr}</small>{/if}
-          <small class="hint">Compare the fingerprint with the person, by phone or in person, before you rely on the key.</small>
+          <small class="hint">{tr('Compare the fingerprint with the person, by phone or in person, before you rely on the key.')}</small>
         </div>
       </div>
-      <div class="pfoot"><span class="grow err-text" role="alert">{err}</span><button type="button" class="btn" onclick={() => (edit = null)}>Cancel</button><button class="btn primary" disabled={saving}>{edit.id ? 'Save changes' : 'Create person'}</button></div>
+      <div class="pfoot"><span class="grow err-text" role="alert">{err}</span><button type="button" class="btn" onclick={() => (edit = null)}>{tr('Cancel')}</button><button class="btn primary" disabled={saving}>{edit.id ? tr('Save changes') : tr('Create person')}</button></div>
     </form>
   {:else if sel}
     {@const p = sel}
     <div class="pcard" in:rise={{ y: 8 }}>
       <div class="phead"><span class="av big" style="--c:var(--accent)">{initials(p.name)}</span><div><h3>{p.name}</h3>{#if p.title || p.company}<span class="sub">{[p.title, p.company].filter(Boolean).join(' · ')}</span>{/if}</div>
-        <span class="grow"></span><button class="btn ghost icon" aria-label={p.favorite ? 'Remove from favorites' : 'Add to favorites'} aria-pressed={p.favorite} onclick={() => star(p)}><Icon name={p.favorite ? 'star' : 'starO'} size={16} /></button></div>
+        <span class="grow"></span><button class="btn ghost icon" aria-label={p.favorite ? tr('Remove from favorites') : tr('Add to favorites')} aria-pressed={p.favorite} onclick={() => star(p)}><Icon name={p.favorite ? 'star' : 'starO'} size={16} /></button></div>
       <div class="rows">
-        {#each p.emails as e (e)}<div class="row"><span>Email</span><span><button class="linkish" onclick={() => newMail({ to: `${p.name} <${e}>` })}>{e}</button></span></div>{/each}
-        {#each p.phones as t (t)}<div class="row"><span>Phone</span><span>{t}</span></div>{/each}
-        {#if p.birthday}<div class="row"><span>Birthday</span><span>{bdayText(p.birthday)} · <button class="linkish" onclick={() => showBirthday(p)}>Show in calendar</button></span></div>{/if}
-        {#if p.address}<div class="row"><span>Address</span><span style="white-space:pre-wrap">{p.address}</span></div>{/if}
-        {#each p.links as l (l)}<div class="row"><span>Web</span><span><button class="linkish" onclick={() => backend.openUrl(l).catch(fail)}>{l.replace(/^https:\/\//, '')}</button></span></div>{/each}
-        {#if p.notes}<div class="row"><span>Notes</span><span style="white-space:pre-wrap">{p.notes}</span></div>{/if}
-        <div class="row"><span>Encryption</span><span>{p.key ? 'Email to them can be encrypted.' : 'No key: email to them cannot be encrypted.'}</span></div>
+        {#each p.emails as e (e)}<div class="row"><span>{tr('Email')}</span><span><button class="linkish" onclick={() => newMail({ to: `${p.name} <${e}>` })}>{e}</button></span></div>{/each}
+        {#each p.phones as t (t)}<div class="row"><span>{tr('Phone')}</span><span>{t}</span></div>{/each}
+        {#if p.birthday}<div class="row"><span>{tr('Birthday')}</span><span>{bdayText(p.birthday)} · <button class="linkish" onclick={() => showBirthday(p)}>{tr('Show in calendar')}</button></span></div>{/if}
+        {#if p.address}<div class="row"><span>{tr('Address')}</span><span style="white-space:pre-wrap">{p.address}</span></div>{/if}
+        {#each p.links as l (l)}<div class="row"><span>{tr('Web')}</span><span><button class="linkish" onclick={() => backend.openUrl(l).catch(fail)}>{l.replace(/^https:\/\//, '')}</button></span></div>{/each}
+        {#if p.notes}<div class="row"><span>{tr('Notes')}</span><span style="white-space:pre-wrap">{p.notes}</span></div>{/if}
+        <div class="row"><span>{tr('Encryption')}</span><span>{p.key ? tr('Email to them can be encrypted.') : tr('No key: email to them cannot be encrypted.')}</span></div>
       </div>
       {#if p.emails.length}{#key p.id}<PersonMail addresses={p.emails} />{/key}{/if}
       <div class="pfoot">
-        {#if p.emails[0]}<button class="btn primary" onclick={() => newMail({ to: `${p.name} <${p.emails[0]}>` })}><Icon name="mail" size={14} />Write</button>{/if}
-        <button class="btn" onclick={() => startEdit(p)}>Edit</button>
+        {#if p.emails[0]}<button class="btn primary" onclick={() => newMail({ to: `${p.name} <${p.emails[0]}>` })}><Icon name="mail" size={14} />{tr('Write')}</button>{/if}
+        <button class="btn" onclick={() => startEdit(p)}>{tr('Edit')}</button>
         <span class="grow"></span>
-        <button class="btn ghost" style="color:var(--danger)" onclick={() => remove(p)}>Delete</button>
+        <button class="btn ghost" style="color:var(--danger)" onclick={() => remove(p)}>{tr('Delete')}</button>
       </div>
     </div>
   {:else}
-    <div class="pempty"><Icon name="people" size={28} /><p>{app.people.length ? 'Choose someone to see their details.' : 'Contacts keeps the people you write to: their addresses, numbers, birthdays and encryption keys. It stays on this PC.'}</p>
-      {#if upcoming}<small>Birthdays show on the Birthdays calendar. Next: {upcoming.p.name}, {upcoming.k === app.today ? 'today' : upcoming.k === addKey(app.today, 1) ? 'tomorrow' : bdayText(`--${upcoming.k.slice(5)}`)}.</small>{/if}
+    <div class="pempty"><Icon name="people" size={28} /><p>{app.people.length ? tr('Choose someone to see their details.') : tr('Contacts keeps the people you write to: their addresses, numbers, birthdays and encryption keys. It stays on this PC.')}</p>
+      {#if upcoming}<small>{tr('Birthdays show on the Birthdays calendar. Next: {name}, {when}.', { name: upcoming.p.name, when: upcoming.k === app.today ? tr('today') : upcoming.k === addKey(app.today, 1) ? tr('tomorrow') : bdayText(`--${upcoming.k.slice(5)}`) })}</small>{/if}
     </div>
   {/if}
 </div>

@@ -4,6 +4,7 @@
   import Icon from '../../components/Icon.svelte';
   import SearchList from '../../components/SearchList.svelte';
   import { app, settingsChanged, toast } from '../../lib/state.svelte';
+  import { tr, trn } from '../../lib/i18n.svelte';
 
   const senders = $derived([...new Set(app.settings.imagesFrom ?? [])].sort());
   function set(list: string[]) { app.settings.imagesFrom = list; settingsChanged(); }
@@ -17,7 +18,7 @@
 <div class="sgroup">
   {#if !app.settings.blockImages}<div class="notyet"><Icon name="info" size={14} /><span>Block remote images is off, so images show from every sender.</span></div>{/if}
   {#if senders.length}
-  <SearchList items={senders} key={(a) => a} texts={(a) => [a]} noun={['sender', 'senders']} grouped always example="*@example.com" none="">
+  <SearchList items={senders} key={(a) => a} texts={(a) => [a]} count={(n) => trn(n, '{n} sender', '{n} senders')} label={tr('Search senders')} grouped always example="*@example.com" none="">
     {#snippet row(a: string)}<div class="srow"><div class="tx"><b>{a}</b></div><div class="ctl"><button type="button" class="btn ghost" aria-label="Block images from {a} again" onclick={() => remove(a)}>Remove</button></div></div>{/snippet}
   </SearchList>
   {:else}<EmptyList icon="mail" title="No trusted senders yet" text="Senders you trust are listed here, and their images show right away." />{/if}

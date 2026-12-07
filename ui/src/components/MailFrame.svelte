@@ -24,6 +24,7 @@
   // Feature doc: 14-mail-accounts-and-reading (conversations)
   import { backend } from '../lib/backend';
   import { fail } from '../lib/state.svelte';
+  import { tr } from '../lib/i18n.svelte';
 
   /**
    * An email's body in a sandboxed frame without scripts; remote images only when `images`. With `fold`, the
@@ -119,4 +120,4 @@
 </script>
 
 <div class="paper" class:short={min < 240} class:plain><iframe bind:this={frame} {title} sandbox="allow-same-origin" referrerpolicy="no-referrer" srcdoc={doc} onload={loaded}></iframe></div>
-{#if hasQuote}<button type="button" class="quotebtn" aria-expanded={!folded} onclick={toggle}><span aria-hidden="true">•••</span>{folded ? 'Show quoted text' : 'Hide quoted text'}</button>{/if}
+{#if hasQuote}<button type="button" class="quotebtn" aria-expanded={!folded} onclick={toggle}><span aria-hidden="true">•••</span>{folded ? tr('Show quoted text') : tr('Hide quoted text')}</button>{/if}
