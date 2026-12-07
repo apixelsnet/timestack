@@ -34,6 +34,16 @@
 
 Report a vulnerability privately through GitHub's **Report a vulnerability** on the repository's Security tab.
 
+
+## Checking a download
+
+Each release on GitHub (from 1.2.0 on) has `SHA256SUMS.txt` beside the installer and the portable zip, with the SHA-256 of both and of `timestack.exe`. The Release workflow also records a build attestation for these files: a statement, signed through GitHub, that this repository's workflow built them from a given commit.
+
+- **Check the checksum** in PowerShell: `Get-FileHash TimeStack-<version>-setup.exe -Algorithm SHA256`, and compare the hash with the line in `SHA256SUMS.txt`.
+- **Check the attestation** with the [GitHub CLI](https://cli.github.com) (it needs a GitHub sign-in): `gh attestation verify TimeStack-<version>-setup.exe --repo apixelsnet/timestack`. It names the workflow and the commit.
+- Updates inside TimeStack are checked separately: `timestack.exe` must match the size and SHA-256 in `release.toml`, which is signed with the project's update key (minisign).
+- The Microsoft Store copy is signed by Microsoft and needs none of this.
+
 ## Contacts, signatures, templates and meeting links
 
 - Contacts, templates and signatures are plain text until an email is written: every value is escaped, links must be `https:`, `mailto:` or `tel:`, colors must be hex colors, and a signature picture must be a PNG, JPEG, GIF or WebP data image of at most 48 KB. A template or signature, including one in an imported settings file, cannot carry markup or script into the window or into email.

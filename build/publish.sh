@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Publishes the signed files of a release on GitHub: the installer and the
-# portable zip on the version's release, then the program, its notes and its
+# Publishes the signed files of a release on GitHub: the installer, the
+# portable zip and SHA256SUMS.txt on the version's release, then the program, its notes and its
 # manifest on the update-channel release that TimeStack checks. Used by the
 # Release workflow for a pre-release, and by the Publish on GitHub workflow
 # for a release, once the Microsoft Store offers it.
@@ -25,9 +25,14 @@ value() { tr -d '\r' < "$2" | sed -n "s/^$1 = \"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/
 version=$(value version "$p/release.toml")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]] || fail "'$version' is not a version"
 tag="v$version"
-for f in "TimeStack-$version-setup.exe" "TimeStack-$version-portable.zip" timestack.exe release.toml.minisig release-notes.md release-notes.md.minisig; do
+for f in "TimeStack-$version-setup.exe" "TimeStack-$version-portable.zip" timestack.exe release.toml.minisig release-notes.md release-notes.md.minisig SHA256SUMS.txt; do
   [ -s "$p/$f" ] || fail "$f is missing"
 done
+# The checksums name the three downloads and match them.
+named=$(sed 's/^[0-9a-f]\{64\} [ *]//' "$p/SHA256SUMS.txt" | sort | paste -sd' ')
+[ "$named" = "TimeStack-$version-portable.zip TimeStack-$version-setup.exe timestack.exe" ] \
+  || fail "SHA256SUMS.txt does not name the three downloads"
+(cd "$p" && sha256sum --quiet -c SHA256SUMS.txt) || fail "SHA256SUMS.txt does not match the files"
 
 # The files are the ones that were signed.
 [ -n "${TIMESTACK_UPDATE_KEY:-}" ] || fail "TIMESTACK_UPDATE_KEY is not set"
@@ -76,7 +81,7 @@ else
       ;;
   esac
   cat "$p/release-notes.md" >> "$notes"
-  gh release create "$tag" "$p/TimeStack-$version-setup.exe" "$p/TimeStack-$version-portable.zip" \
+  gh release create "$tag" "$p/TimeStack-$version-setup.exe" "$p/TimeStack-$version-portable.zip" "$p/SHA256SUMS.txt" \
     --target "$commit" --title "TimeStack $version" --notes-file "$notes" "$kind"
   rm -f "$notes"
 fi

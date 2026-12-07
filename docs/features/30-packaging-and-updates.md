@@ -136,3 +136,12 @@ The Release workflow no longer publishes a release on GitHub. **Publish on GitHu
 
 ## Result (2026-12-01) — a release is tagged when it is published
 **Publish on GitHub** now tags a release, and opens the `chore(release)` pull request (`build/date-changelog.sh`). The Release workflow only builds it. Its token can now only write contents, which a pre-release and its tag need. See 44-microsoft-store.md, also for what was verified.
+
+## Result (2026-12-07) — downloads anyone can check
+Code: the **Checksums** and **Attest the downloads** steps and the job's permissions in `.github/workflows/release.yml`; the checks and the upload in `build/publish.sh`; SECURITY.md › Checking a download.
+- The Release workflow writes `SHA256SUMS.txt` (the installer, the portable zip and `timestack.exe`) and records a build attestation for those three files with `actions/attest-build-provenance` v4.2.2, pinned by commit. Only the release job has `id-token: write` and `attestations: write`; a trial run attests nothing. The file goes with the files kept for **Publish on GitHub**.
+- `build/publish.sh` refuses to publish without `SHA256SUMS.txt`, when it does not name exactly the three downloads, or when a hash does not match; it attaches the file to the version's release (pre-releases too). A Release run made before this change can no longer be published with it.
+
+Verified: the checks of `build/publish.sh` on made-up files (good, a changed file, a missing line; lines written by `sha256sum` in text and binary mode); `bash -n`; the workflow parses.
+Not verified: a Release run; `gh attestation verify` on a published file (the next pre-release).
+
