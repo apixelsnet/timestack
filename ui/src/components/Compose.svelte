@@ -114,7 +114,7 @@
   }
 
   /** The message as it is sent: without a suggestion still showing, and without the marks on its signature blocks. */
-  function html() { hideGhost(); return (body?.innerHTML ?? '').replace(/\sdata-ts="(header|sig|footer|quote)"/g, ''); }
+  function html() { hideGhost(); return sentMentions((body?.innerHTML ?? '').replace(/\sdata-ts="(header|sig|footer|quote)"/g, '')); }
 
   // ---------------------------------------------------------------- signatures, header and footer (docs/features/40-templates-and-signatures.md)
   const profiles = $derived(app.settings.sigProfiles ?? []);
@@ -215,6 +215,76 @@
     else if (e.key === 'ArrowUp') { e.preventDefault(); sug.i = (sug.i - 1 + sug.list.length) % sug.list.length; }
     else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); takeSuggestion(sug.list[sug.i]); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sug = null; }
+  }
+
+  // ---------------------------------------------------------------- @mentions (docs/features/15-mail-writing.md)
+  // @ and a name in the message: the same people as To. The one chosen is a chip in the text
+  // and goes to To, unless they are in To or Cc already; taking the chip out leaves them there.
+  let mention = $state<{ list: PersonSuggestion[]; i: number; top: number; left: number } | null>(null);
+  let mentionAt: { node: Text; start: number; end: number } | null = null;
+  let mentionTimer: ReturnType<typeof setTimeout> | undefined;
+  function mentionCheck() {
+    clearTimeout(mentionTimer);
+    const r = caret();
+    if (!r || !r.collapsed || r.startContainer.nodeType !== Node.TEXT_NODE) { mention = null; return; }
+    const node = r.startContainer as Text;
+    const m = /(?:^|[\s(\u00a0])@([\p{L}\p{N}._'-]{1,40})$/u.exec(node.data.slice(0, r.startOffset));
+    if (!m) { mention = null; return; }
+    const word = m[1];
+    mentionAt = { node, start: r.startOffset - word.length - 1, end: r.startOffset };
+    const at = r.getClientRects()[0] ?? (node.parentElement ?? body)?.getBoundingClientRect();
+    mentionTimer = setTimeout(async () => {
+      const list = await backend.peopleSuggest(word).catch(() => []);
+      const box = form?.getBoundingClientRect();
+      if (!list.length || !box || !at || mentionAt?.node !== node) { mention = null; return; }
+      mention = { list: list.slice(0, 6), i: 0, top: at.bottom - box.top + 4, left: Math.max(12, Math.min(at.left - box.left, box.width - 312)) };
+    }, 120);
+  }
+  function takeMention(s: PersonSuggestion) {
+    const at = mentionAt;
+    mention = null; mentionAt = null;
+    if (!at || !body?.contains(at.node)) return;
+    const r = document.createRange();
+    r.setStart(at.node, at.start); r.setEnd(at.node, Math.min(at.end, at.node.length));
+    r.deleteContents();
+    const chip = document.createElement('span');
+    chip.className = 'mention'; chip.contentEditable = 'false'; chip.dataset.mention = s.address;
+    chip.textContent = `@${s.name || s.address}`;
+    r.insertNode(chip);
+    const space = document.createTextNode('\u00a0');
+    chip.after(space);
+    const after = document.createRange(); after.setStartAfter(space); after.collapse(true);
+    body.focus(); place(after);
+    if (!addressesIn(`${c.to},${c.cc}`).includes(s.address.toLowerCase())) {
+      const before = c.to;
+      const entry = s.name && s.name !== s.address ? `${s.name.replace(/[<>",;]/g, '')} <${s.address}>` : s.address;
+      c.to = c.to.trim() ? `${c.to.replace(/[\s,;]+$/, '')}, ${entry}` : entry;
+      const first = !app.settings.mentionSeen;
+      if (first) { app.settings.mentionSeen = true; settingsChanged(); }
+      toast(`Added ${s.name || s.address} to To.${first ? ' Mentioning someone adds them to To; taking out the mention leaves them there.' : ''}`, { action: 'Undo', fn: () => { c.to = before; changed(); } }, first ? 8000 : 4500);
+    }
+    changed();
+  }
+  /** Keys while people to mention are listed; true when the key was theirs. */
+  function mentionKeys(e: KeyboardEvent): boolean {
+    if (!mention) return false;
+    if (e.key === 'ArrowDown') { e.preventDefault(); mention.i = (mention.i + 1) % mention.list.length; return true; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); mention.i = (mention.i - 1 + mention.list.length) % mention.list.length; return true; }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); takeMention(mention.list[mention.i]); return true; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); mention = null; return true; }
+    return false;
+  }
+  /** A mention as it is sent: bold, with a mailto: link, so it reads well in any mail app. */
+  function sentMentions(html: string): string {
+    if (!html.includes('data-mention')) return html;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    tmp.querySelectorAll<HTMLElement>('span.mention[data-mention]').forEach((el) => {
+      const b = document.createElement('b'), a = document.createElement('a');
+      a.href = `mailto:${el.dataset.mention}`; a.textContent = el.textContent ?? '';
+      b.append(a); el.replaceWith(b);
+    });
+    return tmp.innerHTML;
   }
 
   // ---------------------------------------------------------------- follow-up and encryption (docs/features/39-follow-ups.md, 43-encrypted-email.md)
@@ -425,6 +495,7 @@
 
   function bodyKeys(e: KeyboardEvent) {
     if (e.isComposing) return;
+    if (mentionKeys(e)) return;
     if (ghostEl && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       if (ghostAsk) { drop(); void suggest(true); return; }
@@ -445,6 +516,7 @@
       if (r) { const [before] = split(r); if (/(^|\n)\/$/.test(before)) { openAsk(true); return; } }
     }
     if (ie.inputType.startsWith('insert')) schedule();
+    mentionCheck();
   }
 
   // Write with AI.
@@ -588,6 +660,11 @@
     <span class="grow"></span>{#if app.settings.aiOn}<button type="button" class="aiwrite" onmousedown={(e) => e.preventDefault()} onclick={() => openAsk(false)}><Icon name="spark" size={13} />Write with AI</button>{/if}<button type="button" onclick={insertFree}>Insert free times</button></div>
   <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label="Message" data-ph={app.settings.aiOn ? 'Write your message, or type / to have AI write it' : 'Write your message'} onkeydown={bodyKeys} oninput={bodyInput} onmousedown={drop} onfocus={schedule} onblur={drop}></div>
   <span class="sr" aria-live="polite">{ghost ? `Suggestion: ${ghost.trim()} Press Tab to accept it.` : ''}</span>
+  {#if mention}
+    <div class="sugs msugs" id="mSug" role="listbox" aria-label="People to mention" style:top="{mention.top}px" style:left="{mention.left}px" in:pop>
+      {#each mention.list as s, i (s.address)}<div id="mSug{i}" role="option" tabindex="-1" aria-selected={mention.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takeMention(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · Contacts' : ''}</small></div>{/each}
+    </div>
+  {/if}
   {#if rw}
     <div class="airewrite" style="top:{rw.top}px" role="group" aria-label="Change the selected text" in:pop out:fade={{ out: true }}>
       <Icon name="spark" size={14} />
@@ -645,6 +722,8 @@
   .ac{position:relative}
   .sugs{position:absolute; top:100%; left:56px; right:12px; z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:4px; max-height:260px; overflow:auto}
   .sug{display:flex; flex-direction:column; padding:6px 9px; border-radius:4px; cursor:pointer}
+  .msugs{right:auto; width:300px}
+  .cbody :global(.mention){color:var(--accent); font-weight:600; white-space:nowrap}
   .sug[aria-selected="true"],.sug:hover{background:var(--sunken)}
   .sug b{font-size:13px; font-weight:600}
   .sug small{font-size:12px; color:var(--muted)}

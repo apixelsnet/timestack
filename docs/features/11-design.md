@@ -368,3 +368,9 @@ Code: `PersonCard.svelte`, `PersonMail.svelte`; `.whobtn`, `.whoav` in `ui/src/s
 
 Verified: `ui/e2e/contact-card.spec.ts`.
 Not verified: dark and black screenshots; a screen reader.
+
+## Result (2026-12-07) — @mentions
+Code: `.msugs` and `.cbody .mention` in `ui/src/components/Compose.svelte`.
+- A mention is accent text at 600, no fill and no border, kept on one line. The list of people to mention is the To suggestions list, 300 px wide, under the @ and kept inside the window of the new email.
+
+Verified: `ui/e2e/mail-mentions.spec.ts`.

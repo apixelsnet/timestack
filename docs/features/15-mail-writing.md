@@ -78,3 +78,12 @@ Code: `ui/src/components/MailPane.svelte`, `outboxHere` in `ui/src/views/Mail.sv
 
 Verified: e2e on the sample (`ui/e2e/mail.spec.ts` › send later at a date and time of your own: listed in Scheduled with its count, not in Sent; Send now moves it to Sent).
 Not verified: in the exe.
+
+## Result (2026-12-07) — @mentions
+Code: `mentionCheck`, `takeMention`, `mentionKeys` and `sentMentions` in `ui/src/components/Compose.svelte`; `mentionSeen` in `ui/src/lib/types.ts`.
+- Typing @ and a name in the message (after a space, a parenthesis or at the start of a line) lists **People to mention**: the same people as To, Contacts first, then people from mail, up to 6. Arrow keys move, Enter or Tab takes one, Esc closes the list and keeps the text.
+- The person chosen is a chip in the text, "@Sam Lee" in accent text with no fill, that moves and deletes as one piece, and goes to To unless they are in To or Cc already. A message says **Added Sam Lee to To.** with **Undo**, which takes them out of To and leaves the chip; the first time, it also says that taking out the mention leaves them there. Taking the chip out does not change To.
+- Sent, a chip is bold text with a `mailto:` link, so it reads well in any mail app; drafts keep the chip. AI writing and Tab suggestions leave chips as they are, as they cannot be edited inside.
+
+Verified: `ui/e2e/mail-mentions.spec.ts` (keyboard, To, Undo, the first-time message, no second copy in To, Esc, the sent HTML).
+Not verified: a draft opened again after a restart in the real app; a screen reader.
