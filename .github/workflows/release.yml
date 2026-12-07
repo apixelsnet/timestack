@@ -77,6 +77,13 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # id-token and attestations: the build attestation of the downloads
+    # (actions/attest-build-provenance), which anyone can check with
+    # gh attestation verify.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     outputs:
       version: ${{ steps.pick.outputs.version }}
     env:
@@ -238,6 +245,24 @@ jobs:
             bash build/sign-release.sh target/package /key/update.key
           rm -f "$RUNNER_TEMP/update.key"
 
+      # SHA256SUMS.txt beside the downloads, published with them.
+      - name: Checksums
+        run: |
+          cd target/package
+          sha256sum "TimeStack-$VERSION-setup.exe" "TimeStack-$VERSION-portable.zip" timestack.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      # A signed record, kept by GitHub, that this workflow built these files
+      # from this commit. Only for what is published, not a trial run.
+      - name: Attest the downloads
+        if: ${{ github.event_name == 'push' || inputs.publish }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            target/package/TimeStack-*-setup.exe
+            target/package/TimeStack-*-portable.zip
+            target/package/timestack.exe
+
       - name: winget manifests
         run: docker run --rm -v "$PWD:/src" -w /src timestack-build bash build/winget.sh "$VERSION" "target/package/TimeStack-$VERSION-setup.exe" target/winget
 
@@ -281,6 +306,7 @@ jobs:
             target/package/release.toml.minisig
             target/package/release-notes.md
             target/package/release-notes.md.minisig
+            target/package/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
 

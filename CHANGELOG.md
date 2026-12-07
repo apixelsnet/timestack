@@ -13,6 +13,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Sign in again** in the menu of a Google or Microsoft account renews its access in place. The account, its calendars and its email stay; signing in as another person is refused.
 - **Older email for Outlook.** **Download older email** in Settings › Storage now works for Outlook mailboxes too, with the same cost shown first and the same daily limit.
 - **A Windows Widgets card** in TimeStack from the Microsoft Store: open Widgets (Win+W) and add **TimeStack: Today** to see what is next today, with Today and New event buttons. The Store copy now installs the Windows App Runtime with it.
+- **Downloads you can check.** Each release on GitHub has `SHA256SUMS.txt` with the SHA-256 of its files, and a build attestation that `gh attestation verify` checks. See SECURITY.md › Checking a download.
 
 ### Changed
 - A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.

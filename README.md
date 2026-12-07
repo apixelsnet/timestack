@@ -127,6 +127,8 @@ That is all. TimeStack stays in the tray when you close the window, and starts w
 
 Prefer no installer? Download **`TimeStack-<version>-portable.zip`**, unzip it anywhere (a USB stick works), and start `timestack.exe`. A portable copy keeps all its data in the `data` folder beside it.
 
+**Check a download (optional).** Each release lists the SHA-256 of its files in `SHA256SUMS.txt`, and GitHub keeps a signed record that the Release workflow built them from this repository. With the [GitHub CLI](https://cli.github.com): `gh attestation verify TimeStack-<version>-setup.exe --repo apixelsnet/timestack`. See [SECURITY.md](SECURITY.md#checking-a-download).
+
 **Requirements:** Windows 10 or 11, 64-bit. Linux and macOS are previews, without downloads for now.
 
 The **[setup guide](docs/SETUP.md)** walks through every step: installing, adding each kind of account, mail, backups, a second PC, AI, and fixing common problems.

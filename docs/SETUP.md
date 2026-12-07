@@ -49,6 +49,8 @@ For the free GitHub version, follow the steps below. It also works on Windows 10
 | **`TimeStack-<version>-setup.exe`** | You want TimeStack installed like any other app, with a Start menu entry. **Recommended.** |
 | `TimeStack-<version>-portable.zip` | You want no installer, or want to carry TimeStack on a USB stick. It keeps everything in a `data` folder beside the program. |
 
+`SHA256SUMS.txt` beside them lists the SHA-256 of each file, for anyone who wants to check a download ([SECURITY.md](../SECURITY.md#checking-a-download)).
+
 ### Step 2: Install
 
 **With the installer:**
