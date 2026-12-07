@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use serde::Serialize;
 use timestack_core::mail::Message;
+use timestack_core::mailsearch;
 use timestack_core::{Id, now_ms};
 
 /// A message is listed and counted only when no copy of it with the same Message-ID came
@@ -43,7 +44,9 @@ pub struct FolderCount {
 /// What a mail list shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MailQuery {
-    /// `inbox`, `stack:<name>`, `starred`, `snoozed`, `files`, or a folder.
+    /// `inbox`, `stack:<name>`, `starred`, `snoozed`, `files`, `all` (every
+    /// folder but Spam and Trash, for saved searches), or a folder; every
+    /// folder when empty.
     pub folder: String,
     /// Only these accounts; all when empty.
     pub accounts: Vec<String>,
@@ -55,12 +58,133 @@ pub struct MailQuery {
     pub files: bool,
     /// Only with a date found in them (Has a date).
     pub plan: bool,
-    /// Words to search for.
+    /// Words to search for, search words among them (`timestack_core::mailsearch`).
     pub query: String,
     /// At most this many.
     pub limit: u32,
     /// Skip this many.
     pub offset: u32,
+    /// The folders an `in:` name that is not a standard folder means, by
+    /// the name in lower case: folders of your own, found by the caller.
+    pub named: HashMap<String, Vec<String>>,
+    /// The accounts of the space a `space:` word names; `Some(empty)` when
+    /// it names none.
+    pub space_accounts: Option<Vec<String>>,
+}
+
+/// A value for `LIKE … ESCAPE '\'` that contains `v`.
+fn contains(v: &str) -> rusqlite::types::Value {
+    let mut out = String::from("%");
+    for c in v.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('%');
+    rusqlite::types::Value::Text(out)
+}
+
+/// The start of a day on this PC's clock, in milliseconds.
+fn day_start(d: jiff::civil::Date) -> i64 {
+    jiff::tz::TimeZone::system().to_timestamp(d.at(0, 0, 0, 0)).map_or(0, |t| t.as_millisecond())
+}
+
+/// What the search words of a query add to its `WHERE`, and the text left
+/// for the full-text index.
+fn search_words(q: &MailQuery, now: i64) -> (Vec<String>, Vec<rusqlite::types::Value>, String) {
+    use mailsearch::{State, Word};
+    use rusqlite::types::Value as V;
+    let (mut w, mut p, mut text) = (Vec::new(), Vec::new(), Vec::new());
+    let person = |field: &str| {
+        format!(
+            "(json_extract(m.data,'$.{field}.address') LIKE ? ESCAPE '\\' OR json_extract(m.data,'$.{field}.name') LIKE ? ESCAPE '\\')"
+        )
+    };
+    let any = |list: &str| {
+        format!(
+            "EXISTS (SELECT 1 FROM json_each(m.data,'$.{list}') j WHERE json_extract(j.value,'$.address') LIKE ? ESCAPE '\\' OR json_extract(j.value,'$.name') LIKE ? ESCAPE '\\')"
+        )
+    };
+    for word in mailsearch::parse(&q.query) {
+        match word {
+            Word::Text(t) => text.push(t),
+            Word::From(v) => {
+                w.push(person("from"));
+                p.extend([contains(&v), contains(&v)]);
+            }
+            Word::To(v) => {
+                w.push(format!("({} OR {})", any("to"), any("cc")));
+                p.extend([contains(&v), contains(&v), contains(&v), contains(&v)]);
+            }
+            Word::Subject(v) => {
+                w.push("m.subject LIKE ? ESCAPE '\\'".into());
+                p.push(contains(&v));
+            }
+            Word::HasFile => w.push("m.has_files=1".into()),
+            Word::HasLink => {
+                let hosts = timestack_core::meeting::HOSTS;
+                w.push(format!("({})", vec!["m.body_text LIKE ? ESCAPE '\\'"; hosts.len()].join(" OR ")));
+                p.extend(hosts.iter().map(|h| contains(h)));
+            }
+            Word::Is(s) => w.push(
+                match s {
+                    State::Unread => "m.unread=1",
+                    State::Read => "m.unread=0",
+                    State::Starred => "m.starred=1",
+                    State::Pinned => "m.pinned=1",
+                    State::Muted => "m.muted=1",
+                }
+                .into(),
+            ),
+            Word::In(name) => match mailsearch::standard_folder(&name) {
+                Some("inbox") => {
+                    w.push("m.folder='inbox' AND (m.snoozed IS NULL OR m.snoozed<=?)".into());
+                    p.push(V::Integer(now));
+                }
+                Some("starred") => w.push("m.starred=1 AND m.folder<>'trash'".into()),
+                Some("snoozed") => {
+                    w.push("m.snoozed>?".into());
+                    p.push(V::Integer(now));
+                }
+                Some(folder) => {
+                    w.push("m.folder=?".into());
+                    p.push(V::Text(folder.to_owned()));
+                }
+                None => match q.named.get(&name.to_lowercase()).filter(|ids| !ids.is_empty()) {
+                    Some(ids) => {
+                        w.push(format!("m.folder IN ({})", vec!["?"; ids.len()].join(",")));
+                        p.extend(ids.iter().map(|id| V::Text(id.clone())));
+                    }
+                    // No folder has that name: no email is in it.
+                    None => w.push("0".into()),
+                },
+            },
+            Word::After(d) => {
+                w.push("m.date>=?".into());
+                p.push(V::Integer(day_start(d)));
+            }
+            Word::Before(d) => {
+                w.push("m.date<?".into());
+                p.push(V::Integer(day_start(d)));
+            }
+            // The caller turns the space into its accounts.
+            Word::Space(_) => {}
+            Word::Stack(s) => {
+                w.push("m.stack=?".into());
+                p.push(V::Text(s));
+            }
+        }
+    }
+    if let Some(accounts) = &q.space_accounts {
+        if accounts.is_empty() {
+            w.push("0".into());
+        } else {
+            w.push(format!("m.account IN ({})", vec!["?"; accounts.len()].join(",")));
+            p.extend(accounts.iter().map(|a| V::Text(a.clone())));
+        }
+    }
+    (w, p, text.join(" "))
 }
 
 /// A message waiting in the outbox.
@@ -393,6 +517,8 @@ impl Store {
             p.push(V::Integer(now));
         } else if f == "files" {
             w.push("m.has_files=1 AND m.folder NOT IN ('trash','spam')".into());
+        } else if f == "all" {
+            w.push("m.folder NOT IN ('trash','spam')".into());
         } else if !f.is_empty() {
             w.push("m.folder=?".into());
             p.push(V::Text(f.to_owned()));
@@ -442,9 +568,21 @@ impl Store {
 
     /// Some columns of a list's messages: every caller gets the same emails.
     fn list<T>(&self, q: &MailQuery, columns: &str, read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>) -> Result<Vec<T>> {
-        let (mut clause, mut p) = Self::where_clause(q, now_ms());
-        let terms: Vec<String> = q
-            .query
+        let now = now_ms();
+        // `in:` chooses the folder: the one shown no longer counts.
+        let elsewhere = mailsearch::parse(&q.query).iter().any(|w| matches!(w, mailsearch::Word::In(_)));
+        let (mut clause, mut p) = if elsewhere {
+            Self::where_clause(&MailQuery { folder: String::new(), ..q.clone() }, now)
+        } else {
+            Self::where_clause(q, now)
+        };
+        let (words, values, text) = search_words(q, now);
+        for w in words {
+            clause.push_str(" AND ");
+            clause.push_str(&w);
+        }
+        p.extend(values);
+        let terms: Vec<String> = text
             .split_whitespace()
             .map(|w| w.chars().filter(|c| c.is_alphanumeric() || *c == '@' || *c == '.').collect::<String>())
             .filter(|w| !w.is_empty())
@@ -799,6 +937,53 @@ mod tests {
         assert!(!s.has_reply(&account, "sent-1@x.com", 40).unwrap(), "not one from before it was sent");
         assert!(!s.has_reply(&Id::from_string("B"), "sent-1@x.com", 15).unwrap(), "another mailbox");
         assert!(!s.has_reply(&account, "", 0).unwrap(), "no Message-ID");
+    }
+
+    #[test]
+    fn search_words_narrow_the_list() {
+        let at = |m, d| day_start(jiff::civil::date(2026, m, d)) + 12 * 3_600_000;
+        let mut s = Store::open_in_memory().unwrap();
+        let mut a = msg("1", "inbox", "Q4 numbers", at(11, 15));
+        a.from = Contact { name: "Priya Shah".into(), address: "priya@contoso.com".into() };
+        a.cc = vec![Contact { name: "Kim".into(), address: "kim@x.com".into() }];
+        s.put_message(&a, "", "Join at https://meet.google.com/abc-defg", None).unwrap();
+        let mut b = msg("2", "archive", "Lunch", at(10, 1));
+        b.attachments = vec![Attachment { index: 0, name: "menu.pdf".into(), mime: "application/pdf".into(), size: 3 }];
+        b.unread = false;
+        s.put_message(&b, "", "", None).unwrap();
+        s.put_message(&msg("3", "f:Label_7", "Receipt 100%", at(11, 20)), "", "", None).unwrap();
+
+        let ids = |s: &Store, q: &str, folder: &str, named: &[(&str, &str)], space: Option<Vec<String>>| {
+            let q = MailQuery {
+                folder: folder.into(),
+                query: q.into(),
+                limit: 50,
+                named: named.iter().map(|(n, f)| ((*n).to_owned(), vec![(*f).to_owned()])).collect(),
+                space_accounts: space,
+                ..MailQuery::default()
+            };
+            s.messages(&q).unwrap().into_iter().map(|m| m.id.to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&s, "from:priya", "", &[], None), ["1"], "from, by address or name");
+        assert_eq!(ids(&s, "to:kim", "", &[], None), ["1"], "to takes cc");
+        assert_eq!(ids(&s, "subject:lunch", "", &[], None), ["2"], "subject");
+        assert_eq!(ids(&s, "has:file", "", &[], None), ["2"], "files");
+        assert_eq!(ids(&s, "has:link", "", &[], None), ["1"], "a meeting link");
+        assert_eq!(ids(&s, "is:read", "", &[], None), ["2"], "read");
+        assert_eq!(ids(&s, "in:archive", "inbox", &[], None), ["2"], "in: chooses the folder");
+        assert_eq!(ids(&s, "in:Receipts", "inbox", &[("receipts", "f:Label_7")], None), ["3"], "a folder of your own");
+        assert!(ids(&s, "in:nowhere", "", &[], None).is_empty(), "a folder no account has");
+        assert_eq!(ids(&s, "after:2026-11-10", "", &[], None), ["3", "1"], "after");
+        assert_eq!(ids(&s, "before:2026-11-10", "", &[], None), ["2"], "before");
+        assert_eq!(ids(&s, "from:priya numbers", "", &[], None), ["1"], "a search word and text");
+        assert!(ids(&s, "from:priya lunch", "", &[], None).is_empty(), "both must match");
+        assert_eq!(ids(&s, "subject:100%", "", &[], None), ["3"], "% is plain text");
+        assert!(ids(&s, "subject:1_0", "", &[], None).is_empty(), "_ is plain text");
+        assert!(ids(&s, "", "", &[], Some(vec![])).is_empty(), "a space with no mailbox");
+        s.put_message(&msg("4", "trash", "Old numbers", at(11, 2)), "", "", None).unwrap();
+        assert_eq!(ids(&s, "numbers", "all", &[], None), ["1"], "all: not Spam or Trash");
+        assert_eq!(ids(&s, "numbers in:trash", "all", &[], None), ["4"], "unless in: names one");
+        assert_eq!(ids(&s, "", "", &[], Some(vec!["A".into()])).len(), 4, "a space's mailboxes");
     }
 
     #[test]

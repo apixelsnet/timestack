@@ -1,10 +1,11 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
-  import { app, spaceMailIds, spaceName, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, savedSearchOf, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, DOWL, MON } from '../lib/time';
-  import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem } from '../lib/types';
+  import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem, PersonSuggestion } from '../lib/types';
+  import { parseSearch, withoutPiece, chipText, typingWord, SEARCH_HELP } from '../lib/searchwords';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
   import MailPane, { STACKS, ACCOUNT_LISTS } from '../components/MailPane.svelte';
   import { flip, rise, pop, fade } from '../lib/motion';
@@ -22,6 +23,7 @@
     if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
     if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
     if (f === '') return 'All mail';
+    if (f.startsWith('search:')) return savedSearchOf(f)?.name ?? 'Search';
     return { files: 'Attachments', followups: 'Waiting for reply', starred: 'Starred', snoozed: 'Snoozed', scheduled: 'Scheduled', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
   });
   // The folder pane in a narrow window: a drawer, opened with Folders.
@@ -57,6 +59,39 @@
   function chip(k: string) { app.mail.chips = app.mail.chips.includes(k) ? app.mail.chips.filter((x) => x !== k) : [...app.mail.chips, k]; void loadMail(); }
   let qTimer: ReturnType<typeof setTimeout> | undefined;
   function search() { clearTimeout(qTimer); qTimer = setTimeout(() => void loadMail(), 200); }
+
+  // Search words (docs/features/10-filters-and-lenses.md): a chip for each word understood, people for from: and to:,
+  // the words offered while the box is empty, and Save search.
+  const searchChips = $derived(parseSearch(app.mail.q).flatMap((p, i) => { const t = chipText(p.word); return t ? [{ i, t }] : []; }));
+  function dropWord(i: number) { app.mail.q = withoutPiece(app.mail.q, i); void loadMail(); }
+  let qInput = $state<HTMLInputElement>();
+  let qFocus = $state(false);
+  let qSug = $state<{ list: PersonSuggestion[]; i: number } | null>(null);
+  let qSugTimer: ReturnType<typeof setTimeout> | undefined;
+  function suggestPeople() {
+    clearTimeout(qSugTimer);
+    const t = typingWord(app.mail.q);
+    if (!t || !t[1]) { qSug = null; return; }
+    qSugTimer = setTimeout(async () => {
+      const list = await backend.peopleSuggest(t[1]).catch(() => []);
+      qSug = list.length && typingWord(app.mail.q)?.[1] === t[1] ? { list: list.slice(0, 6), i: 0 } : null;
+    }, 120);
+  }
+  function takePerson(p: PersonSuggestion) {
+    app.mail.q = app.mail.q.replace(/(from|to|cc):"?[^\s"]*$/i, (_, k: string) => `${k}:${p.address} `);
+    qSug = null; void loadMail(); qInput?.focus();
+  }
+  function offerWord(w: string) { app.mail.q = w.endsWith(':') ? w : `${w} `; if (!w.endsWith(':')) void loadMail(); qInput?.focus(); }
+  function searchKeys(e: KeyboardEvent) {
+    if (qSug) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); qSug.i = (qSug.i + 1) % qSug.list.length; return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); qSug.i = (qSug.i - 1 + qSug.list.length) % qSug.list.length; return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); takePerson(qSug.list[qSug.i]); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); qSug = null; return; }
+    }
+    if (e.key === 'Enter' && question) { e.preventDefault(); void askMail(); }
+  }
+  const saveSearch = () => { app.dialog = { kind: 'search', id: null, query: app.mail.q.trim() }; };
 
   // The outbox (docs/features/15-mail-writing.md): emails waiting to send, listed first in Sent.
   const draftOf = (o: OutboxItem): Partial<DraftIn> => { try { return JSON.parse(o.draft) as DraftIn; } catch { return {}; } };
@@ -428,7 +463,25 @@
   <div class="mlistcol">
     <div class="mlist-h">
       <div class="ttl"><button class="btn ghost icon sm folders-btn" aria-label="Folders" title="Folders" aria-expanded={paneOpen} onclick={() => (paneOpen = !paneOpen)}><Icon name="folder" size={16} /></button><h2>{title}</h2><button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
-      <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:value={app.mail.q} oninput={search} onkeydown={(e) => { if (e.key === 'Enter' && question) { e.preventDefault(); void askMail(); } }} placeholder={app.settings.aiOn ? 'Search all mail, or ask a question' : 'Search all mail'} autocomplete="off" /></label>
+      <div class="qwrap">
+        <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:this={qInput} bind:value={app.mail.q} oninput={() => { search(); suggestPeople(); }} onkeydown={searchKeys} onfocus={() => (qFocus = true)} onblur={() => setTimeout(() => { qFocus = false; qSug = null; }, 150)} role="combobox" aria-autocomplete="list" aria-expanded={!!qSug} aria-controls="qSug" aria-activedescendant={qSug ? `qSug${qSug.i}` : undefined} placeholder={app.settings.aiOn ? 'Search all mail, or ask a question' : 'Search all mail'} autocomplete="off" /></label>
+        {#if qSug}
+          <div class="sugs" id="qSug" role="listbox" aria-label="People" in:pop>
+            {#each qSug.list as s, i (s.address)}<div id="qSug{i}" role="option" tabindex="-1" aria-selected={qSug.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takePerson(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · Contacts' : ''}</small></div>{/each}
+          </div>
+        {:else if qFocus && !app.mail.q}
+          <div class="sugs qhelp" aria-label="Search words" role="group" in:pop>
+            <small>Search words</small>
+            {#each SEARCH_HELP as [w, about] (w)}<button type="button" onmousedown={(e) => { e.preventDefault(); offerWord(w); }}><code>{w}</code><span>{about}</span></button>{/each}
+          </div>
+        {/if}
+      </div>
+      {#if app.mail.q.trim() && !question}
+        <div class="qchips" aria-label="Search">
+          {#each searchChips as c (c.i)}<span class="chip" aria-pressed="true">{c.t}<button class="qx" aria-label="Remove {c.t}" title="Remove" onclick={() => dropWord(c.i)}>×</button></span>{/each}
+          {#if app.mail.list.length}<button class="btn ghost sm" onclick={saveSearch}><Icon name="add" size={13} />Save search</button>{/if}
+        </div>
+      {/if}
       {#if question}<button class="aiaskmail" disabled={askBusy} onclick={askMail}><Icon name="spark" size={14} /><span>{askBusy ? 'Reading your email…' : `Ask AI: ${app.mail.q.trim()}`}</span><span class="grow"></span><span class="kbd">Enter</span></button>{/if}
       {#if chosen.length}
         <div class="bulk" role="toolbar" aria-label="Selected emails">

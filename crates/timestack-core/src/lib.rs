@@ -16,6 +16,7 @@ pub mod item;
 pub mod links;
 pub mod mail;
 pub mod mailnotify;
+pub mod mailsearch;
 pub mod meeting;
 pub mod mirror;
 pub mod net;

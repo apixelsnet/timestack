@@ -901,6 +901,21 @@ html,body{margin:0; overflow:hidden}
 .mlist .pill.need{max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .aiaskmail{display:flex; align-items:center; gap:8px; width:100%; margin-top:6px; padding:7px 10px; border:1px solid var(--line); border-radius:4px; background:var(--raised); color:var(--fg); font-size:13px; text-align:left}
 .aiaskmail:hover{background:var(--sunken)}
+/* Mail search: people and search words under the box, a chip for each word understood (docs/features/10-filters-and-lenses.md). */
+.qwrap{position:relative}
+.qwrap .sugs{position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:4px; max-height:320px; overflow:auto}
+.qwrap .sug{display:flex; flex-direction:column; padding:6px 9px; border-radius:4px; cursor:pointer}
+.qwrap .sug[aria-selected="true"], .qwrap .sug:hover{background:var(--sunken)}
+.qwrap .sug b{font-size:13px; font-weight:600}
+.qwrap .sug small{font-size:12px; color:var(--muted)}
+.qhelp > small{display:block; padding:4px 9px 2px; color:var(--faint); font-size:12px}
+.qhelp button{display:flex; gap:10px; align-items:baseline; width:100%; padding:5px 9px; border:0; border-radius:4px; background:transparent; color:var(--fg); text-align:left; font-size:13px}
+.qhelp button:hover{background:var(--sunken)}
+.qhelp code{min-width:76px; font-family:inherit; font-weight:600}
+.qhelp span{color:var(--faint)}
+.qchips{display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px}
+.qx{border:0; background:transparent; color:inherit; padding:0 0 0 2px; font-size:14px; line-height:1; border-radius:4px}
+.qx:hover{color:var(--fg)}
 .aiaskmail > span:nth-child(2){overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .askmail{margin:8px}
 .aisrc{display:flex; align-items:center; gap:6px; padding:5px 8px; border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--fg); font-size:12.5px; text-align:left; min-width:0}

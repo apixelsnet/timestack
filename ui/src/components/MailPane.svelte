@@ -34,9 +34,9 @@
   // Feature doc: docs/features/14-mail-accounts-and-reading.md (design: 11-design.md)
   import Icon from './Icon.svelte';
   import RowMenu from './RowMenu.svelte';
-  import { app, spaceMailIds, spaceName, mailAccounts, mailGo, mailDo, loadMail, settingsChanged, tally } from '../lib/state.svelte';
+  import { app, spaceMailIds, spaceName, mailAccounts, mailGo, mailDo, loadMail, settingsChanged, tally, searchScope } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import type { OutboxItem, OwnFolder } from '../lib/types';
+  import type { OutboxItem, OwnFolder, SavedSearch } from '../lib/types';
 
   let { open = false, onpick }: { open?: boolean; onpick?: () => void } = $props();
 
@@ -117,6 +117,30 @@
   }
   const newFolder = (acct: string) => { app.dialog = { kind: 'folder', account: acct, id: null, parent: null, name: '' }; };
 
+  // Saved searches (docs/features/10-filters-and-lenses.md): their unread counts come after the pane shows,
+  // and again each time the pane's counts change.
+  const searches = $derived(app.settings.savedSearches ?? []);
+  let searchUnread = $state<Record<string, number>>({});
+  $effect(() => {
+    const list = searches.map((s) => ({ id: s.id, query: s.query })), ids = spaceMailIds();
+    void app.mail.tallies;
+    let gone = false;
+    void Promise.all(list.map(async (s) => [s.id, await backend.mailUnreadCount({ query: s.query, ...searchScope(s.query, ids) }).catch(() => 0)] as const))
+      .then((r) => { if (!gone) searchUnread = Object.fromEntries(r); });
+    return () => { gone = true; };
+  });
+  function setSearches(list: SavedSearch[]) { app.settings.savedSearches = list; settingsChanged(); }
+  function searchActions(s: SavedSearch) {
+    const all = searches, at = all.findIndex((x) => x.id === s.id);
+    const move = (by: number) => () => { const l = [...all]; [l[at], l[at + by]] = [l[at + by], l[at]]; setSearches(l); };
+    return [
+      { text: 'Edit', run: () => { app.dialog = { kind: 'search', id: s.id }; } },
+      { text: 'Move up', run: move(-1), off: at <= 0 },
+      { text: 'Move down', run: move(1), off: at >= all.length - 1 },
+      { text: 'Delete', danger: true, run: () => setSearches(all.filter((x) => x.id !== s.id)) },
+    ];
+  }
+
   // Emails dragged from the list onto a folder (docs/features/16-mail-organizing.md).
   let over = $state('');
   /** What dropping the emails dragged on a folder does, or null when they cannot go there. */
@@ -178,6 +202,20 @@
       {@render head('favorites', 'Favorites')}
       <div id="pane-favorites">{#if isOpen('favorites')}
         {#each favorites as { key, f } (key)}{#if f}{@render row(f.list, f.acct, f.label, key, true, false, f.own)}{/if}{/each}
+      {/if}</div>
+    </div>
+  {/if}
+  {#if searches.length}
+    <div class="fsec">
+      {@render head('searches', 'Searches')}
+      <div id="pane-searches">{#if isOpen('searches')}
+        {#each searches as s (s.id)}
+          {@const n = searchUnread[s.id] ?? 0}
+          <div class="frow">
+            <button class="fold" aria-pressed={current(`search:${s.id}`, null)} style="--fc:var(--f-tool)" title={s.query} onclick={() => pick(`search:${s.id}`, null)}><Icon name="search" size={16} /><span class="fl">{s.name}</span>{#if n}<small class="n" aria-hidden="true"><b>{n >= 1000 ? '999+' : tally(n)}</b></small><span class="sr">{n >= 1000 ? 'more than 999' : n.toLocaleString('en-US')} unread</span>{/if}</button>
+            <RowMenu about={s.name} actions={searchActions(s)} />
+          </div>
+        {/each}
       {/if}</div>
     </div>
   {/if}

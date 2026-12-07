@@ -39,6 +39,7 @@
     'notice-mail': () => import('./settings/MailNotices.svelte'),
     'notice-sounds': () => import('./settings/NoticeSounds.svelte'),
     'mail-images': () => import('./settings/ImageSenders.svelte'),
+    'mail-searches': () => import('./settings/SavedSearches.svelte'),
     'mail-rules': () => import('./settings/MailRules.svelte'),
     'mail-names': () => import('./settings/MailNames.svelte'),
     'mail-signature': () => import('./settings/SignatureEditor.svelte'),
@@ -520,6 +521,7 @@
     <h2>Mail</h2><p class="sintro">Choose how mail is displayed, sent and organized.</p>
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>Folder counts</b><span>{S.folderCounts === 'unread' ? 'Unread emails only.' : 'Unread and total emails, as in 14 / 41.'}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.folderCounts} onchange={changed} aria-label="Folder counts"><option value="both">Unread and total</option><option value="unread">Unread</option></select></div></div>
+      {@render more('mail-searches', (S.savedSearches ?? []).length ? `Shown in the folder pane${tail((S.savedSearches ?? []).length, 'search', 'searches')}` : 'Searches kept under a name, shown in the folder pane.')}
       <div class="srow"><div class="tx"><b>Reading view</b><span>{VIEW_SAID[S.mailView ?? 'stacked']}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.mailView} onchange={changed} aria-label="Reading view"><option value="stacked">Stacked</option><option value="cards">Cards</option><option value="chat">Chat</option></select></div></div>
       <div class="srow"><div class="tx"><b>Block remote images</b><span>Helps prevent senders from tracking when you open their mail. You can load images for one message or a trusted sender.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.blockImages} onchange={changed} aria-label="Block remote images" /></div></div>
       {#if S.blockImages}{@render more('mail-images', `Remote images load automatically${tail((S.imagesFrom ?? []).length, 'sender')}`)}{/if}

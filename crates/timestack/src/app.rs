@@ -240,6 +240,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mail_list,
             commands::mail_folder_counts,
             commands::mail_own_folders,
+            commands::mail_unread_count,
             commands::mail_folder_new,
             commands::mail_folder_rename,
             commands::mail_folder_delete,

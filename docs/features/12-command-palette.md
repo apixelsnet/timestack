@@ -23,3 +23,7 @@ Not verified: the global shortcut from any app (Ctrl+Alt+Space): the agent does 
 ## Result (2026-11-25) — quick add from any app
 Code: `tauri-plugin-global-shortcut` in `crates/timestack/src/app.rs` (`register_shortcut`), re-registered when Settings › Keyboard › Quick add from any app changes (a shortcut another app holds is reported).
 Verified: the release exe, Ctrl+Alt+Space sent through Windows (SendKeys) opened quick add while the calendar was showing.
+
+## Result (2026-12-07) — saved searches
+Code: `ui/src/components/Palette.svelte`. Saved searches of Mail (docs/features/10-filters-and-lenses.md) are a **Saved searches** group: three with nothing typed, five that match the name or the search; Enter opens Mail on that search.
+Verified: `ui/e2e/mail-search.spec.ts`.

@@ -70,6 +70,8 @@ export interface Backend {
   mailList(q: MailQuery): Promise<Message[]>;
   /** Unread and total emails by account and list, for the folder pane. */
   mailFolderCounts(accounts: string[]): Promise<FolderCount[]>;
+  /** Unread emails a saved search finds, up to 1,000. */
+  mailUnreadCount(filter: Pick<MailFilter, 'accounts' | 'query' | 'spaceAccounts'>): Promise<number>;
   /** The folders of your own of these accounts, as their last sync found them. */
   mailFolders(accounts: string[]): Promise<OwnFolder[]>;
   mailFolderNew(account: string, name: string, parent: string | null): Promise<void>;
