@@ -16,13 +16,14 @@
   import type { Component } from 'svelte';
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
-  import { app, load, emails, olderNow, showOlder, openQuick, saveUi, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
+  import { app, load, emails, olderNow, showOlder, openQuick, saveUi, settingsChanged, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
   import { attention } from './lib/health';
   import { fmtClock } from './lib/time';
   import { comboOf } from './lib/keys';
+  import { highlightsOf, minorOf } from './lib/whatsnew';
   import OlderMail from './components/OlderMail.svelte';
   import HabitPlan from './components/HabitPlan.svelte';
   import { toastIn, toastOut } from './lib/motion';
@@ -49,6 +50,8 @@
     replies: () => import('./views/settings/RepliesDialog.svelte'),
     backuppass: () => import('./views/settings/BackupPasswordDialog.svelte'),
     backupdir: () => import('./views/settings/BackupFolderDialog.svelte'),
+    shortcuts: () => import('./components/Shortcuts.svelte'),
+    whatsnew: () => import('./components/WhatsNew.svelte'),
   };
   import type { Nav, StartupStatus } from './lib/types';
 
@@ -85,7 +88,17 @@
     }
     await load();
     requestAnimationFrame(() => { applyLook(); void backend.ready(); });
+    whatsNew();
   });
+
+  // What's new, once, on the first start of a version with highlights (docs/features/30-packaging-and-updates.md).
+  // A new copy has nothing new to show: its first version counts as seen.
+  function whatsNew() {
+    const minor = minorOf(app.version);
+    if (app.settings.whatsNewSeen === minor) return;
+    if (app.settings.welcomed && highlightsOf(app.version) && !app.dialog) app.dialog = { kind: 'whatsnew' };
+    else { app.settings.whatsNewSeen = minor; settingsChanged(); }
+  }
 
   // Lock after a time without input, when the app lock is on.
   let lastInput = Date.now();
@@ -105,6 +118,8 @@
     const combo = comboOf(e);
     if (e.key === 'Escape') {
       if (app.palette) { app.palette = null; e.preventDefault(); return; }
+      // The shortcuts can be open over a new email.
+      if (app.dialog?.kind === 'shortcuts') { app.dialog = null; return; }
       if (app.compose) return;
       if (app.editor) { app.editor = null; return; }
       if (app.dialog) { app.dialog = null; return; }
@@ -112,7 +127,12 @@
     }
     if (!app.settings.welcomed) return;
     if (combo === app.settings.keys.palette) { e.preventDefault(); app.palette = app.palette === 'cmd' ? null : 'cmd'; return; }
+    // The keyboard shortcuts: Ctrl+/ anywhere, ? when not typing (docs/features/03-window-shell.md).
+    if (combo === 'Ctrl+/' && !app.palette) { e.preventDefault(); app.dialog = app.dialog?.kind === 'shortcuts' ? null : { kind: 'shortcuts' }; return; }
     if (typing(e.target) || app.palette || app.editor || app.dialog || app.compose) return;
+    if (e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); app.dialog = { kind: 'shortcuts' }; return; }
+    // The folder pane folded to icons, and back.
+    if (combo === 'Ctrl+Shift+B' && app.nav === 'mail') { e.preventDefault(); app.settings.mailPaneNarrow = !app.settings.mailPaneNarrow; settingsChanged(); return; }
     if (app.nav === 'mail' && /^[a-z#]$/.test(e.key) && e.key !== app.settings.keys.quick.toLowerCase()) return;
     if (combo === app.settings.keys.quick) { e.preventDefault(); openQuick(''); return; }
     if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {

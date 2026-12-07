@@ -38,7 +38,29 @@
   import { backend } from '../lib/backend';
   import type { OutboxItem, OwnFolder, SavedSearch } from '../lib/types';
 
-  let { open = false, onpick }: { open?: boolean; onpick?: () => void } = $props();
+  let { open = false, onpick, onopen }: { open?: boolean; onpick?: () => void; onopen?: () => void } = $props();
+
+  // Folded to icons, with a dot for unread: by Ctrl+Shift+B, and by itself in a window too narrow
+  // for the pane, where Folders (or the first button) opens it whole as a drawer.
+  let small = $state(false);
+  $effect(() => {
+    const mq = matchMedia('(max-width:1180px)');
+    const read = () => { small = mq.matches; };
+    read();
+    mq.addEventListener('change', read);
+    return () => mq.removeEventListener('change', read);
+  });
+  const narrow = $derived(!open && (app.settings.mailPaneNarrow || small));
+  function unfold() {
+    if (small) { onopen?.(); return; }
+    app.settings.mailPaneNarrow = false;
+    settingsChanged();
+  }
+  const RAIL = $derived([
+    { id: 'inbox', label: app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`, icon: 'inbox', tone: 'inbox' },
+    ...STACKS.map(([id, label, icon]) => ({ id: 'stack:' + id, label, icon, tone: 'tool' })),
+    ...SPACE_LISTS, ...TOOL_LISTS,
+  ]);
 
   const accounts = $derived(mailAccounts().filter((a) => spaceMailIds().includes(a.id)));
   const inboxName = $derived(app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`);
@@ -196,6 +218,16 @@
 {/snippet}
 
 <svelte:window onkeydown={(e) => { if (open && e.key === 'Escape') onpick?.(); }} />
+{#if narrow}
+<aside class="mnav folded" aria-label="Folders">
+  <button type="button" class="fold railbtn" title={small ? 'Show the folders' : 'Show folder names (Ctrl+Shift+B)'} aria-label={small ? 'Show the folders' : 'Show folder names'} onclick={unfold}><Icon name="chevron" size={14} /></button>
+  {#each RAIL as l, i (l.id)}
+    {@const u = nums(l.id, null)[0]}
+    {#if i === 1 || i === 1 + STACKS.length || i === 1 + STACKS.length + SPACE_LISTS.length}<hr />{/if}
+    <button type="button" class="fold" class:dot={u > 0} aria-pressed={current(l.id, null)} style="--fc:var(--f-{l.tone})" title={u ? `${l.label}: ${u.toLocaleString('en-US')} unread` : l.label} onclick={() => pick(l.id, null)}><Icon name={l.icon} size={16} /><span class="sr">{l.label}{u ? `, ${u.toLocaleString('en-US')} unread` : ''}</span></button>
+  {/each}
+</aside>
+{:else}
 <aside class="mnav" class:open aria-label="Folders">
   {#if favorites.length}
     <div class="fsec">
@@ -246,3 +278,4 @@
   {/if}
   <button class="fold addacct" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}><Icon name="add" size={14} />Add account</button>
 </aside>
+{/if}

@@ -1640,6 +1640,8 @@ fn apply(m: &mut Message, act: &str) {
         other => {
             if let Some(ms) = other.strip_prefix("snooze:").and_then(|v| v.parse::<i64>().ok()) {
                 m.snoozed = Some(ms);
+            } else if let Some(stack) = other.strip_prefix("stack:").and_then(timestack_core::mail::Stack::named) {
+                m.stack = stack;
             }
         }
     }
@@ -1658,7 +1660,8 @@ pub struct Moved {
 
 /// Applies an action to messages, here and on the server: `read`, `unread`,
 /// `star`, `unstar`, `archive`, `trash`, `spam`, `inbox`, and the ones kept
-/// in TimeStack: `pin`, `unpin`, `mute`, `unmute`, `snooze:<ms>`, `unsnooze`.
+/// in TimeStack: `pin`, `unpin`, `mute`, `unmute`, `snooze:<ms>`, `unsnooze`,
+/// `stack:<name>` (docs/features/16-mail-organizing.md).
 /// Returns the emails it moved, which can have another ID now.
 pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<Vec<Moved>, String> {
     if let Some(mark) = Mark::named(act) {

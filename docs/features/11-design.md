@@ -337,7 +337,7 @@ Code: `ui/src/components/MailPane.svelte`; tokens and `.mnav`, `.fsec`, `.fhead`
 - A row is 32 px, 13 px text, a 16 px icon; stacks are indented to the text. The chosen row is the Windows 11 selection: the gray of hover, 600 weight, and a 3 × 16 px accent pill with 2 px corners at its left edge, no inset line.
 - Counts are at the end in 11.5 px tabular figures: the unread number in the text color and 600, " / " and the total in `--faint`. On hover or focus the count gives way to **⋯** (`RowMenu`); an open menu stays above the rows under it.
 - Section heads are 12/600 in `--muted` with a 12 px chevron that turns when folded, and the address under an account's name in 11 px `--faint`.
-- Below 1180 px the pane is a drawer opened by **Folders** in the title, closed by a choice or Esc.
+- Below 1180 px the pane is a drawer opened by **Folders** in the title, closed by a choice or Esc. (Since the next result, the pane shows folded to icons there.)
 
 Verified: `ui/e2e/mail-pane.spec.ts` (contrast and distinct colors in light, dark and black; the drawer at 1000 px); the light and dark screenshots (`npm run screens`).
 Not verified: high contrast mode of Windows; a screen reader.
@@ -374,3 +374,13 @@ Code: `.msugs` and `.cbody .mention` in `ui/src/components/Compose.svelte`.
 - A mention is accent text at 600, no fill and no border, kept on one line. The list of people to mention is the To suggestions list, 300 px wide, under the @ and kept inside the window of the new email.
 
 Verified: `ui/e2e/mail-mentions.spec.ts`.
+
+## Result (2026-12-07) — shortcuts sheet, tips, folded folder pane
+Code: `ui/src/components/Shortcuts.svelte`, `Tip.svelte`, `WhatsNew.svelte`, `MailPane.svelte`; `.mnav.folded`, `.palette .qaex`, `.palette.cmd .ci .kbds` in `ui/src/styles/app.css`.
+- Keyboard shortcuts: a 640 px dialog, groups in columns of at least 260 px, 12/600 `--muted` heads, keys as `.kbd` with "+", "or", "to" between them in 11.5 px `--muted`.
+- A tip (`.pagetip`; `.tip` is the tooltip): one line, 12.5 px, `--surface` with a 1 px `--line` border and a 3 px `--accent` left edge, 4 px corners, the info icon in `--accent`, **×** at the end. It fades out when closed.
+- The folded folder pane is 52 px: 40 × 34 px icon buttons in the folder colors, the chosen one with the usual pill, a 7 px `--accent` dot for unread, 24 px `--line` rules between the inbox, the stacks, the lists and the tools, and a chevron at the top to unfold. Below 1180 px it replaces the hidden pane; **Folders** (or the chevron) still opens the whole pane as a drawer.
+- Why is this here: one line above the email, the stack's icon, the reason, and **Move to People** as a link.
+- What's new: a 520 px dialog, one row per highlight (14/600 title, 12.5 px `--muted` text, **Show me** at the right).
+Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
+Not verified: high contrast mode of Windows.

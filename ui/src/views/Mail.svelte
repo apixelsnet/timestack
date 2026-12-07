@@ -9,6 +9,8 @@
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
   import MailPane, { STACKS, ACCOUNT_LISTS } from '../components/MailPane.svelte';
   import PersonCard from '../components/PersonCard.svelte';
+  import Tip from '../components/Tip.svelte';
+  import { stackWhy, peopleRule, ruleFor } from '../lib/stackwhy';
   import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 19-attachments
@@ -420,6 +422,24 @@
   }
 
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+
+  /** Why is this here? › Move to People: this email now, and the sender's next ones by a rule (docs/features/16-mail-organizing.md). */
+  async function toPeople(m: Message) {
+    const was = m.stack, before = app.settings.mailRules, own = ruleFor(m, before);
+    // The person's own rule for this sender is changed, not added to.
+    const rules = own && own.field === 'from' ? before.map((r) => (r === own ? { ...r, then: 'stack:people' } : r)) : [...before, peopleRule(m)];
+    try {
+      await backend.mailAction([m.id], 'stack:people');
+      app.settings.mailRules = rules;
+      settingsChanged();
+      await loadMail();
+      toast(`Moved to People. New email from ${m.from.name || m.from.address} goes there too.`, { action: 'Undo', fn: () => {
+        app.settings.mailRules = before;
+        settingsChanged();
+        void backend.mailAction([m.id], `stack:${was}`).then(loadMail).catch(fail);
+      } });
+    } catch (e) { fail(e); }
+  }
   function keys(e: KeyboardEvent) {
     // Esc clears a selection of emails, also from its check boxes.
     if (e.key === 'Escape' && chosen.length && app.nav === 'mail' && !app.palette && !app.compose && !app.dialog) { e.preventDefault(); picked = []; return; }
@@ -465,9 +485,10 @@
     </div>
   </div>
 {:else}
-  <MailPane open={paneOpen} onpick={() => (paneOpen = false)} />
+  <MailPane open={paneOpen} onpick={() => (paneOpen = false)} onopen={() => (paneOpen = true)} />
 
   <div class="mlistcol">
+    <Tip id="mail" style="margin:8px 10px 0" text="Press ? for the keyboard shortcuts. Ctrl+Shift+B folds the folder pane to icons." />
     <div class="mlist-h">
       <div class="ttl"><button class="btn ghost icon sm folders-btn" aria-label="Folders" title="Folders" aria-expanded={paneOpen} onclick={() => (paneOpen = !paneOpen)}><Icon name="folder" size={16} /></button><h2>{title}</h2><button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
       <div class="qwrap">
@@ -617,6 +638,10 @@
       </div>
       {#key m.id}<div class="mread-scroll enter">
         {#snippet extras()}
+            {@const why = stackWhy(m, app.settings.mailRules)}
+            {#if why}
+              <div class="stackwhy" role="note" aria-label="Why is this here?"><Icon name={m.stack} size={14} /><span>{why}</span><button type="button" class="linkbtn" onclick={() => toPeople(m)}>Move to People</button></div>
+            {/if}
             {#if app.mail.body?.secure && (app.mail.body.secure.encrypted || app.mail.body.secure.signature.state !== 'none' || app.mail.body.secure.error)}
               {@const s = app.mail.body.secure}
               <div class="banner secure" role="status" style="--c:var(--{s.error || s.signature.state === 'bad' ? 'danger' : s.signature.state === 'unknown' ? 'warn' : 'free'})"><span class="ic"><Icon name={s.encrypted ? 'lock' : 'shield'} size={18} /></span>

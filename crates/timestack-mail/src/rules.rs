@@ -40,16 +40,7 @@ pub fn apply(rules: &[Rule], m: &Message) -> (Vec<String>, Option<Stack>, bool) 
         }
         match r.then.as_str() {
             "mute" => mute = true,
-            s if s.starts_with("stack:") => {
-                stack = match &s[6..] {
-                    "people" => Some(Stack::People),
-                    "plans" => Some(Stack::Plans),
-                    "updates" => Some(Stack::Updates),
-                    "newsletters" => Some(Stack::Newsletters),
-                    "receipts" => Some(Stack::Receipts),
-                    _ => stack,
-                };
-            }
+            s if s.starts_with("stack:") => stack = Stack::named(&s[6..]).or(stack),
             "archive" | "read" | "star" | "trash" => actions.push(r.then.clone()),
             _ => {}
         }
