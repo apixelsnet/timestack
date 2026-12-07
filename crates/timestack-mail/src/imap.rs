@@ -176,6 +176,8 @@ pub struct Folder {
     pub path: String,
     /// `inbox`, `sent`, `drafts`, `archive`, `trash`, `spam`, or the path.
     pub role: String,
+    /// What separates a folder from the one it is in, such as `/` or `.`.
+    pub sep: Option<char>,
 }
 
 /// A message read from a folder.
@@ -425,6 +427,81 @@ fn copied_to(answer: &Response<'_>) -> Option<u32> {
     }
 }
 
+/// A folder that only shows emails of other folders, such as Gmail's Starred
+/// and Important: its emails are read where they are.
+fn is_view(a: &NameAttribute<'_>) -> bool {
+    match a {
+        NameAttribute::Flagged => true,
+        NameAttribute::Extension(e) => e.eq_ignore_ascii_case(r"\Important"),
+        _ => false,
+    }
+}
+
+/// A folder's name as people read it: IMAP sends names other than ASCII in
+/// modified UTF-7 (RFC 3501 5.1.3), such as `Entw&APw-rfe` for Entwürfe.
+#[must_use]
+pub fn decode_name(raw: &str) -> String {
+    let mut out = String::new();
+    let mut rest = raw;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let Some(end) = after.find('-') else {
+            out.push_str(&rest[at..]);
+            return out;
+        };
+        let run = &after[..end];
+        if run.is_empty() {
+            out.push('&');
+        } else {
+            let units: Option<Vec<u16>> = crate::b64::decode(&run.replace(',', "/"))
+                .filter(|b| b.len() % 2 == 0)
+                .map(|b| b.chunks(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect());
+            match units.and_then(|u| String::from_utf16(&u).ok()) {
+                Some(s) => out.push_str(&s),
+                None => {
+                    out.push('&');
+                    out.push_str(run);
+                    out.push('-');
+                }
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A folder's name as IMAP sends it: the opposite of [`decode_name`].
+#[must_use]
+pub fn encode_name(name: &str) -> String {
+    let mut out = String::new();
+    let mut wide: Vec<u16> = Vec::new();
+    let flush = |wide: &mut Vec<u16>, out: &mut String| {
+        if !wide.is_empty() {
+            let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_be_bytes()).collect();
+            out.push('&');
+            out.push_str(&crate::b64::encode(&bytes).trim_end_matches('=').replace('/', ","));
+            out.push('-');
+            wide.clear();
+        }
+    };
+    for c in name.chars() {
+        if (' '..='~').contains(&c) {
+            flush(&mut wide, &mut out);
+            if c == '&' {
+                out.push_str("&-");
+            } else {
+                out.push(c);
+            }
+        } else {
+            wide.extend(c.encode_utf16(&mut [0; 2]).iter());
+        }
+    }
+    flush(&mut wide, &mut out);
+    out
+}
+
 /// A folder's name as a quoted string (RFC 3501 4.3). One with a line break
 /// is refused: the rest of it would be sent as another command.
 fn quoted(name: &str) -> Result<String> {
@@ -473,8 +550,12 @@ impl Conn {
             }
             Ok(names
                 .iter()
-                .filter(|n| !n.attributes().iter().any(|a| matches!(a, NameAttribute::NoSelect)))
-                .map(|n| Folder { path: n.name().to_owned(), role: role(n.name(), n.attributes()) })
+                .filter(|n| !n.attributes().iter().any(|a| matches!(a, NameAttribute::NoSelect) || is_view(a)))
+                .map(|n| Folder {
+                    path: n.name().to_owned(),
+                    role: role(n.name(), n.attributes()),
+                    sep: n.delimiter().and_then(|d| d.chars().next()),
+                })
                 .collect())
         })
     }
@@ -672,6 +753,33 @@ impl Conn {
         Ok(())
     }
 
+    /// Makes a folder. `path` is as IMAP sends it ([`encode_name`]).
+    ///
+    /// # Errors
+    /// When the server refuses, such as for a name already used.
+    pub async fn create(&mut self, path: &str) -> Result<()> {
+        let command = format!("CREATE {}", quoted(path)?);
+        with_session!(self, s => run(s, &command, |_| {}).await)
+    }
+
+    /// Renames a folder, with the folders in it.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn rename(&mut self, from: &str, to: &str) -> Result<()> {
+        let command = format!("RENAME {} {}", quoted(from)?, quoted(to)?);
+        with_session!(self, s => run(s, &command, |_| {}).await)
+    }
+
+    /// Deletes a folder and the emails in it.
+    ///
+    /// # Errors
+    /// When the server refuses, such as for a folder with folders in it.
+    pub async fn delete(&mut self, path: &str) -> Result<()> {
+        let command = format!("DELETE {}", quoted(path)?);
+        with_session!(self, s => run(s, &command, |_| {}).await)
+    }
+
     /// Adds a raw message to a folder (a sent copy, a draft).
     ///
     /// # Errors
@@ -731,6 +839,24 @@ mod tests {
         assert_eq!(role("[Gmail]/Sent Mail", &[]), "sent", "gmail sent by name");
         assert_eq!(role("Stuff", &[NameAttribute::Trash]), "trash", "special-use flag");
         assert_eq!(role("Projects/2026", &[]), "Projects/2026", "other folders keep their path");
+    }
+
+    #[test]
+    fn folder_names_in_modified_utf7() {
+        for (raw, name) in [
+            ("Entw&APw-rfe", "Entwürfe"),
+            ("&ZeVnLIqe-", "日本語"),
+            ("Tom &- Jerry", "Tom & Jerry"),
+            ("Projects/2026", "Projects/2026"),
+            ("&2D3eAA-", "😀"),
+        ] {
+            assert_eq!(decode_name(raw), name, "decoded {raw}");
+            assert_eq!(encode_name(name), raw, "encoded {name}");
+        }
+        assert_eq!(decode_name("Broken &abc"), "Broken &abc", "an unended run stays as sent");
+        assert!(is_view(&NameAttribute::Flagged), "Gmail's Starred");
+        assert!(is_view(&NameAttribute::Extension(r"\Important".into())), "Gmail's Important");
+        assert!(!is_view(&NameAttribute::Archive), "a folder of its own");
     }
 
     #[test]

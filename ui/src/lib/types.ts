@@ -150,6 +150,8 @@ export interface DraftIn { account: string; from?: string; fromName?: string; to
 /** An email waiting in the outbox: during the Undo time, scheduled, or failed and tried again each minute. */
 /** Unread and total emails of one account's list (`inbox`, `stack:<name>`, `starred`, or a folder). */
 export interface FolderCount { account: string; folder: string; unread: number; total: number }
+/** A folder of your own: an IMAP folder, a Gmail label or an Outlook folder. Its id is `f:` and its place on the server. */
+export interface OwnFolder { account: string; id: string; name: string; parent: string | null; depth: number }
 export interface OutboxItem { id: string; account: string; sendAt: number; sender: string; recipients: string[]; draft: string; error: string | null }
 
 export type AccountKind = 'caldav' | 'ics' | 'google' | 'microsoft' | 'imap';

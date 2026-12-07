@@ -12,13 +12,13 @@
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 19-attachments
   const CHIPS: [string, string][] = [['unread', 'Unread'], ['starred', 'Starred'], ['att', 'Attachments'], ['plan', 'Has a date']];
   // The list starts over, without row motion, when what it shows changes; rows move only when mail comes or goes.
-  const listKey = $derived(`${app.space}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`);
+  const listKey = $derived(`${app.space}|${app.mail.acct}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`);
   const sel = $derived(app.mail.list.find((m) => m.id === app.mail.sel) ?? (app.mail.open?.id === app.mail.sel ? app.mail.open : null));
   const acct = (id: string) => app.accounts.find((a) => a.id === id);
   const title = $derived.by(() => {
     const f = app.mail.folder, a = app.mail.acct ? acct(app.mail.acct) : null;
     // One account's folder, from its section of the folder pane.
-    if (a) return `${ACCOUNT_LISTS.find((l) => l.id === f)?.label ?? f} · ${a.name}`;
+    if (a) return `${ACCOUNT_LISTS.find((l) => l.id === f)?.label ?? app.mail.own.find((o) => o.id === f && o.account === a.id)?.name ?? f} · ${a.name}`;
     if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
     if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
     if (f === '') return 'All mail';
@@ -267,6 +267,21 @@
   /** Those still in the list: an email hidden by "need you", or moved away, is not acted on. */
   const chosen = $derived.by(() => { const now = new Set(shown.map((x) => x.id)); return picked.filter((id) => now.has(id)); });
   const allPicked = $derived(shown.length > 0 && shown.every((x) => chosen.includes(x.id)));
+  /** Move to (V): a folder of the email's mailbox. Emails of several mailboxes go to a folder every one has. */
+  function moveTo(ids: string[]) {
+    const all = app.mail.list.filter((m) => ids.includes(m.id)).concat(sel && ids.includes(sel.id) && !app.mail.list.includes(sel) ? [sel] : []);
+    const accounts = [...new Set(all.map((m) => m.account))], folders = [...new Set(all.map((m) => m.folder))];
+    if (!all.length) return;
+    app.dialog = { kind: 'moveto', ids, account: accounts.length === 1 ? accounts[0] : '', folder: folders.length === 1 ? folders[0] : '' };
+    if (ids === chosen) picked = [];
+  }
+  /** Dragging emails onto a folder of the pane: those picked, or the one dragged. */
+  function dragStart(e: DragEvent, m: { id: string }) {
+    const ids = chosen.includes(m.id) ? chosen : [m.id];
+    app.mail.drag = { ids, accounts: [...new Set(app.mail.list.filter((x) => ids.includes(x.id)).map((x) => x.account))] };
+    e.dataTransfer?.setData('text/plain', `${ids.length} ${ids.length === 1 ? 'email' : 'emails'}`);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  }
   async function bulk(action: string, said?: string) {
     const ids = chosen;
     picked = [];
@@ -375,9 +390,10 @@
     else if (k === 'k' || k === 'ArrowUp') { const n = list[i - 1]; if (n) void openMail(n.id); e.preventDefault(); }
     else if (k === 'c') { newMail(); e.preventDefault(); }
     // With emails selected, the keys of the bar change those, not the open one.
-    else if (chosen.length && ['e', '#', 'Delete', 's', 'u'].includes(k)) {
+    else if (chosen.length && ['e', '#', 'Delete', 's', 'u', 'v'].includes(k)) {
       const all = shown.filter((x) => chosen.includes(x.id));
-      if (k === 'e') void bulk('archive', `Archived ${emails(all.length)}.`);
+      if (k === 'v') { moveTo(chosen); e.preventDefault(); }
+      else if (k === 'e') void bulk('archive', `Archived ${emails(all.length)}.`);
       else if (k === 's') void bulk(all.every((x) => x.starred) ? 'unstar' : 'star');
       else if (k === 'u') void bulk(all.some((x) => x.unread) ? 'read' : 'unread');
       else void bulk('trash', `Deleted ${emails(all.length)}.`);
@@ -387,6 +403,7 @@
     else if (k === '#' || k === 'Delete') void mailDo([m.id], 'trash', 'Moved to Trash.');
     else if (k === 's') void mailDo([m.id], m.starred ? 'unstar' : 'star');
     else if (k === 'u') void mailDo([m.id], m.unread ? 'read' : 'unread');
+    else if (k === 'v') { moveTo([m.id]); e.preventDefault(); }
     else if (k === 'r') { replyTo(m, 'reply'); e.preventDefault(); }
     else if (k === 'a') { replyTo(m, 'replyall'); e.preventDefault(); }
     else if (k === 'f') { replyTo(m, 'forward'); e.preventDefault(); }
@@ -422,6 +439,7 @@
           <button class="btn ghost icon" title="Star" aria-label="Star" onclick={() => bulk('star')}><Icon name="starO" size={15} /></button>
           <button class="btn ghost icon" title="Archive" aria-label="Archive" onclick={() => bulk('archive', `Archived ${emails(chosen.length)}.`)}><Icon name="archive" size={15} /></button>
           <button class="btn ghost icon" title="Delete" aria-label="Delete" onclick={() => bulk('trash', `Deleted ${emails(chosen.length)}.`)}><Icon name="trash" size={15} /></button>
+          <button class="btn ghost icon" title="Move to (V)" aria-label="Move to" onclick={() => moveTo(chosen)}><Icon name="folder" size={15} /></button>
           <button class="btn ghost sm" onclick={() => (picked = [])}>Cancel</button>
         </div>
       {:else}
@@ -488,7 +506,7 @@
         {/if}
         {#each shown as m (m.id)}
           {@const sp = acct(m.account)?.space}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
-          <div class="mrow" role="listitem" class:picked={chosen.includes(m.id)} class:picking={chosen.length > 0} animate:flip in:rise={{ y: -8 }} out:rise={{ x: -24, y: 0, out: true }}>
+          <div class="mrow" role="listitem" draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => (app.mail.drag = null)} class:picked={chosen.includes(m.id)} class:picking={chosen.length > 0} animate:flip in:rise={{ y: -8 }} out:rise={{ x: -24, y: 0, out: true }}>
           <input type="checkbox" class="mpick" aria-label="Select the email from {m.from.name || m.from.address}: {m.subject}" checked={chosen.includes(m.id)} onclick={(e) => pick(m.id, e.shiftKey)} />
           <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" aria-current={app.mail.sel === m.id} onclick={() => openRow(m)}>
             <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || 'You') : (m.from.name || m.from.address))}</span>
@@ -521,6 +539,7 @@
       <div class="mread-bar">
         <button class="btn ghost sm" title="Archive (E)" onclick={() => mailDo([m.id], 'archive', 'Archived.')}><Icon name="archive" size={15} />Archive</button>
         <button class="btn ghost sm" title="Delete (#)" onclick={() => mailDo([m.id], 'trash', 'Moved to Trash.')}><Icon name="trash" size={15} />Delete</button>
+        <button class="btn ghost sm" title="Move to (V)" onclick={() => moveTo([m.id])}><Icon name="folder" size={15} />Move to</button>
         <span style="position:relative"><button class="btn ghost sm" title="Snooze (H)" aria-expanded={snoozeOpen} onclick={() => (snoozeOpen = !snoozeOpen)}><Icon name="snooze" size={15} />Snooze</button>
           {#if snoozeOpen}<div class="menu" role="menu" style="position:absolute;top:34px;left:0" in:pop out:fade={{ out: true }}>{#each SNOOZE as [label, when] (label)}{@const d = when()}<button role="menuitem" onclick={() => snooze(m, d)}>{label}<span>{d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></button>{/each}</div>{/if}</span>
         <button class="btn ghost sm" title="Star (S)" aria-pressed={m.starred} onclick={() => mailDo([m.id], m.starred ? 'unstar' : 'star')}><Icon name="starO" size={15} />{m.starred ? 'Starred' : 'Star'}</button>

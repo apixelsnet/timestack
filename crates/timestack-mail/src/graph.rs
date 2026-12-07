@@ -20,6 +20,48 @@ pub const FOLDERS: [(&str, &str); 6] = [
     ("junkemail", "spam"),
 ];
 
+/// Well-known folders that are not mail of yours to show, with the folders in them.
+pub const NOT_MAIL: [&str; 6] = ["outbox", "conversationhistory", "syncissues", "scheduled", "searchfolders", "clutter"];
+
+/// A mail folder.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MailFolder {
+    /// Its ID.
+    pub id: String,
+    /// Its name.
+    #[serde(default)]
+    pub display_name: String,
+    /// How many folders are in it.
+    #[serde(default)]
+    pub child_folder_count: u32,
+}
+
+#[derive(Deserialize)]
+struct FolderPage {
+    #[serde(default)]
+    value: Vec<MailFolder>,
+    #[serde(rename = "@odata.nextLink")]
+    next: Option<String>,
+}
+
+/// A folder of your own, with the ID of the one it is in (`None` at the top
+/// or in a well-known folder) and how deep it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnFolder {
+    /// The folder.
+    pub folder: MailFolder,
+    /// The ID of the folder of your own it is in.
+    pub parent: Option<String>,
+    /// How many folders of your own it is in.
+    pub depth: u8,
+}
+
+/// The most folders read, and how deep, so a mailbox with thousands cannot
+/// make a sync endless.
+const MOST_FOLDERS: usize = 500;
+const DEEPEST: u8 = 8;
+
 /// A message's state in a delta page.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -261,7 +303,91 @@ impl Client {
         json(self.req(reqwest::Method::POST, "$batch").json(&serde_json::json!({ "requests": requests })).send().await?).await
     }
 
-    /// Moves a message to a well-known folder. Returns the new ID it gets
+    /// The ID of a well-known folder, such as `inbox`; `None` when the
+    /// mailbox has none, as Clutter in most.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn folder_id(&self, wk: &str) -> Result<Option<String>> {
+        match json::<MailFolder>(self.req(reqwest::Method::GET, &format!("me/mailFolders/{wk}?$select=id")).send().await?).await {
+            Ok(f) => Ok(Some(f.id)),
+            Err(MailError::Gone) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn folder_page(&self, url: &str) -> Result<Vec<MailFolder>> {
+        let mut url = format!("{url}?$select=id,displayName,childFolderCount&$top=100");
+        let mut out = Vec::new();
+        loop {
+            let p: FolderPage = json(self.req(reqwest::Method::GET, &url).send().await?).await?;
+            out.extend(p.value);
+            match p.next {
+                Some(n) if out.len() < MOST_FOLDERS => url = self.own_link(&n)?,
+                _ => return Ok(out),
+            }
+        }
+    }
+
+    /// Your own folders, at the top and in other folders, the well-known ones
+    /// too (`known`: their IDs), but not in those of [`NOT_MAIL`] (`skip`).
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn own_folders(&self, known: &[String], skip: &[String]) -> Result<Vec<OwnFolder>> {
+        let mut out = Vec::new();
+        let mut next: Vec<(MailFolder, Option<String>, u8)> =
+            self.folder_page("me/mailFolders").await?.into_iter().map(|f| (f, None, 0)).collect();
+        next.reverse();
+        while let Some((f, parent, depth)) = next.pop() {
+            if skip.contains(&f.id) || out.len() >= MOST_FOLDERS {
+                continue;
+            }
+            let is_known = known.contains(&f.id);
+            if f.child_folder_count > 0 && depth < DEEPEST {
+                let children = self.folder_page(&format!("me/mailFolders/{}/childFolders", f.id)).await?;
+                // Folders in a well-known one are at the top of yours.
+                let (under, d) = if is_known { (None, depth) } else { (Some(f.id.clone()), depth + 1) };
+                next.extend(children.into_iter().rev().map(|c| (c, under.clone(), d)));
+            }
+            if !is_known {
+                out.push(OwnFolder { folder: f, parent, depth });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Makes a folder, at the top or in `parent`.
+    ///
+    /// # Errors
+    /// When Outlook refuses, such as for a name already used there.
+    pub async fn create_folder(&self, parent: Option<&str>, name: &str) -> Result<MailFolder> {
+        let url = parent.map_or_else(|| "me/mailFolders".to_owned(), |p| format!("me/mailFolders/{p}/childFolders"));
+        json(self.req(reqwest::Method::POST, &url).json(&serde_json::json!({ "displayName": name })).send().await?).await
+    }
+
+    /// Renames a folder.
+    ///
+    /// # Errors
+    /// When Outlook refuses.
+    pub async fn rename_folder(&self, id: &str, name: &str) -> Result<()> {
+        ok(self
+            .req(reqwest::Method::PATCH, &format!("me/mailFolders/{id}"))
+            .json(&serde_json::json!({ "displayName": name }))
+            .send()
+            .await?)
+        .await
+    }
+
+    /// Deletes a folder; Outlook moves it, with its emails, to Deleted Items.
+    ///
+    /// # Errors
+    /// When Outlook refuses.
+    pub async fn delete_folder(&self, id: &str) -> Result<()> {
+        ok(self.req(reqwest::Method::DELETE, &format!("me/mailFolders/{id}")).send().await?).await
+    }
+
+    /// Moves a message to a folder: a well-known name or an ID. Returns the new ID it gets
     /// there; `None` when the message was moved but the answer has no ID.
     ///
     /// # Errors

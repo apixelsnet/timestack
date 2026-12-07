@@ -3,7 +3,7 @@
 // Feature doc: docs/features/03-window-shell.md
 import { tick as settled } from 'svelte';
 import { backend } from './backend';
-import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type FolderCount, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Scope, type Settings, type Space } from './types';
+import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type FolderCount, type OwnFolder, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Scope, type Settings, type Space } from './types';
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
@@ -16,7 +16,7 @@ import type { NoticeKind, OwnKey, FollowUp, OlderStatus, Person, SigProfile } fr
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -88,7 +88,7 @@ class AppState {
   older = $state<OlderStatus[]>([]);
   /** Removed accounts with email on this PC (docs/features/14-mail-accounts-and-reading.md). */
   removed = $state<RemovedMail[]>([]);
-  mail = $state({ folder: 'inbox', acct: null as string | null, tallies: [] as FolderCount[], chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false,
+  mail = $state({ folder: 'inbox', acct: null as string | null, tallies: [] as FolderCount[], own: [] as OwnFolder[], drag: null as { ids: string[]; accounts: string[] } | null, chips: [] as string[], q: '', sel: null as string | null, open: null as Message | null, list: [] as Message[], counts: {} as Record<string, number>, body: null as MailBody | null, images: [] as string[], needs: [] as Message[], outbox: [] as OutboxItem[], more: false,
     /** The list on screen, and how far Mark all as read is while it runs. */
     key: '', marking: null as { done: number; total: number } | null });
   /** The email being written; `draftId` once it is kept in Drafts (docs/features/15-mail-writing.md). */
@@ -705,12 +705,13 @@ async function loadMailNow() {
   if (key !== shownKey) { shownKey = key; wanted = MAIL_PAGE; }
   const accounts = spaceMailIds(), listed = listMailIds();
   // An empty account list means every account to the backend, so a space with no mailbox of its own shows no mail here.
-  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.tallies = []; app.mail.needs = []; app.mail.outbox = []; app.mail.more = false; app.mail.key = key; return; }
+  if (!accounts.length) { app.mail.list = []; app.mail.counts = {}; app.mail.tallies = []; app.mail.own = []; app.mail.needs = []; app.mail.outbox = []; app.mail.more = false; app.mail.key = key; return; }
   const count = wanted;
   // Scheduled is the outbox's emails sent later: no stored email is in it.
-  const [list, tallies, needs, outbox] = await Promise.all([
+  const [list, tallies, own, needs, outbox] = await Promise.all([
     app.mail.folder === 'scheduled' ? Promise.resolve([] as Message[]) : mailRows(listQuery(listed), 0, count),
     backend.mailFolderCounts(accounts),
+    backend.mailFolders(accounts).catch(() => [] as OwnFolder[]),
     backend.mailNeeds(accounts),
     backend.mailOutbox().catch(() => [] as OutboxItem[]),
   ]);
@@ -721,8 +722,11 @@ async function loadMailNow() {
   app.mail.key = key;
   app.mail.more = list.length >= count;
   app.mail.tallies = tallies;
+  app.mail.own = own;
   app.mail.counts = unreadByList(tallies);
   app.mail.needs = needs;
+  // The folder showing was deleted or renamed: back to the inbox.
+  if (app.mail.folder.startsWith('f:') && !own.some((f) => f.id === app.mail.folder && f.account === app.mail.acct)) mailGo('inbox');
 }
 
 /** Unread emails by list over every account counted: the rail's count and the space's lists. */
@@ -902,7 +906,7 @@ export const mailShown = { ids: null as (() => string[]) | null };
 
 export async function mailDo(ids: string[], action: string, message?: string) {
   if (!ids.length) return;
-  const moving = ['archive', 'trash', 'spam', 'inbox'].includes(action) || action.startsWith('snooze:');
+  const moving = ['archive', 'trash', 'spam', 'inbox'].includes(action) || action.startsWith('snooze:') || action.startsWith('move:');
   if (moving && ids.includes(app.mail.sel ?? '')) {
     // The next email comes from those that show: the keys then act on it.
     const rows = mailShown.ids?.() ?? app.mail.list.map((m) => m.id);

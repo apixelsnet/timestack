@@ -90,7 +90,7 @@ test('each account has a section of its own, folded until opened', async ({ app 
   await head.click();
   await expect(head).toHaveAttribute('aria-expanded', 'true');
   const work = pane(app).locator('[id="pane-acct:mb-work"] .fold');
-  await expect(work.locator('.fl')).toHaveText(['Inbox', 'Drafts', 'Sent', 'Archive', 'Spam', 'Trash']);
+  await expect(work.locator('.fl')).toHaveText(['Inbox', 'Drafts', 'Sent', 'Archive', 'Spam', 'Trash', 'Projects', 'Office', 'Receipts']);
   await work.filter({ hasText: 'Archive' }).click();
   await expect(app.locator('.mlist-h h2')).toHaveText('Archive · Contoso');
   await expect(work.filter({ hasText: 'Archive' })).toHaveAttribute('aria-pressed', 'true');
@@ -127,4 +127,78 @@ test('in a narrow window the folder pane opens from Folders and closes after a c
   await app.setViewportSize({ width: 1400, height: 760 });
   await expect(folders).toBeHidden();
   await expect(pane(app)).toBeVisible();
+});
+
+test('folders of your own: listed under their mailbox, made, renamed, moved to and deleted', async ({ app }) => {
+  await nav(app, 'Mail');
+  await pane(app).getByRole('button', { name: /^Contoso/ }).click();
+  const work = pane(app).locator('[id="pane-acct:mb-work"]');
+  // A folder in another is indented under it.
+  const office = work.locator('.fold', { hasText: 'Office' });
+  const indent = async (l: ReturnType<Page['locator']>) => l.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft));
+  expect(await indent(office)).toBeGreaterThan(await indent(work.locator('.fold', { hasText: 'Projects' })));
+  await office.click();
+  await expect(app.locator('.mlist-h h2')).toHaveText('Office · Contoso');
+  await expect(app.locator('.msg', { hasText: 'Parking garage closed Monday' })).toHaveCount(1);
+
+  // New folder at the top of the mailbox's folders.
+  await work.getByRole('button', { name: 'New folder' }).click();
+  const dlg = app.getByRole('dialog', { name: 'New folder' });
+  await expect(dlg).toContainText('In Contoso');
+  await expect(dlg.getByRole('button', { name: 'Create folder' })).toBeDisabled();
+  await dlg.getByLabel('Name').fill('Travel/2027');
+  await dlg.getByRole('button', { name: 'Create folder' }).click();
+  await expect(dlg).toContainText('cannot have “/” in it');
+  await dlg.getByLabel('Name').fill('Travel');
+  await dlg.getByLabel('Name').press('Enter');
+  await expect(dlg).toHaveCount(0);
+  await expect(work.locator('.fold .fl')).toContainText(['Projects', 'Office', 'Receipts', 'Travel']);
+
+  // Move to (V) from the open email, then Undo.
+  await app.locator('.msg', { hasText: 'Parking garage closed Monday' }).click();
+  await app.keyboard.press('v');
+  const move = app.getByRole('dialog', { name: 'Move to' });
+  await expect(move).toContainText('1 email from Contoso');
+  await expect(move.getByRole('radio')).toHaveCount(7);
+  await move.getByLabel('Travel').check();
+  await move.getByRole('button', { name: 'Move' }).click();
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Moved 1 email to Travel.');
+  await expect(app.locator('.msg', { hasText: 'Parking garage closed Monday' })).toHaveCount(0);
+  await expect(work.locator('.frow', { hasText: 'Travel' }).locator('.n')).toHaveText('1');
+  await app.locator('.toast:not([inert])').last().getByRole('button', { name: 'Undo' }).click();
+  await expect(app.locator('.msg', { hasText: 'Parking garage closed Monday' })).toHaveCount(1);
+
+  // Rename keeps the emails; Delete asks first.
+  await work.locator('.frow', { hasText: 'Office' }).hover();
+  await work.getByRole('button', { name: 'More for Office' }).click();
+  await app.getByRole('menuitem', { name: 'Rename' }).click();
+  const ren = app.getByRole('dialog', { name: 'Rename folder' });
+  await expect(ren.getByLabel('Name')).toHaveValue('Office');
+  await ren.getByLabel('Name').fill('Building');
+  await ren.getByRole('button', { name: 'Save changes' }).click();
+  await expect(app.locator('.mlist-h h2')).toHaveText('Building · Contoso');
+  await expect(app.locator('.msg', { hasText: 'Parking garage closed Monday' })).toHaveCount(1);
+  await work.locator('.frow', { hasText: 'Projects' }).first().hover();
+  await work.getByRole('button', { name: 'More for Projects' }).click();
+  await app.getByRole('menuitem', { name: 'Delete' }).click();
+  const del = app.getByRole('dialog', { name: 'Delete “Projects”?' });
+  await expect(del).toContainText('The server deletes “Projects”, the folders in it, and every email in it. This cannot be undone.');
+  await del.getByRole('button', { name: 'Delete folder' }).click();
+  await expect(work.locator('.fold .fl')).toHaveText(['Inbox', 'Drafts', 'Sent', 'Archive', 'Spam', 'Trash', 'Receipts', 'Travel']);
+  // The folder showing is gone: back to the inbox.
+  await expect(app.locator('.mlist-h h2')).toHaveText('All inboxes');
+});
+
+test('emails dragged onto a folder move there', async ({ app }) => {
+  await nav(app, 'Mail');
+  await pane(app).getByRole('button', { name: /^Contoso/ }).click();
+  const work = pane(app).locator('[id="pane-acct:mb-work"]');
+  const row = app.locator('.mrow', { hasText: 'Q4 numbers' });
+  await row.dragTo(work.locator('.frow', { hasText: 'Receipts' }));
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Moved 1 email to Receipts.');
+  await expect(app.locator('.msg', { hasText: 'Q4 numbers' })).toHaveCount(0);
+  await expect(work.locator('.frow', { hasText: 'Receipts' }).locator('.n')).toHaveText('1 / 1');
+  // An email of another mailbox cannot go into Contoso's folder.
+  await app.locator('.mrow', { hasText: 'Lunch on Friday?' }).dragTo(work.locator('.frow', { hasText: 'Receipts' }));
+  await expect(app.locator('.msg', { hasText: 'Lunch on Friday?' })).toHaveCount(1);
 });

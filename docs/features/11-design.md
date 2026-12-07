@@ -341,3 +341,12 @@ Code: `ui/src/components/MailPane.svelte`; tokens and `.mnav`, `.fsec`, `.fhead`
 
 Verified: `ui/e2e/mail-pane.spec.ts` (contrast and distinct colors in light, dark and black; the drawer at 1000 px); the light and dark screenshots (`npm run screens`).
 Not verified: high contrast mode of Windows; a screen reader.
+
+## Result (2026-12-07) — folders of your own, Move to, dropping on a folder
+Code: `.fold.own`, `.fold.newfolder`, `.frow.over`, `.movelist` in `ui/src/styles/app.css`; `MoveDialog.svelte`, `FolderDialog.svelte`.
+- A folder of your own has the gray `folder` icon (`--f-tool`) and is indented 16 px for each folder it is in. **New folder** ends each account's list in 12.5 px `--muted`.
+- A folder that emails are dragged over takes the hover gray and a 1 px inset accent line; nothing else moves.
+- **Move to** is a `FormDialog`: "N emails from <account>", radio rows in one `.opts` border, each with the folder's icon and indented as in the pane, scrolling within 320 px, with **Find a folder** from 9 folders on; **Move** is disabled until a folder is chosen. **New folder** and **Rename folder** are `FormDialog`s with one **Name** field; Delete is the `confirm` window, red **Delete folder**.
+
+Verified: `ui/e2e/mail-pane.spec.ts`.
+Not verified: dark and black screenshots of the dialogs; a screen reader.

@@ -658,6 +658,40 @@ pub async fn mail_folder_counts(app: tauri::AppHandle, accounts: Vec<String>) ->
     with_state(app, move |state| store(state)?.folder_counts(&accounts).map_err(msg)).await
 }
 
+/// The folders of your own of these accounts.
+#[tauri::command]
+pub async fn mail_own_folders(app: tauri::AppHandle, accounts: Vec<Id>) -> Res<Vec<crate::folders::OwnFolder>> {
+    off_ui(app, move |app| Ok(crate::folders::listed(app, &accounts))).await
+}
+
+fn mail_account(app: &tauri::AppHandle, id: &Id) -> Res<timestack_core::Account> {
+    sync::with_store(app, |s| s.accounts())?
+        .into_iter()
+        .find(|a| a.id == *id && a.mail)
+        .ok_or_else(|| "That mailbox is no longer here.".to_owned())
+}
+
+/// Makes a folder of your own, at the top or in `parent`.
+#[tauri::command]
+pub async fn mail_folder_new(app: tauri::AppHandle, account: Id, name: String, parent: Option<String>) -> Res<()> {
+    let account = mail_account(&app, &account)?;
+    crate::folders::create(&app, &account, &name, parent.as_deref()).await
+}
+
+/// Renames a folder of your own.
+#[tauri::command]
+pub async fn mail_folder_rename(app: tauri::AppHandle, account: Id, folder: String, name: String) -> Res<()> {
+    let account = mail_account(&app, &account)?;
+    crate::folders::rename(&app, &account, &folder, &name).await
+}
+
+/// Deletes a folder of your own, with the folders in it.
+#[tauri::command]
+pub async fn mail_folder_delete(app: tauri::AppHandle, account: Id, folder: String) -> Res<()> {
+    let account = mail_account(&app, &account)?;
+    crate::folders::delete(&app, &account, &folder).await
+}
+
 /// A message's cleaned HTML and text, and its conversation.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

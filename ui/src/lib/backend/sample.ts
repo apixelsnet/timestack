@@ -1,12 +1,30 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { NoticeKind, OlderStatus, RemovedMail, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
+import type { OwnFolder, NoticeKind, OlderStatus, RemovedMail, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, parseKey, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
 import { checkedLink } from '../mailtools';
+
+/** A folder name as crates/timestack/src/folders.rs checks it. */
+function folderName(name: string): string {
+  const n = name.trim();
+  if (!n) throw new Error('Type a name for the folder.');
+  if (n.length > 200) throw new Error('A folder name can have up to 200 characters.');
+  if (n.includes('/')) throw new Error('A folder name on this server cannot have “/” in it.');
+  return n;
+}
+/** Folders in the order of a tree, each after the one it is in. */
+function nestFolders(all: OwnFolder[]): OwnFolder[] {
+  const key = (f: OwnFolder) => [f.account, ...f.id.slice(2).toLowerCase().split('/')];
+  const cmp = (a: string[], b: string[]): number => {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+    return a.length - b.length;
+  };
+  return [...all].sort((a, b) => cmp(key(a), key(b)));
+}
 
 /** The sample acts as the Microsoft Store copy with ?store in the address. */
 const STORE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('store');
@@ -17,7 +35,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { removed?: RemovedMail[]; taskSync?: string[]; /** Accounts signed in before tasks could be changed: only reading them. */ taskRead?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
+interface Db { removed?: RemovedMail[]; /** Folders of your own; seeded when missing. */ folders?: OwnFolder[]; taskSync?: string[]; /** Accounts signed in before tasks could be changed: only reading them. */ taskRead?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -180,6 +198,16 @@ function startupSim(): StartupStatus {
 export function sampleBackend(): Backend {
   let db = load();
   /** A later copy of an email delivered more than once (same Message-ID in the mailbox and folder, or anywhere in it with `anyFolder`): hidden, as the store does. */
+  /** As the server lists them: each folder after the one it is in. */
+  function ownFolders(): OwnFolder[] {
+    db.folders ??= nestFolders([
+      { account: 'mb-work', id: 'f:Projects', name: 'Projects', parent: null, depth: 0 },
+      { account: 'mb-work', id: 'f:Projects/Office', name: 'Office', parent: 'f:Projects', depth: 1 },
+      { account: 'mb-work', id: 'f:Receipts', name: 'Receipts', parent: null, depth: 0 },
+      { account: 'mb-life', id: 'f:Trips', name: 'Trips', parent: null, depth: 0 },
+    ]);
+    return db.folders;
+  }
   function shadowed(m: SampleMail, anyFolder = false): boolean {
     if (!m.messageId) return false;
     const i = db.mail.indexOf(m);
@@ -466,6 +494,31 @@ export function sampleBackend(): Backend {
       }
       return [...out.values()];
     },
+    mailFolders: async (accounts) => ownFolders().filter((f) => !accounts.length || accounts.includes(f.account)),
+    mailFolderNew: async (account, name, parent) => {
+      const n = folderName(name), all = ownFolders(), above = parent ? all.find((f) => f.id === parent) : null;
+      const path = above ? `${above.id.slice(2)}/${n}` : n;
+      if (all.some((f) => f.account === account && f.id.toLowerCase() === `f:${path}`.toLowerCase())) throw new Error('There is a folder with that name here already.');
+      all.push({ account, id: `f:${path}`, name: n, parent: above?.id ?? null, depth: above ? above.depth + 1 : 0 });
+      db.folders = nestFolders(all); save();
+    },
+    mailFolderRename: async (account, folder, name) => {
+      const n = folderName(name), all = ownFolders(), f = all.find((x) => x.account === account && x.id === folder);
+      if (!f) throw new Error('That folder is no longer here.');
+      const from = f.id, to = `f:${f.parent ? `${f.parent.slice(2)}/` : ''}${n}`;
+      if (all.some((x) => x.account === account && x.id.toLowerCase() === to.toLowerCase() && x !== f)) throw new Error('There is a folder with that name here already.');
+      const moved = (id: string) => (id === from || id.startsWith(`${from}/`) ? to + id.slice(from.length) : id);
+      for (const x of all) if (x.account === account) { x.id = moved(x.id); x.parent = x.parent && moved(x.parent); }
+      f.name = n;
+      for (const m of db.mail) if (m.account === account) m.folder = moved(m.folder);
+      db.folders = nestFolders(all); save();
+    },
+    mailFolderDelete: async (account, folder) => {
+      const inside = (id: string) => id === folder || id.startsWith(`${folder}/`);
+      db.folders = ownFolders().filter((f) => !(f.account === account && inside(f.id)));
+      db.mail = db.mail.filter((m) => !(m.account === account && inside(m.folder)));
+      save();
+    },
     mailBody: async (mid) => {
       const m = db.mail.find((x) => x.id === mid);
       const secure = m?.protection === 'encrypted'
@@ -482,19 +535,23 @@ export function sampleBackend(): Backend {
       for (const m of db.mail.filter((x) => withCopies(ids).includes(x.id))) {
         if (action === 'read') m.unread = false; else if (action === 'unread') m.unread = true;
         else if (action === 'star') m.starred = true; else if (action === 'unstar') m.starred = false;
-        else if (['archive', 'trash', 'spam', 'inbox'].includes(action)) {
-          if (m.folder === action) continue;
+        else if (['archive', 'trash', 'spam', 'inbox'].includes(action) || action.startsWith('move:')) {
+          const to = action.replace(/^move:/, '');
+          if (m.folder === to) continue;
+          // A folder of your own is in one mailbox: copies of the email in others stay.
+          if (to.startsWith('f:') && !ownFolders().some((f) => f.account === m.account && f.id === to)) continue;
           // A moved email gets another ID, as it does on IMAP and Outlook.
           const now = `${m.id.replace(/@.*$/, '')}@${id()}`;
           moved.push({ was: m.id, id: now, from: m.folder });
           m.id = now;
-          m.folder = action;
+          m.folder = to;
         }
         else if (action === 'pin') m.pinned = true; else if (action === 'unpin') m.pinned = false;
         else if (action === 'mute') m.muted = true; else if (action === 'unmute') m.muted = false;
         else if (action === 'unsnooze') m.snoozed = null;
         else if (action.startsWith('snooze:')) m.snoozed = Number(action.slice(7));
       }
+      if (action.startsWith('move:f:') && !moved.length && ids.length) throw new Error('That folder is not in this mailbox. Use Refresh in Mail, then try again.');
       save();
       return moved;
     },

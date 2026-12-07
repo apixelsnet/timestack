@@ -27,12 +27,36 @@ pub struct GMessage {
     pub raw: Option<String>,
 }
 
+/// Whether a label ID is one of your own: Gmail's own are words such as
+/// `INBOX` and `CATEGORY_SOCIAL`; yours are `Label_<number>`.
+#[must_use]
+pub fn is_own_label(id: &str) -> bool {
+    id.starts_with("Label_")
+}
+
+/// A label of your own.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct Label {
+    /// Its ID, `Label_<number>`.
+    pub id: String,
+    /// Its name; labels in another have its name and `/` first, as `Projects/2026`.
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+struct Labels {
+    #[serde(default)]
+    labels: Vec<Label>,
+}
+
 impl GMessage {
-    /// The folder its labels mean.
+    /// The folder its labels mean. An email out of the inbox with a label of
+    /// your own is in that label's folder, `f:<label ID>` (the first, when it
+    /// has more).
     #[must_use]
-    pub fn folder(&self) -> &'static str {
+    pub fn folder(&self) -> String {
         let has = |l: &str| self.label_ids.iter().any(|x| x == l);
-        if has("TRASH") {
+        let role = if has("TRASH") {
             "trash"
         } else if has("SPAM") {
             "spam"
@@ -42,9 +66,12 @@ impl GMessage {
             "inbox"
         } else if has("SENT") {
             "sent"
+        } else if let Some(own) = self.label_ids.iter().find(|l| is_own_label(l)) {
+            return format!("f:{own}");
         } else {
             "archive"
-        }
+        };
+        role.to_owned()
     }
 
     /// Not read yet.
@@ -264,6 +291,43 @@ impl Client {
         .await
     }
 
+    /// Your own labels.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn own_labels(&self) -> Result<Vec<Label>> {
+        let l: Labels = json(self.get("labels").send().await?).await?;
+        Ok(l.labels.into_iter().filter(|l| is_own_label(&l.id)).collect())
+    }
+
+    /// Makes a label, shown in Gmail's list of labels.
+    ///
+    /// # Errors
+    /// When Gmail refuses, such as for a name already used.
+    pub async fn create_label(&self, name: &str) -> Result<Label> {
+        let body = serde_json::json!({ "name": name, "labelListVisibility": "labelShow", "messageListVisibility": "show" });
+        json(self.post("labels").json(&body).send().await?).await
+    }
+
+    /// Renames a label.
+    ///
+    /// # Errors
+    /// When Gmail refuses.
+    pub async fn rename_label(&self, id: &str, name: &str) -> Result<()> {
+        let url = format!("{}labels/{id}", self.base);
+        let req = self.http.patch(url).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT);
+        ok(req.json(&serde_json::json!({ "name": name })).send().await?).await
+    }
+
+    /// Deletes a label. Its emails stay, without it.
+    ///
+    /// # Errors
+    /// When Gmail refuses.
+    pub async fn delete_label(&self, id: &str) -> Result<()> {
+        let url = format!("{}labels/{id}", self.base);
+        ok(self.http.delete(url).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT).send().await?).await
+    }
+
     /// Moves a message to Trash.
     ///
     /// # Errors
@@ -348,7 +412,11 @@ mod tests {
         assert_eq!(c.profile().await.unwrap(), ("ana@gmail.com".into(), "100".into()), "profile");
         assert_eq!(c.list("newer_than:90d", 10).await.unwrap(), ["g1", "g2"], "ids");
         let (m, bytes) = c.get_raw("g1").await.unwrap();
-        assert_eq!((m.folder(), m.unread(), m.starred()), ("inbox", true, false), "labels");
+        assert_eq!((m.folder().as_str(), m.unread(), m.starred()), ("inbox", true, false), "labels");
+        let labeled = |ids: &[&str]| GMessage { label_ids: ids.iter().map(|&s| s.to_owned()).collect(), ..GMessage::default() };
+        assert_eq!(labeled(&["Label_7", "IMPORTANT"]).folder(), "f:Label_7", "out of the inbox, in its label");
+        assert_eq!(labeled(&["INBOX", "Label_7"]).folder(), "inbox", "in the inbox with a label");
+        assert_eq!(labeled(&["CATEGORY_UPDATES"]).folder(), "archive", "Gmail's own labels are not folders");
         assert!(String::from_utf8(bytes).unwrap().contains("Subject: Hi"), "raw decoded");
         let ch = c.history("100").await.unwrap().unwrap();
         assert_eq!(

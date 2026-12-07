@@ -14,6 +14,7 @@ mod cli;
 mod commands;
 mod db;
 mod erase;
+mod folders;
 mod lock;
 mod mail;
 mod mark;

@@ -34,8 +34,9 @@
   // Feature doc: docs/features/14-mail-accounts-and-reading.md (design: 11-design.md)
   import Icon from './Icon.svelte';
   import RowMenu from './RowMenu.svelte';
-  import { app, spaceMailIds, spaceName, mailAccounts, mailGo, settingsChanged, tally } from '../lib/state.svelte';
-  import type { OutboxItem } from '../lib/types';
+  import { app, spaceMailIds, spaceName, mailAccounts, mailGo, mailDo, loadMail, settingsChanged, tally } from '../lib/state.svelte';
+  import { backend } from '../lib/backend';
+  import type { OutboxItem, OwnFolder } from '../lib/types';
 
   let { open = false, onpick }: { open?: boolean; onpick?: () => void } = $props();
 
@@ -67,12 +68,14 @@
     return [unread, total];
   }
 
-  /** A favorite's list, or null when its account is gone or in another space. */
-  function favorite(key: string): { list: PaneList; acct: string | null; label: string } | null {
-    const [a, f] = key.includes('|') ? key.split('|') : [null, key];
+  /** A favorite's list, or null when its account, or its folder, is gone or in another space. */
+  function favorite(key: string): { list: PaneList; acct: string | null; label: string; own?: OwnFolder } | null {
+    const at = key.indexOf('|'), a = at >= 0 ? key.slice(0, at) : null, f = at >= 0 ? key.slice(at + 1) : key;
     if (a) {
-      const account = accounts.find((x) => x.id === a), list = ACCOUNT_LISTS.find((l) => l.id === f);
-      return account && list ? { list, acct: a, label: `${list.label} · ${account.name}` } : null;
+      const account = accounts.find((x) => x.id === a);
+      const own = app.mail.own.find((o) => o.account === a && o.id === f);
+      const list = own ? ownList(own) : ACCOUNT_LISTS.find((l) => l.id === f);
+      return account && list ? { list, acct: a, label: `${list.label} · ${account.name}`, own } : null;
     }
     if (f === 'inbox') return { list: ACCOUNT_LISTS[0], acct: null, label: inboxName };
     const stack = STACKS.find((s) => 'stack:' + s[0] === f);
@@ -80,15 +83,57 @@
     const list = [...SPACE_LISTS, ...TOOL_LISTS].find((l) => l.id === f);
     return list ? { list, acct: null, label: list.label } : null;
   }
+  const ownList = (o: OwnFolder): PaneList => ({ id: o.id, label: o.name, icon: 'folder', tone: 'tool' });
+  const ownOf = (acct: string) => app.mail.own.filter((o) => o.account === acct);
   const favorites = $derived((app.settings.mailFavorites ?? []).map((key) => ({ key, f: favorite(key) })).filter((x) => x.f));
 
   function setFavorites(list: string[]) { app.settings.mailFavorites = list; settingsChanged(); }
-  function menu(key: string, inFavorites: boolean) {
+  function menu(key: string, inFavorites: boolean, own?: OwnFolder) {
     const favs = app.settings.mailFavorites ?? [], at = favs.indexOf(key);
     const remove = { text: 'Remove from Favorites', run: () => setFavorites(favs.filter((k) => k !== key)) };
-    if (!inFavorites) return [at >= 0 ? remove : { text: 'Add to Favorites', run: () => setFavorites([...favs, key]) }];
+    const folder = own ? folderActions(own) : [];
+    if (!inFavorites) return [at >= 0 ? remove : { text: 'Add to Favorites', run: () => setFavorites([...favs, key]) }, ...folder];
     const move = (by: number) => () => { const l = [...favs]; [l[at], l[at + by]] = [l[at + by], l[at]]; setFavorites(l); };
     return [{ text: 'Move up', run: move(-1), off: at <= 0 }, { text: 'Move down', run: move(1), off: at >= favs.length - 1 }, remove];
+  }
+  /** New folder in it, Rename and Delete, for a folder of your own. Delete says what each kind of server does. */
+  function folderActions(o: OwnFolder) {
+    const account = accounts.find((a) => a.id === o.account);
+    const kind = account?.kind;
+    const inside = app.mail.own.some((x) => x.account === o.account && x.parent === o.id);
+    const what = kind === 'google'
+      ? `Gmail deletes the label “${o.name}”${inside ? ' and the labels in it' : ''}. Its emails stay, in Archive.`
+      : kind === 'microsoft'
+        ? `Outlook moves “${o.name}”${inside ? ', the folders in it,' : ''} and its emails to Deleted Items.`
+        : `The server deletes “${o.name}”${inside ? ', the folders in it,' : ''} and every email in it. This cannot be undone.`;
+    return [
+      { text: 'New folder in it', run: () => { app.dialog = { kind: 'folder', account: o.account, id: null, parent: o.id, name: '' }; } },
+      { text: 'Rename', run: () => { app.dialog = { kind: 'folder', account: o.account, id: o.id, parent: o.parent, name: o.name }; } },
+      { text: 'Delete', danger: true, run: () => {
+        app.dialog = { kind: 'confirm', title: `Delete “${o.name}”?`, about: account?.name ?? '', text: what, button: 'Delete folder', working: 'Deleting…',
+          run: async () => { await backend.mailFolderDelete(o.account, o.id); setFavorites((app.settings.mailFavorites ?? []).filter((k) => !k.endsWith(`|${o.id}`))); await loadMail(); } };
+      } },
+    ];
+  }
+  const newFolder = (acct: string) => { app.dialog = { kind: 'folder', account: acct, id: null, parent: null, name: '' }; };
+
+  // Emails dragged from the list onto a folder (docs/features/16-mail-organizing.md).
+  let over = $state('');
+  /** What dropping the emails dragged on a folder does, or null when they cannot go there. */
+  function dropAction(folder: string, acct: string | null): string | null {
+    const drag = app.mail.drag;
+    if (!drag) return null;
+    if (['inbox', 'archive', 'spam', 'trash'].includes(folder)) return !acct || drag.accounts.every((a) => a === acct) ? folder : null;
+    return folder.startsWith('f:') && acct && drag.accounts.every((a) => a === acct) ? `move:${folder}` : null;
+  }
+  function drop(e: DragEvent, folder: string, acct: string | null, label: string) {
+    const action = dropAction(folder, acct), drag = app.mail.drag;
+    over = '';
+    if (!action || !drag) return;
+    e.preventDefault();
+    app.mail.drag = null;
+    const n = drag.ids.length;
+    void mailDo(drag.ids, action, `Moved ${n} ${n === 1 ? 'email' : 'emails'} to ${label}.`);
   }
 
   /** Sections open or folded: Favorites and the space's mail start open, accounts folded. */
@@ -105,11 +150,21 @@
   {#if u || total}<span class="sr">{[u ? `${u.toLocaleString('en-US')} ${why ? why.toLowerCase() : 'unread'}` : '', total ? `${total.toLocaleString('en-US')} in all` : ''].filter(Boolean).join(', ')}</span>{/if}
 {/snippet}
 
-{#snippet row(list: PaneList, acct: string | null, label: string, key: string, inFavorites = false, sub = false)}
-  <div class="frow">
-    <button class="fold" class:sub aria-pressed={current(list.id, acct)} style="--fc:var(--f-{list.tone})" onclick={() => pick(list.id, acct)}><Icon name={list.icon} size={16} /><span class="fl">{label}</span>{@render counts(list.id, acct)}</button>
-    <RowMenu about={label} actions={menu(key, inFavorites)} />
+{#snippet row(list: PaneList, acct: string | null, label: string, key: string, inFavorites = false, sub = false, own: OwnFolder | undefined = undefined)}
+  <!-- Dropping emails is for the mouse; the keyboard has Move to (V). -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="frow" class:over={over === key}
+    ondragover={(e) => { if (dropAction(list.id, acct)) { e.preventDefault(); over = key; } }}
+    ondragleave={() => { if (over === key) over = ''; }}
+    ondrop={(e) => drop(e, list.id, acct, label)}>
+    <button class="fold" class:sub aria-pressed={current(list.id, acct)} style="--fc:var(--f-{list.tone}){own && !inFavorites ? `;--depth:${own.depth}` : ''}" class:own={own && !inFavorites} onclick={() => pick(list.id, acct)}><Icon name={list.icon} size={16} /><span class="fl">{label}</span>{@render counts(list.id, acct)}</button>
+    <RowMenu about={label} actions={menu(key, inFavorites, own)} />
   </div>
+{/snippet}
+
+{#snippet owned(acct: string)}
+  {#each ownOf(acct) as o (o.id)}{@render row(ownList(o), acct, o.name, `${acct}|${o.id}`, false, false, o)}{/each}
+  <button class="fold addacct newfolder" onclick={() => newFolder(acct)}><Icon name="add" size={14} />New folder</button>
 {/snippet}
 
 {#snippet head(id: string, title: string, sub?: string)}
@@ -122,7 +177,7 @@
     <div class="fsec">
       {@render head('favorites', 'Favorites')}
       <div id="pane-favorites">{#if isOpen('favorites')}
-        {#each favorites as { key, f } (key)}{#if f}{@render row(f.list, f.acct, f.label, key, true)}{/if}{/each}
+        {#each favorites as { key, f } (key)}{#if f}{@render row(f.list, f.acct, f.label, key, true, false, f.own)}{/if}{/each}
       {/if}</div>
     </div>
   {/if}
@@ -133,6 +188,8 @@
       {#each STACKS as [id, label, icon] (id)}{@render row({ id: 'stack:' + id, label, icon, tone: 'tool' }, null, label, 'stack:' + id, false, true)}{/each}
       {#each SPACE_LISTS as l (l.id)}{@render row(l, null, l.label, l.id)}{/each}
       {#each TOOL_LISTS as l (l.id)}{@render row(l, null, l.label, l.id)}{/each}
+      <!-- With one mailbox, its folders of your own are here, as there is no section for it. -->
+      {#if accounts.length === 1}{@render owned(accounts[0].id)}{/if}
     {/if}</div>
   </div>
   {#if accounts.length > 1}
@@ -142,6 +199,7 @@
         {#if a.error}<p class="ferr">{a.error}</p>{/if}
         <div id="pane-acct:{a.id}">{#if isOpen('acct:' + a.id)}
           {#each ACCOUNT_LISTS as l (l.id)}{@render row(l, a.id, l.label, `${a.id}|${l.id}`)}{/each}
+          {@render owned(a.id)}
         {/if}</div>
       </div>
     {/each}
