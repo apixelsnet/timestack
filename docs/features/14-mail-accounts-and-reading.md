@@ -265,3 +265,7 @@ Not verified: in the exe with real mailboxes; with a screen reader; the time of 
 
 ## Result (2026-12-07) — folders of your own in the pane
 The account sections of the folder pane list the account's own folders, Gmail labels and Outlook folders after its standard folders, and a space with one mailbox lists them under its lists. See doc 16 for the sync, Move to and the folder actions.
+
+## Result (2026-12-07) — the sender's card
+Code: `who` in `ui/src/views/Mail.svelte`, `ui/src/components/PersonCard.svelte`. In the email shown, the sender's name is a button and their picture opens the same card (docs/features/38-contacts.md): their recent email and files, Write, Search their email, and Open in Contacts or Add to Contacts. Your own emails and the folded emails of a conversation keep the plain name.
+Verified: `ui/e2e/contact-card.spec.ts`.

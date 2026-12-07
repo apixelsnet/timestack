@@ -8,6 +8,7 @@
   import { parseSearch, withoutPiece, chipText, typingWord, SEARCH_HELP } from '../lib/searchwords';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
   import MailPane, { STACKS, ACCOUNT_LISTS } from '../components/MailPane.svelte';
+  import PersonCard from '../components/PersonCard.svelte';
   import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 19-attachments
@@ -78,7 +79,7 @@
     }, 120);
   }
   function takePerson(p: PersonSuggestion) {
-    app.mail.q = app.mail.q.replace(/(from|to|cc):"?[^\s"]*$/i, (_, k: string) => `${k}:${p.address} `);
+    app.mail.q = app.mail.q.replace(/(from|to|cc|with):"?[^\s"]*$/i, (_, k: string) => `${k}:${p.address} `);
     qSug = null; void loadMail(); qInput?.focus();
   }
   function offerWord(w: string) { app.mail.q = w.endsWith(':') ? w : `${w} `; if (!w.endsWith(':')) void loadMail(); qInput?.focus(); }
@@ -92,6 +93,12 @@
     if (e.key === 'Enter' && question) { e.preventDefault(); void askMail(); }
   }
   const saveSearch = () => { app.dialog = { kind: 'search', id: null, query: app.mail.q.trim() }; };
+
+  // A person's card from the sender's name or picture (docs/features/38-contacts.md).
+  let card = $state<{ name: string; address: string; anchor: HTMLElement } | null>(null);
+  function showCard(t: Message, anchor: Element) {
+    card = card?.address === t.from.address ? null : { name: t.from.name, address: t.from.address, anchor: anchor as HTMLElement };
+  }
 
   // The outbox (docs/features/15-mail-writing.md): emails waiting to send, listed first in Sent.
   const draftOf = (o: OutboxItem): Partial<DraftIn> => { try { return JSON.parse(o.draft) as DraftIn; } catch { return {}; } };
@@ -650,7 +657,13 @@
         {/snippet}
         {#snippet who(t: Message, cur: boolean)}
           {@const name = mine(t) ? 'You' : (t.from.name || t.from.address)}
+          {#if cur && !mine(t) && t.from.address}
+            <!-- The picture is for the mouse; the name is the button for the keyboard. -->
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <span class="av whoav" onclick={(e) => showCard(t, e.currentTarget.nextElementSibling?.querySelector('.whobtn') ?? e.currentTarget)}>{initials(name)}</span><span class="who"><span class="nm"><button type="button" class="whobtn" aria-haspopup="dialog" aria-expanded={card?.address === t.from.address} title="Show their email, files and details" onclick={(e) => showCard(t, e.currentTarget)}><b>{name}</b></button> <small>{mine(t) && t.from.name ? t.from.name + ' ' : ''}&lt;{t.from.address}&gt;</small></span><span class="to">To {t.to.map((c) => c.name || c.address).join(', ')}{t.cc.length ? ' · Cc ' + t.cc.map((c) => c.name || c.address).join(', ') : ''}{cur ? ' · ' + (acct(t.account)?.name ?? '') : ''}</span></span>
+          {:else}
           <span class="av">{initials(name)}</span><span class="who"><span class="nm"><b>{name}</b> <small>{mine(t) && t.from.name ? t.from.name + ' ' : ''}&lt;{t.from.address}&gt;</small></span><span class="to">To {t.to.map((c) => c.name || c.address).join(', ')}{t.cc.length ? ' · Cc ' + t.cc.map((c) => c.name || c.address).join(', ') : ''}{cur ? ' · ' + (acct(t.account)?.name ?? '') : ''}</span></span>
+          {/if}
         {/snippet}
         <h2>{app.mail.body?.secure?.subject ?? subjectOf(m)}</h2>
         {#if convo.length > 1}<div class="convo-bar"><span>{convo.length} emails in this conversation</span>{#if view !== 'chat'}<button type="button" class="btn ghost sm" onclick={() => (allOpen ? (opened = []) : expandAll())}>{allOpen ? 'Collapse all' : 'Expand all'}</button>{/if}</div>{/if}
@@ -721,4 +734,4 @@
     {/if}
   </div>
 {/if}
-
+{#if card}<PersonCard name={card.name} address={card.address} anchor={card.anchor} onclose={() => (card = null)} />{/if}

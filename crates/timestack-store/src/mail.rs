@@ -117,6 +117,14 @@ fn search_words(q: &MailQuery, now: i64) -> (Vec<String>, Vec<rusqlite::types::V
                 w.push(format!("({} OR {})", any("to"), any("cc")));
                 p.extend([contains(&v), contains(&v), contains(&v), contains(&v)]);
             }
+            Word::With(list) => {
+                let people: Vec<&str> = list.split(',').map(str::trim).filter(|v| !v.is_empty()).collect();
+                let one = format!("({} OR {} OR {})", person("from"), any("to"), any("cc"));
+                w.push(format!("({})", vec![one; people.len().max(1)].join(" OR ")));
+                for v in if people.is_empty() { vec![""] } else { people } {
+                    p.extend((0..6).map(|_| contains(v)));
+                }
+            }
             Word::Subject(v) => {
                 w.push("m.subject LIKE ? ESCAPE '\\'".into());
                 p.push(contains(&v));
@@ -966,6 +974,9 @@ mod tests {
         };
         assert_eq!(ids(&s, "from:priya", "", &[], None), ["1"], "from, by address or name");
         assert_eq!(ids(&s, "to:kim", "", &[], None), ["1"], "to takes cc");
+        assert_eq!(ids(&s, "with:kim", "", &[], None), ["1"], "with: from or to");
+        assert_eq!(ids(&s, "with:nobody@x.com,priya@contoso.com", "", &[], None), ["1"], "with: any of several");
+        assert_eq!(ids(&s, "with:sam@x.com", "", &[], None), ["3", "2"], "with: the sender");
         assert_eq!(ids(&s, "subject:lunch", "", &[], None), ["2"], "subject");
         assert_eq!(ids(&s, "has:file", "", &[], None), ["2"], "files");
         assert_eq!(ids(&s, "has:link", "", &[], None), ["1"], "a meeting link");

@@ -34,6 +34,10 @@ pub enum Word {
     From(String),
     /// `to:` or `cc:`: a recipient's name or address contains it.
     To(String),
+    /// `with:`: the email is from or to someone (Cc too) whose name or
+    /// address contains it; several, split by commas, for any of them, as
+    /// a person's card asks for all their addresses.
+    With(String),
     /// `subject:`: the subject contains it.
     Subject(String),
     /// `has:file` (or `has:attachment`).
@@ -95,6 +99,7 @@ fn word(piece: &str) -> Option<Word> {
     Some(match key.to_lowercase().as_str() {
         "from" => Word::From(value.to_owned()),
         "to" | "cc" => Word::To(value.to_owned()),
+        "with" => Word::With(value.to_owned()),
         "subject" => Word::Subject(value.to_owned()),
         "has" => match lower.as_str() {
             "file" | "files" | "attachment" | "attachments" => Word::HasFile,
@@ -164,7 +169,7 @@ mod tests {
             "words, quoted values and a phrase"
         );
         assert_eq!(
-            parse("after:2026-11-01 before:2026/12/01 space:Work stack:Receipts cc:kim has:link"),
+            parse("after:2026-11-01 before:2026/12/01 space:Work stack:Receipts cc:kim has:link with:a@x.com,b@y.com"),
             [
                 Word::After(jiff::civil::date(2026, 11, 1)),
                 Word::Before(jiff::civil::date(2026, 12, 1)),
@@ -172,6 +177,7 @@ mod tests {
                 Word::Stack("receipts".into()),
                 Word::To("kim".into()),
                 Word::HasLink,
+                Word::With("a@x.com,b@y.com".into()),
             ],
             "dates, spaces, stacks"
         );

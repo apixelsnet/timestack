@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import PersonMail from '../components/PersonMail.svelte';
   import { app, loadPeople, newMail, fail, toast, openItem, ensureRange } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import type { KeyInfo, Person } from '../lib/types';
@@ -190,6 +191,7 @@
         {#if p.notes}<div class="row"><span>Notes</span><span style="white-space:pre-wrap">{p.notes}</span></div>{/if}
         <div class="row"><span>Encryption</span><span>{p.key ? 'Email to them can be encrypted.' : 'No key: email to them cannot be encrypted.'}</span></div>
       </div>
+      {#if p.emails.length}{#key p.id}<PersonMail addresses={p.emails} />{/key}{/if}
       <div class="pfoot">
         {#if p.emails[0]}<button class="btn primary" onclick={() => newMail({ to: `${p.name} <${p.emails[0]}>` })}><Icon name="mail" size={14} />Write</button>{/if}
         <button class="btn" onclick={() => startEdit(p)}>Edit</button>

@@ -1043,6 +1043,13 @@ export async function openPerson(name: string, address: string) {
   app.nav = 'contacts';
   app.personOpen = p ? p.id : `new:${name.replace(/[\r\n]+/g, ' ')}\n${address.replace(/[\r\n]+/g, '')}`;
 }
+/** Mail with a person, from their card (docs/features/38-contacts.md): every folder, searched by their addresses, `id` opened. */
+export async function showPersonMail(addresses: string[], id: string | null) {
+  app.nav = 'mail';
+  Object.assign(app.mail, { folder: '', acct: null, chips: [], q: `with:${addresses.join(',')}`, sel: null, open: null, body: null });
+  await loadMail();
+  if (id) await openMail(id);
+}
 /** Writes a follow-up email: a reply to the one sent. */
 export function writeFollowUp(f: FollowUp) {
   newMail({ account: f.account, to: f.to.join(', '), subject: f.subject.startsWith('Re:') ? f.subject : `Re: ${f.subject}`, inReplyTo: f.messageId, title: 'Follow up', reply: true });
