@@ -4,6 +4,7 @@
 // Feature doc: docs/features/37-progress.md
 import type { DoneTask, FocusSession, Habit } from './types';
 import { addKey, keyOf, parseKey, startOfWeek } from './time';
+import { msg, tr, trn } from './lang';
 
 export interface Streak {
   /** The run that is still going (today not done yet does not end it). */
@@ -123,16 +124,16 @@ export function records(x: ProgressIn): RecordRow[] {
   const [fDay, fDayV] = top(focus), [fWeek, fWeekV] = top(byWeek(focus, x.weekStart));
   const [tDay, tDayV] = top(tasks), [tWeek, tWeekV] = top(byWeek(tasks, x.weekStart));
   const rows: RecordRow[] = [
-    { id: 'focus-day', name: 'Most focus in a day', value: fDayV, unit: 'min', when: fDay, week: false },
-    { id: 'focus-week', name: 'Most focus in a week', value: fWeekV, unit: 'min', when: fWeek, week: true },
-    { id: 'focus-session', name: 'Longest focus session', value: longest?.minutes ?? 0, unit: 'min', when: longest?.date ?? '', week: false },
-    { id: 'focus-streak', name: 'Longest focus streak', value: fStreak.best, unit: 'days', when: fStreak.bestAt, week: false },
-    { id: 'tasks-day', name: 'Most tasks done in a day', value: tDayV, unit: 'tasks', when: tDay, week: false },
-    { id: 'tasks-week', name: 'Most tasks done in a week', value: tWeekV, unit: 'tasks', when: tWeek, week: true },
+    { id: 'focus-day', name: tr('Most focus in a day'), value: fDayV, unit: 'min', when: fDay, week: false },
+    { id: 'focus-week', name: tr('Most focus in a week'), value: fWeekV, unit: 'min', when: fWeek, week: true },
+    { id: 'focus-session', name: tr('Longest focus session'), value: longest?.minutes ?? 0, unit: 'min', when: longest?.date ?? '', week: false },
+    { id: 'focus-streak', name: tr('Longest focus streak'), value: fStreak.best, unit: 'days', when: fStreak.bestAt, week: false },
+    { id: 'tasks-day', name: tr('Most tasks done in a day'), value: tDayV, unit: 'tasks', when: tDay, week: false },
+    { id: 'tasks-week', name: tr('Most tasks done in a week'), value: tWeekV, unit: 'tasks', when: tWeek, week: true },
   ];
   for (const h of x.habits) {
     const s = habitStreak(h, x.today, x.weekStart, x.rest);
-    rows.push({ id: `habit:${h.id}`, name: `Longest ${h.title} streak`, value: s.best, unit: h.perWeek >= 7 ? 'days' : 'weeks', when: s.bestAt, week: false });
+    rows.push({ id: `habit:${h.id}`, name: tr('Longest {habit} streak', { habit: h.title }), value: s.best, unit: h.perWeek >= 7 ? 'days' : 'weeks', when: s.bestAt, week: false });
   }
   return rows.filter((r) => r.value > 0);
 }
@@ -149,18 +150,18 @@ export const GOALS = {
 } as const;
 export type Group = keyof typeof GOALS;
 export const GROUP_NAME: Record<Group, string> = {
-  'focus-hours': 'Focus time', 'focus-sessions': 'Full focus sessions', 'focus-streak': 'Focus streak',
-  tasks: 'Tasks done', 'habit-weeks': 'Weekly habits', 'habit-days': 'Every-day habits',
+  'focus-hours': msg('Focus time'), 'focus-sessions': msg('Full focus sessions'), 'focus-streak': msg('Focus streak'),
+  tasks: msg('Tasks done'), 'habit-weeks': msg('Weekly habits'), 'habit-days': msg('Every-day habits'),
 };
 
 function milestoneName(g: Group, n: number): string {
   switch (g) {
-    case 'focus-hours': return n === 1 ? 'First focus hour' : `${n} focus hours`;
-    case 'focus-sessions': return n === 1 ? 'First full focus session' : `${n} full focus sessions`;
-    case 'focus-streak': return `${n}-day focus streak`;
-    case 'tasks': return n === 1 ? 'First task done' : `${n} tasks done`;
-    case 'habit-weeks': return `${n}-week habit streak`;
-    case 'habit-days': return `${n}-day habit streak`;
+    case 'focus-hours': return n === 1 ? tr('First focus hour') : trn(n, '{n} focus hour', '{n} focus hours');
+    case 'focus-sessions': return n === 1 ? tr('First full focus session') : trn(n, '{n} full focus session', '{n} full focus sessions');
+    case 'focus-streak': return trn(n, '{n}-day focus streak', '{n}-day focus streak');
+    case 'tasks': return n === 1 ? tr('First task done') : trn(n, '{n} task done', '{n} tasks done');
+    case 'habit-weeks': return trn(n, '{n}-week habit streak', '{n}-week habit streak');
+    case 'habit-days': return trn(n, '{n}-day habit streak', '{n}-day habit streak');
   }
 }
 

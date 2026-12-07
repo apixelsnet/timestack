@@ -160,7 +160,7 @@
       <div class="card wide"><h3><Icon name="star" size={15} />{tr('Milestones')}</h3>
         {#each shelves as sh (sh.g)}
           <div class="shelf">
-            <span class="gname">{GROUP_NAME[sh.g]}</span>
+            <span class="gname">{tr(GROUP_NAME[sh.g])}</span>
             <ul class="mstones">
               {#each sh.earned as m (m.id)}<li class="mstone on" aria-label={earnedLabel(m)} title={earnedLabel(m)}><span class="medal"><Icon name={GROUP_ICON[sh.g]} size={18} /></span><b>{m.name}</b><small>{label(m.earned ?? '')}</small></li>{/each}
               {#if sh.next}{@const m = sh.next}<li class="mstone" aria-label={tr('Next: {name}, {progress}', { name: m.name, progress: nextLabel(m) })}><span class="medal"><Icon name={GROUP_ICON[sh.g]} size={18} /></span><b>{m.name}</b><small>{nextLabel(m)}</small></li>{/if}

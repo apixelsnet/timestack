@@ -63,3 +63,15 @@ Code: `ui/src/views/Settings.svelte`, every dialog in `ui/src/views/settings/`, 
 Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete); `e2e/languages.spec.ts` adds the Settings pages in German, with the stored value of Mark as read staying English; the rest of the e2e suite in English.
 
 Not verified: the other dialogs (event editor, plan, first start), notices from `state.svelte.ts`, progress names and the Rust texts (tray, notifications, sign-in page) are still English and come next; 12- or 24-hour times still follow the English setting; a review by native speakers.
+
+## Result (2026-12-08) — languages, dialogs and notices
+Code: `ui/src/components/` (`Dialogs.svelte`, `EventEditor.svelte`, `HabitPlan.svelte`, `SpaceEditor.svelte`, `EncryptionKeys.svelte`, `UpdateDialog.svelte`, `AiPreview.svelte`, `LockScreen.svelte`, `NewPassword.svelte`, `Welcome.svelte`, `OlderMail.svelte`, `Palette.svelte`, `Compose.svelte`), `ui/src/lib/state.svelte.ts`, `progress.ts`, `health.ts`, `habits.ts`, `ui/src/App.svelte`.
+- Notices from `state.svelte.ts` (sent, deleted, added, focus, habit logged, older email, Mark as read) are whole translated sentences with places; their button (Show, Undo) is stored as the English key and translated where the notice is drawn, as is the compose window's title (New mail, Draft).
+- Record and milestone names, the account and backup marks and the Settings attention text follow the language; milestone counts use the plural rules of each language.
+- Dates inside notices, key dates in Encryption, the plan dialog's days and world clock times use the language's own names; thousands separators in counts follow the language.
+- Brand and service names in the account dialogs (Google, Microsoft, Fastmail, iCloud Mail and others) stay as written. Text that leaves the PC (the quote line of a reply, free times put into an email) stays English for now.
+- Translated: 319 texts in six languages, 1,982 in all.
+
+Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete); `e2e/languages.spec.ts` adds quick add in German, with the notice and its Show button in German; the full e2e suite (217 tests).
+
+Not verified: the Rust texts (tray, Windows notifications, sign-in page) are still English; 12- or 24-hour times and date order still follow the English setting; a review by native speakers.

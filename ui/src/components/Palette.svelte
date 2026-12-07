@@ -133,7 +133,7 @@
       if (!ev) return;
       const end = ev.end ?? (ev.start !== null ? Math.min(ev.start + app.settings.evLen, 1440) : null);
       const it = await newItem({ title: ev.title, date: ev.date, endDate: ev.endDate, start: ev.start, end, location: ev.location, repeat: ev.repeat, kind: ev.task ? 'task' : 'event', space, ...(ev.task ? { icon: 'task' as const } : {}) });
-      await saveItem(it, `Added “${it.title}” on ${fmtDayKey(it.date)}${ev.repeat ? ', repeating' : ''}.`);
+      await saveItem(it, tr(ev.repeat ? msg('Added “{title}” on {date}, repeating.') : msg('Added “{title}” on {date}.'), { title: it.title, date: fmtDayKey(it.date) }));
     } catch (e) { fail(e); }
   }
   function key(e: KeyboardEvent) {
@@ -176,9 +176,9 @@
         <input id="pin" bind:this={input} bind:value={q} onkeydown={key} placeholder="Lunch with Ana fri 12:30 #life" autocomplete="off" /></div>
       <div class="pv">
         {#if !preview}<span>{tr('Type what and when, in plain words.')}</span>
-        {:else if viaAi}<span class="pill {quickSpace ? 'sp-' + quickSpace : ''}">{quickSpace ? spaceName(quickSpace) : 'No space'}</span><Icon name="spark" size={14} /><span>{tr('AI reads this when you press Enter: the day, time, place and how it repeats.')}</span><span class="grow"></span><span class="kbd">Enter</span>
+        {:else if viaAi}<span class="pill {quickSpace ? 'sp-' + quickSpace : ''}">{quickSpace ? spaceName(quickSpace) : tr('No space')}</span><Icon name="spark" size={14} /><span>{tr('AI reads this when you press Enter: the day, time, place and how it repeats.')}</span><span class="grow"></span><span class="kbd">Enter</span>
         {:else}
-          <span class="pill {quickSpace ? 'sp-' + quickSpace : ''}">{quickSpace ? spaceName(quickSpace) : 'No space'}</span><b>{preview.task ? tr('Task: {title}', { title: preview.title }) : preview.title || tr('New event')}</b>
+          <span class="pill {quickSpace ? 'sp-' + quickSpace : ''}">{quickSpace ? spaceName(quickSpace) : tr('No space')}</span><b>{preview.task ? tr('Task: {title}', { title: preview.title }) : preview.title || tr('New event')}</b>
           <span>{fmtDayKey(preview.date)} · {preview.start !== null ? `${t(preview.start)}–${t(Math.min(preview.start + preview.minutes, 1440))}` : preview.task ? tr('any time') : tr('all day')}</span><span class="grow"></span><span class="kbd">Enter</span>
         {/if}
       </div>

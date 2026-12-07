@@ -10,7 +10,8 @@
   import type { OlderCost } from '../lib/types';
 
   const period = app.dialog?.kind === 'older' ? app.dialog.period : app.settings.offlineMail;
-  const label = (OFFLINE.find(([v]) => v === period)?.[1] ?? '').toLowerCase();
+  const raw = OFFLINE.find(([v]) => v === period)?.[1] ?? '';
+  const label = $derived(tr(raw) === raw ? raw.toLowerCase() : tr(raw));
   /** Opened by choosing a longer period, which is not set until something is chosen here. */
   const changes = period !== app.settings.offlineMail;
   let costs = $state<OlderCost[] | null>(null);
