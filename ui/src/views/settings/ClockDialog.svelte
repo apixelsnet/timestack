@@ -4,6 +4,7 @@
   import { matches } from '../../components/SearchList.svelte';
   import { app, settingsChanged } from '../../lib/state.svelte';
   import { zoneName, zones } from '../../lib/time';
+  import { tr } from '../../lib/i18n.svelte';
 
   const at = app.dialog?.kind === 'clock' ? app.dialog.at : null;
   const old = at === null ? null : (app.settings.clocks ?? [])[at];
@@ -21,8 +22,8 @@
   }
 </script>
 
-<FormDialog title={old ? 'Edit clock' : 'Add a clock'} submit={old ? 'Save changes' : 'Add clock'} ready={!!zone} onsubmit={save} onclose={close}>
-  <label class="ff"><span>Find a time zone</span><input class="sinput" type="search" placeholder="City or region, such as Tokyo" autocomplete="off" bind:value={q} /></label>
-  <label class="ff"><span>Time zone</span><select class="ssel" size="7" aria-label="Clock time zone" bind:value={zone}>{#each found as z (z)}<option value={z}>{zoneName(z)}</option>{/each}</select></label>
-  <label class="ff"><span>Name</span><input class="sinput" maxlength="40" aria-label="Clock name" placeholder="Optional, such as Tokyo office" bind:value={label} /></label>
+<FormDialog title={old ? tr('Edit clock') : tr('Add a clock')} submit={old ? tr('Save changes') : tr('Add clock')} ready={!!zone} onsubmit={save} onclose={close}>
+  <label class="ff"><span>{tr('Find a time zone')}</span><input class="sinput" type="search" placeholder={tr('City or region, such as Tokyo')} autocomplete="off" bind:value={q} /></label>
+  <label class="ff"><span>{tr('Time zone')}</span><select class="ssel" size="7" aria-label={tr('Clock time zone')} bind:value={zone}>{#each found as z (z)}<option value={z}>{zoneName(z)}</option>{/each}</select></label>
+  <label class="ff"><span>{tr('Name')}</span><input class="sinput" maxlength="40" aria-label={tr('Clock name')} placeholder={tr('Optional, such as Tokyo office')} bind:value={label} /></label>
 </FormDialog>

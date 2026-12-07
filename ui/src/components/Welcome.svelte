@@ -12,6 +12,7 @@
   import { backend } from '../lib/backend';
   import { fmtT } from '../lib/time';
   import { LEADS, DIGESTS, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
+  import { tr } from '../lib/i18n.svelte';
 
   type Step = 'start' | 'returning' | 'spaces' | 'accounts' | 'startup' | 'backup' | 'done';
   const STEPS: Step[] = ['spaces', 'accounts', 'startup', 'backup'];
@@ -152,8 +153,8 @@
       <div class="modal-b wrows">
         <div class="srow"><div class="tx"><b>Start with Windows</b><span>Reminders arrive from the moment you sign in.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.autostart} onchange={changed} aria-label="Start with Windows" /></div></div>
         {#if S.autostart}<div class="srow"><div class="tx"><b>When Windows starts</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.startMode} onchange={changed} aria-label="When Windows starts"><option value="tray">Start quietly in the tray</option><option value="open">Open the window</option></select></div></div>{/if}
-        <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join.</span></div><div class="ctl"><select class="ssel" value={remindValue(S)} onchange={(e) => { setRemind(app.settings, Number((e.target as HTMLSelectElement).value)); changed(); }} aria-label="Event reminders">{#each LEADS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
-        <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" value={digestValue(S)} onchange={(e) => { setDigest(app.settings, (e.target as HTMLSelectElement).value); changed(); }} aria-label="Morning digest">{#each DIGESTS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></div></div>
+        <div class="srow"><div class="tx"><b>Event reminders</b><span>A notification before each event, with Snooze and, for calls, Join.</span></div><div class="ctl"><select class="ssel" value={remindValue(S)} onchange={(e) => { setRemind(app.settings, Number((e.target as HTMLSelectElement).value)); changed(); }} aria-label="Event reminders">{#each LEADS as [v, l] (v)}<option value={v}>{tr(l)}</option>{/each}</select></div></div>
+        <div class="srow"><div class="tx"><b>Morning digest</b><span>Today across every space, as one notification.</span></div><div class="ctl"><select class="ssel" value={digestValue(S)} onchange={(e) => { setDigest(app.settings, (e.target as HTMLSelectElement).value); changed(); }} aria-label="Morning digest">{#each DIGESTS as [v, l] (v)}<option value={v}>{tr(l)}</option>{/each}</select></div></div>
         <div class="srow"><div class="tx"><b>Do not disturb hours</b><span>{S.quiet ? `No notifications from ${t(S.quietFrom * 60)} to ${t(S.quietTo * 60)}. Change the hours in Settings › Notifications.` : 'Notifications at any hour.'}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label="Do not disturb hours" /></div></div>
       </div>
       <div class="modal-f"><button class="btn ghost" onclick={() => (step = 'accounts')}>Back</button><span class="grow"></span><button class="btn primary" onclick={() => (step = 'backup')}>Next</button></div>

@@ -5,6 +5,7 @@
   import { backend } from '../../lib/backend';
   import { SOUNDS, soundOf } from '../../lib/notify';
   import { app, settingsChanged, settingsSaved } from '../../lib/state.svelte';
+  import { tr } from '../../lib/i18n.svelte';
 
   const MOST = 4 * 1024 * 1024;
   const d = app.dialog?.kind === 'sound' ? app.dialog : null;
@@ -12,13 +13,13 @@
   let file = $state<File | null>(null);
   let busy = $state(false);
   let err = $state('');
-  const name = $derived(file?.name ?? (d?.kept ? (app.settings.soundNames[d.notice] ?? 'Your .wav file') : ''));
+  const name = $derived(file?.name ?? (d?.kept ? (app.settings.soundNames[d.notice] ?? tr('Your .wav file')) : ''));
   const close = () => { app.dialog = null; };
   function pick(e: Event) {
     const input = e.target as HTMLInputElement, f = input.files?.[0];
     input.value = ''; err = '';
     if (!f) return;
-    if (f.size > MOST) { err = 'The file is larger than 4 MB. Choose a shorter sound.'; return; }
+    if (f.size > MOST) { err = tr('The file is larger than 4 MB. Choose a shorter sound.'); return; }
     file = f;
   }
   async function base64(f: File) {
@@ -42,20 +43,20 @@
       // Once nothing uses the copy, it goes.
       if (choice !== 'own' && d.kept) await backend.keepOwnSound(d.notice, null);
       close();
-    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'The sound could not be saved.'; file = null; } finally { busy = false; }
+    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : tr('The sound could not be saved.'); file = null; } finally { busy = false; }
   }
 </script>
 
-<FormDialog title="Change sound" intro={d?.name ?? ''} submit="Save changes" working="Saving…" {busy} ready={choice !== 'own' || !!name} {err} onsubmit={save} onclose={close}>
-  <fieldset class="ffs"><legend>Sound</legend>
+<FormDialog title={tr('Change sound')} intro={d?.name ?? ''} submit={tr('Save changes')} working={tr('Saving…')} {busy} ready={choice !== 'own' || !!name} {err} onsubmit={save} onclose={close}>
+  <fieldset class="ffs"><legend>{tr('Sound')}</legend>
     <div class="opts">
       {#each SOUNDS as [v, l, about] (v)}
         {@const mine = v === 'own'}
-        <div class="opt"><label><input type="radio" name="notice-sound" value={v} bind:group={choice} disabled={mine && !d?.can} /><span>{l}{#if mine && !d?.can}<small>Needs Windows 11, version 24H2 or later.</small>{:else if mine && name}<small class="name">{name}</small>{:else if about}<small>{about}</small>{/if}</span></label>
-          {#if mine && choice === 'own' && d?.can}<label class="btn file"><Icon name="import" size={14} />Choose a file<input type="file" class="sr" accept=".wav,audio/wav" onchange={pick} /></label>{/if}</div>
+        <div class="opt"><label><input type="radio" name="notice-sound" value={v} bind:group={choice} disabled={mine && !d?.can} /><span>{l}{#if mine && !d?.can}<small>{tr('Needs Windows 11, version 24H2 or later.')}</small>{:else if mine && name}<small class="name">{name}</small>{:else if about}<small>{about}</small>{/if}</span></label>
+          {#if mine && choice === 'own' && d?.can}<label class="btn file"><Icon name="import" size={14} />{tr('Choose a file')}<input type="file" class="sr" accept=".wav,audio/wav" onchange={pick} /></label>{/if}</div>
       {/each}
     </div>
-    {#if choice === 'own'}<small>A .wav file of up to 10 seconds and 4 MB. TimeStack keeps a copy on this PC. It does not play while Do Not Disturb is on in Windows or an app is full screen. The sound switch for TimeStack in Windows Settings does not change it.</small>{/if}
+    {#if choice === 'own'}<small>{tr('A .wav file of up to 10 seconds and 4 MB. TimeStack keeps a copy on this PC. It does not play while Do Not Disturb is on in Windows or an app is full screen. The sound switch for TimeStack in Windows Settings does not change it.')}</small>{/if}
   </fieldset>
 </FormDialog>
 

@@ -4,6 +4,7 @@
   import NewPassword from '../../components/NewPassword.svelte';
   import { backend } from '../../lib/backend';
   import { app, toast } from '../../lib/state.svelte';
+  import { tr } from '../../lib/i18n.svelte';
 
   const key = app.dialog?.kind === 'keycopy' ? app.dialog.key : null;
   let pass = $state('');
@@ -17,11 +18,11 @@
     try {
       const path = await backend.pgpExport(key.id, pass);
       close();
-      toast(`Saved ${path.split(/[\\/]/).pop()} to your Downloads folder, locked with your passphrase.`);
-    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : 'The copy could not be saved.'; } finally { pass = ''; busy = false; }
+      toast(tr('Saved {file} to your Downloads folder, locked with your passphrase.', { file: path.split(/[\\/]/).pop() ?? '' }));
+    } catch (e) { err = typeof e === 'string' ? e : e instanceof Error ? e.message : tr('The copy could not be saved.'); } finally { pass = ''; busy = false; }
   }
 </script>
 
-<FormDialog title="Save a copy of the key" intro="Saves the private key for {key?.address ?? ''} to your Downloads folder. Move the file somewhere safe." submit="Save copy" working="Saving…" {busy} ready={ok} {err} onsubmit={save} onclose={close}>
-  <NewPassword label="Passphrase" repeat="Repeat the passphrase" help="You need it to add the key on another PC or in another app. It cannot be reset." bind:value={pass} bind:ok />
+<FormDialog title={tr('Save a copy of the key')} intro={tr('Saves the private key for {address} to your Downloads folder. Move the file somewhere safe.', { address: key?.address ?? '' })} submit={tr('Save copy')} working={tr('Saving…')} {busy} ready={ok} {err} onsubmit={save} onclose={close}>
+  <NewPassword label={tr('Passphrase')} repeat="Repeat the passphrase" help="You need it to add the key on another PC or in another app. It cannot be reset." bind:value={pass} bind:ok />
 </FormDialog>
