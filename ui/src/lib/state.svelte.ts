@@ -11,12 +11,13 @@ import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, 
 import { sproutStage, type Pose } from './companion';
 import { blocks } from './mailtools';
 import { SECTION_NAME } from './settings-index';
+import { parseSearch } from './searchwords';
 import type { HabitIn, Slot } from './habits';
 import type { NoticeKind, OwnKey, FollowUp, OlderStatus, Person, SigProfile } from './types';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | { kind: 'search'; id: string | null; name?: string; query?: string } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -662,10 +663,27 @@ let wanted = MAIL_PAGE;
 /** Counts list loads, so a page asked for before a reload is not added to the reloaded list. */
 let mailGen = 0;
 /** What the list holds. The list and Mark all as read both use this, so they always mean the same emails. */
-const listFilter = (accounts: string[]): MailFilter => ({
-  folder: app.mail.folder === 'followups' ? 'sent' : app.mail.folder, accounts,
-  starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), plan: app.mail.chips.includes('plan'), query: app.mail.q,
-});
+/** The mailboxes of the space a `space:` search word names, or null without one (docs/features/10-filters-and-lenses.md). */
+export function spaceWordAccounts(q: string): string[] | null {
+  const w = parseSearch(q).find((p) => p.word.kind === 'space')?.word;
+  if (!w) return null;
+  const space = app.spaces.find((s) => s.name.toLowerCase() === w.value.toLowerCase());
+  return space ? mailAccounts().filter((a) => !a.space || a.space === space.id).map((a) => a.id) : [];
+}
+/** What a search asks for, with the accounts of a `space:` word in place of the list's: none when it names no space. */
+export function searchScope(q: string, accounts: string[]): Pick<MailFilter, 'accounts' | 'spaceAccounts'> {
+  const named = spaceWordAccounts(q);
+  return named === null ? { accounts, spaceAccounts: null } : named.length ? { accounts: named, spaceAccounts: null } : { accounts, spaceAccounts: [] };
+}
+/** The saved search a list is, from the folder pane (`search:<id>`). */
+export const savedSearchOf = (folder: string) => (folder.startsWith('search:') ? app.settings.savedSearches.find((s) => `search:${s.id}` === folder) ?? null : null);
+function listFilter(accounts: string[]): MailFilter {
+  const saved = savedSearchOf(app.mail.folder);
+  // A saved search looks in every folder but Spam and Trash, with what is typed in the box as well.
+  const query = saved ? `${saved.query} ${app.mail.q}`.trim() : app.mail.q;
+  const folder = saved ? 'all' : app.mail.folder === 'followups' ? 'sent' : app.mail.folder;
+  return { folder, ...searchScope(query, accounts), starred: app.mail.chips.includes('starred'), files: app.mail.chips.includes('att'), plan: app.mail.chips.includes('plan'), query };
+}
 const listQuery = (accounts: string[]): Omit<MailQuery, 'offset' | 'limit'> => ({ ...listFilter(accounts), unread: app.mail.chips.includes('unread') });
 /** The list on screen is the one asked for, not one still to be replaced (a search just typed, another folder). */
 export const mailListed = () => app.mail.key === mailKey();
@@ -727,6 +745,8 @@ async function loadMailNow() {
   app.mail.needs = needs;
   // The folder showing was deleted or renamed: back to the inbox.
   if (app.mail.folder.startsWith('f:') && !own.some((f) => f.id === app.mail.folder && f.account === app.mail.acct)) mailGo('inbox');
+  // A saved search deleted while it shows.
+  if (app.mail.folder.startsWith('search:') && !savedSearchOf(app.mail.folder)) mailGo('inbox');
 }
 
 /** Unread emails by list over every account counted: the rail's count and the space's lists. */

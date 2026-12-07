@@ -73,7 +73,9 @@ export interface Message {
 /** A page of a mail list: `limit` emails (at most 200; 200 when left out) from `offset`. */
 export interface MailQuery extends MailFilter { unread: boolean; offset: number; limit?: number }
 /** Which emails a list holds, read or not. `plan`: only those with a date found in them. */
-export interface MailFilter { folder: string; accounts: string[]; starred: boolean; files: boolean; plan: boolean; query: string }
+export interface MailFilter { folder: string; accounts: string[]; starred: boolean; files: boolean; plan: boolean; query: string; spaceAccounts?: string[] | null }
+/** A search kept under a name (Settings › Mail › Saved searches). */
+export interface SavedSearch { id: string; name: string; query: string }
 /** What marking emails read or unread did: how many of those asked for, every one changed (for Undo), and what failed. */
 export interface Marked { emails: number; changed: string[]; failed: number; error: string | null }
 /** An email that was moved: its ID before and now, and the folder it was in, for Undo. */
@@ -277,6 +279,8 @@ export interface Settings {
   imagesFrom: string[];
   /** Counts in the folder pane: unread and total ("14 / 41"), or unread only. */
   folderCounts: 'both' | 'unread';
+  /** Saved searches, in the folder pane's order. */
+  savedSearches: SavedSearch[];
   /** Lists pinned to the top of the folder pane: a list (`inbox`, `stack:people`, `archive`), or `<account>|<folder>`. */
   mailFavorites: string[];
   /** Sections of the folder pane opened or folded by the person: `favorites`, `space`, `acct:<id>`. */
@@ -395,7 +399,7 @@ export function defaultSettings(): Settings {
     theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
-    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
+    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', savedSearches: [], mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiOpening: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,

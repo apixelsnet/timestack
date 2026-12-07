@@ -41,6 +41,7 @@
     keycopy: () => import('./views/settings/KeyCopyDialog.svelte'),
     confirm: () => import('./views/settings/ConfirmDialog.svelte'),
     folder: () => import('./components/FolderDialog.svelte'),
+    search: () => import('./components/SearchDialog.svelte'),
     moveto: () => import('./components/MoveDialog.svelte'),
     restore: () => import('./views/settings/RestoreDialog.svelte'),
     space: () => import('./views/settings/SpaceDialog.svelte'),

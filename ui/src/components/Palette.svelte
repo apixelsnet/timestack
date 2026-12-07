@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
-  import { app, quickAdd, openQuick, openItem, startFocus, settingsChanged, spaceName, spaceOf, saveUi, aiRun, newItem, saveItem, fail, toast } from '../lib/state.svelte';
+  import { app, mailGo, quickAdd, openQuick, openItem, startFocus, settingsChanged, spaceName, spaceOf, saveUi, aiRun, newItem, saveItem, fail, toast } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import { SET_INDEX, SECTION_NAME } from '../lib/settings-index';
@@ -35,6 +35,9 @@
       ['Show all spaces', 'Space', 'layers', () => { app.space = 'all'; saveUi(); }],
     ];
     acts.filter((a) => has(a[0] + ' ' + a[1])).slice(0, s ? 6 : 9).forEach((a) => out.push({ g: 'Actions', t: a[0], sub: a[1], icon: a[2], run: a[3] }));
+    // Saved searches (docs/features/10-filters-and-lenses.md).
+    (app.settings.savedSearches ?? []).filter((x) => has(`${x.name} ${x.query}`)).slice(0, s ? 5 : 3)
+      .forEach((x) => out.push({ g: 'Saved searches', t: x.name, sub: x.query, icon: 'search', run: () => { app.nav = 'mail'; app.mail.q = ''; mailGo(`search:${x.id}`); } }));
     if (s) {
       found.slice(0, 6).forEach((it) => out.push({ g: it.kind === 'task' ? 'Tasks' : 'Events', t: it.title, sub: fmtDayKey(it.date) + (it.start !== null ? ' · ' + t(it.start) : ''), icon: it.kind === 'task' ? 'task' : it.icon, sp: spaceOf(it), run: () => openItem(it.id) }));
       SET_INDEX.filter(([l]) => l.toLowerCase().includes(s)).slice(0, 5).forEach(([l, sec]) => out.push({ g: 'Settings', t: l.split(',')[0], sub: SECTION_NAME[sec], icon: 'gear', run: () => { app.section = sec; app.setq = ''; app.nav = 'settings'; } }));

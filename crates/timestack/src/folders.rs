@@ -62,6 +62,34 @@ pub fn listed(app: &AppHandle, accounts: &[Id]) -> Vec<OwnFolder> {
     accounts.iter().flat_map(|a| kept(app, a).folders).collect()
 }
 
+/// Own folders by the names an `in:` search word takes, in lower case: each
+/// folder's name and its path, such as `projects/office`.
+pub fn named(app: &AppHandle, accounts: &[Id]) -> HashMap<String, Vec<String>> {
+    names(&listed(app, accounts))
+}
+
+fn names(list: &[OwnFolder]) -> HashMap<String, Vec<String>> {
+    let by_id: HashMap<&str, &OwnFolder> = list.iter().map(|f| (f.id.as_str(), f)).collect();
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for f in list {
+        let mut path = vec![f.name.to_lowercase()];
+        let mut up = f.parent.as_deref();
+        // Folders are at most a few levels deep; the bound keeps a bad list from looping.
+        while let Some(p) = up.and_then(|id| by_id.get(id)).filter(|_| path.len() < 64) {
+            path.push(p.name.to_lowercase());
+            up = p.parent.as_deref();
+        }
+        path.reverse();
+        for key in [f.name.to_lowercase(), path.join("/")] {
+            let ids = out.entry(key).or_default();
+            if !ids.contains(&f.id) {
+                ids.push(f.id.clone());
+            }
+        }
+    }
+    out
+}
+
 /// Whether `folder` is one of the account's own folders.
 pub fn is_listed(app: &AppHandle, account: &Id, folder: &str) -> bool {
     kept(app, account).folders.iter().any(|f| f.id == folder)
@@ -420,6 +448,22 @@ mod tests {
         let inner: Vec<String> = with_inner(&k, "f:Projects").into_iter().map(|f| f.id).collect();
         assert_eq!(inner, ["f:Projects", "f:Projects/2026", "f:Projects/2026/Q1"], "a folder and those in it");
         assert_eq!(gmail_name(&k, &k.folders[2]), "Projects/2026/Q1", "a label's whole name");
+    }
+
+    #[test]
+    fn folders_by_name_and_path() {
+        let f = |id: &str, name: &str, parent: Option<&str>| OwnFolder {
+            account: Id::from_string("A"),
+            id: id.into(),
+            name: name.into(),
+            parent: parent.map(Into::into),
+            depth: u8::from(parent.is_some()),
+        };
+        let list = [f("f:P", "Projects", None), f("f:P/O", "Office", Some("f:P")), f("f:O", "Office", None)];
+        let n = names(&list);
+        assert_eq!(n["projects/office"], ["f:P/O"], "by path");
+        assert_eq!(n["office"], ["f:P/O", "f:O"], "a name two folders have");
+        assert_eq!(n["projects"], ["f:P"]);
     }
 
     #[test]

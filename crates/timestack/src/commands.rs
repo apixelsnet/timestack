@@ -633,11 +633,70 @@ pub async fn mail_list(
     query: String,
     offset: u32,
     limit: Option<u32>,
+    space_accounts: Option<Vec<String>>,
 ) -> Res<Vec<timestack_core::mail::Message>> {
     let limit = limit.unwrap_or(PAGE_MAX).clamp(1, PAGE_MAX);
     let plan = plan.unwrap_or(false);
-    let q = timestack_store::MailQuery { folder, accounts, unread, starred, files, plan, query, limit, offset };
-    with_state(app, move |state| store(state)?.messages(&q).map_err(msg)).await
+    let q = timestack_store::MailQuery {
+        folder,
+        accounts,
+        unread,
+        starred,
+        files,
+        plan,
+        query,
+        limit,
+        offset,
+        space_accounts,
+        ..Default::default()
+    };
+    off_ui(app, move |app| {
+        let q = scoped(app, q);
+        sync::with_store(app, |s| s.messages(&q))
+    })
+    .await
+}
+
+/// Unread emails a saved search finds, up to 1,000, for the folder pane
+/// (docs/features/10-filters-and-lenses.md).
+#[tauri::command]
+pub async fn mail_unread_count(
+    app: tauri::AppHandle,
+    accounts: Vec<String>,
+    query: String,
+    space_accounts: Option<Vec<String>>,
+) -> Res<u32> {
+    let q = timestack_store::MailQuery {
+        folder: "all".into(),
+        accounts,
+        query,
+        space_accounts,
+        unread: true,
+        limit: 1000,
+        ..Default::default()
+    };
+    off_ui(app, move |app| {
+        let q = scoped(app, q);
+        sync::with_store(app, |s| s.message_ids(&q)).map(|ids| u32::try_from(ids.len()).unwrap_or(u32::MAX))
+    })
+    .await
+}
+
+/// A list's query with the folders of your own its `in:` words name, found
+/// by name and by path in the accounts it lists
+/// (docs/features/10-filters-and-lenses.md).
+fn scoped(app: &tauri::AppHandle, mut q: timestack_store::MailQuery) -> timestack_store::MailQuery {
+    use timestack_core::mailsearch::{self, Word};
+    let own = |w: &Word| matches!(w, Word::In(name) if mailsearch::standard_folder(name).is_none());
+    if mailsearch::parse(&q.query).iter().any(own) {
+        let accounts: Vec<Id> = if q.accounts.is_empty() {
+            sync::with_store(app, |s| s.accounts()).unwrap_or_default().into_iter().map(|a| a.id).collect()
+        } else {
+            q.accounts.iter().map(Id::from_string).collect()
+        };
+        q.named = crate::folders::named(app, &accounts);
+    }
+    q
 }
 
 /// The emails of Today's **Email that needs you**.
@@ -738,6 +797,7 @@ fn mail_body_now(app: &tauri::AppHandle, id: &Id) -> Res<MailBody> {
 /// Marks every unread email of a list read (Mark all as read), in the background: the
 /// same list and every filter of `mail_list`, also beyond the pages shown.
 #[tauri::command]
+#[allow(clippy::too_many_arguments, reason = "each argument is one filter of the list the window asks for")]
 pub async fn mail_read_all(
     app: tauri::AppHandle,
     folder: String,
@@ -746,8 +806,10 @@ pub async fn mail_read_all(
     files: bool,
     plan: bool,
     query: String,
+    space_accounts: Option<Vec<String>>,
 ) -> Res<crate::mark::Marked> {
-    let q = timestack_store::MailQuery { folder, accounts, starred, files, plan, query, ..Default::default() };
+    let q = timestack_store::MailQuery { folder, accounts, starred, files, plan, query, space_accounts, ..Default::default() };
+    let q = off_ui(app.clone(), move |app| Ok(scoped(app, q))).await?;
     crate::mark::read_all(&app, q).await
 }
 

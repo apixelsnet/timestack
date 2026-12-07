@@ -6,6 +6,7 @@ import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
 import { addKey, keyOf, parseKey, startOfWeek, todayKey } from '../time';
 import { parseQuick } from '../quick';
+import { parseSearch, standardFolder, type SearchWord } from '../searchwords';
 import { checkedLink } from '../mailtools';
 
 /** A folder name as crates/timestack/src/folders.rs checks it. */
@@ -215,13 +216,38 @@ export function sampleBackend(): Backend {
   }
   /** The emails a list holds: one rule for the list and for Mark all as read, as in the store. */
   function listed(q: MailFilter): SampleMail[] {
-    const now = Date.now(), words = q.query.toLowerCase().split(/\s+/).filter(Boolean), f = q.folder;
+    const now = Date.now(), parts = parseSearch(q.query).map((p) => p.word);
+    const words = parts.flatMap((w) => (w.kind === 'text' ? w.value.toLowerCase().split(/\s+/) : []));
+    // `in:` chooses the folder, as in the store.
+    const f = parts.some((w) => w.kind === 'in') ? '' : q.folder;
     const inboxVisible = (m: SampleMail) => m.folder === 'inbox' && !(m.snoozed && m.snoozed > now);
+    const isIn = (m: SampleMail, f: string) => f === '' ? true : f === 'all' ? m.folder !== 'trash' && m.folder !== 'spam' : f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6)
+      : f === 'starred' ? m.starred && m.folder !== 'trash' : f === 'snoozed' ? !!m.snoozed && m.snoozed > now : f === 'files' ? m.attachments.length > 0 && m.folder !== 'trash' : m.folder === f;
+    const has = (c: { name: string; address: string }, v: string) => `${c.name} ${c.address}`.toLowerCase().includes(v.toLowerCase());
+    const dayStart = (v: string) => new Date(v + 'T00:00').getTime();
+    const own = ownFolders();
+    const path = (o: OwnFolder): string => { const up = own.find((x) => x.id === o.parent); return (up ? path(up) + '/' : '') + o.name.toLowerCase(); };
+    const named = (name: string) => own.filter((o) => o.name.toLowerCase() === name.toLowerCase() || path(o) === name.toLowerCase()).map((o) => o.id);
+    const match = (m: SampleMail, w: SearchWord): boolean => {
+      switch (w.kind) {
+        case 'text': return true;
+        case 'from': return has(m.from, w.value);
+        case 'to': return [...m.to, ...m.cc].some((c) => has(c, w.value));
+        case 'subject': return m.subject.toLowerCase().includes(w.value.toLowerCase());
+        case 'has': return w.value === 'file' ? m.attachments.length > 0 : /https:\/\/(teams\.microsoft\.com|zoom\.us|meet\.google\.com)/.test(m.text);
+        case 'is': return w.value === 'unread' ? m.unread : w.value === 'read' ? !m.unread : m[w.value];
+        case 'in': { const s = standardFolder(w.value); return s ? isIn(m, s) : named(w.value).includes(m.folder); }
+        case 'after': return m.date >= dayStart(w.value);
+        case 'before': return m.date < dayStart(w.value);
+        case 'space': return true;
+        case 'stack': return m.stack === w.value;
+      }
+    };
     return db.mail.filter((m) => {
-      const inFolder = f === '' ? true : f === 'inbox' ? inboxVisible(m) : f.startsWith('stack:') ? inboxVisible(m) && m.stack === f.slice(6)
-        : f === 'starred' ? m.starred && m.folder !== 'trash' : f === 'snoozed' ? !!m.snoozed && m.snoozed > now : f === 'files' ? m.attachments.length > 0 && m.folder !== 'trash' : m.folder === f;
-      if (!inFolder || (q.accounts.length && !q.accounts.includes(m.account))) return false;
+      if (!isIn(m, f) || (q.accounts.length && !q.accounts.includes(m.account))) return false;
+      if (q.spaceAccounts && !q.spaceAccounts.includes(m.account)) return false;
       if ((q.starred && !m.starred) || (q.files && !m.attachments.length) || (q.plan && !m.suggestion) || shadowed(m)) return false;
+      if (!parts.every((w) => match(m, w))) return false;
       const hay = `${m.subject} ${m.from.name} ${m.from.address} ${m.text}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
@@ -477,6 +503,7 @@ export function sampleBackend(): Backend {
       .map((m) => ({ ...m, needsReply: m.needsReply && !db.mail.some((x) => x.folder === 'sent' && x.thread === m.thread && x.account === m.account && x.date > m.date) }))
       .filter((m) => m.needsReply || (m.suggestion && !m.tasked))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.date - a.date).slice(0, 3),
+    mailUnreadCount: async (f) => Math.min(1000, listed({ folder: 'all', starred: false, files: false, plan: false, ...f }).filter((m) => m.unread).length),
     mailFolderCounts: async (accounts) => {
       // As the store counts them: unread as listed, totals with copies, the inbox without what is snoozed until later.
       const out = new Map<string, { account: string; folder: string; unread: number; total: number }>(), now = Date.now();

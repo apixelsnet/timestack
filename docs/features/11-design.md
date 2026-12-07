@@ -350,3 +350,12 @@ Code: `.fold.own`, `.fold.newfolder`, `.frow.over`, `.movelist` in `ui/src/style
 
 Verified: `ui/e2e/mail-pane.spec.ts`.
 Not verified: dark and black screenshots of the dialogs; a screen reader.
+
+## Result (2026-12-07) — search words and saved searches
+Code: `.qwrap`, `.qhelp`, `.qchips`, `.qx` in `ui/src/styles/app.css`; `SearchDialog.svelte`, `views/settings/SavedSearches.svelte`.
+- The search box's list (people, or the search words while it is empty) hangs 4 px under the box, its width, 8 px corners, `--shadow`, at most 320 px tall; a person is 13/600 with the address in 12 px `--muted`; a search word is 13/600 in a 76 px column with what it does in `--faint`.
+- A chip for each word understood is the pressed `.chip` with a × at its end; **Save search** follows them as a small ghost button with the `add` icon. With an AI question showing, the chips wait.
+- **Searches** in the folder pane comes after Favorites: the gray `search` icon (`--f-tool`), the unread number in bold only, 999+ past 999. **Save search** and **Edit saved search** are `FormDialog`s with **Name** and **Search**, the words understood listed under the search.
+
+Verified: `ui/e2e/mail-search.spec.ts`.
+Not verified: dark and black screenshots; a screen reader.
