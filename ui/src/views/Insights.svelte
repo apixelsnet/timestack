@@ -5,25 +5,28 @@
   import Icon from '../components/Icon.svelte';
   import { app, spaceOf, weekStartKey, saveItem, restDays, progressIn, fmtUnit, spaceById, aiRun, fail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import { addKey, parseKey, fmtDur, DOW, MON } from '../lib/time';
+  import { addKey, parseKey, fmtDur, dateText, dowLong, dowNarrow } from '../lib/time';
+  import { tr, trn } from '../lib/i18n.svelte';
   import { weekInsights } from '../lib/insights';
   import { records, milestones, tilesByDay, daySpace, GROUP_NAME, type Group, type Milestone, type Tile } from '../lib/progress';
 
   let offset = $state(0);
   const ws = $derived(addKey(weekStartKey(app.today), offset * 7));
   const w = $derived(weekInsights({ items: app.items, spaces: app.spaces, habits: app.habits, focusLog: app.focusLog, spaceOf, weekStart: ws, today: app.today, now: app.now, rest: restDays() }));
-  const label = (k: string) => { const d = parseKey(k); return `${MON[d.getMonth()]} ${d.getDate()}`; };
-  const hrs = (min: number) => (min ? fmtDur(min) : '0 h');
+  const label = (k: string) => dateText(parseKey(k), { month: 'short', day: 'numeric' });
+  const hrs = (min: number) => (min ? fmtDur(min) : tr('{h} h', { h: 0 }));
   const maxSpace = $derived(Math.max(60, ...w.spaces.map((s) => s.planned)));
   const maxFocus = $derived(Math.max(30, ...w.focusByDay));
   const maxMeet = $derived(Math.max(60, ...w.meetings.byDay));
   const plannedAll = $derived(w.spaces.reduce((a, s) => a + s.planned, 0));
   const review = $derived.by(() => {
     const out: string[] = [];
-    for (const s of w.spaces.filter((s) => s.planned)) out.push(`${s.name}: ${hrs(s.planned)} planned, ${hrs(s.done)} done.`);
-    out.push(`${w.tasks.done} ${w.tasks.done === 1 ? 'task' : 'tasks'} done; ${w.tasks.overdue.length} overdue.`);
-    if (w.meetings.count) out.push(`${w.meetings.count} ${w.meetings.count === 1 ? 'meeting' : 'meetings'} took ${hrs(w.meetings.minutes)}${plannedAll ? `, ${Math.round((100 * w.meetings.minutes) / plannedAll)}% of planned time` : ''}.`);
-    out.push(w.focusTotal ? `${hrs(w.focusTotal)} of focus time.` : 'No focus time yet.');
+    for (const s of w.spaces.filter((s) => s.planned)) out.push(tr('{space}: {planned} planned, {done} done.', { space: s.name, planned: hrs(s.planned), done: hrs(s.done) }));
+    out.push(trn(w.tasks.done, '{n} task done; {overdue} overdue.', '{n} tasks done; {overdue} overdue.', { overdue: w.tasks.overdue.length }));
+    if (w.meetings.count) out.push(plannedAll
+      ? trn(w.meetings.count, '{n} meeting took {length}, {share}% of planned time.', '{n} meetings took {length}, {share}% of planned time.', { length: hrs(w.meetings.minutes), share: Math.round((100 * w.meetings.minutes) / plannedAll) })
+      : trn(w.meetings.count, '{n} meeting took {length}.', '{n} meetings took {length}.', { length: hrs(w.meetings.minutes) }));
+    out.push(w.focusTotal ? tr('{length} of focus time.', { length: hrs(w.focusTotal) }) : tr('No focus time yet.'));
     return out;
   });
 
@@ -49,9 +52,9 @@
     const all = stones.filter((m) => m.group === g);
     return { g, earned: all.filter((m) => m.earned), next: all.find((m) => !m.earned) ?? null };
   }).filter((x) => x.earned.length || x.next));
-  const longDay = (k: string) => { const d = parseKey(k); return `${MON[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
-  const earnedLabel = (m: Milestone) => `${m.name}, earned ${longDay(m.earned ?? '')}`;
-  const nextLabel = (m: Milestone) => `${Math.floor(m.have * 10) / 10} of ${fmtUnit(m.goal, m.unit)}`;
+  const longDay = (k: string) => dateText(parseKey(k), { month: 'short', day: 'numeric', year: 'numeric' });
+  const earnedLabel = (m: Milestone) => tr('{name}, earned {date}', { name: m.name, date: longDay(m.earned ?? '') });
+  const nextLabel = (m: Milestone) => tr('{have} of {goal}', { have: Math.floor(m.have * 10) / 10, goal: fmtUnit(m.goal, m.unit) });
 
   const tiles = $derived(showMosaic ? tilesByDay(pin) : new Map<string, Tile[]>());
   const color = (space: string) => (spaceById(space) ? `var(--sp-${space})` : 'var(--accent)');
@@ -59,11 +62,11 @@
   const dayTitle = (k: string) => {
     const l = tiles.get(k) ?? [], d = parseKey(k);
     const parts: string[] = [];
-    for (const [kind, one, many] of [['focus', 'focus block', 'focus blocks'], ['task', 'task', 'tasks'], ['habit', 'habit', 'habits']] as const) {
-      const n = tileCount(l, kind);
-      if (n) parts.push(`${n} ${n === 1 ? one : many}`);
-    }
-    return `${DOW[d.getDay()]}, ${MON[d.getMonth()]} ${d.getDate()}: ${parts.length ? parts.join(', ') : 'nothing yet'}`;
+    const focus = tileCount(l, 'focus'), tasks = tileCount(l, 'task'), habits = tileCount(l, 'habit');
+    if (focus) parts.push(trn(focus, '{n} focus block', '{n} focus blocks'));
+    if (tasks) parts.push(trn(tasks, '{n} task', '{n} tasks'));
+    if (habits) parts.push(trn(habits, '{n} habit', '{n} habits'));
+    return tr('{date}: {tiles}', { date: dateText(d, { weekday: 'short', month: 'short', day: 'numeric' }), tiles: parts.length ? parts.join(', ') : tr('nothing yet') });
   };
   /** 26 weeks up to the week shown, oldest first; days after today stay empty. */
   const yearWeeks = $derived(Array.from({ length: 26 }, (_, i) => addKey(ws, (i - 25) * 7)));
@@ -72,16 +75,16 @@
 
 <div class="ins">
   <div class="bar">
-    <h2>Insights</h2><span class="sub">Week of {label(ws)} to {label(addKey(ws, 6))}</span>
+    <h2>{tr('Insights')}</h2><span class="sub">{tr('Week of {from} to {to}', { from: label(ws), to: label(addKey(ws, 6)) })}</span>
     <span class="grow"></span>
-    <button class="btn icon" aria-label="Previous week" onclick={() => offset--}>‹</button>
-    <button class="btn" onclick={() => (offset = 0)} disabled={offset === 0}>This week</button>
-    <button class="btn icon" aria-label="Next week" onclick={() => offset++}>›</button>
+    <button class="btn icon" aria-label={tr('Previous week')} onclick={() => offset--}>‹</button>
+    <button class="btn" onclick={() => (offset = 0)} disabled={offset === 0}>{tr('This week')}</button>
+    <button class="btn icon" aria-label={tr('Next week')} onclick={() => offset++}>›</button>
   </div>
 
   <div class="grid">
-    <div class="card wide"><h3><Icon name="focus" size={15} />Balance</h3>
-      <div class="key"><span><i class="pl"></i>Planned</span><span><i class="dn"></i>Done</span></div>
+    <div class="card wide"><h3><Icon name="focus" size={15} />{tr('Balance')}</h3>
+      <div class="key"><span><i class="pl"></i>{tr('Planned')}</span><span><i class="dn"></i>{tr('Done')}</span></div>
       {#each w.spaces as s (s.id)}
         <div class="srow-i sp-{s.id}" data-space={s.id}>
           <span class="nm"><span class="dot"></span>{s.name}</span>
@@ -89,51 +92,51 @@
             <i class="pl" style="width:{(100 * s.planned) / maxSpace}%"></i>
             <i class="dn" style="width:{(100 * s.done) / maxSpace}%"></i>
           </span>
-          <b class="num">{hrs(s.done)} <small>of {hrs(s.planned)}</small></b>
+          <b class="num">{hrs(s.done)} <small>{tr('of {total}', { total: hrs(s.planned) })}</small></b>
         </div>
       {/each}
     </div>
 
-    <div class="card"><h3><Icon name="focus" size={15} />Focus</h3>
-      <div class="big"><b data-k="focus">{hrs(w.focusTotal)}</b><span>{w.focusStreak} {w.focusStreak === 1 ? 'day' : 'days'} in a row</span></div>
-      <div class="cols" aria-label="Focus by day">{#each w.days as d, i (d)}<div class="c"><i style="height:{(100 * w.focusByDay[i]) / maxFocus}%" title="{w.focusByDay[i]} min"></i><span>{DOW[parseKey(d).getDay()][0]}</span></div>{/each}</div>
+    <div class="card"><h3><Icon name="focus" size={15} />{tr('Focus')}</h3>
+      <div class="big"><b data-k="focus">{hrs(w.focusTotal)}</b><span>{trn(w.focusStreak, '{n} day in a row', '{n} days in a row')}</span></div>
+      <div class="cols" aria-label={tr('Focus by day')}>{#each w.days as d, i (d)}<div class="c"><i style="height:{(100 * w.focusByDay[i]) / maxFocus}%" title={tr('{n} min', { n: w.focusByDay[i] })}></i><span>{dowNarrow(parseKey(d).getDay())}</span></div>{/each}</div>
     </div>
 
-    <div class="card"><h3><Icon name="meet" size={15} />Meetings</h3>
-      <div class="big"><b data-k="meetings">{hrs(w.meetings.minutes)}</b><span>{w.meetings.count} {w.meetings.count === 1 ? 'meeting' : 'meetings'}{w.meetings.busiest ? ` · busiest ${DOW[parseKey(w.meetings.busiest.day).getDay()]}` : ''}</span></div>
-      <div class="cols" aria-label="Meetings by day">{#each w.days as d, i (d)}<div class="c"><i class="m" style="height:{(100 * w.meetings.byDay[i]) / maxMeet}%" title="{w.meetings.byDay[i]} min"></i><span>{DOW[parseKey(d).getDay()][0]}</span></div>{/each}</div>
+    <div class="card"><h3><Icon name="meet" size={15} />{tr('Meetings')}</h3>
+      <div class="big"><b data-k="meetings">{hrs(w.meetings.minutes)}</b><span>{trn(w.meetings.count, '{n} meeting', '{n} meetings')}{w.meetings.busiest ? ' · ' + tr('busiest {day}', { day: dowLong(parseKey(w.meetings.busiest.day).getDay()) }) : ''}</span></div>
+      <div class="cols" aria-label={tr('Meetings by day')}>{#each w.days as d, i (d)}<div class="c"><i class="m" style="height:{(100 * w.meetings.byDay[i]) / maxMeet}%" title={tr('{n} min', { n: w.meetings.byDay[i] })}></i><span>{dowNarrow(parseKey(d).getDay())}</span></div>{/each}</div>
     </div>
 
-    <div class="card"><h3><Icon name="task" size={15} />Tasks</h3>
-      <div class="big"><b data-k="tasks">{w.tasks.done}</b><span>done · {w.tasks.open} still open this week</span></div>
+    <div class="card"><h3><Icon name="task" size={15} />{tr('Tasks')}</h3>
+      <div class="big"><b data-k="tasks">{w.tasks.done}</b><span>{tr('done · {n} still open this week', { n: w.tasks.open })}</span></div>
       {#if w.tasks.overdue.length}
-        <ul class="od">{#each w.tasks.overdue.slice(0, 5) as t (t.id)}<li><span class="tt">{t.title}</span><small>{label(t.date)}</small><button class="btn sm ghost" onclick={() => saveItem({ ...t, date: app.today }, `Moved “${t.title}” to today.`)}>Move to today</button></li>{/each}</ul>
-      {:else}<p class="empty">Nothing overdue.</p>{/if}
+        <ul class="od">{#each w.tasks.overdue.slice(0, 5) as t (t.id)}<li><span class="tt">{t.title}</span><small>{label(t.date)}</small><button class="btn sm ghost" onclick={() => saveItem({ ...t, date: app.today }, tr('Moved “{title}” to today.', { title: t.title }))}>{tr('Move to today')}</button></li>{/each}</ul>
+      {:else}<p class="empty">{tr('Nothing overdue.')}</p>{/if}
     </div>
 
-    <div class="card"><h3><Icon name="star" size={15} />Habits</h3>
+    <div class="card"><h3><Icon name="star" size={15} />{tr('Habits')}</h3>
       {#each w.habits as h (h.id)}<div class="hb"><span>{h.title}</span><b>{h.done} / {h.perWeek}</b></div>
-      {:else}<p class="empty">No habits yet. Add them on Today.</p>{/each}
+      {:else}<p class="empty">{tr('No habits yet. Add them on Today.')}</p>{/each}
     </div>
 
-    <div class="card wide"><h3><Icon name="check" size={15} />Weekly review{#if app.settings.aiOn}<span class="grow"></span><button class="btn ghost sm" disabled={reviewing} onclick={writeReview}><Icon name="spark" size={13} />{reviewing ? 'Writing…' : 'Write it with AI'}</button>{/if}</h3>
-      {#if aiReview && aiReview.ws === ws}<p class="aireview" role="status">{aiReview.text}</p><small class="aifoot">Written by AI from this week’s figures.</small>{/if}
+    <div class="card wide"><h3><Icon name="check" size={15} />{tr('Weekly review')}{#if app.settings.aiOn}<span class="grow"></span><button class="btn ghost sm" disabled={reviewing} onclick={writeReview}><Icon name="spark" size={13} />{reviewing ? tr('Writing…') : tr('Write it with AI')}</button>{/if}</h3>
+      {#if aiReview && aiReview.ws === ws}<p class="aireview" role="status">{aiReview.text}</p><small class="aifoot">{tr('Written by AI from this week’s figures.')}</small>{/if}
       <ul class="rv">{#each review as r (r)}<li>{r}</li>{/each}</ul>
     </div>
 
     {#if showMosaic}
-      <div class="card wide mosaic"><h3><Icon name="layers" size={15} />Mosaic</h3>
-        <p class="hint">A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.</p>
-        <div class="quilt" aria-label="This week’s tiles">
+      <div class="card wide mosaic"><h3><Icon name="layers" size={15} />{tr('Mosaic')}</h3>
+        <p class="hint">{tr('A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.')}</p>
+        <div class="quilt" aria-label={tr('This week’s tiles')}>
           {#each w.days as d (d)}
             {@const l = tiles.get(d) ?? []}
             <div class="qcol" title={dayTitle(d)} data-day={d} data-tiles={l.length}>
               <div class="qstack">{#each l.slice(0, 24) as t, i (i)}<i style="background:{color(t.space)}"></i>{/each}{#if l.length > 24}<small>+{l.length - 24}</small>{/if}</div>
-              <span>{DOW[parseKey(d).getDay()][0]}</span>
+              <span>{dowNarrow(parseKey(d).getDay())}</span>
             </div>
           {/each}
         </div>
-        <div class="year" role="img" aria-label="Half a year of days, each in the color of the space that had the most tiles">
+        <div class="year" role="img" aria-label={tr('Half a year of days, each in the color of the space that had the most tiles')}>
           {#each yearWeeks as wk (wk)}
             <div class="ywk">{#each Array.from({ length: 7 }, (_, i) => addKey(wk, i)) as d (d)}
               {@const l = d <= app.today ? tiles.get(d) ?? [] : []}
@@ -146,21 +149,21 @@
     {/if}
 
     {#if showRecords}
-      <div class="card wide"><h3><Icon name="chart" size={15} />Records</h3>
+      <div class="card wide"><h3><Icon name="chart" size={15} />{tr('Records')}</h3>
         <div class="recs">
           {#each recs as r (r.id)}
-            <div class="rec" data-record={r.id}><span>{r.name}</span><b>{fmtUnit(r.value, r.unit)}</b><small>{r.when ? (r.week ? `Week of ${label(r.when)}` : label(r.when)) : ''}</small></div>
-          {:else}<p class="empty">Your bests show here as you focus, finish tasks and keep habits.</p>{/each}
+            <div class="rec" data-record={r.id}><span>{r.name}</span><b>{fmtUnit(r.value, r.unit)}</b><small>{r.when ? (r.week ? tr('Week of {date}', { date: label(r.when) }) : label(r.when)) : ''}</small></div>
+          {:else}<p class="empty">{tr('Your bests show here as you focus, finish tasks and keep habits.')}</p>{/each}
         </div>
       </div>
 
-      <div class="card wide"><h3><Icon name="star" size={15} />Milestones</h3>
+      <div class="card wide"><h3><Icon name="star" size={15} />{tr('Milestones')}</h3>
         {#each shelves as sh (sh.g)}
           <div class="shelf">
             <span class="gname">{GROUP_NAME[sh.g]}</span>
             <ul class="mstones">
               {#each sh.earned as m (m.id)}<li class="mstone on" aria-label={earnedLabel(m)} title={earnedLabel(m)}><span class="medal"><Icon name={GROUP_ICON[sh.g]} size={18} /></span><b>{m.name}</b><small>{label(m.earned ?? '')}</small></li>{/each}
-              {#if sh.next}{@const m = sh.next}<li class="mstone" aria-label="Next: {m.name}, {nextLabel(m)}"><span class="medal"><Icon name={GROUP_ICON[sh.g]} size={18} /></span><b>{m.name}</b><small>{nextLabel(m)}</small></li>{/if}
+              {#if sh.next}{@const m = sh.next}<li class="mstone" aria-label={tr('Next: {name}, {progress}', { name: m.name, progress: nextLabel(m) })}><span class="medal"><Icon name={GROUP_ICON[sh.g]} size={18} /></span><b>{m.name}</b><small>{nextLabel(m)}</small></li>{/if}
             </ul>
           </div>
         {/each}

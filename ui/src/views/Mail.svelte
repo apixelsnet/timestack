@@ -3,7 +3,7 @@
   import { app, spaceMailIds, spaceName, savedSearchOf, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
-  import { fmtT, keyOf, DOWL, MON } from '../lib/time';
+  import { fmtT, keyOf, dowLong, dateText } from '../lib/time';
   import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem, PersonSuggestion } from '../lib/types';
   import { parseSearch, withoutPiece, chipText, typingWord, SEARCH_HELP } from '../lib/searchwords';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
@@ -121,8 +121,8 @@
     const y = new Date(); y.setDate(y.getDate() - 1);
     if (k === keyOf(y)) return 'Yesterday';
     const w = new Date(); w.setDate(w.getDate() - 7);
-    if (d > w) return DOWL[d.getDay()];
-    return `${MON[d.getMonth()]} ${d.getDate()}`;
+    if (d > w) return dowLong(d.getDay());
+    return dateText(d, { month: 'short', day: 'numeric' });
   }
   const size = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
   const ext = (n: string) => (n.split('.').pop() ?? '').toUpperCase().slice(0, 4);

@@ -7,7 +7,7 @@ import { defaultSettings, type Account, type AiDraft, type AiSource, type Calend
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
-import { setLanguage, trn } from './i18n.svelte';
+import { msg, setLanguage, trn } from './i18n.svelte';
 import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
 import { sproutStage, type Pose } from './companion';
 import { blocks } from './mailtools';
@@ -118,10 +118,10 @@ export const inSpace = (sp: string) => app.space === 'all' || !sp || sp === app.
 export const weekStartKey = (k: string) => keyOf(startOfWeek(parseKey(k), app.settings.weekStart));
 
 export const LENSES: { id: string; name: string; test: (it: Item) => boolean }[] = [
-  { id: 'email', name: 'From email', test: (it) => it.fromEmail },
-  { id: 'deep', name: 'Deep work', test: (it) => it.kind === 'focus' },
-  { id: 'travel', name: 'Travel', test: (it) => it.icon === 'travel' || it.tags.includes('travel') },
-  { id: 'evenings', name: 'Evenings', test: (it) => it.start !== null && it.start >= 18 * 60 },
+  { id: 'email', name: msg('From email'), test: (it) => it.fromEmail },
+  { id: 'deep', name: msg('Deep work'), test: (it) => it.kind === 'focus' },
+  { id: 'travel', name: msg('Travel'), test: (it) => it.icon === 'travel' || it.tags.includes('travel') },
+  { id: 'evenings', name: msg('Evenings'), test: (it) => it.start !== null && it.start >= 18 * 60 },
 ];
 
 /** How an item shows: in full, as gray busy time, or not at all. */
@@ -461,11 +461,11 @@ export function fmtUnit(v: number, unit: Unit): string {
   const n = Math.round(v * 10) / 10;
   switch (unit) {
     case 'min': return fmtDur(Math.round(v));
-    case 'hours': return `${n} ${n === 1 ? 'hour' : 'hours'}`;
-    case 'days': return `${n} ${n === 1 ? 'day' : 'days'}`;
-    case 'weeks': return `${n} ${n === 1 ? 'week' : 'weeks'}`;
-    case 'tasks': return `${n} ${n === 1 ? 'task' : 'tasks'}`;
-    case 'sessions': return `${n} ${n === 1 ? 'session' : 'sessions'}`;
+    case 'hours': return trn(n, '{n} hour', '{n} hours');
+    case 'days': return trn(n, '{n} day', '{n} days');
+    case 'weeks': return trn(n, '{n} week', '{n} weeks');
+    case 'tasks': return trn(n, '{n} task', '{n} tasks');
+    case 'sessions': return trn(n, '{n} session', '{n} sessions');
   }
 }
 /** What a change brought: a milestone first, else a record beaten (never a first one). Marks the milestone seen. */

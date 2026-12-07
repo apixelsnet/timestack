@@ -1,6 +1,7 @@
 // Free time, stacks and load: the same rules as timestack-core/src/day.rs.
 // Feature doc: docs/features/08-calendar-views.md
 
+import { tr } from './lang';
 export interface Span { from: number; to: number }
 
 export function freeGaps(busy: Span[], from: number, to: number, minLen: number): Span[] {
@@ -38,6 +39,6 @@ export function stacks<T>(list: T[], span: (x: T) => Span): Placed<T>[][] {
 }
 
 export function loadWord(minutes: number): { word: string; p: number } {
-  const word = minutes === 0 ? 'Free' : minutes <= 180 ? 'Light' : minutes <= 360 ? 'Busy' : 'Packed';
+  const word = minutes === 0 ? tr('Free') : minutes <= 180 ? tr('Light') : minutes <= 360 ? tr('Busy') : tr('Packed');
   return { word, p: Math.min(minutes / 540, 1) };
 }
