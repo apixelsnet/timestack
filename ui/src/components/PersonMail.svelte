@@ -55,7 +55,7 @@
 <style>
   .pmail{display:flex; flex-direction:column; gap:2px}
   .pmail h4{margin:0 0 4px; font-size:12px; font-weight:600; color:var(--muted)}
-  .pm{display:flex; gap:8px; align-items:center; width:100%; padding:6px 8px; border:0; border-radius:4px; background:transparent; color:var(--fg); text-align:left; font-size:13px; cursor:pointer}
+  .pm{display:flex; gap:8px; align-items:center; width:100%; padding:6px 8px; border:0; border-radius:4px; background:transparent; color:var(--fg); text-align:start; font-size:13px; cursor:pointer}
   .pm:hover{background:var(--sunken)}
   .pm :global(svg){color:var(--faint); flex:none}
   .ps{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}

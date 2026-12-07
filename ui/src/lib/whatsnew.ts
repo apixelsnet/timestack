@@ -3,6 +3,7 @@
 // in step (ui/e2e/find-features.spec.ts checks it).
 // Feature doc: docs/features/30-packaging-and-updates.md
 import { app, newMail, saveUi } from './state.svelte';
+import { msg } from './i18n.svelte';
 
 export interface Highlight { title: string; text: string; show: () => void }
 
@@ -13,11 +14,11 @@ export const WHATS_NEW: { version: string; highlights: Highlight[] }[] = [
   {
     version: '1.2',
     highlights: [
-      { title: 'A colored folder pane in Mail.', text: 'Each folder has a color and shows unread and total. Ctrl+Shift+B folds the pane to icons.', show: mail },
-      { title: 'Search words and saved searches in Mail.', text: 'Search with from:, has:file, is:unread or in:archive, and keep a search under Searches.', show: mail },
-      { title: 'A person\'s email and files.', text: 'Click a sender’s name for their card, with recent email and files.', show: () => { app.nav = 'contacts'; } },
-      { title: '@mentions in a new email.', text: 'Type @ and a name to mention someone; they are added to To.', show: () => newMail() },
-      { title: 'Keyboard shortcuts and tips.', text: 'Press ? to see the shortcuts of the page you are on.', show: () => { app.dialog = { kind: 'shortcuts' }; } },
+      { title: msg('A colored folder pane in Mail.'), text: msg('Each folder has a color and shows unread and total. Ctrl+Shift+B folds the pane to icons.'), show: mail },
+      { title: msg('Search words and saved searches in Mail.'), text: msg('Search with from:, has:file, is:unread or in:archive, and keep a search under Searches.'), show: mail },
+      { title: msg('A person\'s email and files.'), text: msg('Click a sender’s name for their card, with recent email and files.'), show: () => { app.nav = 'contacts'; } },
+      { title: msg('@mentions in a new email.'), text: msg('Type @ and a name to mention someone; they are added to To.'), show: () => newMail() },
+      { title: msg('Keyboard shortcuts and tips.'), text: msg('Press ? to see the shortcuts of the page you are on.'), show: () => { app.dialog = { kind: 'shortcuts' }; } },
     ],
   },
 ];

@@ -173,22 +173,22 @@
   .ins{flex:1; min-width:0; overflow:auto; padding:20px clamp(16px, 3vw, 48px); display:flex; flex-direction:column; gap:16px}
   .bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
   .bar h2{margin:0; font-size:20px; font-weight:600}
-  .sub{color:var(--muted); font-size:13px; margin-left:8px}
+  .sub{color:var(--muted); font-size:13px; margin-inline-start:8px}
   .grow{flex:1}
   .grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:12px}
   .wide{grid-column:1 / -1}
   .key{display:flex; gap:16px; font-size:12px; color:var(--muted); margin-bottom:8px}
-  .key i{display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px}
+  .key i{display:inline-block; width:10px; height:10px; border-radius:2px; margin-inline-end:6px; vertical-align:-1px}
   .key .pl{background:var(--sunken); border:1px solid var(--line-strong)}
   .key .dn{background:var(--accent)}
   .srow-i{display:grid; grid-template-columns:140px 1fr 200px; align-items:center; gap:12px; padding:6px 0}
   .nm{display:flex; align-items:center; gap:8px; font-size:14px}
   .dot{width:8px; height:8px; border-radius:50%; background:var(--c, var(--accent))}
   .bars{position:relative; height:12px; border-radius:2px; background:var(--sunken)}
-  .bars i{position:absolute; left:0; top:0; bottom:0; border-radius:2px}
+  .bars i{position:absolute; inset-inline-start:0; top:0; bottom:0; border-radius:2px}
   .bars .pl{background:color-mix(in srgb, var(--c, var(--accent)) 35%, var(--sunken))}
   .bars .dn{background:var(--c, var(--accent))}
-  .num{font-size:14px; font-weight:600; text-align:right}
+  .num{font-size:14px; font-weight:600; text-align:end}
   .num small{font-weight:400; color:var(--muted); font-size:12px}
   .big{display:flex; flex-direction:column; gap:2px; margin-bottom:12px}
   .big b{font-size:28px; font-weight:600; line-height:1.1}
@@ -203,7 +203,7 @@
   .od .tt{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .od small{color:var(--muted)}
   .hb{display:flex; justify-content:space-between; padding:4px 0; font-size:14px}
-  .rv{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px; font-size:14px}
+  .rv{margin:0; padding-inline-start:18px; display:flex; flex-direction:column; gap:4px; font-size:14px}
   .empty{color:var(--muted); font-size:13px; margin:0}
 
   .hint{margin:0 0 12px; color:var(--muted); font-size:13px}
@@ -220,7 +220,7 @@
   .mosaic .key{margin:10px 0 0}
   .recs{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); column-gap:32px}
   .rec{display:grid; grid-template-columns:1fr auto; column-gap:12px; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px}
-  .rec b{text-align:right}
+  .rec b{text-align:end}
   .rec small{grid-column:1 / -1; color:var(--muted); font-size:12px}
   .shelf{display:grid; grid-template-columns:160px 1fr; gap:12px; padding:10px 0; border-bottom:1px solid var(--line)}
   .shelf:last-child{border-bottom:0}

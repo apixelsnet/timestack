@@ -2,6 +2,7 @@
   import { ahead, needIn, toAsk, type Ask } from '../lib/habits';
   import Icon from '../components/Icon.svelte';
   import Tip from '../components/Tip.svelte';
+  import { tr } from '../lib/i18n.svelte';
   import Ring from '../components/Ring.svelte';
   import Companion from '../components/Companion.svelte';
   import {
@@ -225,7 +226,7 @@
     {#if companionKind()}<div class="pal"><Companion kind={companionKind() ?? 'cat'} pose={companionPose()} scale={5} stage={companionStage()} color={companionColor()} /></div>{/if}
     <div class="ring" class:pulse><Ring p={total ? done / total : 0} /><div class="lbl"><div><b>{done}/{total}</b><span>done</span></div></div></div>
   </div>
-  <Tip id="today" style="grid-column:1/-1" text="Press {app.settings.keys.quick} to add an event or task in plain words, such as “lunch fri 12:30”. Press ? for every shortcut." />
+  <Tip id="today" style="grid-column:1/-1" text={tr('Press {key} to add an event or task in plain words, such as “lunch fri 12:30”. Press ? for every shortcut.', { key: app.settings.keys.quick })} />
 
   <div class="col">
     {#if closing}

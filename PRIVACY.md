@@ -21,6 +21,7 @@ TimeStack connects only to the servers of accounts you add:
 - **Images in email**: blocked by default. When you show them in one email, or choose Always show from this sender (Settings › Mail › Trusted senders lists them), the window loads them from the sender's servers, which can tell that the email was opened and from what network address.
 - **Unsubscribe**: when you press it, the sender's unsubscribe address (a web request or an email).
 - **Meeting links**: Join opens the event's link in your browser. A Jitsi Meet link is made on this PC; Google Meet and Teams links are made by Google and Microsoft when the event is saved to their calendar. A pasted link goes to Google and Microsoft as the last line of the event's notes, so the people invited get it.
+- **Report a translation problem**: opens GitHub's issue form in your browser, with the language and the page in the link. TimeStack sends nothing; the form is sent only if you submit it on GitHub.
 - **Signature pictures**: a logo or photo is sent inside each email that carries the signature, never loaded from anywhere.
 - **Encryption keys**: with Send my public key along on (the default once you have a key), your public key (your name and address) goes in a header of each email you send from that address, so people can write back encrypted. Keys that arrive the same way in email to you are kept per address.
 

@@ -74,8 +74,8 @@
   .plain{display:contents}
   .slist{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
   .lsearch{position:relative; flex:1; min-width:200px; max-width:420px}
-  .lsearch :global(svg){position:absolute; left:10px; top:50%; translate:0 -50%; color:var(--faint); pointer-events:none}
-  .lsearch input{width:100%; padding-left:32px}
+  .lsearch :global(svg){position:absolute; inset-inline-start:10px; top:50%; translate:0 -50%; color:var(--faint); pointer-events:none}
+  .lsearch input{width:100%; padding-inline-start:32px}
   .slist [role=status]{color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums}
   .slist + .sintro{margin:4px 0 8px; font-size:12.5px}
 </style>

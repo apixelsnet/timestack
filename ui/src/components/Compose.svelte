@@ -720,9 +720,9 @@
 <style>
   .msep{height:1px; background:var(--line); margin:4px 2px}
   .ac{position:relative}
-  .sugs{position:absolute; top:100%; left:56px; right:12px; z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:4px; max-height:260px; overflow:auto}
+  .sugs{position:absolute; top:100%; inset-inline-start:56px; inset-inline-end:12px; z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:4px; max-height:260px; overflow:auto}
   .sug{display:flex; flex-direction:column; padding:6px 9px; border-radius:4px; cursor:pointer}
-  .msugs{right:auto; width:300px}
+  .msugs{inset-inline-end:auto; width:300px}
   .cbody :global(.mention){color:var(--accent); font-weight:600; white-space:nowrap}
   .sug[aria-selected="true"],.sug:hover{background:var(--sunken)}
   .sug b{font-size:13px; font-weight:600}
@@ -734,14 +734,14 @@
   .sigsel{border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--fg); font-size:12.5px; padding:2px 6px; max-width:160px}
   .sendgrp{position:relative; display:inline-flex}
   .sendgrp > .btn:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm)}
-  .sendgrp .more{border-radius:0 var(--r-sm) var(--r-sm) 0; border-left-color:var(--accent-hover); padding:6px 6px}
+  .sendgrp .more{border-radius:0 var(--r-sm) var(--r-sm) 0; border-inline-start-color:var(--accent-hover); padding:6px 6px}
   .remwrap{position:relative}
   .mhead{padding:4px 10px 6px; font-size:11.5px; font-weight:600; color:var(--faint)}
   .dstate{font-size:12px; color:var(--faint)}
   .lockbtn[aria-pressed="true"]{color:var(--accent); border-color:var(--accent)}
   .remwrap .btn[aria-pressed="true"]{color:var(--accent)}
   .encline{display:flex; gap:6px; align-items:center; padding:4px 12px; font-size:12px; color:var(--muted)}
-  .lpick{position:absolute; bottom:36px; left:0; z-index:25; transform-origin:bottom left; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:12px; display:flex; flex-direction:column; gap:8px; min-width:260px}
+  .lpick{position:absolute; bottom:36px; inset-inline-start:0; z-index:25; transform-origin:bottom left; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:12px; display:flex; flex-direction:column; gap:8px; min-width:260px}
   .lpick b{font-size:13px}
   .lrow{display:flex; gap:6px}
   .lrow.end{justify-content:flex-end}

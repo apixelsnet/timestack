@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import Tip from '../components/Tip.svelte';
+  import { tr } from '../lib/i18n.svelte';
   import PersonMail from '../components/PersonMail.svelte';
   import { app, loadPeople, newMail, fail, toast, openItem, ensureRange } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
@@ -149,7 +150,7 @@
 </div>
 
 <div class="cmain">
-  <Tip id="contacts" style="margin-bottom:12px" text="Choose a person for their recent email and files. Ctrl+K finds people too." />
+  <Tip id="contacts" style="margin-bottom:12px" text={tr('Choose a person for their recent email and files. Ctrl+K finds people too.')} />
   {#if edit}
     <form class="pcard" in:rise={{ y: 8 }} onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={edit.id ? `Edit ${edit.name}` : 'New person'}>
       <h3>{edit.id ? `Edit ${edit.name}` : 'New person'}</h3>
@@ -209,10 +210,10 @@
 </div>
 
 <style>
-  .cside{width:340px; flex:none; border-right:1px solid var(--line); display:flex; flex-direction:column; min-width:0; background:var(--surface)}
+  .cside{width:340px; flex:none; border-inline-end:1px solid var(--line); display:flex; flex-direction:column; min-width:0; background:var(--surface)}
   .ctools{display:flex; gap:4px; flex-wrap:wrap}
   .plist{flex:1; overflow:auto}
-  .prow{display:flex; gap:10px; align-items:center; width:100%; padding:9px 14px; border:0; border-bottom:1px solid var(--line); background:var(--surface); text-align:left; color:var(--fg); cursor:pointer}
+  .prow{display:flex; gap:10px; align-items:center; width:100%; padding:9px 14px; border:0; border-bottom:1px solid var(--line); background:var(--surface); text-align:start; color:var(--fg); cursor:pointer}
   .prow:hover{background:var(--raised)}
   .prow[aria-current="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
   .prow :global(svg){color:var(--faint); flex:none}
@@ -237,7 +238,7 @@
   .mono{font-family:Consolas, monospace; font-size:12px}
   .keyok{display:flex; gap:6px; align-items:center; color:var(--muted); font-size:12px}
   .hint{color:var(--faint); font-size:12px}
-  .linkish{border:0; background:none; padding:0; color:var(--accent); cursor:pointer; font:inherit; text-align:left}
+  .linkish{border:0; background:none; padding:0; color:var(--accent); cursor:pointer; font:inherit; text-align:start}
   .linkish:hover{text-decoration:underline}
   .pempty{display:flex; flex-direction:column; align-items:center; gap:8px; color:var(--muted); text-align:center; margin-top:15vh; padding:0 20px}
   .pempty p{max-width:420px; margin:0}

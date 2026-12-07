@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import Tip from '../components/Tip.svelte';
+  import { tr } from '../lib/i18n.svelte';
   import Help from '../components/Help.svelte';
   import { HELP } from '../lib/help';
   import {
@@ -227,7 +228,7 @@
 </aside>
 
 <div class="calmain">
-  <Tip id="calendar" style="margin:10px 16px 0" text="Double-click an empty time to add an event there. Drag an event to move it." />
+  <Tip id="calendar" style="margin:10px 16px 0" text={tr('Double-click an empty time to add an event there. Drag an event to move it.')} />
   <div class="bar">
     <button class="btn icon side-toggle" aria-label="Calendars and filters" onclick={() => (app.cal.side = !app.cal.side)}><Icon name="sliders" size={14} /></button>
     <h2>{label[0]} <span>{label[1]}</span></h2>

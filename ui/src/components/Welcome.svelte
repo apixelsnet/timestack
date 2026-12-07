@@ -199,7 +199,7 @@
   .welcome-scrim{place-items:center; padding:16px}
   .welcome{width:min(760px,100%); max-height:min(92dvh,820px)}
   .wsteps{display:flex; align-items:center; gap:6px; padding:16px 20px 0}
-  .wsteps small{margin-left:8px; color:var(--muted); font-size:12px}
+  .wsteps small{margin-inline-start:8px; color:var(--muted); font-size:12px}
   .wdot{width:24px; height:4px; border-radius:2px; background:var(--line-strong)}
   .wdot.on{background:var(--accent)}
   .whero{padding:32px 28px 8px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:8px}
@@ -208,7 +208,7 @@
   .wlogo{width:56px; height:56px; border-radius:8px; display:grid; place-items:center; background:var(--accent); color:var(--on-accent)}
   .wfoot{flex-wrap:wrap; padding-top:24px}
   .wchoices{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
-  .wchoice{display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left; padding:12px 14px; border:1px solid var(--line-strong); border-radius:4px; background:var(--surface)}
+  .wchoice{display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:start; padding:12px 14px; border:1px solid var(--line-strong); border-radius:4px; background:var(--surface)}
   .wchoice:hover{background:var(--sunken)}
   .wchoice b{font-size:13.5px}
   .wchoice span,.whint{color:var(--muted); font-size:12.5px}

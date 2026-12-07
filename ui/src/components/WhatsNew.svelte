@@ -6,6 +6,7 @@
   import { scrim, dialog } from '../lib/motion';
   import { highlightsOf, minorOf, type Highlight } from '../lib/whatsnew';
   import { backend } from '../lib/backend';
+  import { tr } from '../lib/i18n.svelte';
 
   const news = highlightsOf(app.version);
   // Shown once: opening it counts.
@@ -13,20 +14,20 @@
   settingsChanged();
   const close = () => { app.dialog = null; };
   function show(h: Highlight) { close(); h.show(); }
-  const name = (h: Highlight) => h.title.replace(/\.$/, '');
+  const name = (h: Highlight) => tr(h.title).replace(/[.。]$/, '');
 </script>
 
 <div class="scrim" role="presentation" in:scrim out:scrim={{ out: true }} onclick={(e) => { if (e.target === e.currentTarget) close(); }}>
   <div class="modal" role="dialog" in:dialog aria-modal="true" {@attach keepFocus} aria-labelledby="wnT" style="width:min(520px,100%)">
-    <div class="modal-h"><div><h3 id="wnT">What’s new in TimeStack {news?.version ?? minorOf(app.version)}</h3><p>{news ? 'A few of the changes. The changelog has all of them.' : 'The changelog has the changes of this version.'}</p></div></div>
+    <div class="modal-h"><div><h3 id="wnT">{tr('What’s new in TimeStack {version}', { version: news?.version ?? minorOf(app.version) })}</h3><p>{news ? tr('A few of the changes. The changelog has all of them.') : tr('The changelog has the changes of this version.')}</p></div></div>
     {#if news}
       <ul class="modal-b wnlist">
         {#each news.highlights as h (h.title)}
-          <li><div class="tx"><b>{name(h)}</b><span>{h.text}</span></div><button class="btn sm" onclick={() => show(h)} aria-label="Show me: {name(h)}">Show me</button></li>
+          <li><div class="tx"><b>{name(h)}</b><span>{tr(h.text)}</span></div><button class="btn sm" onclick={() => show(h)} aria-label={tr('Show me: {title}', { title: name(h) })}>{tr('Show me')}</button></li>
         {/each}
       </ul>
     {/if}
-    <div class="modal-f"><button type="button" class="linkbtn" onclick={() => backend.openUrl('https://github.com/apixelsnet/timestack/blob/main/CHANGELOG.md').catch(() => {})}>See the full changelog</button><span class="grow"></span><button class="btn primary" onclick={close}>Close</button></div>
+    <div class="modal-f"><button type="button" class="linkbtn" onclick={() => backend.openUrl('https://github.com/apixelsnet/timestack/blob/main/CHANGELOG.md').catch(() => {})}>{tr('See the full changelog')}</button><span class="grow"></span><button class="btn primary" onclick={close}>{tr('Close')}</button></div>
   </div>
 </div>
 
