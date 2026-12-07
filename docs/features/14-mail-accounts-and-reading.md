@@ -262,3 +262,6 @@ Code: `ui/src/components/MailPane.svelte`; `mailGo`, `listMailIds` and `loadMail
 
 Verified: `npm run check`; e2e on the sample (`ui/e2e/mail-pane.spec.ts`: icon colors at least 3:1 and all different in light, dark and black; "unread / total" and Unread only; Favorites added, moved, opened and removed, kept after a reload; an account's section lists its mailbox alone and stays open after a reload; the drawer at 1000 px; the mail suites updated for the pane, 63 pass); store test `folder_counts_give_unread_and_total_by_account`; light and dark screenshots.
 Not verified: in the exe with real mailboxes; with a screen reader; the time of `mail_folder_counts` on a large mailbox (it uses the same indexes as the lists).
+
+## Result (2026-12-07) — folders of your own in the pane
+The account sections of the folder pane list the account's own folders, Gmail labels and Outlook folders after its standard folders, and a space with one mailbox lists them under its lists. See doc 16 for the sync, Move to and the folder actions.

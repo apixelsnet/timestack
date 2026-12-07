@@ -492,11 +492,11 @@ impl Run<'_> {
     }
 
     /// Keeps an email on a thread for database work.
-    async fn keep(&self, role: &'static str, key: String, remote: String, email: Email) -> Result<(), String> {
+    async fn keep(&self, role: String, key: String, remote: String, email: Email) -> Result<(), String> {
         let account = self.account.clone();
         in_background(self.app, move |app| {
             let Email { raw, seen, flagged } = &email;
-            mail::keep_older(app, &account, role, Sent { key: &key, remote, raw, seen: *seen, flagged: *flagged })
+            mail::keep_older(app, &account, &role, Sent { key: &key, remote, raw, seen: *seen, flagged: *flagged })
         })
         .await?;
         tokio::time::sleep(PAUSE).await;
@@ -528,7 +528,7 @@ impl Run<'_> {
                     let Some(raw) = one.raw.filter(|raw| !raw.is_empty()) else { continue };
                     if left.remove(&one.uid) {
                         let (key, remote) = (format!("{}/{}", f.path, one.uid), format!("{}\n{}", f.path, one.uid));
-                        self.keep(f.role, key, remote, Email { raw, seen: one.seen, flagged: one.flagged }).await?;
+                        self.keep(f.role.to_owned(), key, remote, Email { raw, seen: one.seen, flagged: one.flagged }).await?;
                     }
                 }
                 let missing: Vec<String> = left.iter().map(|uid| format!("{}/{uid}", f.path)).collect();
@@ -595,7 +595,7 @@ impl Run<'_> {
                         Ok(raw) => {
                             self.downloaded(raw.len())?;
                             let email = Email { raw, seen: m.is_read, flagged: m.flagged() };
-                            self.keep(f.role, m.id.clone(), m.id.clone(), email).await?;
+                            self.keep(f.role.to_owned(), m.id.clone(), m.id.clone(), email).await?;
                         }
                         Err(MailError::Gone) => {}
                         Err(e) => {

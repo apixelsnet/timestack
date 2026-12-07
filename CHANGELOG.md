@@ -13,6 +13,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Sign in again** in the menu of a Google or Microsoft account renews its access in place. The account, its calendars and its email stay; signing in as another person is refused.
 - **Older email for Outlook.** **Download older email** in Settings › Storage now works for Outlook mailboxes too, with the same cost shown first and the same daily limit.
 - **A colored folder pane in Mail.** Each folder has a color, and its count shows unread and total, such as "14 / 41" (Settings › Mail › **Folder counts** shows unread only). Add folders to **Favorites** from their **⋯** menu, open the folders of each account in a section of its own, and find emails sent later in **Scheduled**. In a narrow window, **Folders** opens the pane.
+- **Your own folders.** IMAP folders, Gmail labels and Outlook folders sync with the others and show under each account in the folder pane. Make, rename and delete them from there, and move email to them with **Move to** (V) or by dragging it onto a folder.
 - **A Windows Widgets card** in TimeStack from the Microsoft Store: open Widgets (Win+W) and add **TimeStack: Today** to see what is next today, with Today and New event buttons. The Store copy now installs the Windows App Runtime with it.
 
 ### Changed

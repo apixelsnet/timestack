@@ -22,6 +22,7 @@ use timestack_mail::{MailError, clean, extract, gmail, graph, rules, smtp, stack
 use timestack_store::{Outgoing, Place, Store};
 
 use crate::app::AppState;
+use crate::folders::{self, OWN};
 use crate::mark::{self, Copies, Mark};
 use crate::missed::{self, Asked};
 use crate::sync::with_store;
@@ -233,6 +234,13 @@ pub fn folders(app: &AppHandle, account: &Account) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
+/// Keeps an IMAP account's folder list: the standard folders and those of your own.
+pub(crate) fn keep_folder_list(app: &AppHandle, account: &Account, all: &[imap::Folder]) -> Result<(), String> {
+    let list: Vec<(String, String)> = all.iter().map(|f| (f.path.clone(), f.role.clone())).collect();
+    with_store(app, |s| s.set_meta(&folder_key(account), Some(&serde_json::to_string(&list).unwrap_or_default())))?;
+    folders::keep_imap(app, account, all, &ROLES)
+}
+
 fn path_of(app: &AppHandle, account: &Account, role: &str) -> Option<String> {
     folders(app, account).into_iter().find(|(_, r)| r == role).map(|(p, _)| p)
 }
@@ -319,7 +327,7 @@ pub async fn sync_imap(app: &AppHandle, account: &Account) -> Result<usize, Stri
     }
 }
 
-/// Reads the standard folders. A dropped connection is opened again once,
+/// Reads the standard folders, then those of your own. A dropped connection is opened again once,
 /// and the folder goes on from where it stopped; a second drop, or a server
 /// that stopped answering, ends the sync.
 async fn sync_folders(app: &AppHandle, account: &Account, done: &mut Progress) -> Result<(), String> {
@@ -327,23 +335,25 @@ async fn sync_folders(app: &AppHandle, account: &Account, done: &mut Progress) -
     let pw = password(app, account)?;
     let mut conn = imap::connect(&server, account.sign_in_name(), &pw).await.map_err(|e| e.to_string())?;
     let all = conn.folders().await.map_err(|e| e.to_string())?;
-    let list: Vec<(String, String)> = all.iter().map(|f| (f.path.clone(), f.role.clone())).collect();
-    with_store(app, |s| s.set_meta(&folder_key(account), Some(&serde_json::to_string(&list).unwrap_or_default())))?;
+    keep_folder_list(app, account, &all)?;
     let since = offline(app).synced().imap();
     let mut reconnected = false;
     let mut inbox = Ok(());
-    for role in ROLES {
-        let Some(f) = all.iter().find(|f| f.role == role) else { continue };
-        let mut result = sync_folder(app, account, &mut conn, &f.path, role, &since, done).await;
+    let standard =
+        ROLES.iter().filter_map(|&role| all.iter().find(|f| f.role == role).map(|f| (f.path.clone(), role.to_owned())));
+    let own = all.iter().filter(|f| !ROLES.contains(&f.role.as_str())).map(|f| (f.path.clone(), format!("{OWN}{}", f.path)));
+    let places: Vec<(String, String)> = standard.chain(own).collect();
+    for (path, role) in &places {
+        let mut result = sync_folder(app, account, &mut conn, path, role, &since, done).await;
         if let Err(e) = &result
             && conn.lost()
             && !conn.stalled()
             && !reconnected
         {
-            tracing::info!(folder = %f.path, "mail sync: connecting again: {e}");
+            tracing::info!(folder = %path, "mail sync: connecting again: {e}");
             reconnected = true;
             conn = imap::connect(&server, account.sign_in_name(), &pw).await.map_err(|e| e.to_string())?;
-            result = sync_folder(app, account, &mut conn, &f.path, role, &since, done).await;
+            result = sync_folder(app, account, &mut conn, path, role, &since, done).await;
         }
         match result {
             Ok(()) => {}
@@ -351,7 +361,7 @@ async fn sync_folders(app: &AppHandle, account: &Account, done: &mut Progress) -
             // and the account shows why.
             Err(e) if conn.lost() => return Err(e),
             Err(e) => {
-                tracing::warn!(folder = %f.path, "mail sync: {e}");
+                tracing::warn!(folder = %path, "mail sync: {e}");
                 // Without its inbox the mailbox is not synced; the others are still read.
                 if role == "inbox" {
                     inbox = Err(e);
@@ -568,7 +578,7 @@ async fn relabel(app: &AppHandle, account: &Account, c: &gmail::Client, gid: &st
             return Ok(0);
         }
         s.change_messages(std::slice::from_ref(&id), |m| {
-            g.folder().clone_into(&mut m.folder);
+            m.folder = g.folder();
             m.unread = g.unread();
             m.starred = g.starred();
         })
@@ -582,6 +592,9 @@ async fn relabel(app: &AppHandle, account: &Account, c: &gmail::Client, gid: &st
 pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, String> {
     let token = crate::providers::access_token(app, account).await?;
     let c = gmail::Client::with_http(crate::net::mail(app), &token, &crate::providers::mail_base(account.kind));
+    if let Err(e) = folders::keep_gmail(app, account, &c).await {
+        tracing::warn!(account = %account.id, "mail sync: listing labels: {e}");
+    }
     let key = format!("gmail:{}", account.id);
     let stored = with_store(app, |s| s.meta(&key))?;
     let changes = match &stored {
@@ -638,7 +651,7 @@ pub async fn sync_gmail(app: &AppHandle, account: &Account) -> Result<usize, Str
         asked.push((gid, answered(&got, &mut failed)));
         if let Ok((g, raw)) = got {
             let sent = Sent { key: gid, remote: gid.clone(), raw: &raw, seen: !g.unread(), flagged: g.starred() };
-            fresh.extend(keep(app, account, g.folder(), sent, read)?);
+            fresh.extend(keep(app, account, &g.folder(), sent, read)?);
             read_late += usize::from(read == Read::Late);
         }
     }
@@ -672,7 +685,14 @@ pub async fn sync_graph(app: &AppHandle, account: &Account) -> Result<usize, Str
     let since = graph_since(app, account)?;
     let mut total = 0;
     let mut fresh = Vec::new();
-    for (wk, role) in graph::FOLDERS {
+    let own = folders::keep_graph(app, account, &c).await.unwrap_or_else(|e| {
+        tracing::warn!(account = %account.id, "outlook mail: listing folders: {e}");
+        Vec::new()
+    });
+    let standard = graph::FOLDERS.iter().map(|&(wk, role)| (wk.to_owned(), role.to_owned()));
+    let places: Vec<(String, String)> = standard.chain(own.into_iter().map(|id| (id.clone(), format!("{OWN}{id}")))).collect();
+    for (wk, role) in &places {
+        let (wk, role) = (wk.as_str(), role.as_str());
         let key = format!("graphmail:{}:{wk}", account.id);
         // A download of older email leaves a link that also covers what it got (`older`).
         let next = graph_next_key(account, wk);
@@ -1649,6 +1669,13 @@ pub async fn action(app: &AppHandle, ids: &[Id], act: &str) -> Result<Vec<Moved>
     if matches!(act, "archive" | "trash" | "spam" | "inbox") {
         return move_emails(app, &ids, act).await;
     }
+    // Move to a folder of your own.
+    if let Some(to) = act.strip_prefix("move:") {
+        if !to.starts_with(OWN) && !matches!(to, "archive" | "trash" | "spam" | "inbox") {
+            return Err(format!("{to} is not a folder emails can be moved to."));
+        }
+        return move_emails(app, &ids, to).await;
+    }
     change_here(app, &ids, |m| apply(m, act))?;
     Ok(Vec::new())
 }
@@ -1659,7 +1686,7 @@ pub async fn move_back(app: &AppHandle, moved: &[Moved]) -> Result<(), String> {
     let mut by_folder: BTreeMap<&str, Vec<Id>> = BTreeMap::new();
     let mut missing = 0;
     for m in moved {
-        if !ROLES.contains(&m.from.as_str()) {
+        if !ROLES.contains(&m.from.as_str()) && !m.from.starts_with(OWN) {
             return Err(format!("{} is not a folder emails can be moved back to.", m.from));
         }
         match with_store(app, |s| s.message(&m.id))? {
@@ -1684,7 +1711,7 @@ pub async fn move_back(app: &AppHandle, moved: &[Moved]) -> Result<(), String> {
     }
 }
 
-/// Moves emails to a folder (one of [`ROLES`]), here and on their servers.
+/// Moves emails to a folder (one of [`ROLES`] or one of your own), here and on their servers.
 async fn move_emails(app: &AppHandle, ids: &[Id], to: &str) -> Result<Vec<Moved>, String> {
     let mut by_account: HashMap<String, Vec<Message>> = HashMap::new();
     for id in ids {
@@ -1697,8 +1724,14 @@ async fn move_emails(app: &AppHandle, ids: &[Id], to: &str) -> Result<Vec<Moved>
     }
     let accounts = with_store(app, |s| s.accounts())?;
     let mut moved = Vec::new();
+    // A folder of your own is in one mailbox: copies of the email in others stay.
+    let mut elsewhere = false;
     for (acct, mut msgs) in by_account {
         let Some(account) = accounts.iter().find(|a| a.id.as_str() == acct) else { continue };
+        if to.starts_with(OWN) && !folders::is_listed(app, &account.id, to) {
+            elsewhere = true;
+            continue;
+        }
         // Those there already stay: moved again, they would only get another place.
         msgs.retain(|m| m.folder != to);
         // Imported mail lives only on this PC.
@@ -1713,12 +1746,18 @@ async fn move_emails(app: &AppHandle, ids: &[Id], to: &str) -> Result<Vec<Moved>
             moved.extend(move_web(app, account, &msgs, to).await?);
             continue;
         }
-        let target = path_of(app, account, to).ok_or_else(|| format!("{} has no {to} folder.", account.name))?;
+        let target = match to.strip_prefix(OWN) {
+            Some(path) => path.to_owned(),
+            None => path_of(app, account, to).ok_or_else(|| format!("{} has no {to} folder.", account.name))?,
+        };
         let mut conn = connect(app, account).await?;
         for m in &msgs {
             moved.push(move_imap(app, account, &mut conn, m, to, &target).await?);
         }
         conn.logout().await;
+    }
+    if elsewhere && moved.is_empty() {
+        return Err("That folder is no longer in this mailbox. Use Refresh in Mail, then try again.".to_owned());
     }
     Ok(moved)
 }
@@ -1754,7 +1793,8 @@ async fn move_imap(
     target: &str,
 ) -> Result<Moved, String> {
     let (path, uid) = mark::imap_place(&m.remote).ok_or_else(|| "An email has no place on the server.".to_owned())?;
-    let (path, uid) = match path_of(app, account, &m.folder).filter(|home| home != path) {
+    let home = m.folder.strip_prefix(OWN).map(str::to_owned).or_else(|| path_of(app, account, &m.folder));
+    let (path, uid) = match home.filter(|home| home != path) {
         // Moved there before, by a version or on a server that did not say its new UID.
         Some(home) => {
             let found = conn.find(&home, &m.message_id).await.map_err(|e| e.to_string())?;
@@ -1794,20 +1834,38 @@ async fn move_web(app: &AppHandle, account: &Account, msgs: &[Message], to: &str
         let place = if account.kind == AccountKind::Google {
             let c = gmail::Client::with_http(crate::net::mail(app), &token, &base);
             // Folders are labels, and the ID stays. Sent and drafts keep theirs in Trash.
+            // Moved out of a label of your own, it loses that label.
+            let mut out: Vec<&str> = m.folder.strip_prefix(OWN).into_iter().collect();
             let done = match to {
                 "trash" => c.trash(id).await,
-                "spam" => c.modify(id, &["SPAM"], &["INBOX", "TRASH"]).await,
-                "inbox" => c.modify(id, &["INBOX"], &["TRASH", "SPAM"]).await,
-                _ => c.modify(id, &[], &["INBOX", "TRASH", "SPAM"]).await,
+                "spam" => {
+                    out.extend(["INBOX", "TRASH"]);
+                    c.modify(id, &["SPAM"], &out).await
+                }
+                "inbox" => {
+                    out.extend(["TRASH", "SPAM"]);
+                    c.modify(id, &["INBOX"], &out).await
+                }
+                _ => {
+                    out.extend(["INBOX", "TRASH", "SPAM"]);
+                    let add: Vec<&str> = to.strip_prefix(OWN).into_iter().collect();
+                    c.modify(id, &add, &out).await
+                }
             };
             done.map_err(|e| e.to_string())?;
             None
         } else {
             let c = graph::Client::with_http(crate::net::mail(app), &token, &base);
-            let (folder, _) = graph::FOLDERS
-                .iter()
-                .find(|(_, role)| *role == to)
-                .ok_or_else(|| format!("{} has no {to} folder.", account.name))?;
+            let folder = match to.strip_prefix(OWN) {
+                Some(own) => own,
+                None => {
+                    graph::FOLDERS
+                        .iter()
+                        .find(|(_, role)| *role == to)
+                        .ok_or_else(|| format!("{} has no {to} folder.", account.name))?
+                        .0
+                }
+            };
             // Outlook gives a moved email another ID.
             c.move_to(id, folder).await.map_err(|e| e.to_string())?.map(|new| (new.clone(), new))
         };

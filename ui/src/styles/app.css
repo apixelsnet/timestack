@@ -325,6 +325,12 @@ button{cursor:pointer}
 .frow:hover .fold .n,.frow:focus-within .fold .n{visibility:hidden}
 .ferr{margin:0 10px 4px 26px; font-size:11.5px; color:var(--danger)}
 .fold.addacct{color:var(--muted); margin-top:6px}
+.fold.own{padding-left:calc(12px + var(--depth, 0) * 16px)}
+.fold.newfolder{margin-top:0; font-size:12.5px}
+/* A folder emails are dragged over: the accent line of a drop target, no fill. */
+.frow.over .fold{background:var(--sunken); box-shadow:inset 0 0 0 1px var(--accent)}
+.mrow[draggable="true"]{-webkit-user-drag:element}
+.movelist{max-height:min(320px, 50vh); overflow:auto}
 .mlistcol{width:380px; flex:none; border-right:1px solid var(--line); display:flex; flex-direction:column; min-width:0}
 .mlist-h{padding:12px 14px 8px; display:flex; flex-direction:column; gap:8px; border-bottom:1px solid var(--line)}
 .mlist-h .ttl{display:flex; align-items:center; gap:8px}

@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { FolderCount, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
+import type { FolderCount, OwnFolder, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -70,6 +70,12 @@ export interface Backend {
   mailList(q: MailQuery): Promise<Message[]>;
   /** Unread and total emails by account and list, for the folder pane. */
   mailFolderCounts(accounts: string[]): Promise<FolderCount[]>;
+  /** The folders of your own of these accounts, as their last sync found them. */
+  mailFolders(accounts: string[]): Promise<OwnFolder[]>;
+  mailFolderNew(account: string, name: string, parent: string | null): Promise<void>;
+  mailFolderRename(account: string, folder: string, name: string): Promise<void>;
+  /** Deletes a folder and those in it: on IMAP with their emails, Outlook moves them to Deleted Items, Gmail keeps them. */
+  mailFolderDelete(account: string, folder: string): Promise<void>;
   /** The emails of Today's Email that needs you, at most three. */
   mailNeeds(accounts: string[]): Promise<Message[]>;
   mailBody(id: string): Promise<MailBody>;
