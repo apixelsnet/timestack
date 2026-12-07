@@ -2,14 +2,15 @@
 // tests can check it. Feature doc: docs/features/23-habits.md
 import { freeGaps, type Span } from './day';
 import { addKey, parseKey } from './time';
+import { msg } from './lang';
 import type { Habit, HabitPart, Item, Schedule } from './types';
 
 /** The times of day a habit can be for. "Any time" leaves out the night. */
 export const PARTS: Record<HabitPart, { name: string; from: number; to: number; best: number }> = {
-  any: { name: 'Any time', from: 7 * 60, to: 22 * 60, best: 18.5 * 60 },
-  morning: { name: 'Morning (6:00 to 12:00)', from: 6 * 60, to: 12 * 60, best: 8 * 60 },
-  afternoon: { name: 'Afternoon (12:00 to 18:00)', from: 12 * 60, to: 18 * 60, best: 15 * 60 },
-  evening: { name: 'Evening (18:00 to 23:00)', from: 18 * 60, to: 23 * 60, best: 18.5 * 60 },
+  any: { name: msg('Any time'), from: 7 * 60, to: 22 * 60, best: 18.5 * 60 },
+  morning: { name: msg('Morning (6:00 to 12:00)'), from: 6 * 60, to: 12 * 60, best: 8 * 60 },
+  afternoon: { name: msg('Afternoon (12:00 to 18:00)'), from: 12 * 60, to: 18 * 60, best: 15 * 60 },
+  evening: { name: msg('Evening (18:00 to 23:00)'), from: 18 * 60, to: 23 * 60, best: 18.5 * 60 },
 };
 /** Starts are on the half hour, and today's leave this many minutes to get ready. */
 const STEP = 30;

@@ -235,7 +235,7 @@
       {#key app.toast.n}
         <div class="toast" role="status" in:toastIn|global out:toastOut|global>
           <span>{app.toast.msg}</span>
-          {#if app.toast.action}<button onclick={() => { const f = app.toast?.fn; app.toast = null; f?.(); }}>{app.toast.action}</button>{/if}
+          {#if app.toast.action}<button onclick={() => { const f = app.toast?.fn; app.toast = null; f?.(); }}>{tr(app.toast.action)}</button>{/if}
         </div>
       {/key}
     {/if}

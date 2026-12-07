@@ -172,3 +172,16 @@ test('the Settings pages follow the language, and stored choices stay as they we
   await expect.poll(() => app.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}').settings?.markRead, KEY)).toBe('Never');
   await markRead.selectOption({ label: 'Beim Öffnen' });
 });
+
+test('dialogs and notices follow the language', async ({ app }) => {
+  await settings(app, 'Language and time');
+  await language(app).selectOption('de');
+  await app.locator('.rail .nav', { hasText: 'Heute' }).click();
+  await app.keyboard.press('n');
+  await app.locator('#pin').fill('Coffee with Ana fri 3pm 45m #life');
+  await app.keyboard.press('Enter');
+  const toast = app.locator('.toast:not([inert])');
+  await expect(toast).toContainText(/„Coffee with Ana“ am .*27.* hinzugefügt\./);
+  await toast.getByRole('button', { name: 'Anzeigen' }).click();
+  await expect(app.locator('.detail h4')).toHaveText('Coffee with Ana');
+});

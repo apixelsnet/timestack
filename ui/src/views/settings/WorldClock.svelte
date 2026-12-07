@@ -5,14 +5,14 @@
   import RowMenu from '../../components/RowMenu.svelte';
   import { app, settingsChanged, toast } from '../../lib/state.svelte';
   import { zoneName } from '../../lib/time';
-  import { tr } from '../../lib/i18n.svelte';
+  import { tr, langNow } from '../../lib/i18n.svelte';
 
   type Clock = { zone: string; label: string };
   const clocks = $derived((app.settings.clocks ?? []) as Clock[]);
   const set = (list: Clock[]) => { app.settings.clocks = list; settingsChanged(); };
   const open = (at: number | null) => { app.dialog = { kind: 'clock', at }; };
   /** The time now in a zone; a zone the system does not know (from an imported settings file) shows a dash. */
-  const timeIn = (zone: string) => { try { return new Date().toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 }); } catch { return '—'; } };
+  const timeIn = (zone: string) => { try { return new Date().toLocaleTimeString(langNow(), { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 }); } catch { return '—'; } };
   function remove(i: number) {
     const c = clocks[i];
     set(clocks.filter((_, j) => j !== i));
