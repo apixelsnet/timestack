@@ -4,7 +4,9 @@ Phase 1.
 
 ## Scope
 - Windows contrast themes, text size (100–200 %), reduce motion, stronger borders, underline links, screen reader labels on every control.
-- Language (English, United States), date order, 12- or 24-hour time, first day of week.
+- Language: Windows' language, or English (United States), German, French, Spanish, Portuguese (Brazil), Japanese or Arabic (right to left). Every language but English is a **Preview** until a native speaker reviews it.
+- A notice that the translation was made with the help of AI, in the chosen language with the English beside it, and **Report a translation problem**, which opens a GitHub issue form with the language and the page filled in. Nothing is sent from the app.
+- Date order, 12- or 24-hour time and first day of the week stay settings of their own.
 
 ## Notes
 - Follows Windows settings until changed here.
@@ -17,3 +19,15 @@ Code: Settings › Accessibility and Language and time; `applyLook`.
 - Text size (zoom 100–200 %), reduce motion, stronger borders, underline links; 12- or 24-hour time, date format, first day of the week, region (kept for holidays).
 
 Not verified: a screen reader pass.
+
+## Result (2026-12-08) — languages, groundwork
+Code: `ui/src/lib/i18n.svelte.ts` (`LANGUAGES`, `resolveLanguage`, `setLanguage`, `tr`, `trn`, `msg`, `NOTICE`, `reportUrl`), `ui/src/locales/<id>.json`, `ui/scripts/i18n-check.mjs` (run by `npm run check`; `npm run i18n` writes `en-US.json`), `ui/src/components/LanguageNotice.svelte`, Settings › Language and time › Language and Settings › About › Translations, the palette's **Report a translation problem**, `.github/ISSUE_TEMPLATE/6-translation.yml`.
+- A text's key is its US English, written in the code inside `tr()` (or `msg()` where it is kept in data and translated where it shows); `{name}` places; plurals with `trn()` and `Intl.PluralRules` (Arabic has six forms, Japanese one). Numbers are formatted for the language.
+- The setting is `lang`: `system` (the default) takes the first of Windows' languages TimeStack has, by exact id, then by base language (pt-PT reads pt-BR, en-GB reads en-US), else English. The catalog loads before the window shows, and the change is at once.
+- `html` gets `lang` and `dir`. The CSS uses logical properties (`inset-inline-start`, `margin-inline-end`, `text-align:start` …), so Arabic mirrors the layout; back, forward, reply, sent and open-outside icons and folded chevrons turn.
+- The notice: under the Language menu, and once as a dialog on the first start in a translated language (`langNoticeSeen`); choosing the language in Settings counts as seeing it. The report link carries the page in English, for the people who fix it.
+- Translated so far: the window's frame (start screens, title bar, rail, badges), the command palette, keyboard shortcuts, tips, What's new, the folder pane's lists, the Settings menu and search, Language and time, and About › Translations: 183 texts in six languages.
+
+Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete, same places); `e2e/languages.spec.ts` (German at once and after a restart, back to Windows' language, Arabic right to left, the first-start notice once in French, the report links from Settings, the notice, the palette and About, plural forms in German, Japanese and Arabic); the other e2e tests unchanged in English; Arabic screenshots at 900 px of Settings, Today, Calendar and Mail.
+
+Not verified: the pages' own texts (Today, Calendar, Mail, Contacts, Insights, every Settings page, dialogs, notices), month and day names from `Intl`, and the Rust texts (tray menu, notifications, sign-in page) are still English and come next; a review by native speakers; Windows' language in the exe's WebView2.

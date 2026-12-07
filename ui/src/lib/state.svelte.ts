@@ -7,6 +7,7 @@ import { defaultSettings, type Account, type AiDraft, type AiSource, type Calend
 import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
+import { setLanguage, trn } from './i18n.svelte';
 import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
 import { sproutStage, type Pose } from './companion';
 import { blocks } from './mailtools';
@@ -17,7 +18,7 @@ import type { NoticeKind, OwnKey, FollowUp, OlderStatus, Person, SigProfile } fr
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' | 'shortcuts' | 'whatsnew' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | { kind: 'search'; id: string | null; name?: string; query?: string } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' | 'shortcuts' | 'whatsnew' | 'langnotice' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | { kind: 'search'; id: string | null; name?: string; query?: string } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -179,7 +180,8 @@ export async function load() {
     app.nav = app.settings.startView;
     if (app.settings.calView !== 'last') app.cal.view = app.settings.calView;
     applyLook();
-    await refresh();
+    // The language's catalog loads with the first data, so the window opens in it.
+    await Promise.all([refresh(), setLanguage(app.settings.lang)]);
     app.loaded = true;
     const cmd = backend.startCommand();
     if (cmd) runCommand(cmd);
@@ -774,7 +776,7 @@ export async function loadMoreMail() {
 }
 
 /** "1 email", "2 emails". */
-export const emails = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'email' : 'emails'}`;
+export const emails = (n: number) => trn(n, '{n} email', '{n} emails');
 /** The offline periods, shortest first. */
 export const OFFLINE: [string, string][] = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All mail']];
 /** A size such as "411.4 MB" or "2.1 GB". */

@@ -57,6 +57,10 @@ Every feature that lists things, or adds or edits them, follows this, and every 
 ## Done when
 Every screen uses only the tokens and components named here, and every list or form follows the design language above.
 
+**Right to left.** Write CSS with logical properties (`inset-inline-start`, `margin-inline-end`, `padding-inline-start`, `border-inline-start`, `text-align:start`), never `left`/`right`, so a right-to-left language mirrors the layout. An icon that points along the line (back, forward, reply, sent, open outside, a folded chevron) turns under `html[dir="rtl"]`; a clock, a check or a star does not. Text in another language inside a page carries its own `lang` and `dir`.
+
+**Translation notice** (`.notyet.langnote`): the info note of a setting, with the translated text, the English beside it in `--muted` at 12.5 px with `lang="en-US" dir="ltr"`, and the **Report a translation problem** link button.
+
 ## Result (2026-11-25) — first build
 Code: `ui/src/styles/app.css` (the prototype's tokens and components, light and dark), `ui/src/lib/look.ts`, `ui/src/lib/icons.ts`, `crates/timestack/icons/` (app icon: three stacked bars on Windows blue).
 - Tokens are the CSS variables at the top of `app.css` (not a separate `tokens.css`).

@@ -248,7 +248,10 @@ export interface Settings {
   weekStart: number;
   h12: boolean;
   dateFmt: 'us' | 'iso' | 'eu';
+  /** The window's language: `system` (Windows' display language, when TimeStack has it) or an id of LANGUAGES (docs/features/13-accessibility-and-language.md). */
   lang: string;
+  /** Translated languages whose notice was shown once. */
+  langNoticeSeen: string[];
   startView: Nav;
   autostart: boolean;
   startMode: 'tray' | 'open';
@@ -406,7 +409,7 @@ export const KEY_DEFAULTS: Keys = { palette: 'Ctrl+K', quick: 'N', global: 'Ctrl
 
 export function defaultSettings(): Settings {
   return {
-    theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
+    theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'system', langNoticeSeen: [],
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
     quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', mentionSeen: false, mailPaneNarrow: false, showTips: true, tipsSeen: [], whatsNewSeen: '', savedSearches: [], mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',

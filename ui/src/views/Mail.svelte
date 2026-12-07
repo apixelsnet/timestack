@@ -10,6 +10,7 @@
   import MailPane, { STACKS, ACCOUNT_LISTS } from '../components/MailPane.svelte';
   import PersonCard from '../components/PersonCard.svelte';
   import Tip from '../components/Tip.svelte';
+  import { tr } from '../lib/i18n.svelte';
   import { stackWhy, peopleRule, ruleFor } from '../lib/stackwhy';
   import { flip, rise, pop, fade } from '../lib/motion';
 
@@ -488,7 +489,7 @@
   <MailPane open={paneOpen} onpick={() => (paneOpen = false)} onopen={() => (paneOpen = true)} />
 
   <div class="mlistcol">
-    <Tip id="mail" style="margin:8px 10px 0" text="Press ? for the keyboard shortcuts. Ctrl+Shift+B folds the folder pane to icons." />
+    <Tip id="mail" style="margin:8px 10px 0" text={tr('Press ? for the keyboard shortcuts. Ctrl+Shift+B folds the folder pane to icons.')} />
     <div class="mlist-h">
       <div class="ttl"><button class="btn ghost icon sm folders-btn" aria-label="Folders" title="Folders" aria-expanded={paneOpen} onclick={() => (paneOpen = !paneOpen)}><Icon name="folder" size={16} /></button><h2>{title}</h2><button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
       <div class="qwrap">

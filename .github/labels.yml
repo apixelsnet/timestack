@@ -20,6 +20,9 @@
 - name: question
   color: "d876e3"
   description: Further information is requested
+- name: translation
+  color: "c5def5"
+  description: A text of a translated language is wrong or reads badly
 - name: security
   color: "b60205"
   description: Hardening or a fix found outside a private report

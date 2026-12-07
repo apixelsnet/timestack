@@ -1,27 +1,28 @@
 <script lang="ts" module>
+  import { msg } from '../lib/i18n.svelte';
   /** The inbox's stacks: id, name, icon. */
-  export const STACKS: [string, string, string][] = [['people', 'People', 'people'], ['plans', 'Plans', 'plans'], ['updates', 'Updates', 'updates'], ['newsletters', 'Newsletters', 'newsletters'], ['receipts', 'Receipts', 'receipts']];
+  export const STACKS: [string, string, string][] = [['people', msg('People'), 'people'], ['plans', msg('Plans'), 'plans'], ['updates', msg('Updates'), 'updates'], ['newsletters', msg('Newsletters'), 'newsletters'], ['receipts', msg('Receipts'), 'receipts']];
   /** A list of the folder pane: its id, name, icon, and its color token (`--f-<tone>`). */
   export interface PaneList { id: string; label: string; icon: string; tone: string }
   /** The space's lists after its inbox and stacks. */
   export const SPACE_LISTS: PaneList[] = [
-    { id: 'starred', label: 'Starred', icon: 'starO', tone: 'star' },
-    { id: 'snoozed', label: 'Snoozed', icon: 'snooze', tone: 'snooze' },
-    { id: 'scheduled', label: 'Scheduled', icon: 'schedule', tone: 'sched' },
-    { id: 'drafts', label: 'Drafts', icon: 'draft', tone: 'draft' },
-    { id: 'sent', label: 'Sent', icon: 'sent', tone: 'sent' },
-    { id: 'archive', label: 'Archive', icon: 'archive', tone: 'arch' },
-    { id: 'spam', label: 'Spam', icon: 'spam', tone: 'spam' },
-    { id: 'trash', label: 'Trash', icon: 'trash', tone: 'trash' },
+    { id: 'starred', label: msg('Starred'), icon: 'starO', tone: 'star' },
+    { id: 'snoozed', label: msg('Snoozed'), icon: 'snooze', tone: 'snooze' },
+    { id: 'scheduled', label: msg('Scheduled'), icon: 'schedule', tone: 'sched' },
+    { id: 'drafts', label: msg('Drafts'), icon: 'draft', tone: 'draft' },
+    { id: 'sent', label: msg('Sent'), icon: 'sent', tone: 'sent' },
+    { id: 'archive', label: msg('Archive'), icon: 'archive', tone: 'arch' },
+    { id: 'spam', label: msg('Spam'), icon: 'spam', tone: 'spam' },
+    { id: 'trash', label: msg('Trash'), icon: 'trash', tone: 'trash' },
   ];
   /** Lists TimeStack makes from every folder. */
   export const TOOL_LISTS: PaneList[] = [
-    { id: 'files', label: 'Attachments', icon: 'clip', tone: 'tool' },
-    { id: 'followups', label: 'Waiting for reply', icon: 'bell', tone: 'tool' },
+    { id: 'files', label: msg('Attachments'), icon: 'clip', tone: 'tool' },
+    { id: 'followups', label: msg('Waiting for reply'), icon: 'bell', tone: 'tool' },
   ];
   /** The folders of one account's section. */
   export const ACCOUNT_LISTS: PaneList[] = [
-    { id: 'inbox', label: 'Inbox', icon: 'inbox', tone: 'inbox' },
+    { id: 'inbox', label: msg('Inbox'), icon: 'inbox', tone: 'inbox' },
     ...SPACE_LISTS.filter((l) => ['drafts', 'sent', 'archive', 'spam', 'trash'].includes(l.id)),
   ];
   /** A total in a few characters: 812, 9,999, 12K. */
@@ -34,6 +35,7 @@
   // Feature doc: docs/features/14-mail-accounts-and-reading.md (design: 11-design.md)
   import Icon from './Icon.svelte';
   import RowMenu from './RowMenu.svelte';
+  import { tr } from '../lib/i18n.svelte';
   import { app, spaceMailIds, spaceName, mailAccounts, mailGo, mailDo, loadMail, settingsChanged, tally, searchScope } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import type { OutboxItem, OwnFolder, SavedSearch } from '../lib/types';
@@ -203,7 +205,7 @@
     ondragover={(e) => { if (dropAction(list.id, acct)) { e.preventDefault(); over = key; } }}
     ondragleave={() => { if (over === key) over = ''; }}
     ondrop={(e) => drop(e, list.id, acct, label)}>
-    <button class="fold" class:sub aria-pressed={current(list.id, acct)} style="--fc:var(--f-{list.tone}){own && !inFavorites ? `;--depth:${own.depth}` : ''}" class:own={own && !inFavorites} onclick={() => pick(list.id, acct)}><Icon name={list.icon} size={16} /><span class="fl">{label}</span>{@render counts(list.id, acct)}</button>
+    <button class="fold" class:sub aria-pressed={current(list.id, acct)} style="--fc:var(--f-{list.tone}){own && !inFavorites ? `;--depth:${own.depth}` : ''}" class:own={own && !inFavorites} onclick={() => pick(list.id, acct)}><Icon name={list.icon} size={16} /><span class="fl">{tr(label)}</span>{@render counts(list.id, acct)}</button>
     <RowMenu about={label} actions={menu(key, inFavorites, own)} />
   </div>
 {/snippet}

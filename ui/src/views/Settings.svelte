@@ -21,11 +21,20 @@
   import { fmtT, nowMinutes, zoneName, zones } from '../lib/time';
   import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
+  import { tr, i18n, LANGUAGES, NOTICE, languageOf, resolveLanguage, reportUrl, setLanguage } from '../lib/i18n.svelte';
   import { KEY_DEFAULTS, defaultSettings, type Account, type BackupStatus, type OlderStatus, type RemovedMail, type TbProfile, type Keys, type Tone } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
   const S = $derived(app.settings);
   const t = (m: number) => fmtT(m, app.settings.h12);
+  // The language shows at once; its notice is under the menu, so the one of the first start is not needed.
+  async function pickLanguage() {
+    changed();
+    await setLanguage(app.settings.lang);
+    if (i18n.lang !== 'en-US' && !app.settings.langNoticeSeen.includes(i18n.lang)) { app.settings.langNoticeSeen = [...app.settings.langNoticeSeen, i18n.lang]; changed(); }
+  }
+  /** Opens the Translation problem form on GitHub; the app sends nothing. */
+  const reportProblem = (page: string) => backend.openUrl(reportUrl(page)).catch(fail);
   const changed = () => settingsChanged();
   let body = $state<HTMLElement>();
   const go = (sec: string) => { app.section = sec; app.setq = ''; saveUi(); body?.scrollTo(0, 0); };
@@ -339,16 +348,16 @@
   function ago(ms: number) { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; }
 </script>
 
-<nav class="snav" aria-label="Settings sections">
-  <h2>Settings</h2>
-  <div class="ssearch"><Icon name="search" size={14} /><input class="sinput" type="search" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" bind:value={app.setq} /></div>
+<nav class="snav" aria-label={tr('Settings sections')}>
+  <h2>{tr('Settings')}</h2>
+  <div class="ssearch"><Icon name="search" size={14} /><input class="sinput" type="search" placeholder={tr('Find a setting')} aria-label={tr('Find a setting')} autocomplete="off" bind:value={app.setq} /></div>
   {#if app.setq.trim()}
     {#each hits as [l, sec] (l)}<button type="button" class="sres" onclick={() => go(sec)}><span>{l.split(',')[0]}</span><small>{SECTION_NAME[sec]}</small></button>
-    {:else}<div class="sempty">No setting matches “{app.setq}”.</div>{/each}
+    {:else}<div class="sempty">{tr('No setting matches “{text}”.', { text: app.setq })}</div>{/each}
   {:else}
     {#each SECTION_GROUPS as [g, list] (g)}
-      {#if g}<div class="sgh">{g}</div>{:else}<div class="sabout"></div>{/if}
-      {#each list as [id, l, icon] (id)}<button type="button" aria-current={top === id} onclick={() => go(id)}><Icon name={icon} size={16} />{l}{#if needs[id]}<span class="navmark" title={needs[id]}><Icon name="stBad" size={12} /><span class="sr">: {needs[id]}</span></span>{/if}</button>{/each}
+      {#if g}<div class="sgh">{tr(g)}</div>{:else}<div class="sabout"></div>{/if}
+      {#each list as [id, l, icon] (id)}<button type="button" aria-current={top === id} onclick={() => go(id)}><Icon name={icon} size={16} />{tr(l)}{#if needs[id]}<span class="navmark" title={needs[id]}><Icon name="stBad" size={12} /><span class="sr">: {needs[id]}</span></span>{/if}</button>{/each}
     {/each}
   {/if}
 </nav>
@@ -442,9 +451,15 @@
       <div class="srow"><div class="tx"><b>Underline links</b></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.underlineLinks} onchange={changed} aria-label="Underline links" /></div></div>
     </div>
   {:else if app.section === 'lang'}
-    <h2>Language and time</h2><p class="sintro">Set your preferred date and time formats.</p>
+    <h2>{tr('Language and time')}</h2><p class="sintro">{tr('Set the language of TimeStack and your preferred date and time formats.')}</p>
     <div class="sgroup">
-      <div class="srow"><div class="tx"><b>Language</b><span>TimeStack is in English (United States).</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lang} onchange={changed} aria-label="Language"><option value="en-US">English (United States)</option></select></div></div>
+      <div class="srow"><div class="tx"><b>{tr('Language')}</b><span>{tr('English (United States) is the original. The other languages are previews.')}</span></div><div class="ctl"><select class="ssel" bind:value={app.settings.lang} onchange={pickLanguage} aria-label={tr('Language')}>
+        <option value="system">{tr('Windows language ({language})', { language: languageOf(resolveLanguage('system')).name })}</option>
+        {#each LANGUAGES as l (l.id)}<option value={l.id} lang={l.id}>{l.name}{l.id === 'en-US' ? '' : ` · ${l.english}`}{l.preview ? ` · ${tr('Preview')}` : ''}</option>{/each}
+      </select></div></div>
+      {#if i18n.lang !== 'en-US'}
+        <div class="notyet langnote" role="note"><Icon name="info" size={14} /><span><span>{tr(NOTICE)}</span>{#if tr(NOTICE) !== NOTICE}<span class="en" lang="en-US" dir="ltr">{NOTICE}</span>{/if}<button type="button" class="linkbtn" onclick={() => reportProblem('Settings › Language and time')}>{tr('Report a translation problem')}</button></span></div>
+      {/if}
       <div class="srow"><div class="tx"><b>Time format</b><span>Now: {t(nowMinutes())}</span></div><div class="ctl"><div class="seg" role="group" aria-label="Time format">{#each [[false, '24-hour'], [true, '12-hour']] as [v, l] (l)}<button type="button" aria-pressed={S.h12 === v} onclick={() => { app.settings.h12 = v as boolean; changed(); }}>{l}</button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>Date format</b></div><div class="ctl"><select class="ssel" bind:value={app.settings.dateFmt} onchange={changed} aria-label="Date format"><option value="us">Tue, Nov 24</option><option value="eu">Tue 24 Nov</option><option value="iso">2026-11-24</option></select></div></div>
       <div class="srow"><div class="tx"><b>First day of the week</b></div><div class="ctl"><div class="seg" role="group" aria-label="Week starts on">{#each [[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']] as [v, l] (v)}<button type="button" aria-pressed={S.weekStart === v} onclick={() => { app.settings.weekStart = v as number; changed(); }}>{l}</button>{/each}</div></div></div>
@@ -629,6 +644,9 @@
   {:else if app.section === 'about'}
     <h2>About</h2>
     <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>Version {app.version} · {app.store ? 'Microsoft Store' : app.version.includes('-') ? 'Preview build' : 'Release'} · Windows 11, 64-bit</span><span>All your calendars and mail, sorted into spaces.</span></div><button class="btn" onclick={() => { app.dialog = { kind: 'whatsnew' }; }}>What’s new</button></div></div>
+    <div class="sgroup"><h3>{tr('Translations')}</h3>
+      <div class="srow"><div class="tx"><b>{tr('Report a translation problem')}</b><span>{tr('Opens a form on GitHub with the language filled in. Nothing is sent from TimeStack.')}</span></div><div class="ctl"><button class="btn" onclick={() => reportProblem('Settings › About')}>{tr('Report')}</button></div></div>
+    </div>
     {#if !app.store}<div class="sgroup"><h3>Microsoft Store</h3>
       <div class="banner assist" role="group" aria-label="TimeStack in the Microsoft Store"><span class="ic"><Icon name="download" size={18} /></span><div class="tx"><b>Get TimeStack from the Microsoft Store</b><span>New releases are available there first, and the Store keeps TimeStack up to date. Your purchase supports its development. The Store version requires Windows 11.</span></div><button type="button" class="btn primary" onclick={() => open(STORE)}><Icon name="ext" size={14} />View in Microsoft Store</button></div>
       <div class="srow"><div class="tx"><b>Switch to the Microsoft Store version</b><span>It keeps its own data on this PC. The guide shows what you can bring with you and what to check before you uninstall this version. The GitHub version remains free, and preview builds are available only there.</span></div><div class="ctl"><button type="button" class="btn" onclick={() => open(REPO + '/blob/main/docs/SETUP.md#switch-to-the-microsoft-store-version')}><Icon name="ext" size={14} />View guide</button></div></div>

@@ -1,12 +1,13 @@
 // Settings pages and the words "Find a setting" searches.
 // Feature doc: docs/features/03-window-shell.md
+import { msg } from './i18n.svelte';
 
 export const SECTION_GROUPS: [string, [string, string, string][]][] = [
-  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and time', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell'], ['progress', 'Progress', 'star'], ['privacy', 'Privacy and security', 'lock']]],
-  ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person']]],
-  ['Apps', [['calset', 'Calendar', 'cal'], ['mailset', 'Mail', 'inbox'], ['ai', 'AI', 'spark']]],
-  ['Data', [['storage', 'Storage', 'disk'], ['backup', 'Backup and restore', 'backup'], ['import', 'Import', 'import']]],
-  ['', [['about', 'About', 'info']]],
+  [msg('General'), [['general', msg('General'), 'sliders'], ['appearance', msg('Appearance'), 'palette'], ['access', msg('Accessibility'), 'eye'], ['lang', msg('Language and time'), 'globe'], ['keys', msg('Keyboard'), 'keyboard'], ['notifications', msg('Notifications'), 'bell'], ['progress', msg('Progress'), 'star'], ['privacy', msg('Privacy and security'), 'lock']]],
+  [msg('Spaces and accounts'), [['spaces', msg('Spaces'), 'layers'], ['accounts', msg('Accounts'), 'person']]],
+  [msg('Apps'), [['calset', msg('Calendar'), 'cal'], ['mailset', msg('Mail'), 'inbox'], ['ai', msg('AI'), 'spark']]],
+  [msg('Data'), [['storage', msg('Storage'), 'disk'], ['backup', msg('Backup and restore'), 'backup'], ['import', msg('Import'), 'import']]],
+  ['', [['about', msg('About'), 'info']]],
 ];
 /** Pages opened from a page: that page, and their own name. */
 export const SUBPAGES: Record<string, { parent: string; name: string }> = {
