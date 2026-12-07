@@ -1,6 +1,7 @@
 <script lang="ts">
   // Save search and Edit saved search: a search kept under a name, shown in the folder pane and the command palette.
   // Feature doc: docs/features/10-filters-and-lenses.md
+  import { tr } from '../lib/i18n.svelte';
   import FormDialog from './FormDialog.svelte';
   import { app, settingsChanged } from '../lib/state.svelte';
   import { parseSearch, chipText } from '../lib/searchwords';
@@ -23,8 +24,8 @@
 </script>
 
 {#if d}
-  <FormDialog title={kept ? 'Edit saved search' : 'Save search'} intro="It shows under Searches in the folder pane and in the command palette." submit={kept ? 'Save changes' : 'Save search'} working="Saving…" ready={!!name.trim() && !!query.trim() && !taken} busy={false} err={taken ? 'A saved search already has that name.' : ''} onsubmit={save} onclose={close}>
-    <label class="ff"><span>Name</span><!-- svelte-ignore a11y_autofocus --><input class="sinput" bind:value={name} maxlength="80" autofocus /></label>
-    <label class="ff"><span>Search</span><input class="sinput" bind:value={query} maxlength="500" /><small>{understood.length ? understood.join(' · ') : 'Words, and search words such as from:, is:unread or in:archive.'}</small></label>
+  <FormDialog title={kept ? tr('Edit saved search') : tr('Save search')} intro={tr('It shows under Searches in the folder pane and in the command palette.')} submit={kept ? tr('Save changes') : tr('Save search')} working={tr('Saving…')} ready={!!name.trim() && !!query.trim() && !taken} busy={false} err={taken ? tr('A saved search already has that name.') : ''} onsubmit={save} onclose={close}>
+    <label class="ff"><span>{tr('Name')}</span><!-- svelte-ignore a11y_autofocus --><input class="sinput" bind:value={name} maxlength="80" autofocus /></label>
+    <label class="ff"><span>{tr('Search')}</span><input class="sinput" bind:value={query} maxlength="500" /><small>{understood.length ? understood.join(' · ') : tr('Words, and search words such as from:, is:unread or in:archive.')}</small></label>
   </FormDialog>
 {/if}

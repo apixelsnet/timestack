@@ -10,6 +10,7 @@
   import { Sortable } from '../../lib/sortable.svelte';
   import { app, settingsChanged, toast } from '../../lib/state.svelte';
   import type { MailRule } from '../../lib/types';
+  import { tr, trn } from '../../lib/i18n.svelte';
 
   // Up to this many, all rules show, so they can be dragged.
   const SHOWN = 8;
@@ -57,5 +58,5 @@
 {:else if list.length <= SHOWN}
   <div class="glist" bind:this={sort.group}>{#each list as item (item.i)}{@render rule(item)}{/each}</div>
 {:else}
-  <SearchList items={list} key={(x) => String(x.i)} texts={(x) => [ruleName(x.r), x.r.contains, actionText(x.r)]} noun={['rule', 'rules']} none="" grouped row={rule} />
+  <SearchList items={list} key={(x) => String(x.i)} texts={(x) => [ruleName(x.r), x.r.contains, actionText(x.r)]} count={(n) => trn(n, '{n} rule', '{n} rules')} label={tr('Search rules')} none="" grouped row={rule} />
 {/if}

@@ -2,6 +2,7 @@
   // A person's recent email and files: their card in Contacts and from an email.
   // Read after the card shows, from the mail on this PC.
   // Feature doc: docs/features/38-contacts.md
+  import { tr, langNow } from '../lib/i18n.svelte';
   import Icon from './Icon.svelte';
   import { app, fail, showPersonMail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
@@ -30,25 +31,25 @@
       .catch(() => { if (!gone) { recent = []; files = []; } });
     return () => { gone = true; };
   });
-  const when = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
-  const subject = (m: Message) => (m.protection === 'encrypted' && m.subject === '...' ? 'Encrypted email' : m.subject || 'No subject');
+  const when = (ms: number) => new Date(ms).toLocaleDateString(langNow(), { month: 'short', day: 'numeric', year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  const subject = (m: Message) => (m.protection === 'encrypted' && m.subject === '...' ? tr('Encrypted email') : m.subject || tr('No subject'));
   // The addresses are read first: leaving can take the card, and its props, away.
   function open(id: string | null) { const list = [...addresses]; onleave?.(); void showPersonMail(list, id); }
 </script>
 
 <section class="pmail" aria-labelledby="{uid}-recent">
-  <h4 id="{uid}-recent">Recent email</h4>
-  {#if recent === null}<div class="sk-lines" role="status" aria-label="Reading their email"><i></i><i></i></div>
-  {:else if !recent.length}<p class="pnone">No email with them on this PC.</p>
+  <h4 id="{uid}-recent">{tr('Recent email')}</h4>
+  {#if recent === null}<div class="sk-lines" role="status" aria-label={tr('Reading their email')}><i></i><i></i></div>
+  {:else if !recent.length}<p class="pnone">{tr('No email with them on this PC.')}</p>
   {:else}
     {#each recent as m (m.id)}<button type="button" class="pm" onclick={() => open(m.id)}><Icon name={m.folder === 'sent' ? 'sent' : 'mail'} size={14} /><span class="ps">{subject(m)}</span><small>{when(m.date)}</small></button>{/each}
-    <button type="button" class="linkish pall" onclick={() => open(null)}>Show all</button>
+    <button type="button" class="linkish pall" onclick={() => open(null)}>{tr('Show all')}</button>
   {/if}
 </section>
 {#if files?.length}
   <section class="pmail" aria-labelledby="{uid}-files">
-    <h4 id="{uid}-files">Files</h4>
-    {#each files as f (`${f.m.id}:${f.a.index}`)}<button type="button" class="pm" title="Open {f.a.name}" onclick={() => backend.mailAttachment(f.m.id, f.a.index).catch(fail)}><Icon name="clip" size={14} /><span class="ps">{f.a.name}</span><small>{when(f.m.date)}</small></button>{/each}
+    <h4 id="{uid}-files">{tr('Files')}</h4>
+    {#each files as f (`${f.m.id}:${f.a.index}`)}<button type="button" class="pm" title={tr('Open {name}', { name: f.a.name })} onclick={() => backend.mailAttachment(f.m.id, f.a.index).catch(fail)}><Icon name="clip" size={14} /><span class="ps">{f.a.name}</span><small>{when(f.m.date)}</small></button>{/each}
   </section>
 {/if}
 

@@ -2,6 +2,7 @@
 // meeting links: built here as HTML from plain text, every value escaped.
 // Feature docs: docs/features/40-templates-and-signatures.md, docs/features/41-meeting-links-and-travel.md
 import type { SigProfile, Template } from './types';
+import { tr } from './lang';
 
 export const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const lines = (t: string) => esc(t).replace(/\r?\n/g, '<br>');
@@ -131,5 +132,5 @@ export const joinLink = (it: { meeting?: string; location: string; notes: string
 export function joinLabel(link: string): string {
   const h = hostOf(link) ?? '';
   const name = isHost(h, 'teams.microsoft.com') || isHost(h, 'teams.live.com') ? 'Teams' : isHost(h, 'zoom.us') || isHost(h, 'zoomgov.com') ? 'Zoom' : isHost(h, 'meet.google.com') ? 'Google Meet' : isHost(h, 'webex.com') ? 'Webex' : isHost(h, 'meet.jit.si') ? 'Jitsi Meet' : '';
-  return name ? `Join ${name}` : 'Join';
+  return name ? tr('Join {service}', { service: name }) : tr('Join');
 }

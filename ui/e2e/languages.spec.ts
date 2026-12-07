@@ -141,3 +141,16 @@ test('Today, Calendar and repeat rules follow the language, with its own day and
   });
   expect(rules).toEqual(['Jede Woche am Montag, Mittwoch', 'Jeden Tag, 3-mal']);
 });
+
+test('Mail and Contacts follow the language', async ({ app }) => {
+  await settings(app, 'Language and time');
+  await language(app).selectOption('de');
+  await app.locator('.rail .nav', { hasText: 'Mail' }).first().click();
+  await expect(app.getByRole('button', { name: 'Neue E-Mail' })).toBeVisible();
+  await expect(app.getByPlaceholder(/^Alle E-Mails durchsuchen/)).toBeVisible();
+  await expect(app.getByRole('button', { name: 'Alle als gelesen markieren' })).toBeVisible();
+  await expect(app.getByRole('complementary', { name: 'Ordner' }).first()).toBeAttached();
+  await app.locator('.rail .nav', { hasText: 'Kontakte' }).click();
+  await expect(app.getByRole('button', { name: 'Neu', exact: true })).toBeVisible();
+  await expect(app.getByRole('textbox', { name: 'Kontakte durchsuchen' })).toBeVisible();
+});

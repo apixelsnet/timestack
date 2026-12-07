@@ -5,7 +5,7 @@
 // Feature doc: docs/features/13-accessibility-and-language.md
 
 import { msg, useSource, type Catalog } from './lang';
-export { tr, trn, msg, around, type Plural } from './lang';
+export { tr, trn, msg, around, langNow, type Plural } from './lang';
 
 /** A language of the window: its id (BCP 47), its own name, its English name, and its direction. */
 export interface Language { id: string; name: string; english: string; rtl?: boolean; preview?: boolean }
