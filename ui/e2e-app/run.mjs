@@ -615,7 +615,7 @@ try {
     for (let i = 0; i < 10; i++) {
       const at = Date.now();
       await kept(one.id);
-      await call(page, 'mail_counts', { accounts: [] });
+      await call(page, 'mail_folder_counts', { accounts: [] });
       waits.push(Date.now() - at);
     }
     const listsDone = Date.now() - started;
@@ -759,7 +759,7 @@ try {
       await start(google?.account);
       const fromGoogle = await until(google?.account, 'done');
       const older = (await call(page, 'mail_list', { folder: 'inbox', accounts: [google?.account], unread: false, starred: false, files: false, query: '', offset: 0, limit: 100 })).filter((m) => m.subject === 'Gmail older message');
-      check('older email comes from Gmail too, and is not offered for Outlook', google?.emails === 1 && fromGoogle?.state === 'done' && older.length === 1 && outlook?.available === false && outlook.emails === 0, `${google?.emails} counted, ${older.length} here, ${fromGoogle?.state}; Outlook available: ${outlook?.available}`);
+      check('older email comes from Gmail too, and is offered for Outlook', google?.emails === 1 && fromGoogle?.state === 'done' && older.length === 1 && outlook?.available === true, `${google?.emails} counted, ${older.length} here, ${fromGoogle?.state}; Outlook available: ${outlook?.available}`);
       await set({});
     }
     await call(page, 'remove_account', { id: three.id });
@@ -930,7 +930,7 @@ try {
         samples += 1;
         most = Math.max(most, wal());
         await timed('list', () => list({ accounts: others }));
-        await timed('counts', () => call(page, 'mail_counts', { accounts: others }));
+        await timed('counts', () => call(page, 'mail_folder_counts', { accounts: others }));
         await timed('save', () => call(page, 'save_item', { item: { ...note, title: `E2E meanwhile ${samples}` } }));
         if (samples % 5 === 1) {
           const subject = samples % 10 === 1 ? 'Gmail e2e message' : 'Outlook e2e message';
@@ -1307,7 +1307,10 @@ check('the real backups and downloads are unchanged', realFiles() === realBefore
 rmSync(tbRoot, { recursive: true, force: true });
 if (settingsFile) rmSync(settingsFile, { force: true });
 mock.close();
-// Leave no trace of the test exe in the registry: what was there comes back.
+const agenda = execFileSync(exe, ['agenda', '--days', '7'], { env }).toString();
+check('CLI agenda sees the quick-added event', agenda.includes('E2E lunch'));
+// Leave no trace of the test exe in the registry: what was there comes back. Nothing starts the
+// exe after this: each start registers it again (link, notification ID, start with Windows).
 regKeys.forEach((k, i) => {
   try { execFileSync('reg', ['delete', k, '/f'], { stdio: 'ignore' }); } catch { /* not there */ }
   if (regSaved[i]) try { execFileSync('reg', ['import', regSaved[i]], { stdio: 'ignore' }); } catch { /* reported below */ }
@@ -1317,8 +1320,6 @@ try {
   else execFileSync('reg', ['add', regRun, '/v', 'TimeStack', '/t', 'REG_SZ', '/d', runBefore, '/f'], { stdio: 'ignore' });
 } catch { /* no value to remove */ }
 rmSync(regDir, { recursive: true, force: true });
-const agenda = execFileSync(exe, ['agenda', '--days', '7'], { env }).toString();
-check('CLI agenda sees the quick-added event', agenda.includes('E2E lunch'));
 // Last: the database key is among the credentials the run added.
 for (const t of creds()) if (!credsBefore.has(t)) try { execFileSync('cmdkey', [`/delete:${t}`], { stdio: 'ignore' }); } catch { /* gone */ }
 if (!process.argv[3]) rmSync(data, { recursive: true, force: true });
