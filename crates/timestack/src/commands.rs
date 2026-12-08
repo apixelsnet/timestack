@@ -120,6 +120,14 @@ pub fn ready(window: tauri::WebviewWindow) {
     let _ = window.set_focus();
 }
 
+/// The window shows a language: the tray menu, notifications and the sign-in
+/// page follow it, and it is kept for the next start, before the window opens.
+#[tauri::command]
+pub async fn language_shown(app: tauri::AppHandle, lang: String) -> Res<()> {
+    let id = crate::lang::set(&lang);
+    with_state(app, move |state| store(state)?.set_meta(crate::lang::META, Some(id)).map_err(msg)).await
+}
+
 #[tauri::command]
 pub async fn items_between(app: tauri::AppHandle, from: Date, to: Date) -> Res<Vec<Item>> {
     with_state(app, move |state| store(state)?.items_between(from, to).map_err(msg)).await

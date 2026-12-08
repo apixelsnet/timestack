@@ -15,6 +15,10 @@
     "one": "{bad} of {n} account has a problem.",
     "other": "{bad} of {n} accounts have a problem."
   },
+  "{count} new emails": {
+    "one": "{count} new email",
+    "other": "{count} new emails"
+  },
   "{date}, {n} items": {
     "one": "{date}, {n} item",
     "other": "{date}, {n} items"
@@ -94,6 +98,10 @@
     "other": "{n} emails are not sent yet"
   },
   "{n} emails in this conversation": "{n} emails in this conversation",
+  "{n} events": {
+    "one": "{n} event",
+    "other": "{n} events"
+  },
   "{n} events and tasks": {
     "one": "{n} event or task",
     "other": "{n} events and tasks"
@@ -273,6 +281,7 @@
   "{space} space": "{space} space",
   "{space}: {planned} planned, {done} done.": "{space}: {planned} planned, {done} done.",
   "{streak} · best {n}": "{streak} · best {n}",
+  "{subject} · to {to}": "{subject} · to {to}",
   "{title}, {from} to {to}": "{title}, {from} to {to}",
   "{title}: done for this week.": "{title}: done for this week.",
   "@mentions in a new email.": "@mentions in a new email.",
@@ -704,6 +713,7 @@
   "Department": "Department",
   "Describe what to write, such as: say Friday works and ask where to meet": "Describe what to write, such as: say Friday works and ask where to meet",
   "Design": "Design",
+  "Design review": "Design review",
   "Details": "Details",
   "Details stay hidden while you are in {space}. Choose All in the title bar to see it.": "Details stay hidden while you are in {space}. Choose All in the title bar to see it.",
   "Discard": "Discard",
@@ -873,6 +883,7 @@
   "First focus hour": "First focus hour",
   "First full focus session": "First full focus session",
   "First task done": "First task done",
+  "First: {time} {title}": "First: {time} {title}",
   "Fix spelling": "Fix spelling",
   "Focus": "Focus",
   "Focus block": "Focus block",
@@ -922,6 +933,13 @@
   "Freeing disk space": "Freeing disk space",
   "Friendlier": "Friendlier",
   "From": "From",
+  "From {a}": "From {a}",
+  "From {a} and {b}": "From {a} and {b}",
+  "From {a}, {b} and {c}": "From {a}, {b} and {c}",
+  "From {a}, {b} and {n} others": {
+    "one": "From {a}, {b} and {n} other",
+    "other": "From {a}, {b} and {n} others"
+  },
   "from {date}": "from {date}",
   "From {from} to {to}.": "From {from} to {to}.",
   "From {from} until you turn it off.": "From {from} until you turn it off.",
@@ -945,6 +963,7 @@
   "Gmail deletes the label “{name}”. Its emails stay, in Archive.": "Gmail deletes the label “{name}”. Its emails stay, in Archive.",
   "Gmail makes it a label.": "Gmail makes it a label.",
   "Gmail needs 2-Step Verification on, then an app password from myaccount.google.com/apppasswords. Your Google password does not work here.": "Gmail needs 2-Step Verification on, then an app password from myaccount.google.com/apppasswords. Your Google password does not work here.",
+  "Go back to TimeStack and try again. You can close this tab.": "Go back to TimeStack and try again. You can close this tab.",
   "Go to": "Go to",
   "Go to Calendar": "Go to Calendar",
   "Go to Mail": "Go to Mail",
@@ -1013,6 +1032,10 @@
   "Importing…": "Importing…",
   "In {account}": "In {account}",
   "In {folder}, in {account}": "In {folder}, in {account}",
+  "In {n} minutes": {
+    "one": "In {n} minute",
+    "other": "In {n} minutes"
+  },
   "In {time}": "In {time}",
   "In 1 hour": "In 1 hour",
   "In an empty email, a first line in gray from the subject and the email you answer, and the first reply idea in an empty quick reply. Tab takes it. When Show what will be sent is on, the first one waits for Tab.": "In an empty email, a first line in gray from the subject and the email you answer, and the first reply idea in an empty quick reply. Tab takes it. When Show what will be sent is on, the first one waits for Tab.",
@@ -1077,7 +1100,12 @@
   "Leave empty for no signature.": "Leave empty for no signature.",
   "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.": "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.",
   "Leave empty to keep the subject of the email.": "Leave empty to keep the subject of the email.",
+  "Leave in {n} minutes": {
+    "one": "Leave in {n} minute",
+    "other": "Leave in {n} minutes"
+  },
   "Leave it empty for the default model, or type the name of another one from the provider’s list of models.": "Leave it empty for the default model, or type the name of another one from the provider’s list of models.",
+  "Leave now": "Leave now",
   "Length": "Length",
   "Let people know when you are away and when to expect a reply.": "Let people know when you are away and when to expect a reply.",
   "Lets AI apps on this PC, such as Claude Desktop, read your agenda and tasks through {command}. Read-only, and only the spaces ticked above.": "Lets AI apps on this PC, such as Claude Desktop, read your agenda and tasks through {command}. Read-only, and only the spaces ticked above.",
@@ -1221,6 +1249,7 @@
   "New email starts signed when you have a key for its address.": "New email starts signed when you have a key for its address.",
   "New event": "New event",
   "New event or task": "New event or task",
+  "New event…": "New event…",
   "New focus time": "New focus time",
   "New folder": "New folder",
   "New folder in it": "New folder in it",
@@ -1260,6 +1289,7 @@
   "No email from this address has sent a key along.": "No email from this address has sent a key along.",
   "No email has all of these words.": "No email has all of these words.",
   "No email with them on this PC.": "No email with them on this PC.",
+  "No events": "No events",
   "No focus time yet.": "No focus time yet.",
   "No folder is named like that.": "No folder is named like that.",
   "No free {n} minutes on another day, this week or next.": {
@@ -1325,6 +1355,7 @@
   "Nothing is scheduled. In a new email, choose Send later beside Send.": "Nothing is scheduled. In a new email, choose Send later beside Send.",
   "Nothing matches “{q}”.": "Nothing matches “{q}”.",
   "Nothing matches “{text}”. Press Enter to add it with quick add.": "Nothing matches “{text}”. Press Enter to add it with quick add.",
+  "Nothing more today": "Nothing more today",
   "Nothing older to download": "Nothing older to download",
   "Nothing overdue.": "Nothing overdue.",
   "Nothing planned this week yet.": "Nothing planned this week yet.",
@@ -1336,6 +1367,7 @@
   "Notification sounds are off. Turn them on in Notifications to hear these.": "Notification sounds are off. Turn them on in Notifications to hear these.",
   "Notifications": "Notifications",
   "Notifications at any hour.": "Notifications at any hour.",
+  "Now": "Now",
   "Now sign in to your accounts.": "Now sign in to your accounts.",
   "Now, until {time}": "Now, until {time}",
   "Now: {time}": "Now: {time}",
@@ -1380,6 +1412,7 @@
   "Open the calendar in": "Open the calendar in",
   "Open the Store": "Open the Store",
   "Open the window": "Open the window",
+  "Open TimeStack": "Open TimeStack",
   "Open Widgets (Win+W), choose Add widgets, then TimeStack: Today. It shows what is next today, with Today and New event buttons.": "Open Widgets (Win+W), choose Add widgets, then TimeStack: Today. It shows what is next today, with Today and New event buttons.",
   "Opening the email": "Opening the email",
   "Opens a form on GitHub with the language filled in. Nothing is sent from TimeStack.": "Opens a form on GitHub with the language filled in. Nothing is sent from TimeStack.",
@@ -1483,6 +1516,7 @@
   "Quick add space": "Quick add space",
   "Quick filters: click one to show only the events that match it and hide the rest. Click it again to show everything.\nFrom email: events added from an email.\nDeep work: focus blocks.\nTravel: trips and events marked as travel.\nEvenings: events that start at 6 PM or later.": "Quick filters: click one to show only the events that match it and hide the rest. Click it again to show everything.\nFrom email: events added from an email.\nDeep work: focus blocks.\nTravel: trips and events marked as travel.\nEvenings: events that start at 6 PM or later.",
   "Quick reply": "Quick reply",
+  "Quit TimeStack": "Quit TimeStack",
   "Quit TimeStack, no reminders": "Quit TimeStack, no reminders",
   "Read": "Read",
   "Read with AI: repeats and places": "Read with AI: repeats and places",
@@ -1642,6 +1676,7 @@
   "See a space’s events on your phone, or block the time in another calendar": "See a space’s events on your phone, or block the time in another calendar",
   "See a space’s events on your phone, or block the time in another calendar. Copies update after every sync.": "See a space’s events on your phone, or block the time in another calendar. Copies update after every sync.",
   "See the full changelog": "See the full changelog",
+  "See what's new and install it from TimeStack.": "See what's new and install it from TimeStack.",
   "Select all": "Select all",
   "Select none": "Select none",
   "Select the email from {sender}: {subject}": "Select the email from {sender}: {subject}",
@@ -1731,6 +1766,7 @@
   "Sign in to {account} again so the changes you make to tasks reach {service}. Until then, they wait on this PC.": "Sign in to {account} again so the changes you make to tasks reach {service}. Until then, they wait on this PC.",
   "Sign in with {service}": "Sign in with {service}",
   "Sign with your key": "Sign with your key",
+  "Sign-in did not finish": "Sign-in did not finish",
   "Sign-in did not finish.": "Sign-in did not finish.",
   "Sign-in name": "Sign-in name",
   "Sign-in opens in your browser; passwords and tokens are kept safe on this PC.": "Sign-in opens in your browser; passwords and tokens are kept safe on this PC.",
@@ -1756,6 +1792,7 @@
   "Skip: {title}": "Skip: {title}",
   "Snooze": "Snooze",
   "Snooze (H)": "Snooze (H)",
+  "Snooze 10 minutes": "Snooze 10 minutes",
   "Snoozed": "Snoozed",
   "Snoozed email from {sender}": "Snoozed email from {sender}",
   "Snoozed until {when}. It is on your calendar.": "Snoozed until {when}. It is on your calendar.",
@@ -1797,6 +1834,10 @@
   "Start quietly in the tray": "Start quietly in the tray",
   "Start using TimeStack": "Start using TimeStack",
   "Start with Windows": "Start with Windows",
+  "Started {n} minutes ago": {
+    "one": "Started {n} minute ago",
+    "other": "Started {n} minutes ago"
+  },
   "Starting…": "Starting…",
   "Starts in {length}, at {time}": "Starts in {length}, at {time}",
   "Startup": "Startup",
@@ -1924,6 +1965,7 @@
   "The server deletes “{name}”, the folders in it, and every email in it. This cannot be undone.": "The server deletes “{name}”, the folders in it, and every email in it. This cannot be undone.",
   "The server TimeStack reads your mail from (IMAP). It is filled in for the service you chose; change it only if your provider gives you another one. It looks like imaps://imap.example.com:993.": "The server TimeStack reads your mail from (IMAP). It is filled in for the service you chose; change it only if your provider gives you another one. It looks like imaps://imap.example.com:993.",
   "The server TimeStack sends your mail through (SMTP). It is filled in for the service you chose; change it only if your provider gives you another one. It looks like smtps://smtp.example.com:465.": "The server TimeStack sends your mail through (SMTP). It is filled in for the service you chose; change it only if your provider gives you another one. It looks like smtps://smtp.example.com:465.",
+  "The session ended at {time}. Did you do it?": "The session ended at {time}. Did you do it?",
   "The signature does not match: the email was changed, or it is not from the sender’s key.": "The signature does not match: the email was changed, or it is not from the sender’s key.",
   "The sound could not be saved.": "The sound could not be saved.",
   "The space could not be saved.": "The space could not be saved.",
@@ -1971,8 +2013,14 @@
   "Time": "Time",
   "Time between events": "Time between events",
   "Time format": "Time format",
+  "Time to leave: {n} minutes ago": {
+    "one": "Time to leave: {n} minute ago",
+    "other": "Time to leave: {n} minutes ago"
+  },
   "Time zone": "Time zone",
   "Time:": "Time:",
+  "TimeStack · next: {event}": "TimeStack · next: {event}",
+  "TimeStack {version} is available": "TimeStack {version} is available",
   "TimeStack {version} is available.": "TimeStack {version} is available.",
   "TimeStack {version} is installed. It starts again in a moment.": "TimeStack {version} is installed. It starts again in a moment.",
   "TimeStack {version} is ready. You have {current}. Your settings, mail and calendars stay as they are.": "TimeStack {version} is ready. You have {current}. Your settings, mail and calendars stay as they are.",
@@ -2010,6 +2058,8 @@
   "Today": "Today",
   "Today across every space, as one notification.": "Today across every space, as one notification.",
   "Today at 7 PM, in the space quick add uses": "Today at 7 PM, in the space quick add uses",
+  "Today: {events}": "Today: {events}",
+  "Today: {events}, {tasks}": "Today: {events}, {tasks}",
   "Todoist API token": "Todoist API token",
   "Tokyo trip": "Tokyo trip",
   "tomorrow": "tomorrow",
@@ -2166,11 +2216,13 @@
   "Yesterday's {time} session is not logged.": "Yesterday's {time} session is not logged.",
   "You": "You",
   "You are ready": "You are ready",
+  "You are signed in": "You are signed in",
   "Your .wav file": "Your .wav file",
   "Your {time} session has ended. Did you do it?": "Your {time} session has ended. Did you do it?",
   "Your bests and the milestones you earned, on Insights, and a short message when you set a new one.": "Your bests and the milestones you earned, on Insights, and a short message when you set a new one.",
   "Your bests show here as you focus, finish tasks and keep habits.": "Your bests show here as you focus, finish tasks and keep habits.",
   "Your browser opens the {service} sign-in page. After you allow TimeStack, come back here; your calendars appear in a moment.": "Your browser opens the {service} sign-in page. After you allow TimeStack, come back here; your calendars appear in a moment.",
+  "Your calendars and mail appear in TimeStack in a moment. You can close this tab.": "Your calendars and mail appear in TimeStack in a moment. You can close this tab.",
   "Your calendars and mail come back when you sign in to their accounts again, in the next step. Your settings and spaces come from a settings file; the events, tasks, habits and countdowns kept only in TimeStack come from a backup.": "Your calendars and mail come back when you sign in to their accounts again, in the next step. Your settings and spaces come from a settings file; the events, tasks, habits and countdowns kept only in TimeStack come from a backup.",
   "Your data": "Your data",
   "Your day": "Your day",

@@ -106,6 +106,12 @@ class AppState {
 
 export const app = new AppState();
 useDayOrder(() => app.settings.dateFmt ?? 'us');
+
+/** Shows the window in a language and tells the app, whose tray menu, notifications and sign-in page follow it. */
+export async function showLanguage(setting: string) {
+  await setLanguage(setting);
+  await backend.languageShown(langNow()).catch(() => {});
+}
 // The browser sample exposes the state so e2e tests can check numbers against the items.
 if (app.sample) Object.assign(globalThis, { __timestack: app, __timestackRun: (cmd: string) => runCommand(cmd) });
 let range = { from: '', to: '' };
@@ -182,7 +188,7 @@ export async function load() {
     if (app.settings.calView !== 'last') app.cal.view = app.settings.calView;
     applyLook();
     // The language's catalog loads with the first data, so the window opens in it.
-    await Promise.all([refresh(), setLanguage(app.settings.lang)]);
+    await Promise.all([refresh(), showLanguage(app.settings.lang)]);
     app.loaded = true;
     const cmd = backend.startCommand();
     if (cmd) runCommand(cmd);

@@ -304,6 +304,7 @@ export function sampleBackend(): Backend {
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
       settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts.map(view), providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false, store: STORE }),
     ready: async () => {},
+    languageShown: async () => {},
     startupStatus: async () => startupSim(),
     itemsBetween: async (from, to) => [...expand(db.items, from, to), ...birthdays(db.people, from, to)].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),

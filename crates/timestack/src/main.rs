@@ -15,6 +15,7 @@ mod commands;
 mod db;
 mod erase;
 mod folders;
+mod lang;
 mod lock;
 mod mail;
 mod mark;

@@ -203,14 +203,38 @@ fn announce(app: &AppHandle) {
     let Some(notice) = mailnotify::notice(mail) else { return };
     let (title, line, open) = match &notice {
         mailnotify::Notice::One(m) => {
-            let subject = if m.subject.trim().is_empty() { "(No subject)" } else { m.subject.as_str() };
-            (m.from.as_str(), subject, format!("timestack://mail/{}", m.id))
+            let subject = if m.subject.trim().is_empty() { crate::lang::t("(No subject)") } else { m.subject.clone() };
+            (m.from.clone(), subject, format!("timestack://mail/{}", m.id))
         }
-        mailnotify::Notice::Many { title, line } => (title.as_str(), line.as_str(), "timestack://inbox".to_owned()),
+        mailnotify::Notice::Many { total, from, .. } => (many_title(*total), from_line(from), "timestack://inbox".to_owned()),
     };
-    show(app, &Notice { event: Event::Mail, title, line, open: &open, actions: &[] });
+    show(app, &Notice { event: Event::Mail, title: &title, line: &line, open: &open, actions: &[] });
     tracing::info!(count, "new email announced");
     if let Ok(mut w) = WAITING.lock() {
         w.shown(now_ms());
+    }
+}
+
+/// "5 new emails", "999+ new emails", in the language shown.
+fn many_title(total: usize) -> String {
+    let count = if total > mailnotify::MOST { format!("{}+", mailnotify::MOST) } else { total.to_string() };
+    let n = i64::try_from(total).unwrap_or(i64::MAX);
+    crate::lang::tn(n, "{count} new email", "{count} new emails", &[("count", &count)])
+}
+
+/// "From Sam Lee, Kim Park and 2 others", in the language shown.
+fn from_line(names: &[String]) -> String {
+    use crate::lang;
+    match names {
+        [a] => lang::tv("From {a}", &[("a", a)]),
+        [a, b] => lang::tv("From {a} and {b}", &[("a", a), ("b", b)]),
+        [a, b, c] => lang::tv("From {a}, {b} and {c}", &[("a", a), ("b", b), ("c", c)]),
+        [a, b, rest @ ..] => lang::tn(
+            i64::try_from(rest.len()).unwrap_or(i64::MAX),
+            "From {a}, {b} and {n} other",
+            "From {a}, {b} and {n} others",
+            &[("a", a), ("b", b)],
+        ),
+        [] => String::new(),
     }
 }

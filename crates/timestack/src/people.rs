@@ -189,10 +189,12 @@ pub fn check(app: &AppHandle, quiet: bool) {
         if notify {
             f.notified = true;
             let to = f.to.first().cloned().unwrap_or_default();
+            let title = crate::lang::t("No reply yet");
+            let line = crate::lang::tv("{subject} · to {to}", &[("subject", &f.subject), ("to", &to)]);
             let notice = crate::notices::Notice {
                 event: timestack_core::sounds::Event::FollowUp,
-                title: "No reply yet",
-                line: &format!("{} · to {to}", f.subject),
+                title: &title,
+                line: &line,
                 open: "timestack://followups",
                 actions: &[],
             };
