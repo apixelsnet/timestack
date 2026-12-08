@@ -72,3 +72,12 @@ Code: `ui/screens/speed.spec.ts` (run by `cd ui && npm run screens`; times in `u
 
 Verified: two runs of the timing on this PC (numbers above).
 Not verified: the cold open of the exe itself (the real-app tests are not run while the PC is in use); a busy month of real data.
+
+## Result (2026-12-07) — keyboard shortcuts and first-visit tips
+Asked by the owner (from the comparison with Bulwark): features that are easier to find.
+Code: `ui/src/components/Shortcuts.svelte`, `Tip.svelte`; `onKey` and `whatsNew` in `ui/src/App.svelte`; Settings › General › Help in `ui/src/views/Settings.svelte`; settings `showTips`, `tipsSeen`, `mailPaneNarrow` in `ui/src/lib/types.ts`.
+- **?** (when not typing) and **Ctrl+/** (anywhere, and again to close) open **Keyboard shortcuts**: groups Everywhere, Mail, New email and Command palette, with the page you are on first (Mail in Mail, New email while writing one). The palette and quick add keys are those set in Settings › Keyboard; **Change shortcuts** opens that page.
+- A first-visit tip on Today, Calendar, Mail and Contacts: one line with **×**. A closed tip does not come back; **Settings › General › Help** has **Show tips** (on by default), **Show the tips again** and **Show shortcuts**.
+- **Ctrl+Shift+B** in Mail folds the folder pane to icons (see docs/features/11-design.md).
+Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
+Not verified: in the real window (WebView2); a screen reader on the sheet and the tips.

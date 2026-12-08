@@ -1,36 +1,42 @@
 // Settings pages and the words "Find a setting" searches.
 // Feature doc: docs/features/03-window-shell.md
+import { msg, tr } from './i18n.svelte';
 
 export const SECTION_GROUPS: [string, [string, string, string][]][] = [
-  ['General', [['general', 'General', 'sliders'], ['appearance', 'Appearance', 'palette'], ['access', 'Accessibility', 'eye'], ['lang', 'Language and time', 'globe'], ['keys', 'Keyboard', 'keyboard'], ['notifications', 'Notifications', 'bell'], ['progress', 'Progress', 'star'], ['privacy', 'Privacy and security', 'lock']]],
-  ['Spaces and accounts', [['spaces', 'Spaces', 'layers'], ['accounts', 'Accounts', 'person']]],
-  ['Apps', [['calset', 'Calendar', 'cal'], ['mailset', 'Mail', 'inbox'], ['ai', 'AI', 'spark']]],
-  ['Data', [['storage', 'Storage', 'disk'], ['backup', 'Backup and restore', 'backup'], ['import', 'Import', 'import']]],
-  ['', [['about', 'About', 'info']]],
+  [msg('General'), [['general', msg('General'), 'sliders'], ['appearance', msg('Appearance'), 'palette'], ['access', msg('Accessibility'), 'eye'], ['lang', msg('Language and time'), 'globe'], ['keys', msg('Keyboard'), 'keyboard'], ['notifications', msg('Notifications'), 'bell'], ['progress', msg('Progress'), 'star'], ['privacy', msg('Privacy and security'), 'lock']]],
+  [msg('Spaces and accounts'), [['spaces', msg('Spaces'), 'layers'], ['accounts', msg('Accounts'), 'person']]],
+  [msg('Apps'), [['calset', msg('Calendar'), 'cal'], ['mailset', msg('Mail'), 'inbox'], ['ai', msg('AI'), 'spark']]],
+  [msg('Data'), [['storage', msg('Storage'), 'disk'], ['backup', msg('Backup and restore'), 'backup'], ['import', msg('Import'), 'import']]],
+  ['', [['about', msg('About'), 'info']]],
 ];
 /** Pages opened from a page: that page, and their own name. */
 export const SUBPAGES: Record<string, { parent: string; name: string }> = {
-  'notice-mail': { parent: 'notifications', name: 'Email by space' },
-  'notice-sounds': { parent: 'notifications', name: 'Sounds' },
-  'mail-images': { parent: 'mailset', name: 'Trusted senders' },
-  'mail-searches': { parent: 'mailset', name: 'Saved searches' },
-  'mail-rules': { parent: 'mailset', name: 'Rules' },
-  'mail-names': { parent: 'mailset', name: 'Names and signatures' },
-  'mail-signature': { parent: 'mail-names', name: 'Edit signature' },
-  'mail-templates': { parent: 'mailset', name: 'Templates' },
-  'mail-encryption': { parent: 'mailset', name: 'Encryption' },
-  'cal-clocks': { parent: 'calset', name: 'World clock' },
-  'acct-calendars': { parent: 'accounts', name: 'Calendars and spaces' },
-  'acct-copies': { parent: 'accounts', name: 'Copies in other calendars' },
-  'backup-restore': { parent: 'backup', name: 'Restore a backup' },
+  'notice-mail': { parent: 'notifications', name: msg('Email by space') },
+  'notice-sounds': { parent: 'notifications', name: msg('Sounds') },
+  'mail-images': { parent: 'mailset', name: msg('Trusted senders') },
+  'mail-searches': { parent: 'mailset', name: msg('Saved searches') },
+  'mail-rules': { parent: 'mailset', name: msg('Rules') },
+  'mail-names': { parent: 'mailset', name: msg('Names and signatures') },
+  'mail-signature': { parent: 'mail-names', name: msg('Edit signature') },
+  'mail-templates': { parent: 'mailset', name: msg('Templates') },
+  'mail-encryption': { parent: 'mailset', name: msg('Encryption') },
+  'cal-clocks': { parent: 'calset', name: msg('World clock') },
+  'acct-calendars': { parent: 'accounts', name: msg('Calendars and spaces') },
+  'acct-copies': { parent: 'accounts', name: msg('Copies in other calendars') },
+  'backup-restore': { parent: 'backup', name: msg('Restore a backup') },
 };
 /** The name of every page; those opened from a page after the name of that one. */
 export const SECTION_NAME: Record<string, string> = Object.fromEntries(SECTION_GROUPS.flatMap((g) => g[1].map((x) => [x[0], x[1]])));
 for (const [id, p] of Object.entries(SUBPAGES)) SECTION_NAME[id] = `${SECTION_NAME[p.parent]} › ${p.name}`;
+/** The name of a page in the language showing; those opened from a page after the name of that one. */
+export function pageName(id: string): string {
+  const p = SUBPAGES[id];
+  return p ? `${pageName(p.parent)} › ${tr(p.name)}` : tr(SECTION_NAME[id] ?? id);
+}
 
 export const SET_INDEX: [string, string][] = [
   ['Start with Windows, startup, autostart', 'general'], ['When Windows starts, tray', 'general'], ['When you close the window, tray', 'general'], ['Keep the window ready', 'general'],
-  ['Open on, start screen', 'general'], ['Run setup again, first start, welcome', 'general'], ['Quick add space', 'general'], ['Jump list, taskbar', 'general'], ['Widgets card', 'general'],
+  ['Open on, start screen', 'general'], ['Show tips, hints, help', 'general'], ['Keyboard shortcuts, cheat sheet, ?', 'general'], ['Run setup again, first start, welcome', 'general'], ['Quick add space', 'general'], ['Jump list, taskbar', 'general'], ['Widgets card', 'general'],
   ['Theme, light or dark mode', 'appearance'], ['Black background, OLED', 'appearance'],['Accent color', 'appearance'], ['Density, compact', 'appearance'],
   ['Text size, zoom', 'access'], ['Reduce motion, animations', 'access'], ['Stronger borders, contrast', 'access'], ['Underline links', 'access'],
   ['Time format, 12-hour or 24-hour', 'lang'], ['Date format', 'lang'], ['Language', 'lang'],

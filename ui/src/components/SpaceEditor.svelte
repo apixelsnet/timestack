@@ -11,6 +11,7 @@
   import { backend } from '../lib/backend';
   import { applyLook } from '../lib/look';
   import type { Space } from '../lib/types';
+  import { tr } from '../lib/i18n.svelte';
 
   let { text = '' }: { text?: string } = $props();
   const changed = () => settingsChanged();
@@ -18,7 +19,7 @@
   /** Puts the spaces in a new order, saves it and tells screen readers where the space went. */
   async function reorder(list: Space[], moved: Space) {
     app.spaces = list;
-    live = `${moved.name} moved to position ${list.findIndex((x) => x.id === moved.id) + 1} of ${list.length}.`;
+    live = tr('{name} moved to position {n} of {total}.', { name: moved.name, n: list.findIndex((x) => x.id === moved.id) + 1, total: list.length });
     await backend.reorderSpaces(list.map((x) => x.id)).catch(fail);
   }
   async function move(s: Space, dir: number) {
@@ -41,14 +42,14 @@
     if (dir) void move(s, dir);
   }
   async function delSpace(s: Space) {
-    if (app.spaces.length <= 1) { toast('Keep at least one space.'); return; }
+    if (app.spaces.length <= 1) { toast(tr('Keep at least one space.')); return; }
     const order = app.spaces.map((x) => x.id);
     try {
       await backend.deleteSpace(s.id);
       app.spaces = app.spaces.filter((x) => x.id !== s.id);
       if (app.space === s.id) { app.space = 'all'; saveUi(); }
       applyLook();
-      toast(`Deleted ${s.name}. Its events now show under All.`, { action: 'Undo', fn: () => { void undoDelete(s, order); } });
+      toast(tr('Deleted {name}. Its events now show under All.', { name: s.name }), { action: tr('Undo'), fn: () => { void undoDelete(s, order); } });
     } catch (e) { fail(e); }
   }
   async function undoDelete(s: Space, order: string[]) {
@@ -63,20 +64,20 @@
 
 <div>
 <PageBar {text} plain={!text} add="New space" onadd={() => open(null)} />
-<span id="spaces-grip-hint" class="sr">Drag to reorder, or press the Up and Down arrow keys.</span>
+<span id="spaces-grip-hint" class="sr">{tr('Drag to reorder, or press the Up and Down arrow keys.')}</span>
 <span class="sr" aria-live="polite">{live}</span>
 <div class="glist" bind:this={sort.group}>
   {#each app.spaces as sp, i (sp.id)}
     <div class="srow" class:lifted={sort.drag?.id === sp.id} class:sliding={sort.drag && sort.drag.id !== sp.id} style:transform={sort.drag ? `translateY(${sort.shift(i)}px)` : null}>
-      <button type="button" class="grip" data-grip={sp.id} aria-label="Reorder {sp.name}" aria-describedby="spaces-grip-hint" title="Drag to reorder" onpointerdown={(e) => sort.down(e, i, sp.id)} onpointermove={sort.move} onpointerup={sort.up} onpointercancel={sort.cancel} onkeydown={(e) => gripKey(e, sp)}><Icon name="grip" size={14} /></button>
+      <button type="button" class="grip" data-grip={sp.id} aria-label={tr('Reorder {name}', { name: sp.name })} aria-describedby="spaces-grip-hint" title={tr('Drag to reorder')} onpointerdown={(e) => sort.down(e, i, sp.id)} onpointermove={sort.move} onpointerup={sort.up} onpointercancel={sort.cancel} onkeydown={(e) => gripKey(e, sp)}><Icon name="grip" size={14} /></button>
       <span class="spcolor sp-{sp.id}" aria-hidden="true"></span>
       <div class="tx"><b>{sp.name}</b></div>
-      <div class="ctl"><RowMenu about={sp.name} actions={[{ text: 'Edit', run: () => open(sp.id) }, { text: 'Move up', off: i === 0, run: () => void move(sp, -1) }, { text: 'Move down', off: i === app.spaces.length - 1, run: () => void move(sp, 1) }, { text: 'Delete', danger: true, run: () => void delSpace(sp) }]} /></div>
+      <div class="ctl"><RowMenu about={sp.name} actions={[{ text: tr('Edit'), run: () => open(sp.id) }, { text: tr('Move up'), off: i === 0, run: () => void move(sp, -1) }, { text: tr('Move down'), off: i === app.spaces.length - 1, run: () => void move(sp, 1) }, { text: tr('Delete'), danger: true, run: () => void delSpace(sp) }]} /></div>
     </div>
   {/each}
 </div>
-<div class="sgroup" style="margin:24px 0 0"><h3>Behavior</h3>
-  <div class="srow"><div class="tx"><b>Show other spaces as busy</b><span>Inside a space, events from the others appear as gray busy time with no details.</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.busyOthers} onchange={changed} aria-label="Show other spaces as busy" /></div></div>
+<div class="sgroup" style="margin:24px 0 0"><h3>{tr('Behavior')}</h3>
+  <div class="srow"><div class="tx"><b>{tr('Show other spaces as busy')}</b><span>{tr('Inside a space, events from the others appear as gray busy time with no details.')}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.busyOthers} onchange={changed} aria-label={tr('Show other spaces as busy')} /></div></div>
 </div>
 </div>
 

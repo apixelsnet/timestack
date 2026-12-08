@@ -136,3 +136,18 @@ The Release workflow no longer publishes a release on GitHub. **Publish on GitHu
 
 ## Result (2026-12-01) — a release is tagged when it is published
 **Publish on GitHub** now tags a release, and opens the `chore(release)` pull request (`build/date-changelog.sh`). The Release workflow only builds it. Its token can now only write contents, which a pre-release and its tag need. See 44-microsoft-store.md, also for what was verified.
+
+## Result (2026-12-07) — downloads anyone can check
+Code: the **Checksums** and **Attest the downloads** steps and the job's permissions in `.github/workflows/release.yml`; the checks and the upload in `build/publish.sh`; SECURITY.md › Checking a download.
+- The Release workflow writes `SHA256SUMS.txt` (the installer, the portable zip and `timestack.exe`) and records a build attestation for those three files with `actions/attest-build-provenance` v4.2.2, pinned by commit. Only the release job has `id-token: write` and `attestations: write`; a trial run attests nothing. The file goes with the files kept for **Publish on GitHub**.
+- `build/publish.sh` refuses to publish without `SHA256SUMS.txt`, when it does not name exactly the three downloads, or when a hash does not match; it attaches the file to the version's release (pre-releases too). A Release run made before this change can no longer be published with it.
+
+Verified: the checks of `build/publish.sh` on made-up files (good, a changed file, a missing line; lines written by `sha256sum` in text and binary mode); `bash -n`; the workflow parses.
+Not verified: a Release run; `gh attestation verify` on a published file (the next pre-release).
+
+## Result (2026-12-07) — What's new
+Code: `ui/src/lib/whatsnew.ts`, `ui/src/components/WhatsNew.svelte`; `whatsNew` in `ui/src/App.svelte`; **What's new** in Settings › About.
+- On the first start of a version (major.minor) with highlights, **What's new in TimeStack 1.2** opens once: up to five highlights, each with **Show me**, and **See the full changelog**. A new copy shows nothing: its first version counts as seen (`whatsNewSeen`). Settings › About › **What's new** opens it at any time; it used to open the changelog.
+- Each highlight's title is the bold title of an entry under **Unreleased** in CHANGELOG.md; the e2e test fails when one is not there. When a version ships, its highlights stay with its number.
+Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
+Not verified: the first start after a real update.

@@ -105,7 +105,15 @@ struct Authorized {
 
 async fn authorize(app: &AppHandle, kind: AccountKind, hint: Option<&str>) -> Result<Authorized, String> {
     let p = provider(kind).ok_or_else(|| "Sign-in for this provider is not set up in this build of TimeStack.".to_owned())?;
-    let lb = oauth::Loopback::bind().await.map_err(|e| e.to_string())?;
+    let mut lb = oauth::Loopback::bind().await.map_err(|e| e.to_string())?;
+    lb.words = oauth::PageWords {
+        lang: crate::lang::current().to_owned(),
+        rtl: crate::lang::rtl(),
+        done_title: crate::lang::t("You are signed in"),
+        done_body: crate::lang::t("Your calendars and mail appear in TimeStack in a moment. You can close this tab."),
+        fail_title: crate::lang::t("Sign-in did not finish"),
+        fail_body: crate::lang::t("Go back to TimeStack and try again. You can close this tab."),
+    };
     let redirect = lb.redirect.clone();
     let pkce = oauth::Pkce::new().map_err(|e| e.to_string())?;
     let state = oauth::random_token().map_err(|e| e.to_string())?;
@@ -648,7 +656,7 @@ pub async fn free_busy(
         Err(e) => {
             tracing::info!(calendar = %cal.id, "free/busy not shared: {e}");
             let none = people.iter().map(|p| timestack_calendar::Busy { address: p.to_lowercase(), busy: None }).collect();
-            Ok((none, Some("Outlook.com accounts do not show when guests are free.".to_owned())))
+            Ok((none, Some(crate::lang::t("Outlook.com accounts do not show when guests are free."))))
         }
     }
 }

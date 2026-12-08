@@ -120,6 +120,21 @@ pub fn ready(window: tauri::WebviewWindow) {
     let _ = window.set_focus();
 }
 
+/// The window shows a language: the tray menu, notifications and the sign-in
+/// page follow it at once. At the next start the program finds it again
+/// from the Language setting and Windows' languages.
+#[tauri::command]
+pub fn language_shown(lang: &str) {
+    crate::lang::set(lang);
+}
+
+/// The languages chosen in Windows, most preferred first, for the Language
+/// setting's "Windows language".
+#[tauri::command]
+pub fn windows_languages() -> Vec<String> {
+    timestack_win::preferred_languages()
+}
+
 #[tauri::command]
 pub async fn items_between(app: tauri::AppHandle, from: Date, to: Date) -> Res<Vec<Item>> {
     with_state(app, move |state| store(state)?.items_between(from, to).map_err(msg)).await
@@ -197,7 +212,7 @@ pub async fn free_busy(app: tauri::AppHandle, calendar: CalendarId, guests: Vec<
         return Ok(FreeBusy { people: Vec::new(), note: None });
     }
     if !matches!(cal.source, timestack_core::Source::Google | timestack_core::Source::Microsoft) {
-        return Ok(none("This calendar does not show when guests are free."));
+        return Ok(none(&crate::lang::t("This calendar does not show when guests are free.")));
     }
     let account = sync::with_store(&app, |s| s.accounts())?
         .into_iter()

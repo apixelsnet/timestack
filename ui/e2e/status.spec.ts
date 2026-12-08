@@ -159,13 +159,13 @@ test('an account can be synced alone, and set to sync only when asked', async ({
   await expect(app.locator('.toast:not([inert])').last()).toContainText('Personal is up to date.');
 
   await row.getByRole('button', { name: /^More for/ }).click();
-  await app.getByRole('menuitem', { name: 'Sync only when I ask' }).click();
-  await expect(row).toContainText('Syncs only when you ask');
-  await expect(app.locator('.toast:not([inert])').last()).toContainText('Personal now syncs only when you choose Sync now.');
+  await app.getByRole('menuitem', { name: 'Turn off automatic sync' }).click();
+  await expect(row).toContainText('Automatic sync is off');
+  await expect(app.locator('.toast:not([inert])').last()).toContainText('Automatic sync is off for Personal. Use Sync now to sync it.');
   await app.reload();
   await settings(app, 'Accounts');
-  await expect(row, 'kept').toContainText('Syncs only when you ask');
+  await expect(row, 'kept').toContainText('Automatic sync is off');
   await row.getByRole('button', { name: /^More for/ }).click();
-  await app.getByRole('menuitem', { name: 'Sync automatically' }).click();
-  await expect(row).not.toContainText('Syncs only when you ask');
+  await app.getByRole('menuitem', { name: 'Turn on automatic sync' }).click();
+  await expect(row).not.toContainText('Automatic sync is off');
 });

@@ -24,14 +24,17 @@
   // Feature doc: docs/features/03-window-shell.md
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
+  import { tr } from '../lib/i18n.svelte';
 
   interface Props {
     items: T[];
     key: (item: T) => string;
     /** The texts a search looks in. */
     texts: (item: T) => string[];
-    /** What one item is called, and several. */
-    noun: [string, string];
+    /** How many items, in words: `(n) => trn(n, '{n} rule', '{n} rules')`. */
+    count: (n: number) => string;
+    /** The search box's name, such as Search rules. */
+    label: string;
     /** A search with wildcards that fits these items. */
     example?: string;
     /** Said when there are no items. */
@@ -44,7 +47,7 @@
     /** One list with lines between its rows, not a card for each. */
     grouped?: boolean;
   }
-  let { items, key, texts, noun, example = '*word*', none, row, keep = () => false, always = false, grouped = false }: Props = $props();
+  let { items, key, texts, count, label, example = '*word*', none, row, keep = () => false, always = false, grouped = false }: Props = $props();
 
   const PAGE = 50, SHORT = 8;
   const hint = $props.id();
@@ -55,27 +58,26 @@
     const some = new Set(found.slice(0, limit));
     return items.filter((x) => some.has(x) || keep(x));
   });
-  const many = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? noun[0] : noun[1]}`;
 </script>
 
 {#if items.length}
   {#if always || items.length > SHORT || q}
   <div class="slist">
-    <div class="lsearch"><Icon name="search" size={14} /><input class="sinput" type="search" placeholder="Search {noun[1]}" aria-label="Search {noun[1]}" aria-describedby={hint} autocomplete="off" spellcheck="false" bind:value={q} oninput={() => (limit = PAGE)} /></div>
-    <span role="status">{q.trim() ? `${found.length.toLocaleString('en-US')} of ${many(items.length)}` : many(items.length)}</span>
+    <div class="lsearch"><Icon name="search" size={14} /><input class="sinput" type="search" placeholder={label} aria-label={label} aria-describedby={hint} autocomplete="off" spellcheck="false" bind:value={q} oninput={() => (limit = PAGE)} /></div>
+    <span role="status">{q.trim() ? tr('{found} of {total}', { found: found.length, total: count(items.length) }) : count(items.length)}</span>
   </div>
-  <p class="sintro" id={hint}>Use * for any characters and ? for one character, such as {example}.</p>
+  <p class="sintro" id={hint}>{tr('Use * for any characters and ? for one character, such as {example}.', { example })}</p>
   {/if}
-  <div class={grouped && shown.length ? 'glist' : 'plain'}>{#each shown as item (key(item))}{@render row(item)}{:else}<p class="sintro">Nothing matches “{q.trim()}”.</p>{/each}</div>
-  {#if found.length > limit}<div><button class="btn" onclick={() => (limit += PAGE)}>Show more</button></div>{/if}
+  <div class={grouped && shown.length ? 'glist' : 'plain'}>{#each shown as item (key(item))}{@render row(item)}{:else}<p class="sintro">{tr('Nothing matches “{q}”.', { q: q.trim() })}</p>{/each}</div>
+  {#if found.length > limit}<div><button class="btn" onclick={() => (limit += PAGE)}>{tr('Show more')}</button></div>{/if}
 {:else}<p class="sintro">{none}</p>{/if}
 
 <style>
   .plain{display:contents}
   .slist{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
   .lsearch{position:relative; flex:1; min-width:200px; max-width:420px}
-  .lsearch :global(svg){position:absolute; left:10px; top:50%; translate:0 -50%; color:var(--faint); pointer-events:none}
-  .lsearch input{width:100%; padding-left:32px}
+  .lsearch :global(svg){position:absolute; inset-inline-start:10px; top:50%; translate:0 -50%; color:var(--faint); pointer-events:none}
+  .lsearch input{width:100%; padding-inline-start:32px}
   .slist [role=status]{color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums}
   .slist + .sintro{margin:4px 0 8px; font-size:12.5px}
 </style>

@@ -2,6 +2,7 @@
 // Feature doc: docs/features/11-design.md (status marks)
 import { app } from './state.svelte';
 import type { Account, BackupStatus, Tone } from './types';
+import { tr, trn } from './lang';
 
 /** The AI provider, address and model now set; a check only counts for these. */
 export function aiSig(): string {
@@ -17,20 +18,20 @@ export function aiConn() {
 
 /** An account's mark: a problem, syncing, not synced yet, or connected. */
 export function accountTone(a: Account, syncing: boolean): [Tone, string] {
-  if (syncing || a.syncing) return ['wait', 'Syncing…'];
-  if (a.error) return ['bad', 'Problem'];
-  if (a.renew) return ['wait', 'Sign in again'];
-  if (!a.synced) return ['wait', 'Not synced yet'];
-  return ['ok', 'Connected'];
+  if (syncing || a.syncing) return ['wait', tr('Syncing…')];
+  if (a.error) return ['bad', tr('Problem')];
+  if (a.renew) return ['wait', tr('Sign in again')];
+  if (!a.synced) return ['wait', tr('Not synced yet')];
+  return ['ok', tr('Connected')];
 }
 
 const DAY = 86_400_000;
 /** The backup mark: no password, no backup, a backup older than the schedule allows, or backed up. */
 export function backupTone(bk: BackupStatus, auto: boolean, every: string, now = Date.now()): [Tone, string] {
-  if (!bk.hasPassword) return ['wait', 'Not set up'];
-  if (!bk.last) return ['wait', 'No backup yet'];
+  if (!bk.hasPassword) return ['wait', tr('Not set up')];
+  if (!bk.last) return ['wait', tr('No backup yet')];
   const limit = !auto ? 30 * DAY : every === 'weekly' ? 8 * DAY : 2 * DAY;
-  return now - bk.last > limit ? ['wait', 'Overdue'] : ['ok', 'Backed up'];
+  return now - bk.last > limit ? ['wait', tr('Overdue')] : ['ok', tr('Backed up')];
 }
 
 /** Settings sections where something does not work, and why. Drives the red mark beside the section and on the rail. */
@@ -39,11 +40,11 @@ export function attention(): Record<string, string> {
   const bad = app.accounts.filter((a) => a.error).length;
   const renew = app.accounts.filter((a) => !a.error && a.renew).length;
   const parts = [
-    bad ? `${bad} ${bad === 1 ? 'account has a problem' : 'accounts have a problem'}` : '',
-    renew ? `${renew} ${renew === 1 ? 'account needs' : 'accounts need'} to be signed in again` : '',
+    bad ? trn(bad, '{n} account has a problem', '{n} accounts have a problem') : '',
+    renew ? trn(renew, '{n} account needs to be signed in again', '{n} accounts need to be signed in again') : '',
   ].filter(Boolean);
   if (parts.length) out.accounts = parts.join('; ');
   const c = aiConn();
-  if (app.settings.aiOn && c && !c.ok) out.ai = 'AI is not connected';
+  if (app.settings.aiOn && c && !c.ok) out.ai = tr('AI is not connected');
   return out;
 }

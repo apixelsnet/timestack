@@ -6,6 +6,7 @@
   import { ACTIONS, CATEGORIES, actionOf, isOn, ruleMatches, setOn } from '../../lib/mailrules';
   import { app, emails, mailAccounts, settingsChanged } from '../../lib/state.svelte';
   import type { MailRule, Message } from '../../lib/types';
+  import { tr } from '../../lib/i18n.svelte';
 
   const at = app.dialog?.kind === 'rule' ? app.dialog.at : null;
   const old = at === null ? null : app.settings.mailRules[at];
@@ -33,27 +34,27 @@
   }
 </script>
 
-<FormDialog title={old ? 'Edit rule' : 'New rule'} submit={old ? 'Save changes' : 'Create rule'} ready={!!contains.trim()} onsubmit={save} onclose={close}>
-  <label class="ff"><span>Name</span><input class="sinput" maxlength="80" placeholder="Optional, such as Code reviews" bind:value={name} /></label>
-  <fieldset class="ffs"><legend>When</legend>
+<FormDialog title={old ? tr('Edit rule') : tr('New rule')} submit={old ? tr('Save changes') : tr('Create rule')} ready={!!contains.trim()} onsubmit={save} onclose={close}>
+  <label class="ff"><span>{tr('Name')}</span><input class="sinput" maxlength="80" placeholder={tr('Optional, such as Code reviews')} bind:value={name} /></label>
+  <fieldset class="ffs"><legend>{tr('When')}</legend>
     <div class="ffrow">
-      <select class="ssel" aria-label="Rule field" bind:value={field}><option value="from">Sender contains</option><option value="subject">Subject contains</option></select>
-      <input class="sinput" aria-label="Rule words" maxlength="200" placeholder={field === 'from' ? 'Name or address' : 'Words in the subject'} bind:value={contains} />
+      <select class="ssel" aria-label={tr('Rule field')} bind:value={field}><option value="from">{tr('Sender contains')}</option><option value="subject">{tr('Subject contains')}</option></select>
+      <input class="sinput" aria-label={tr('Rule words')} maxlength="200" placeholder={field === 'from' ? tr('Name or address') : tr('Words in the subject')} bind:value={contains} />
     </div>
   </fieldset>
-  <fieldset class="ffs"><legend>Then</legend>
+  <fieldset class="ffs"><legend>{tr('Then')}</legend>
     <div class="opts">
       {#each ACTIONS as [v, l] (v)}
-        <div class="opt"><label><input type="radio" name="rule-action" value={v} bind:group={action} />{l}</label>
-          {#if v === 'stack' && action === 'stack'}<select class="ssel" aria-label="Category" bind:value={category}>{#each CATEGORIES as [c, n] (c)}<option value={c}>{n}</option>{/each}</select>{/if}</div>
+        <div class="opt"><label><input type="radio" name="rule-action" value={v} bind:group={action} />{tr(l)}</label>
+          {#if v === 'stack' && action === 'stack'}<select class="ssel" aria-label={tr('Category')} bind:value={category}>{#each CATEGORIES as [c, n] (c)}<option value={c}>{tr(n)}</option>{/each}</select>{/if}</div>
       {/each}
     </div>
   </fieldset>
   {#if recent && contains.trim()}
     <div class="callout rulepreview" role="status">
-      <b>{matching.length ? `${emails(matching.length)} in your ${recent.length < 200 ? 'inbox' : 'newest 200'} would match` : 'No recent email matches'}</b>
+      <b>{matching.length ? (recent.length < 200 ? tr('{emails} in your inbox would match', { emails: emails(matching.length) }) : tr('{emails} in your newest 200 would match', { emails: emails(matching.length) })) : tr('No recent email matches')}</b>
       {#each matching.slice(0, 3) as m (m.id)}<span>{m.from.name || m.from.address}: {m.subject}</span>{/each}
-      <span>The rule applies only to email that arrives from now on.</span>
+      <span>{tr('The rule applies only to email that arrives from now on.')}</span>
     </div>
   {/if}
 </FormDialog>

@@ -16,13 +16,15 @@
   import type { Component } from 'svelte';
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
-  import { app, load, emails, olderNow, showOlder, openQuick, saveUi, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
+  import { app, load, emails, olderNow, showOlder, openQuick, saveUi, settingsChanged, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
   import { attention } from './lib/health';
   import { fmtClock } from './lib/time';
   import { comboOf } from './lib/keys';
+  import { highlightsOf, minorOf } from './lib/whatsnew';
+  import { tr, msg, i18n } from './lib/i18n.svelte';
   import OlderMail from './components/OlderMail.svelte';
   import HabitPlan from './components/HabitPlan.svelte';
   import { toastIn, toastOut } from './lib/motion';
@@ -49,10 +51,13 @@
     replies: () => import('./views/settings/RepliesDialog.svelte'),
     backuppass: () => import('./views/settings/BackupPasswordDialog.svelte'),
     backupdir: () => import('./views/settings/BackupFolderDialog.svelte'),
+    shortcuts: () => import('./components/Shortcuts.svelte'),
+    whatsnew: () => import('./components/WhatsNew.svelte'),
+    langnotice: () => import('./components/LanguageNotice.svelte'),
   };
   import type { Nav, StartupStatus } from './lib/types';
 
-  const NAVS: [Nav, string, string][] = [['today', 'Today', 'sun'], ['calendar', 'Calendar', 'cal'], ['mail', 'Mail', 'inbox'], ['contacts', 'Contacts', 'people'], ['insights', 'Insights', 'chart']];
+  const NAVS: [Nav, string, string][] = [['today', msg('Today'), 'sun'], ['calendar', msg('Calendar'), 'cal'], ['mail', msg('Mail'), 'inbox'], ['contacts', msg('Contacts'), 'people'], ['insights', msg('Insights'), 'chart']];
 
   // Mail is read again for another space, or when the mailboxes in it change. Only those: without
   // untrack, all that loadMail reads (the folder, the search text, each sync's account status) would count.
@@ -85,7 +90,24 @@
     }
     await load();
     requestAnimationFrame(() => { applyLook(); void backend.ready(); });
+    whatsNew();
+    languageNotice();
   });
+
+  // Once, the first time the window shows in a translated language: the notice that AI translated it.
+  function languageNotice() {
+    if (i18n.lang === 'en-US' || app.settings.langNoticeSeen.includes(i18n.lang) || !app.settings.welcomed || app.dialog) return;
+    app.dialog = { kind: 'langnotice' };
+  }
+
+  // What's new, once, on the first start of a version with highlights (docs/features/30-packaging-and-updates.md).
+  // A new copy has nothing new to show: its first version counts as seen.
+  function whatsNew() {
+    const minor = minorOf(app.version);
+    if (app.settings.whatsNewSeen === minor) return;
+    if (app.settings.welcomed && highlightsOf(app.version) && !app.dialog) app.dialog = { kind: 'whatsnew' };
+    else { app.settings.whatsNewSeen = minor; settingsChanged(); }
+  }
 
   // Lock after a time without input, when the app lock is on.
   let lastInput = Date.now();
@@ -105,6 +127,8 @@
     const combo = comboOf(e);
     if (e.key === 'Escape') {
       if (app.palette) { app.palette = null; e.preventDefault(); return; }
+      // The shortcuts can be open over a new email.
+      if (app.dialog?.kind === 'shortcuts') { app.dialog = null; return; }
       if (app.compose) return;
       if (app.editor) { app.editor = null; return; }
       if (app.dialog) { app.dialog = null; return; }
@@ -112,7 +136,12 @@
     }
     if (!app.settings.welcomed) return;
     if (combo === app.settings.keys.palette) { e.preventDefault(); app.palette = app.palette === 'cmd' ? null : 'cmd'; return; }
+    // The keyboard shortcuts: Ctrl+/ anywhere, ? when not typing (docs/features/03-window-shell.md).
+    if (combo === 'Ctrl+/' && !app.palette) { e.preventDefault(); app.dialog = app.dialog?.kind === 'shortcuts' ? null : { kind: 'shortcuts' }; return; }
     if (typing(e.target) || app.palette || app.editor || app.dialog || app.compose) return;
+    if (e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); app.dialog = { kind: 'shortcuts' }; return; }
+    // The folder pane folded to icons, and back.
+    if (combo === 'Ctrl+Shift+B' && app.nav === 'mail') { e.preventDefault(); app.settings.mailPaneNarrow = !app.settings.mailPaneNarrow; settingsChanged(); return; }
     if (app.nav === 'mail' && /^[a-z#]$/.test(e.key) && e.key !== app.settings.keys.quick.toLowerCase()) return;
     if (combo === app.settings.keys.quick) { e.preventDefault(); openQuick(''); return; }
     if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -129,31 +158,31 @@
 {#if app.locked}
   <LockScreen />
 {:else if app.error}
-  <div class="boot err" role="alert">TimeStack could not start: {app.error}</div>
+  <div class="boot err" role="alert">{tr('TimeStack could not start: {error}', { error: app.error })}</div>
 {:else if preparing && preparing.state !== 'opening'}
   <div class="boot prep">
     <div class="prep-card" role="status" aria-live="polite">
       <span class="prep-ic"><Icon name="mail" size={20} /></span>
       {#if preparing.state === 'upgrading'}
-        <h1>Getting your mail ready</h1>
-        <p>TimeStack is rearranging the email stored on this PC so that large mailboxes open quickly. This happens once, after an update. Your email is not changed.</p>
-        <div class="prep-bar" role="progressbar" aria-label="Emails rearranged" aria-valuemin={0} aria-valuemax={100} aria-valuenow={prepPct}><i style:width="{prepPct}%"></i></div>
-        <p class="prep-n">{preparing.done.toLocaleString()} of {preparing.total.toLocaleString()} emails</p>
+        <h1>{tr('Getting your mail ready')}</h1>
+        <p>{tr('TimeStack is rearranging the email stored on this PC so that large mailboxes open quickly. This happens once, after an update. Your email is not changed.')}</p>
+        <div class="prep-bar" role="progressbar" aria-label={tr('Emails rearranged')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={prepPct}><i style:width="{prepPct}%"></i></div>
+        <p class="prep-n">{tr('{done} of {total} emails', { done: preparing.done, total: preparing.total })}</p>
       {:else if preparing.state === 'indexing'}
-        <h1>Getting your mail ready</h1>
-        <p>TimeStack is rearranging the email stored on this PC so that large mailboxes open quickly. This happens once, after an update. Your email is not changed.</p>
-        <div class="prep-bar busy" role="progressbar" aria-label="Building indexes"><i></i></div>
-        <p class="prep-n">Building the indexes for lists and search</p>
+        <h1>{tr('Getting your mail ready')}</h1>
+        <p>{tr('TimeStack is rearranging the email stored on this PC so that large mailboxes open quickly. This happens once, after an update. Your email is not changed.')}</p>
+        <div class="prep-bar busy" role="progressbar" aria-label={tr('Building indexes')}><i></i></div>
+        <p class="prep-n">{tr('Building the indexes for lists and search')}</p>
       {:else}
-        <h1>Freeing disk space</h1>
-        <p>TimeStack is giving back the space the old arrangement used. It opens when this is done.</p>
-        <div class="prep-bar busy" role="progressbar" aria-label="Freeing disk space"><i></i></div>
-        <p class="prep-n">Almost done</p>
+        <h1>{tr('Freeing disk space')}</h1>
+        <p>{tr('TimeStack is giving back the space the old arrangement used. It opens when this is done.')}</p>
+        <div class="prep-bar busy" role="progressbar" aria-label={tr('Freeing disk space')}><i></i></div>
+        <p class="prep-n">{tr('Almost done')}</p>
       {/if}
     </div>
   </div>
 {:else if !app.loaded}
-  <div class="boot skel" role="status" aria-label="Loading TimeStack">
+  <div class="boot skel" role="status" aria-label={tr('Loading TimeStack')}>
     <div class="sk-bar"></div>
     <div class="sk-rail">{#each [0, 1, 2, 3] as i (i)}<i></i>{/each}</div>
     <div class="sk-main"><b class="sk-hero"></b><span><i></i><i></i><i></i></span><span><i></i><i></i></span></div>
@@ -161,38 +190,38 @@
 {:else}
   <div class="app" id="appRoot">
     <div class="titlebar">
-      <div class="spaces" role="group" aria-label="Space">
-        <button class="spc" aria-pressed={app.space === 'all'} title="Shortcut: 0" onclick={() => setSpace('all')}><span class="all"><Icon name="layers" size={14} /></span>All</button>
+      <div class="spaces" role="group" aria-label={tr('Space')}>
+        <button class="spc" aria-pressed={app.space === 'all'} title={tr('Shortcut: {key}', { key: '0' })} onclick={() => setSpace('all')}><span class="all"><Icon name="layers" size={14} /></span>{tr('All')}</button>
         {#each app.spaces as s, i (s.id)}
-          <button class="spc sp-{s.id}" aria-pressed={app.space === s.id} title="Shortcut: {i + 1}" onclick={() => setSpace(s.id)}><span class="dot"></span>{s.name}</button>
+          <button class="spc sp-{s.id}" aria-pressed={app.space === s.id} title={tr('Shortcut: {key}', { key: String(i + 1) })} onclick={() => setSpace(s.id)}><span class="dot"></span>{s.name}</button>
         {/each}
       </div>
       <span class="grow"></span>
-      <button class="cmdbtn" type="button" aria-label="Search or run a command" onclick={() => (app.palette = 'cmd')}>
-        <Icon name="search" size={14} /><span>Search or run a command</span><span class="kbds">{#each app.settings.keys.palette.split('+') as k, i}{#if i}+{/if}<span class="kbd">{k}</span>{/each}</span>
+      <button class="cmdbtn" type="button" aria-label={tr('Search or run a command')} onclick={() => (app.palette = 'cmd')}>
+        <Icon name="search" size={14} /><span>{tr('Search or run a command')}</span><span class="kbds">{#each app.settings.keys.palette.split('+') as k, i}{#if i}+{/if}<span class="kbd">{k}</span>{/each}</span>
       </button>
       <span class="grow"></span>
       {#if app.focus.on && companionKind() && app.settings.companionBar}<span class="barpal"><Companion kind={companionKind() ?? 'cat'} pose="focus" scale={1} stage={companionStage()} color={companionColor()} /></span>{/if}
       {#if app.focus.on}
-        <button class="focuspill" type="button" title="Focus timer" onclick={() => (app.nav = 'today')}><Icon name="focus" size={13} /><span>{app.focus.paused ? 'Paused' : 'Focus'} {fmtClock(app.focus.left)}</span></button>
+        <button class="focuspill" type="button" title={tr('Focus timer')} onclick={() => (app.nav = 'today')}><Icon name="focus" size={13} /><span>{app.focus.paused ? tr('Paused') : tr('Focus')} {fmtClock(app.focus.left)}</span></button>
       {/if}
-      {#if olderNow()}<button class="syncst" type="button" title="Show the download in Settings › Storage" onclick={showOlder}><Icon name="download" size={14} /><span>{olderNow()}</span></button>{/if}
-      {#if app.sample}<span class="syncst" title="Running in a browser with sample data"><span class="dot" style="--c:var(--warn)"></span><span>Sample data</span></span>{/if}
+      {#if olderNow()}<button class="syncst" type="button" title={tr('Show the download in Settings › Storage')} onclick={showOlder}><Icon name="download" size={14} /><span>{olderNow()}</span></button>{/if}
+      {#if app.sample}<span class="syncst" title={tr('Running in a browser with sample data')}><span class="dot" style="--c:var(--warn)"></span><span>{tr('Sample data')}</span></span>{/if}
     </div>
-    <nav class="rail" aria-label="Sections">
+    <nav class="rail" aria-label={tr('Sections')}>
       {#each NAVS as [id, label, icon] (id)}
-        <button class="nav" aria-current={app.nav === id ? 'page' : 'false'} onclick={() => (app.nav = id)}><Icon name={icon} size={20} />{label}{#if id === 'mail' && app.mail.counts.inbox}<span class="badgeat"><span class="badge" class:wide={app.mail.counts.inbox > 999} title="{emails(app.mail.counts.inbox)} unread"><span aria-hidden="true">{app.mail.counts.inbox > 999 ? '999+' : app.mail.counts.inbox}</span><span class="sr">: {emails(app.mail.counts.inbox)} unread</span></span></span>{/if}</button>
+        <button class="nav" aria-current={app.nav === id ? 'page' : 'false'} onclick={() => (app.nav = id)}><Icon name={icon} size={20} />{tr(label)}{#if id === 'mail' && app.mail.counts.inbox}<span class="badgeat"><span class="badge" class:wide={app.mail.counts.inbox > 999} title={tr('{emails} unread', { emails: emails(app.mail.counts.inbox) })}><span aria-hidden="true">{app.mail.counts.inbox > 999 ? '999+' : app.mail.counts.inbox}</span><span class="sr">: {tr('{emails} unread', { emails: emails(app.mail.counts.inbox) })}</span></span></span>{/if}</button>
       {/each}
-      <button class="nav add" title="Quick add ({app.settings.keys.quick})" onclick={() => openQuick('')}><span class="plus"><Icon name="add" size={16} /></span>Add</button>
-      <button class="nav" aria-current={app.nav === 'settings' ? 'page' : 'false'} onclick={() => (app.nav = 'settings')}><Icon name="gear" size={20} />Settings{#if trouble}<span class="navmark" title={trouble}><Icon name="stBad" size={12} /><span class="sr">: {trouble}</span></span>{/if}</button>
+      <button class="nav add" title={tr('Quick add ({key})', { key: app.settings.keys.quick })} onclick={() => openQuick('')}><span class="plus"><Icon name="add" size={16} /></span>{tr('Add')}</button>
+      <button class="nav" aria-current={app.nav === 'settings' ? 'page' : 'false'} onclick={() => (app.nav = 'settings')}><Icon name="gear" size={20} />{tr('Settings')}{#if trouble}<span class="navmark" title={trouble}><Icon name="stBad" size={12} /><span class="sr">: {trouble}</span></span>{/if}</button>
     </nav>
     <main class="stage">
-      {#if app.nav === 'today'}<section class="view" aria-label="Today"><Today /></section>{/if}
-      {#if app.nav === 'calendar'}<section class="view" aria-label="Calendar"><CalendarView /></section>{/if}
-      {#if app.nav === 'mail'}<section class="view v-mail" aria-label="Mail"><Mail /></section>{/if}
-      {#if app.nav === 'contacts'}<section class="view" aria-label="Contacts"><Contacts /></section>{/if}
-      {#if app.nav === 'insights'}<section class="view" aria-label="Insights"><Insights /></section>{/if}
-      {#if app.nav === 'settings'}<section class="view" aria-label="Settings"><Lazy load={settingsPage} /></section>{/if}
+      {#if app.nav === 'today'}<section class="view" aria-label={tr('Today')}><Today /></section>{/if}
+      {#if app.nav === 'calendar'}<section class="view" aria-label={tr('Calendar')}><CalendarView /></section>{/if}
+      {#if app.nav === 'mail'}<section class="view v-mail" aria-label={tr('Mail')}><Mail /></section>{/if}
+      {#if app.nav === 'contacts'}<section class="view" aria-label={tr('Contacts')}><Contacts /></section>{/if}
+      {#if app.nav === 'insights'}<section class="view" aria-label={tr('Insights')}><Insights /></section>{/if}
+      {#if app.nav === 'settings'}<section class="view" aria-label={tr('Settings')}><Lazy load={settingsPage} /></section>{/if}
     </main>
     {#if !app.settings.welcomed}<Welcome />{/if}
     {#if app.palette}<Palette />{/if}
@@ -206,7 +235,7 @@
       {#key app.toast.n}
         <div class="toast" role="status" in:toastIn|global out:toastOut|global>
           <span>{app.toast.msg}</span>
-          {#if app.toast.action}<button onclick={() => { const f = app.toast?.fn; app.toast = null; f?.(); }}>{app.toast.action}</button>{/if}
+          {#if app.toast.action}<button onclick={() => { const f = app.toast?.fn; app.toast = null; f?.(); }}>{tr(app.toast.action)}</button>{/if}
         </div>
       {/key}
     {/if}

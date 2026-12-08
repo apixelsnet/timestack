@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr, msg, trn, around } from '../lib/i18n.svelte';
   import { onMount } from 'svelte';
   import { app, mailAccounts, sendMail, freeTimesText, fail, addressesOf, aiRun, toast, profileFor, edgesFor, settingsChanged, loadMail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
@@ -85,7 +86,7 @@
     await saveDraft();
     done = true;
     app.compose = null;
-    if (c.draftId) toast('Saved to Drafts.');
+    if (c.draftId) toast(tr('Saved to Drafts.'));
   }
   async function discard() {
     done = true;
@@ -95,7 +96,7 @@
     await saveChain;
     if (!c.draftId) return;
     await backend.mailDraftDelete(c.draftId).catch(fail);
-    toast('Draft discarded.');
+    toast(tr('Draft discarded.'));
     void loadMail();
   }
 
@@ -162,7 +163,7 @@
     if (caretAt && body.contains(caretAt.startContainer)) place(caretAt);
     else { const r = document.createRange(); const first = body.querySelector('[data-ts="header"]')?.nextSibling ?? body.firstChild; if (first) r.setStart(first, 0); else r.setStart(body, 0); r.collapse(true); place(r); }
     document.execCommand('insertHTML', false, out.html);
-    toast(`Added “${t.name}”.`);
+    toast(tr('Added “{name}”.', { name: t.name }));
   }
   /** The email's own text, for a template: without the signature blocks and the quote. */
   function ownText(el: HTMLElement | undefined = body): string {
@@ -177,12 +178,12 @@
     const name = (tplName ?? '').trim();
     if (!name) return;
     const text = ownText();
-    if (!text) { toast('Write the text of the template first.'); return; }
+    if (!text) { toast(tr('Write the text of the template first.')); return; }
     app.settings.templates = [...(app.settings.templates ?? []), { id: await backend.newId(), name, subject: c.subject.trim(), body: text }];
     settingsChanged();
     tplName = null;
     tplOpen = false;
-    toast(`Saved “${name}” as a template.`);
+    toast(tr('Saved “{name}” as a template.', { name }));
   }
 
   // ---------------------------------------------------------------- address suggestions (docs/features/38-contacts.md)
@@ -261,7 +262,7 @@
       c.to = c.to.trim() ? `${c.to.replace(/[\s,;]+$/, '')}, ${entry}` : entry;
       const first = !app.settings.mentionSeen;
       if (first) { app.settings.mentionSeen = true; settingsChanged(); }
-      toast(`Added ${s.name || s.address} to To.${first ? ' Mentioning someone adds them to To; taking out the mention leaves them there.' : ''}`, { action: 'Undo', fn: () => { c.to = before; changed(); } }, first ? 8000 : 4500);
+      toast(first ? tr('Added {name} to To. Mentioning someone adds them to To; taking out the mention leaves them there.', { name: s.name || s.address }) : tr('Added {name} to To.', { name: s.name || s.address }), { action: tr('Undo'), fn: () => { c.to = before; changed(); } }, first ? 8000 : 4500);
     }
     changed();
   }
@@ -288,9 +289,9 @@
   }
 
   // ---------------------------------------------------------------- follow-up and encryption (docs/features/39-follow-ups.md, 43-encrypted-email.md)
-  const FOLLOW: [number, string][] = [[0, 'Off'], [1, 'In 1 day'], [2, 'In 2 days'], [3, 'In 3 days'], [7, 'In 1 week'], [14, 'In 2 weeks']];
+  const FOLLOW = [0, 1, 2, 3, 7, 14];
   /** A reminder's time as the bell shows it: 2 days, 1 week. */
-  const follow = (d: number) => (FOLLOW.find(([n]) => n === d)?.[1] ?? `In ${d} days`).replace(/^In /, '');
+  const follow = (d: number) => (d % 7 === 0 ? trn(d / 7, '{n} week', '{n} weeks') : trn(d, '{n} day', '{n} days'));
   const addressesIn = (v: string) => v.split(/[,;]/).map((x) => (/<([^>]+)>/.exec(x)?.[1] ?? x).trim().toLowerCase()).filter((x) => x.includes('@'));
   let pgp = $state<{ own: boolean; list: [string, KeySource][] }>({ own: false, list: [] });
   let encTouched = false;
@@ -312,19 +313,19 @@
   const fromMail = $derived(pgp.list.filter(([, s]) => s === 'autocrypt').map(([a]) => a));
   const canEncrypt = $derived(pgp.list.length > 0 && missing.length === 0);
   const cmd = (name: string, value?: string) => { document.execCommand(name, false, value); body?.focus(); };
-  function link() { const url = prompt('Link address'); if (url && /^(https?:|mailto:)/.test(url)) cmd('createLink', url); }
+  function link() { const url = prompt(tr('Link address')); if (url && /^(https?:|mailto:)/.test(url)) cmd('createLink', url); }
   function insertFree() { body?.focus(); document.execCommand('insertText', false, freeTimesText()); }
   async function attach(e: Event) {
     const files = (e.target as HTMLInputElement).files;
     if (!files) return;
     for (const f of Array.from(files)) {
-      if (f.size > 20 * 1048576) { err = `${f.name} is larger than 20 MB.`; continue; }
+      if (f.size > 20 * 1048576) { err = tr('{name} is larger than 20 MB.', { name: f.name }); continue; }
       c.files = [...c.files, { name: f.name, mime: f.type || 'application/octet-stream', data: Array.from(new Uint8Array(await f.arrayBuffer())) }];
     }
   }
   async function send(at: number | null) {
     sug = null;
-    if (!/@/.test(c.to + c.cc)) { err = 'Add at least one recipient.'; return; }
+    if (!/@/.test(c.to + c.cc)) { err = tr('Add at least one recipient.'); return; }
     // No draft save starts now, and one on its way finishes, so the draft sent is the one removed.
     done = true;
     clearTimeout(saveTimer);
@@ -336,9 +337,9 @@
     if (app.compose) done = false;
   }
   const LATER: [string, () => Date][] = [
-    ['In 1 hour', () => new Date(Date.now() + 3600_000)],
-    ['Tomorrow at 8:00', () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; }],
-    ['Monday at 8:00', () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); return d; }],
+    [msg('In 1 hour'), () => new Date(Date.now() + 3600_000)],
+    [msg('Tomorrow at 8:00'), () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; }],
+    [msg('Monday at 8:00'), () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); return d; }],
   ];
   // Send later at a time of your own: the picker starts an hour from now, rounded up to 15 minutes.
   let pick = $state<{ date: string; time: string } | null>(null);
@@ -350,10 +351,10 @@
   }
   function closeLater() { laterOpen = false; pick = null; pickErr = ''; }
   function sendAtPicked() {
-    if (!pick?.date || !pick.time) { pickErr = 'Choose a date and a time.'; return; }
+    if (!pick?.date || !pick.time) { pickErr = tr('Choose a date and a time.'); return; }
     const at = new Date(`${pick.date}T${pick.time}`).getTime();
-    if (!Number.isFinite(at)) { pickErr = 'Choose a date and a time.'; return; }
-    if (at < Date.now() + 60_000) { pickErr = 'Choose a time at least a minute from now.'; return; }
+    if (!Number.isFinite(at)) { pickErr = tr('Choose a date and a time.'); return; }
+    if (at < Date.now() + 60_000) { pickErr = tr('Choose a time at least a minute from now.'); return; }
     closeLater();
     void send(at);
   }
@@ -447,7 +448,7 @@
     const at = suggestPoint();
     if (!at) return;
     const opening = !at[1].trim();
-    if (opening && !asked && !openingAuto()) { showGhost('Suggest how to begin', true); return; }
+    if (opening && !asked && !openingAuto()) { showGhost(tr('Suggest how to begin'), true); return; }
     if (inFlight) { again = true; return; }
     const d = draftOf(at[1], at[2]);
     if (opening && !openingAuto()) {
@@ -566,7 +567,7 @@
       if (slash && n.nodeType === Node.TEXT_NODE && (n as Text).data[askAt.startOffset - 1] === '/') document.execCommand('delete');
       document.execCommand('insertHTML', false, esc(text).replace(/\n/g, '<br>'));
       closeAsk(false);
-      toast('The text is in your email. Read it and change it before you send.');
+      toast(tr('The text is in your email. Read it and change it before you send.'));
     } catch (e) {
       fail(e);
     } finally {
@@ -574,7 +575,9 @@
     }
   }
   // Rewrite: selecting text in the message shows changes to make to it, right above it.
-  const REWRITES: [string, string][] = [['Shorter', 'make it shorter'], ['More formal', 'make it more formal'], ['Friendlier', 'make it friendlier'], ['Fix spelling', 'fix only spelling and grammar']];
+  /** "Ctrl+Enter to send", cut where the keys go. */
+  const sendHint = $derived(around(tr('{keys} to send'), 'keys'));
+  const REWRITES: [string, string][] = [[msg('Shorter'), 'make it shorter'], [msg('More formal'), 'make it more formal'], [msg('Friendlier'), 'make it friendlier'], [msg('Fix spelling'), 'fix only spelling and grammar']];
   let rw = $state<{ top: number } | null>(null);
   let rwText = $state('');
   let rwBusy = $state(false);
@@ -614,7 +617,7 @@
       document.execCommand('insertHTML', false, esc(text).replace(/\n/g, '<br>'));
       rw = null;
       rwText = '';
-      toast('Changed by AI. Ctrl+Z puts it back.');
+      toast(tr('Changed by AI. Ctrl+Z puts it back.'));
     } catch (e) {
       fail(e);
     } finally {
@@ -636,93 +639,93 @@
 <svelte:window onkeydown={keys} />
 
 <form class="compose" autocomplete="off" bind:this={form} in:rise={{ y: 24, duration: MS.slow }} out:rise={{ y: 16, out: true }} oninput={changed} onchange={changed} onsubmit={(e) => { e.preventDefault(); void send(null); }}>
-  <div class="compose-h"><b>{c.title}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)"><span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> send</span><button type="button" class="btn ghost icon" aria-label="Close" title="Close and keep in Drafts" onclick={close}>✕</button></div>
-  <div class="cf"><label for="cFrom">From</label><select id="cFrom" value={fromValue} onchange={(e) => pickFrom(e.currentTarget.value)}>{#each mailAccounts() as a (a.id)}{#each addressesOf(a) as addr (addr)}<option value={`${a.id} ${addr}`}>{a.name} · {addr}</option>{/each}{/each}</select></div>
-  <div class="cf ac"><label for="cTo">To</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder="Name or address" role="combobox" aria-autocomplete="list" aria-expanded={sug?.field === 'to'} aria-controls="cSug" aria-activedescendant={sug?.field === 'to' ? `cSug${sug.i}` : undefined} oninput={() => suggestFor('to')} onkeydown={sugKeys} onblur={() => setTimeout(() => { if (sug?.field === 'to') sug = null; }, 150)} />
+  <div class="compose-h"><b>{tr(c.title)}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)">{sendHint[0]}<span class="kbd">{tr('Ctrl')}</span>+<span class="kbd">{tr('Enter')}</span>{sendHint[1]}</span><button type="button" class="btn ghost icon" aria-label={tr('Close')} title={tr('Close and keep in Drafts')} onclick={close}>✕</button></div>
+  <div class="cf"><label for="cFrom">{tr('From')}</label><select id="cFrom" value={fromValue} onchange={(e) => pickFrom(e.currentTarget.value)}>{#each mailAccounts() as a (a.id)}{#each addressesOf(a) as addr (addr)}<option value={`${a.id} ${addr}`}>{a.name} · {addr}</option>{/each}{/each}</select></div>
+  <div class="cf ac"><label for="cTo">{tr('To')}</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder={tr('Name or address')} role="combobox" aria-autocomplete="list" aria-expanded={sug?.field === 'to'} aria-controls="cSug" aria-activedescendant={sug?.field === 'to' ? `cSug${sug.i}` : undefined} oninput={() => suggestFor('to')} onkeydown={sugKeys} onblur={() => setTimeout(() => { if (sug?.field === 'to') sug = null; }, 150)} />
     {#if sug?.field === 'to'}{@render sugList()}{/if}</div>
-  <div class="cf ac"><label for="cCc">Cc</label><input id="cCc" bind:value={c.cc} role="combobox" aria-autocomplete="list" aria-expanded={sug?.field === 'cc'} aria-controls="cSug" aria-activedescendant={sug?.field === 'cc' ? `cSug${sug.i}` : undefined} oninput={() => suggestFor('cc')} onkeydown={sugKeys} onblur={() => setTimeout(() => { if (sug?.field === 'cc') sug = null; }, 150)} />
+  <div class="cf ac"><label for="cCc">{tr('Cc')}</label><input id="cCc" bind:value={c.cc} role="combobox" aria-autocomplete="list" aria-expanded={sug?.field === 'cc'} aria-controls="cSug" aria-activedescendant={sug?.field === 'cc' ? `cSug${sug.i}` : undefined} oninput={() => suggestFor('cc')} onkeydown={sugKeys} onblur={() => setTimeout(() => { if (sug?.field === 'cc') sug = null; }, 150)} />
     {#if sug?.field === 'cc'}{@render sugList()}{/if}</div>
   {#snippet sugList()}
-    <div class="sugs" id="cSug" role="listbox" aria-label="Suggestions" in:pop>
-      {#each sug?.list ?? [] as s, i (s.address)}<div id="cSug{i}" role="option" tabindex="-1" aria-selected={sug?.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takeSuggestion(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · Contacts' : ''}</small></div>{/each}
+    <div class="sugs" id="cSug" role="listbox" aria-label={tr('Suggestions')} in:pop>
+      {#each sug?.list ?? [] as s, i (s.address)}<div id="cSug{i}" role="option" tabindex="-1" aria-selected={sug?.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takeSuggestion(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · ' + tr('Contacts') : ''}</small></div>{/each}
     </div>
   {/snippet}
-  <div class="cf"><label for="cSubj">Subject</label><input id="cSubj" bind:value={c.subject} /></div>
-  <div class="ctools"><button type="button" aria-label="Bold" onclick={() => cmd('bold')}><b>B</b></button><button type="button" aria-label="Italic" onclick={() => cmd('italic')}><i>I</i></button><button type="button" onclick={() => cmd('insertUnorderedList')}>• List</button><button type="button" onclick={link}>Link</button>
-    <span class="tplwrap"><button type="button" aria-expanded={tplOpen} onmousedown={rememberCaret} onclick={() => { tplOpen = !tplOpen; tplName = null; }}>Templates</button>
+  <div class="cf"><label for="cSubj">{tr('Subject')}</label><input id="cSubj" bind:value={c.subject} /></div>
+  <div class="ctools"><button type="button" aria-label={tr('Bold')} onclick={() => cmd('bold')}><b>B</b></button><button type="button" aria-label={tr('Italic')} onclick={() => cmd('italic')}><i>I</i></button><button type="button" onclick={() => cmd('insertUnorderedList')}>{tr('• List')}</button><button type="button" onclick={link}>{tr('Link')}</button>
+    <span class="tplwrap"><button type="button" aria-expanded={tplOpen} onmousedown={rememberCaret} onclick={() => { tplOpen = !tplOpen; tplName = null; }}>{tr('Templates')}</button>
       {#if tplOpen}<div class="menu" role="menu" style="position:absolute;top:30px;left:0;min-width:220px" in:pop out:fade={{ out: true }}>
-        {#each app.settings.templates ?? [] as t (t.id)}<button type="button" role="menuitem" onclick={() => useTemplate(t.id)}>{t.name}</button>{:else}<span class="tplnone">No templates yet.</span>{/each}
+        {#each app.settings.templates ?? [] as t (t.id)}<button type="button" role="menuitem" onclick={() => useTemplate(t.id)}>{t.name}</button>{:else}<span class="tplnone">{tr('No templates yet.')}</span>{/each}
         <div class="msep" role="separator"></div>
-        {#if tplName === null}<button type="button" role="menuitem" onclick={() => (tplName = c.subject)}>Save this email as a template…</button>
-        {:else}<div class="tplsave"><input class="sinput" aria-label="Template name" placeholder="Template name" bind:value={tplName} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void saveTemplate(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); tplName = null; } }} /><button type="button" class="btn primary sm" onclick={saveTemplate}>Save</button></div>{/if}
+        {#if tplName === null}<button type="button" role="menuitem" onclick={() => (tplName = c.subject)}>{tr('Save this email as a template…')}</button>
+        {:else}<div class="tplsave"><input class="sinput" aria-label={tr('Template name')} placeholder={tr('Template name')} bind:value={tplName} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void saveTemplate(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); tplName = null; } }} /><button type="button" class="btn primary sm" onclick={saveTemplate}>{tr('Save')}</button></div>{/if}
       </div>{/if}</span>
-    {#if profiles.length}<select class="sigsel" aria-label="Signature" value={profileId} onchange={(e) => pickProfile(e.currentTarget.value)}><option value="">No signature</option>{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>{/if}
-    <span class="grow"></span>{#if app.settings.aiOn}<button type="button" class="aiwrite" onmousedown={(e) => e.preventDefault()} onclick={() => openAsk(false)}><Icon name="spark" size={13} />Write with AI</button>{/if}<button type="button" onclick={insertFree}>Insert free times</button></div>
-  <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label="Message" data-ph={app.settings.aiOn ? 'Write your message, or type / to have AI write it' : 'Write your message'} onkeydown={bodyKeys} oninput={bodyInput} onmousedown={drop} onfocus={schedule} onblur={drop}></div>
-  <span class="sr" aria-live="polite">{ghost ? `Suggestion: ${ghost.trim()} Press Tab to accept it.` : ''}</span>
+    {#if profiles.length}<select class="sigsel" aria-label={tr('Signature')} value={profileId} onchange={(e) => pickProfile(e.currentTarget.value)}><option value="">{tr('No signature')}</option>{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>{/if}
+    <span class="grow"></span>{#if app.settings.aiOn}<button type="button" class="aiwrite" onmousedown={(e) => e.preventDefault()} onclick={() => openAsk(false)}><Icon name="spark" size={13} />{tr('Write with AI')}</button>{/if}<button type="button" onclick={insertFree}>{tr('Insert free times')}</button></div>
+  <div class="cbody" id="cBody" bind:this={body} contenteditable="true" role="textbox" tabindex="0" aria-multiline="true" aria-label={tr('Message')} data-ph={app.settings.aiOn ? tr('Write your message, or type / to have AI write it') : tr('Write your message')} onkeydown={bodyKeys} oninput={bodyInput} onmousedown={drop} onfocus={schedule} onblur={drop}></div>
+  <span class="sr" aria-live="polite">{ghost ? tr('Suggestion: {text} Press Tab to accept it.', { text: ghost.trim() }) : ''}</span>
   {#if mention}
-    <div class="sugs msugs" id="mSug" role="listbox" aria-label="People to mention" style:top="{mention.top}px" style:left="{mention.left}px" in:pop>
-      {#each mention.list as s, i (s.address)}<div id="mSug{i}" role="option" tabindex="-1" aria-selected={mention.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takeMention(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · Contacts' : ''}</small></div>{/each}
+    <div class="sugs msugs" id="mSug" role="listbox" aria-label={tr('People to mention')} style:top="{mention.top}px" style:left="{mention.left}px" in:pop>
+      {#each mention.list as s, i (s.address)}<div id="mSug{i}" role="option" tabindex="-1" aria-selected={mention.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takeMention(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · ' + tr('Contacts') : ''}</small></div>{/each}
     </div>
   {/if}
   {#if rw}
-    <div class="airewrite" style="top:{rw.top}px" role="group" aria-label="Change the selected text" in:pop out:fade={{ out: true }}>
+    <div class="airewrite" style="top:{rw.top}px" role="group" aria-label={tr('Change the selected text')} in:pop out:fade={{ out: true }}>
       <Icon name="spark" size={14} />
-      {#each REWRITES as [label, how] (label)}<button type="button" class="btn ghost sm" disabled={rwBusy} onmousedown={(e) => e.preventDefault()} onclick={() => rewrite(how)}>{label}</button>{/each}
-      <input bind:this={rwInput} bind:value={rwText} aria-label="How to change it" placeholder={rwBusy ? 'Changing…' : 'Or say how…'} disabled={rwBusy} onkeydown={rwKeys} />
+      {#each REWRITES as [label, how] (label)}<button type="button" class="btn ghost sm" disabled={rwBusy} onmousedown={(e) => e.preventDefault()} onclick={() => rewrite(how)}>{tr(label)}</button>{/each}
+      <input bind:this={rwInput} bind:value={rwText} aria-label={tr('How to change it')} placeholder={rwBusy ? tr('Changing…') : tr('Or say how…')} disabled={rwBusy} onkeydown={rwKeys} />
     </div>
   {/if}
   {#if ask}
-    <div class="aicompose" style="top:{ask.top}px" role="group" aria-label="Write with AI" in:pop out:fade={{ out: true }}>
+    <div class="aicompose" style="top:{ask.top}px" role="group" aria-label={tr('Write with AI')} in:pop out:fade={{ out: true }}>
       <Icon name="spark" size={14} />
-      <input bind:this={askInput} bind:value={askText} aria-label="What to write" placeholder="Describe what to write, such as: say Friday works and ask where to meet" disabled={asking} onkeydown={askKeys} />
-      <button type="button" class="btn primary sm" disabled={asking || !askText.trim()} onclick={write}>{asking ? 'Writing…' : 'Write'}</button>
-      <button type="button" class="btn ghost sm" aria-label="Cancel" disabled={asking} onclick={() => closeAsk(true)}>✕</button>
+      <input bind:this={askInput} bind:value={askText} aria-label={tr('What to write')} placeholder={tr('Describe what to write, such as: say Friday works and ask where to meet')} disabled={asking} onkeydown={askKeys} />
+      <button type="button" class="btn primary sm" disabled={asking || !askText.trim()} onclick={write}>{asking ? tr('Writing…') : tr('Write')}</button>
+      <button type="button" class="btn ghost sm" aria-label={tr('Cancel')} disabled={asking} onclick={() => closeAsk(true)}>✕</button>
     </div>
   {/if}
   {#if c.encrypt || (pgp.list.length && missing.length && missing.length < pgp.list.length)}
-    <div class="encline" role="status">{#if c.encrypt}<Icon name="lock" size={12} />Encrypted to {pgp.list.length === 1 ? pgp.list[0][0] : `${pgp.list.length} people`}{app.settings.pgpHideSubject ?? true ? '; the subject shows as “...”' : '; the subject stays readable'}.{#if fromMail.length} The key of {fromMail.join(', ')} came with their email and was not checked by you.{/if}{:else}No key for {missing.join(', ')}, so this email cannot be encrypted.{/if}</div>
+    <div class="encline" role="status">{#if c.encrypt}<Icon name="lock" size={12} />{(app.settings.pgpHideSubject ?? true) ? tr('Encrypted to {people}; the subject shows as “...”.', { people: pgp.list.length === 1 ? pgp.list[0][0] : trn(pgp.list.length, '{n} person', '{n} people') }) : tr('Encrypted to {people}; the subject stays readable.', { people: pgp.list.length === 1 ? pgp.list[0][0] : trn(pgp.list.length, '{n} person', '{n} people') })}{#if fromMail.length} {tr('The key of {people} came with their email and was not checked by you.', { people: fromMail.join(', ') })}{/if}{:else}{tr('No key for {people}, so this email cannot be encrypted.', { people: missing.join(', ') })}{/if}</div>
   {/if}
-  {#if c.files.length}<div class="atts" style="padding:0 12px">{#each c.files as f, i (i)}<span class="att">{f.name}<button type="button" class="btn ghost sm" aria-label="Remove {f.name}" onclick={() => (c.files = c.files.filter((_, j) => j !== i))}>✕</button></span>{/each}</div>{/if}
+  {#if c.files.length}<div class="atts" style="padding:0 12px">{#each c.files as f, i (i)}<span class="att">{f.name}<button type="button" class="btn ghost sm" aria-label={tr('Remove {name}', { name: f.name })} onclick={() => (c.files = c.files.filter((_, j) => j !== i))}>✕</button></span>{/each}</div>{/if}
   <div class="cfoot">
     <span class="sendgrp">
-      <button type="submit" class="btn primary">Send</button><button type="button" class="btn primary more" aria-label="Send later" title="Send later" aria-haspopup="menu" aria-expanded={laterOpen} onclick={() => { remOpen = false; if (laterOpen) closeLater(); else laterOpen = true; }}><Icon name="chevron" size={14} /></button>
-      {#if laterOpen && !pick}<div class="menu up" role="menu" aria-label="Send later" style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>
-        <span class="mhead">Send later</span>
-        {#each LATER as [label, when] (label)}<button type="button" role="menuitem" onclick={() => { closeLater(); void send(when().getTime()); }}>{label}</button>{/each}
+      <button type="submit" class="btn primary">{tr('Send')}</button><button type="button" class="btn primary more" aria-label={tr('Send later')} title={tr('Send later')} aria-haspopup="menu" aria-expanded={laterOpen} onclick={() => { remOpen = false; if (laterOpen) closeLater(); else laterOpen = true; }}><Icon name="chevron" size={14} /></button>
+      {#if laterOpen && !pick}<div class="menu up" role="menu" aria-label={tr('Send later')} style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>
+        <span class="mhead">{tr('Send later')}</span>
+        {#each LATER as [label, when] (label)}<button type="button" role="menuitem" onclick={() => { closeLater(); void send(when().getTime()); }}>{tr(label)}</button>{/each}
         <div class="msep" role="separator"></div>
-        <button type="button" role="menuitem" onclick={openPick}>Choose a date and time…</button>
+        <button type="button" role="menuitem" onclick={openPick}>{tr('Choose a date and time…')}</button>
       </div>{/if}
-      {#if laterOpen && pick}<div class="lpick" role="group" aria-label="Send at a date and time" in:pop out:fade={{ out: true }}>
-        <b>Send at</b>
+      {#if laterOpen && pick}<div class="lpick" role="group" aria-label={tr('Send at a date and time')} in:pop out:fade={{ out: true }}>
+        <b>{tr('Send at')}</b>
         <div class="lrow">
-          <input type="date" class="sinput" aria-label="Send on" min={keyOf(new Date())} bind:value={pick.date} onkeydown={pickKeys} oninput={() => (pickErr = '')} />
-          <input type="time" class="sinput" aria-label="Send at time" bind:value={pick.time} onkeydown={pickKeys} oninput={() => (pickErr = '')} />
+          <input type="date" class="sinput" aria-label={tr('Send on')} min={keyOf(new Date())} bind:value={pick.date} onkeydown={pickKeys} oninput={() => (pickErr = '')} />
+          <input type="time" class="sinput" aria-label={tr('Send at time')} bind:value={pick.time} onkeydown={pickKeys} oninput={() => (pickErr = '')} />
         </div>
         {#if pickErr}<span class="err-text" role="alert">{pickErr}</span>{/if}
-        <div class="lrow end"><button type="button" class="btn sm" onclick={() => { pick = null; pickErr = ''; }}>Back</button><button type="button" class="btn primary sm" onclick={sendAtPicked}>Schedule</button></div>
+        <div class="lrow end"><button type="button" class="btn sm" onclick={() => { pick = null; pickErr = ''; }}>{tr('Back')}</button><button type="button" class="btn primary sm" onclick={sendAtPicked}>{tr('Schedule')}</button></div>
       </div>{/if}
     </span>
-    <label class="btn ghost icon" title="Attach files" style="cursor:pointer"><Icon name="clip" size={16} /><span class="sr">Attach files</span><input type="file" multiple hidden onchange={attach} /></label>
-    <span class="remwrap"><button type="button" class="btn ghost" class:icon={!c.followUp} aria-pressed={!!c.followUp} aria-haspopup="menu" aria-expanded={remOpen} aria-label={c.followUp ? `Remind me if no reply: ${follow(c.followUp)}` : 'Remind me if no reply'} title="Remind me if no reply" onclick={() => { closeLater(); remOpen = !remOpen; }}><Icon name="bell" size={16} />{#if c.followUp}{follow(c.followUp)}{/if}</button>
-      {#if remOpen}<div class="menu up" role="menu" aria-label="Remind me if no reply" style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>
-        <span class="mhead">Remind me if no reply</span>
-        {#each FOLLOW as [d, l] (d)}<button type="button" role="menuitemradio" aria-checked={(c.followUp ?? 0) === d} onclick={() => { c.followUp = d || null; remOpen = false; changed(); }}>{l}{#if (c.followUp ?? 0) === d}<Icon name="check" size={14} />{/if}</button>{/each}
+    <label class="btn ghost icon" title={tr('Attach files')} style="cursor:pointer"><Icon name="clip" size={16} /><span class="sr">{tr('Attach files')}</span><input type="file" multiple hidden onchange={attach} /></label>
+    <span class="remwrap"><button type="button" class="btn ghost" class:icon={!c.followUp} aria-pressed={!!c.followUp} aria-haspopup="menu" aria-expanded={remOpen} aria-label={c.followUp ? tr('Remind me if no reply: {time}', { time: follow(c.followUp) }) : tr('Remind me if no reply')} title={tr('Remind me if no reply')} onclick={() => { closeLater(); remOpen = !remOpen; }}><Icon name="bell" size={16} />{#if c.followUp}{follow(c.followUp)}{/if}</button>
+      {#if remOpen}<div class="menu up" role="menu" aria-label={tr('Remind me if no reply')} style="position:absolute;bottom:36px;left:0" in:pop out:fade={{ out: true }}>
+        <span class="mhead">{tr('Remind me if no reply')}</span>
+        {#each FOLLOW as d (d)}{@const l = d ? tr('In {time}', { time: follow(d) }) : tr('Off')}<button type="button" role="menuitemradio" aria-checked={(c.followUp ?? 0) === d} onclick={() => { c.followUp = d || null; remOpen = false; changed(); }}>{l}{#if (c.followUp ?? 0) === d}<Icon name="check" size={14} />{/if}</button>{/each}
       </div>{/if}</span>
-    <button type="button" class="btn ghost icon lockbtn" aria-pressed={!!c.encrypt} aria-label="Encrypt" disabled={!canEncrypt && !c.encrypt} title={canEncrypt ? 'Encrypt: only the recipients can read it' : missing.length ? `No key for ${missing.join(', ')}` : 'Encrypt: add recipients first'} onclick={() => { encTouched = true; c.encrypt = !c.encrypt; changed(); }}><Icon name="lock" size={16} /></button>
-    {#if pgp.own}<button type="button" class="btn ghost icon lockbtn" aria-pressed={!!c.sign} aria-label="Sign" title="Sign with your key" onclick={() => { c.sign = !c.sign; changed(); }}><Icon name="shield" size={16} /></button>{/if}
+    <button type="button" class="btn ghost icon lockbtn" aria-pressed={!!c.encrypt} aria-label={tr('Encrypt')} disabled={!canEncrypt && !c.encrypt} title={canEncrypt ? tr('Encrypt: only the recipients can read it') : missing.length ? tr('No key for {people}', { people: missing.join(', ') }) : tr('Encrypt: add recipients first')} onclick={() => { encTouched = true; c.encrypt = !c.encrypt; changed(); }}><Icon name="lock" size={16} /></button>
+    {#if pgp.own}<button type="button" class="btn ghost icon lockbtn" aria-pressed={!!c.sign} aria-label={tr('Sign')} title={tr('Sign with your key')} onclick={() => { c.sign = !c.sign; changed(); }}><Icon name="shield" size={16} /></button>{/if}
     <span class="grow err-text" role="alert">{err}</span>
-    {#if saved}<span class="dstate" role="status">{saved === 'saving' ? 'Saving…' : 'Saved to Drafts'}</span>{/if}
-    <button type="button" class="btn ghost icon" aria-label="Discard" title="Discard" onclick={discard}><Icon name="trash" size={16} /></button>
+    {#if saved}<span class="dstate" role="status">{saved === 'saving' ? tr('Saving…') : tr('Saved to Drafts')}</span>{/if}
+    <button type="button" class="btn ghost icon" aria-label={tr('Discard')} title={tr('Discard')} onclick={discard}><Icon name="trash" size={16} /></button>
   </div>
 </form>
 
 <style>
   .msep{height:1px; background:var(--line); margin:4px 2px}
   .ac{position:relative}
-  .sugs{position:absolute; top:100%; left:56px; right:12px; z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:4px; max-height:260px; overflow:auto}
+  .sugs{position:absolute; top:100%; inset-inline-start:56px; inset-inline-end:12px; z-index:30; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:4px; max-height:260px; overflow:auto}
   .sug{display:flex; flex-direction:column; padding:6px 9px; border-radius:4px; cursor:pointer}
-  .msugs{right:auto; width:300px}
+  .msugs{inset-inline-end:auto; width:300px}
   .cbody :global(.mention){color:var(--accent); font-weight:600; white-space:nowrap}
   .sug[aria-selected="true"],.sug:hover{background:var(--sunken)}
   .sug b{font-size:13px; font-weight:600}
@@ -734,14 +737,14 @@
   .sigsel{border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--fg); font-size:12.5px; padding:2px 6px; max-width:160px}
   .sendgrp{position:relative; display:inline-flex}
   .sendgrp > .btn:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm)}
-  .sendgrp .more{border-radius:0 var(--r-sm) var(--r-sm) 0; border-left-color:var(--accent-hover); padding:6px 6px}
+  .sendgrp .more{border-radius:0 var(--r-sm) var(--r-sm) 0; border-inline-start-color:var(--accent-hover); padding:6px 6px}
   .remwrap{position:relative}
   .mhead{padding:4px 10px 6px; font-size:11.5px; font-weight:600; color:var(--faint)}
   .dstate{font-size:12px; color:var(--faint)}
   .lockbtn[aria-pressed="true"]{color:var(--accent); border-color:var(--accent)}
   .remwrap .btn[aria-pressed="true"]{color:var(--accent)}
   .encline{display:flex; gap:6px; align-items:center; padding:4px 12px; font-size:12px; color:var(--muted)}
-  .lpick{position:absolute; bottom:36px; left:0; z-index:25; transform-origin:bottom left; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:12px; display:flex; flex-direction:column; gap:8px; min-width:260px}
+  .lpick{position:absolute; bottom:36px; inset-inline-start:0; z-index:25; transform-origin:bottom left; background:var(--surface); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:12px; display:flex; flex-direction:column; gap:8px; min-width:260px}
   .lpick b{font-size:13px}
   .lrow{display:flex; gap:6px}
   .lrow.end{justify-content:flex-end}

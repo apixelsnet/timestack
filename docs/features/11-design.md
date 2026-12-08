@@ -57,6 +57,10 @@ Every feature that lists things, or adds or edits them, follows this, and every 
 ## Done when
 Every screen uses only the tokens and components named here, and every list or form follows the design language above.
 
+**Right to left.** Write CSS with logical properties (`inset-inline-start`, `margin-inline-end`, `padding-inline-start`, `border-inline-start`, `text-align:start`), never `left`/`right`, so a right-to-left language mirrors the layout. An icon that points along the line (back, forward, reply, sent, open outside, a folded chevron) turns under `html[dir="rtl"]`; a clock, a check or a star does not. Text in another language inside a page carries its own `lang` and `dir`.
+
+**Translation notice** (`.notyet.langnote`): the info note of a setting, with the translated text, the English beside it in `--muted` at 12.5 px with `lang="en-US" dir="ltr"`, and the **Report a translation problem** link button.
+
 ## Result (2026-11-25) — first build
 Code: `ui/src/styles/app.css` (the prototype's tokens and components, light and dark), `ui/src/lib/look.ts`, `ui/src/lib/icons.ts`, `crates/timestack/icons/` (app icon: three stacked bars on Windows blue).
 - Tokens are the CSS variables at the top of `app.css` (not a separate `tokens.css`).
@@ -311,7 +315,7 @@ Not verified: black; the exe in a screenshot.
 ## Result (2026-12-04) — a question under a row
 Code: `.hask` in `ui/src/styles/app.css`, used by the habits card in `ui/src/views/Today.svelte`.
 - A question about a row (a habit's session that ended) sits under it, indented to its text: sunken background, a 1 px line, 4 px corners, 12 px text, then a primary button for the answer and a ghost button to leave it. It has `role="status"`, so a screen reader reads it when it comes. The habit's tick box is 22 px.
-- The menu of an account starts with **Sync now**, then **Sync only when I ask** or **Sync automatically**.
+- The menu of an account starts with **Sync now**, then **Turn off automatic sync** or **Turn on automatic sync**.
 
 Verified: e2e (`ui/e2e/habits.spec.ts`, `status.spec.ts`).
 Not verified: dark and black; with a screen reader.
@@ -337,7 +341,7 @@ Code: `ui/src/components/MailPane.svelte`; tokens and `.mnav`, `.fsec`, `.fhead`
 - A row is 32 px, 13 px text, a 16 px icon; stacks are indented to the text. The chosen row is the Windows 11 selection: the gray of hover, 600 weight, and a 3 × 16 px accent pill with 2 px corners at its left edge, no inset line.
 - Counts are at the end in 11.5 px tabular figures: the unread number in the text color and 600, " / " and the total in `--faint`. On hover or focus the count gives way to **⋯** (`RowMenu`); an open menu stays above the rows under it.
 - Section heads are 12/600 in `--muted` with a 12 px chevron that turns when folded, and the address under an account's name in 11 px `--faint`.
-- Below 1180 px the pane is a drawer opened by **Folders** in the title, closed by a choice or Esc.
+- Below 1180 px the pane is a drawer opened by **Folders** in the title, closed by a choice or Esc. (Since the next result, the pane shows folded to icons there.)
 
 Verified: `ui/e2e/mail-pane.spec.ts` (contrast and distinct colors in light, dark and black; the drawer at 1000 px); the light and dark screenshots (`npm run screens`).
 Not verified: high contrast mode of Windows; a screen reader.
@@ -374,6 +378,16 @@ Code: `.msugs` and `.cbody .mention` in `ui/src/components/Compose.svelte`.
 - A mention is accent text at 600, no fill and no border, kept on one line. The list of people to mention is the To suggestions list, 300 px wide, under the @ and kept inside the window of the new email.
 
 Verified: `ui/e2e/mail-mentions.spec.ts`.
+
+## Result (2026-12-07) — shortcuts sheet, tips, folded folder pane
+Code: `ui/src/components/Shortcuts.svelte`, `Tip.svelte`, `WhatsNew.svelte`, `MailPane.svelte`; `.mnav.folded`, `.palette .qaex`, `.palette.cmd .ci .kbds` in `ui/src/styles/app.css`.
+- Keyboard shortcuts: a 640 px dialog, groups in columns of at least 260 px, 12/600 `--muted` heads, keys as `.kbd` with "+", "or", "to" between them in 11.5 px `--muted`.
+- A tip (`.pagetip`; `.tip` is the tooltip): one line, 12.5 px, `--surface` with a 1 px `--line` border and a 3 px `--accent` left edge, 4 px corners, the info icon in `--accent`, **×** at the end. It fades out when closed.
+- The folded folder pane is 52 px: 40 × 34 px icon buttons in the folder colors, the chosen one with the usual pill, a 7 px `--accent` dot for unread, 24 px `--line` rules between the inbox, the stacks, the lists and the tools, and a chevron at the top to unfold. Below 1180 px it replaces the hidden pane; **Folders** (or the chevron) still opens the whole pane as a drawer.
+- Why is this here: one line above the email, the stack's icon, the reason, and **Move to People** as a link.
+- What's new: a 520 px dialog, one row per highlight (14/600 title, 12.5 px `--muted` text, **Show me** at the right).
+Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
+Not verified: high contrast mode of Windows.
 
 ## Result (2026-12-07) — guests and free/busy
 Code: `ui/src/components/GuestsField.svelte`; `.dguests` in `ui/src/styles/app.css`.

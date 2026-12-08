@@ -3,16 +3,19 @@
   import { app, spaceMailIds, spaceName, savedSearchOf, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
-  import { fmtT, keyOf, DOWL, MON } from '../lib/time';
+  import { fmtT, keyOf, dowLong, dateText, whenText, timeText, parseKey, fmtDay, fmtDayKey } from '../lib/time';
   import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem, PersonSuggestion } from '../lib/types';
   import { parseSearch, withoutPiece, chipText, typingWord, SEARCH_HELP } from '../lib/searchwords';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
   import MailPane, { STACKS, ACCOUNT_LISTS } from '../components/MailPane.svelte';
   import PersonCard from '../components/PersonCard.svelte';
+  import Tip from '../components/Tip.svelte';
+  import { tr, trn, msg, langNow } from '../lib/i18n.svelte';
+  import { stackWhy, peopleRule, ruleFor } from '../lib/stackwhy';
   import { flip, rise, pop, fade } from '../lib/motion';
 
   // Feature docs: 14-mail-accounts-and-reading, 16-mail-organizing, 17-mail-and-calendar, 19-attachments
-  const CHIPS: [string, string][] = [['unread', 'Unread'], ['starred', 'Starred'], ['att', 'Attachments'], ['plan', 'Has a date']];
+  const CHIPS: [string, string][] = [['unread', msg('Unread')], ['starred', msg('Starred')], ['att', msg('Attachments')], ['plan', msg('Has a date')]];
   // The list starts over, without row motion, when what it shows changes; rows move only when mail comes or goes.
   const listKey = $derived(`${app.space}|${app.mail.acct}|${app.mail.folder}|${app.mail.chips.join()}|${app.mail.q}`);
   const sel = $derived(app.mail.list.find((m) => m.id === app.mail.sel) ?? (app.mail.open?.id === app.mail.sel ? app.mail.open : null));
@@ -21,11 +24,11 @@
     const f = app.mail.folder, a = app.mail.acct ? acct(app.mail.acct) : null;
     // One account's folder, from its section of the folder pane.
     if (a) return `${ACCOUNT_LISTS.find((l) => l.id === f)?.label ?? app.mail.own.find((o) => o.id === f && o.account === a.id)?.name ?? f} · ${a.name}`;
-    if (f === 'inbox') return app.space === 'all' ? 'All inboxes' : `${spaceName(app.space)} inbox`;
+    if (f === 'inbox') return app.space === 'all' ? tr('All inboxes') : tr('{space} inbox', { space: spaceName(app.space) });
     if (f.startsWith('stack:')) return STACKS.find((s) => s[0] === f.slice(6))?.[1] ?? '';
-    if (f === '') return 'All mail';
-    if (f.startsWith('search:')) return savedSearchOf(f)?.name ?? 'Search';
-    return { files: 'Attachments', followups: 'Waiting for reply', starred: 'Starred', snoozed: 'Snoozed', scheduled: 'Scheduled', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', trash: 'Trash', spam: 'Spam' }[f] ?? f;
+    if (f === '') return tr('All mail');
+    if (f.startsWith('search:')) return savedSearchOf(f)?.name ?? tr('Search');
+    return { files: tr('Attachments'), followups: tr('Waiting for reply'), starred: tr('Starred'), snoozed: tr('Snoozed'), scheduled: tr('Scheduled'), sent: tr('Sent'), drafts: tr('Drafts'), archive: tr('Archive'), trash: tr('Trash'), spam: tr('Spam') }[f] ?? f;
   });
   // The folder pane in a narrow window: a drawer, opened with Folders.
   let paneOpen = $state(false);
@@ -33,9 +36,9 @@
   // Contacts for Add to Contacts, and follow-ups (docs/features/38-contacts.md, 39-follow-ups.md).
   $effect(() => { if (!app.peopleRead) void loadPeople(); });
   const followShown = $derived(app.followUps.filter((f) => spaceMailIds().includes(f.account)));
-  async function followDone(id: string) { try { await backend.followUpDone(id); await loadFollowUps(); toast('Put away.'); } catch (e) { fail(e); } }
-  const subjectOf = (m: Message) => (m.protection === 'encrypted' && m.subject === '...' ? 'Encrypted email' : m.subject);
-  const sigWord = (s: { state: string } | undefined, enc: boolean) => !s || s.state === 'none' ? (enc ? 'Encrypted: only you and the other recipients can read it.' : '') : s.state === 'verified' ? `${enc ? 'Encrypted and signed' : 'Signed'} by the sender; the signature matches their key in Contacts.` : s.state === 'unknown' ? `${enc ? 'Encrypted and signed' : 'Signed'}, but the sender's key is not in Contacts, so the signature was not checked.` : `${enc ? 'Encrypted, but the' : 'The'} signature does not match: the email was changed, or it is not from the sender's key.`;
+  async function followDone(id: string) { try { await backend.followUpDone(id); await loadFollowUps(); toast(tr('Put away.')); } catch (e) { fail(e); } }
+  const subjectOf = (m: Message) => (m.protection === 'encrypted' && m.subject === '...' ? tr('Encrypted email') : m.subject);
+  const sigWord = (s: { state: string } | undefined, enc: boolean) => !s || s.state === 'none' ? (enc ? tr('Encrypted: only you and the other recipients can read it.') : '') : s.state === 'verified' ? (enc ? tr('Encrypted and signed by the sender; the signature matches their key in Contacts.') : tr('Signed by the sender; the signature matches their key in Contacts.')) : s.state === 'unknown' ? (enc ? tr('Encrypted and signed, but the sender’s key is not in Contacts, so the signature was not checked.') : tr('Signed, but the sender’s key is not in Contacts, so the signature was not checked.')) : enc ? tr('Encrypted, but the signature does not match: the email was changed, or it is not from the sender’s key.') : tr('The signature does not match: the email was changed, or it is not from the sender’s key.');
   let quick = $state('');
   // The quick reply box and the box that tells AI what to reply show only once asked for.
   let qOpen = $state(false);
@@ -102,11 +105,11 @@
 
   // The outbox (docs/features/15-mail-writing.md): emails waiting to send, listed first in Sent.
   const draftOf = (o: OutboxItem): Partial<DraftIn> => { try { return JSON.parse(o.draft) as DraftIn; } catch { return {}; } };
-  const when = (ms: number) => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
+  const when = (ms: number) => new Date(ms).toLocaleString(langNow(), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
   const scheduled = (o: OutboxItem) => !o.error && o.sendAt > Date.now() + 60_000;
   function outStatus(o: OutboxItem): string {
-    if (o.error) return `Not sent: ${o.error} Tries again at ${new Date(o.sendAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 })}.`;
-    return scheduled(o) ? `Scheduled for ${when(o.sendAt)}` : 'Sending…';
+    if (o.error) return tr('Not sent: {error} Tries again at {time}.', { error: o.error, time: timeText(o.sendAt, { hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 }) });
+    return scheduled(o) ? tr('Scheduled for {when}', { when: when(o.sendAt) }) : tr('Sending…');
   }
   const failing = $derived(app.mail.outbox.filter((o) => o.error).length);
   // Sent lists first what is sending or failed; Scheduled what waits for its time.
@@ -116,10 +119,10 @@
     const d = new Date(ms), k = keyOf(d);
     if (k === app.today) return fmtT(d.getHours() * 60 + d.getMinutes(), app.settings.h12);
     const y = new Date(); y.setDate(y.getDate() - 1);
-    if (k === keyOf(y)) return 'Yesterday';
+    if (k === keyOf(y)) return tr('Yesterday');
     const w = new Date(); w.setDate(w.getDate() - 7);
-    if (d > w) return DOWL[d.getDay()];
-    return `${MON[d.getMonth()]} ${d.getDate()}`;
+    if (d > w) return dowLong(d.getDay());
+    return dateText(d, { month: 'short', day: 'numeric' });
   }
   const size = (b: number) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
   const ext = (n: string) => (n.split('.').pop() ?? '').toUpperCase().slice(0, 4);
@@ -142,15 +145,15 @@
   let asEmail = $state<string[]>([]);
   const toggleIn = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const bodyFor = (t: Message, curId: string) => (t.id === curId ? app.mail.body : bodies[t.id] ?? null);
-  const fullDate = (ms: number) => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
-  const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
+  const fullDate = (ms: number) => new Date(ms).toLocaleString(langNow(), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
+  const timeOf = (ms: number) => new Date(ms).toLocaleTimeString(langNow(), { hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 });
   const dayOf = (ms: number) => keyOf(new Date(ms));
   function dayLabel(ms: number) {
     const k = dayOf(ms);
-    if (k === app.today) return 'Today';
+    if (k === app.today) return tr('Today');
     const y = new Date(); y.setDate(y.getDate() - 1);
-    if (k === keyOf(y)) return 'Yesterday';
-    return new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    if (k === keyOf(y)) return tr('Yesterday');
+    return fmtDay(new Date(ms));
   }
   // A chat bubble holds an email's own words, without the email it quotes.
   function ownText(b: MailBody): string {
@@ -179,7 +182,7 @@
     if (!a || (app.settings.imagesFrom ?? []).includes(a)) return;
     app.settings.imagesFrom = [...(app.settings.imagesFrom ?? []), a];
     settingsChanged();
-    toast(`Images from ${a} will always show.`);
+    toast(tr('Images from {sender} will always show.', { sender: a }));
   }
   const reading = new Set<string>();
   async function bodyOf(id: string) {
@@ -200,16 +203,16 @@
   }
 
   const SNOOZE: [string, () => Date][] = [
-    ['Later today', () => { const d = new Date(); d.setHours(Math.max(d.getHours() + 3, 18), 0, 0, 0); return d; }],
-    ['Tomorrow morning', () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; }],
-    ['This weekend', () => { const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); d.setHours(9, 0, 0, 0); return d; }],
-    ['Next week', () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); return d; }],
+    [msg('Later today'), () => { const d = new Date(); d.setHours(Math.max(d.getHours() + 3, 18), 0, 0, 0); return d; }],
+    [msg('Tomorrow morning'), () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; }],
+    [msg('This weekend'), () => { const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); d.setHours(9, 0, 0, 0); return d; }],
+    [msg('Next week'), () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(8, 0, 0, 0); return d; }],
   ];
   async function snooze(m: Message, when: Date) {
     snoozeOpen = false;
-    const it = await newItem({ kind: 'task', icon: 'task', title: `Email: ${m.subject}`, date: keyOf(when), start: when.getHours() * 60 + when.getMinutes(), end: when.getHours() * 60 + when.getMinutes() + 15, fromEmail: true, notes: `Snoozed email from ${m.from.name || m.from.address}`, space: acct(m.account)?.space ?? null });
+    const it = await newItem({ kind: 'task', icon: 'task', title: tr('Email: {subject}', { subject: m.subject }), date: keyOf(when), start: when.getHours() * 60 + when.getMinutes(), end: when.getHours() * 60 + when.getMinutes() + 15, fromEmail: true, notes: tr('Snoozed email from {sender}', { sender: m.from.name || m.from.address }), space: acct(m.account)?.space ?? null });
     await saveItem(it);
-    await mailDo([m.id], `snooze:${when.getTime()}`, `Snoozed until ${when.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. It is on your calendar.`);
+    await mailDo([m.id], `snooze:${when.getTime()}`, tr('Snoozed until {when}. It is on your calendar.', { when: whenText(when, { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 }) }));
   }
   // AI (docs/features/31-ai.md): only suggestions; nothing changes without a click.
   let aiBusy = $state(false);
@@ -224,7 +227,7 @@
   function replyWith(m: Message, t: string) {
     replyTo(m, 'reply');
     if (app.compose) app.compose = { ...app.compose, html: `<p>${t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>${app.compose.html}` };
-    toast('The draft is in the reply. Read it and change it before you send.');
+    toast(tr('The draft is in the reply. Read it and change it before you send.'));
   }
   async function aiReply(m: Message, note = '') {
     const t = await aiCall<string>('reply', m, note);
@@ -336,7 +339,7 @@
   // The line under the filters: What needs me, also while emails are selected, and Mark all as read.
   const needsHere = $derived(app.settings.aiOn && app.mail.folder === 'inbox');
   const markHere = $derived(!chosen.length && (!!app.mail.marking || (anyUnread && !['files', 'followups', 'scheduled'].includes(app.mail.folder))));
-  const markingText = $derived(!app.mail.marking ? '' : app.mail.marking.total ? `Marking ${app.mail.marking.done.toLocaleString('en-US')} of ${app.mail.marking.total.toLocaleString('en-US')}…` : 'Marking…');
+  const markingText = $derived(!app.mail.marking ? '' : app.mail.marking.total ? tr('Marking {done} of {total}…', { done: app.mail.marking.done, total: app.mail.marking.total }) : tr('Marking…'));
   // Also for what happens outside this view, such as which email opens after one is archived.
   $effect(() => { mailShown.ids = () => shown.map((x) => x.id); return () => { mailShown.ids = null; }; });
   const shownUnread = $derived(shown.filter((x) => x.unread).map((x) => x.id));
@@ -361,14 +364,14 @@
     triaged = unreadKey;
     try {
       const got = auto ? await backend.aiDo('triage', null, '') : await aiRun('triage', null, () => backend.aiDo('triage', null, ''));
-      if (got) { marks = { ...marks, ...Object.fromEntries(got.map((x) => [x.id, x])) }; if (!auto) { if (got.some((x) => x.need === 'reply' || x.need === 'act')) needsOnly = true; else toast('Nothing in your unread email needs you.'); } }
+      if (got) { marks = { ...marks, ...Object.fromEntries(got.map((x) => [x.id, x])) }; if (!auto) { if (got.some((x) => x.need === 'reply' || x.need === 'act')) needsOnly = true; else toast(tr('Nothing in your unread email needs you.')); } }
     } catch (e) { if (!auto) fail(e); } finally { triBusy = false; }
   }
   $effect(() => {
     const key = unreadKey;
     if (key && key !== triaged && aiAuto('triage') && key.split(',').some((id) => !marks[id])) untrack(() => void triage(true));
   });
-  const NEED_LABEL: Record<string, string> = { reply: 'Needs a reply', act: 'To do' };
+  const NEED_LABEL: Record<string, string> = { reply: msg('Needs a reply'), act: msg('To do') };
 
   // Ask your mail: a question typed in the search box.
   const question = $derived(app.settings.aiOn && /\S+\s+\S+\s+\S+/.test(app.mail.q) && (/\?\s*$/.test(app.mail.q) || /^\s*(who|what|when|where|why|how|did|does|do|is|are|was|were|which|has|have|can)\b/i.test(app.mail.q)));
@@ -384,14 +387,15 @@
   async function addFound(f: AiFound) {
     try {
       const it = await newItem({ title: f.title, date: f.date, start: f.start, end: f.end ?? (f.start !== null ? f.start + 60 : null), kind: f.kind === 'due' ? 'task' : 'event', ...(f.kind === 'due' ? { icon: 'task' as const } : {}) });
-      await saveItem(it, `Added “${f.title}” to your ${f.kind === 'due' ? 'tasks' : 'calendar'}.`);
+      await saveItem(it, f.kind === 'due' ? tr('Added “{title}” to your tasks.', { title: f.title }) : tr('Added “{title}” to your calendar.', { title: f.title }));
     } catch (e) { fail(e); }
   }
   async function invite(m: Message, answer: 'yes' | 'maybe' | 'no') {
     try {
       await backend.mailInvite(m.id, answer);
       await refresh(); await loadMail();
-      toast(answer === 'no' ? `Declined “${m.suggestion?.title}”.` : `${answer === 'yes' ? 'Accepted' : 'Said maybe to'} “${m.suggestion?.title}”. It is on your calendar.`);
+      const title = m.suggestion?.title ?? '';
+      toast(answer === 'no' ? tr('Declined “{title}”.', { title }) : answer === 'yes' ? tr('Accepted “{title}”. It is on your calendar.', { title }) : tr('Said maybe to “{title}”. It is on your calendar.', { title }));
     } catch (e) { fail(e); }
   }
   async function unsubscribe(m: Message) {
@@ -403,12 +407,12 @@
     } catch (e) { fail(e); }
   }
   async function toTask(m: Message) {
-    try { await backend.mailToTask(m.id); await refresh(); await loadMail(); toast(`Added “Reply: ${m.subject}” to today’s tasks.`); } catch (e) { fail(e); }
+    try { await backend.mailToTask(m.id); await refresh(); await loadMail(); toast(tr('Added “Reply: {subject}” to today’s tasks.', { subject: m.subject })); } catch (e) { fail(e); }
   }
   async function addSuggestion(m: Message) {
     const s = m.suggestion; if (!s) return;
     const it = await newItem({ title: s.title, date: s.date, start: s.start, end: s.end, location: s.location, kind: s.kind === 'due' ? 'task' : 'event', icon: s.kind === 'reservation' && /flight/i.test(s.title) ? 'travel' : s.kind === 'due' ? 'task' : 'meet', fromEmail: true, space: acct(m.account)?.space ?? null });
-    const saved = await saveItem(it, s.kind === 'due' ? `Added “${s.title}” to tasks.` : `Added “${s.title}” to your calendar.`);
+    const saved = await saveItem(it, s.kind === 'due' ? tr('Added “{title}” to your tasks.', { title: s.title }) : tr('Added “{title}” to your calendar.', { title: s.title }));
     if (saved) await mailDo([m.id], 'read');
   }
   async function quickSend(m: Message) {
@@ -420,6 +424,24 @@
   }
 
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+
+  /** Why is this here? › Move to People: this email now, and the sender's next ones by a rule (docs/features/16-mail-organizing.md). */
+  async function toPeople(m: Message) {
+    const was = m.stack, before = app.settings.mailRules, own = ruleFor(m, before);
+    // The person's own rule for this sender is changed, not added to.
+    const rules = own && own.field === 'from' ? before.map((r) => (r === own ? { ...r, then: 'stack:people' } : r)) : [...before, peopleRule(m)];
+    try {
+      await backend.mailAction([m.id], 'stack:people');
+      app.settings.mailRules = rules;
+      settingsChanged();
+      await loadMail();
+      toast(tr('Moved to People. New email from {sender} goes there too.', { sender: m.from.name || m.from.address }), { action: tr('Undo'), fn: () => {
+        app.settings.mailRules = before;
+        settingsChanged();
+        void backend.mailAction([m.id], `stack:${was}`).then(loadMail).catch(fail);
+      } });
+    } catch (e) { fail(e); }
+  }
   function keys(e: KeyboardEvent) {
     // Esc clears a selection of emails, also from its check boxes.
     if (e.key === 'Escape' && chosen.length && app.nav === 'mail' && !app.palette && !app.compose && !app.dialog) { e.preventDefault(); picked = []; return; }
@@ -435,14 +457,14 @@
     else if (chosen.length && ['e', '#', 'Delete', 's', 'u', 'v'].includes(k)) {
       const all = shown.filter((x) => chosen.includes(x.id));
       if (k === 'v') { moveTo(chosen); e.preventDefault(); }
-      else if (k === 'e') void bulk('archive', `Archived ${emails(all.length)}.`);
+      else if (k === 'e') void bulk('archive', tr('Archived {emails}.', { emails: emails(all.length) }));
       else if (k === 's') void bulk(all.every((x) => x.starred) ? 'unstar' : 'star');
       else if (k === 'u') void bulk(all.some((x) => x.unread) ? 'read' : 'unread');
-      else void bulk('trash', `Deleted ${emails(all.length)}.`);
+      else void bulk('trash', tr('Deleted {emails}.', { emails: emails(all.length) }));
     }
     else if (!m) return;
-    else if (k === 'e') void mailDo([m.id], 'archive', 'Archived.');
-    else if (k === '#' || k === 'Delete') void mailDo([m.id], 'trash', 'Moved to Trash.');
+    else if (k === 'e') void mailDo([m.id], 'archive', tr('Archived.'));
+    else if (k === '#' || k === 'Delete') void mailDo([m.id], 'trash', tr('Moved to Trash.'));
     else if (k === 's') void mailDo([m.id], m.starred ? 'unstar' : 'star');
     else if (k === 'u') void mailDo([m.id], m.unread ? 'read' : 'unread');
     else if (k === 'v') { moveTo([m.id]); e.preventDefault(); }
@@ -459,133 +481,134 @@
   <div class="mailempty">
     <div>
       <Icon name="inbox" size={40} />
-      <h2>No mailboxes yet</h2>
-      <p>Mail reads any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server) sorted into your spaces, with attachments, Undo send and email to task. Gmail and Outlook arrive with their sign-in.</p>
-      <button class="btn primary" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}>Add a mailbox</button>
+      <h2>{tr('No mailboxes yet')}</h2>
+      <p>{tr('Mail reads any IMAP mailbox (Fastmail, iCloud, Yahoo, your own server) sorted into your spaces, with attachments, Undo send and email to task. Gmail and Outlook arrive with their sign-in.')}</p>
+      <button class="btn primary" onclick={() => { app.section = 'accounts'; app.nav = 'settings'; app.dialog = { kind: 'account' }; }}>{tr('Add a mailbox')}</button>
     </div>
   </div>
 {:else}
-  <MailPane open={paneOpen} onpick={() => (paneOpen = false)} />
+  <MailPane open={paneOpen} onpick={() => (paneOpen = false)} onopen={() => (paneOpen = true)} />
 
   <div class="mlistcol">
+    <Tip id="mail" style="margin:8px 10px 0" text={tr('Press ? for the keyboard shortcuts. Ctrl+Shift+B folds the folder pane to icons.')} />
     <div class="mlist-h">
-      <div class="ttl"><button class="btn ghost icon sm folders-btn" aria-label="Folders" title="Folders" aria-expanded={paneOpen} onclick={() => (paneOpen = !paneOpen)}><Icon name="folder" size={16} /></button><h2>{title}</h2><button class="btn ghost icon sm" class:spin={checking} title="Refresh: check for new mail" aria-label="Refresh" aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />New mail</button></div>
+      <div class="ttl"><button class="btn ghost icon sm folders-btn" aria-label={tr('Folders')} title={tr('Folders')} aria-expanded={paneOpen} onclick={() => (paneOpen = !paneOpen)}><Icon name="folder" size={16} /></button><h2>{title}</h2><button class="btn ghost icon sm" class:spin={checking} title={tr('Refresh: check for new mail')} aria-label={tr('Refresh')} aria-busy={checking} disabled={checking} onclick={checkMail}><Icon name="refresh" size={15} /></button><button class="btn primary sm" onclick={() => newMail()}><Icon name="draft" size={13} />{tr('New mail')}</button></div>
       <div class="qwrap">
-        <label class="search"><Icon name="search" size={14} /><span class="sr">Search mail</span><input bind:this={qInput} bind:value={app.mail.q} oninput={() => { search(); suggestPeople(); }} onkeydown={searchKeys} onfocus={() => (qFocus = true)} onblur={() => setTimeout(() => { qFocus = false; qSug = null; }, 150)} role="combobox" aria-autocomplete="list" aria-expanded={!!qSug} aria-controls="qSug" aria-activedescendant={qSug ? `qSug${qSug.i}` : undefined} placeholder={app.settings.aiOn ? 'Search all mail, or ask a question' : 'Search all mail'} autocomplete="off" /></label>
+        <label class="search"><Icon name="search" size={14} /><span class="sr">{tr('Search mail')}</span><input bind:this={qInput} bind:value={app.mail.q} oninput={() => { search(); suggestPeople(); }} onkeydown={searchKeys} onfocus={() => (qFocus = true)} onblur={() => setTimeout(() => { qFocus = false; qSug = null; }, 150)} role="combobox" aria-autocomplete="list" aria-expanded={!!qSug} aria-controls="qSug" aria-activedescendant={qSug ? `qSug${qSug.i}` : undefined} placeholder={app.settings.aiOn ? tr('Search all mail, or ask a question') : tr('Search all mail')} autocomplete="off" /></label>
         {#if qSug}
-          <div class="sugs" id="qSug" role="listbox" aria-label="People" in:pop>
-            {#each qSug.list as s, i (s.address)}<div id="qSug{i}" role="option" tabindex="-1" aria-selected={qSug.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takePerson(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · Contacts' : ''}</small></div>{/each}
+          <div class="sugs" id="qSug" role="listbox" aria-label={tr('People')} in:pop>
+            {#each qSug.list as s, i (s.address)}<div id="qSug{i}" role="option" tabindex="-1" aria-selected={qSug.i === i} class="sug" onmousedown={(e) => { e.preventDefault(); takePerson(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · ' + tr('Contacts') : ''}</small></div>{/each}
           </div>
         {:else if qFocus && !app.mail.q}
-          <div class="sugs qhelp" aria-label="Search words" role="group" in:pop>
-            <small>Search words</small>
-            {#each SEARCH_HELP as [w, about] (w)}<button type="button" onmousedown={(e) => { e.preventDefault(); offerWord(w); }}><code>{w}</code><span>{about}</span></button>{/each}
+          <div class="sugs qhelp" aria-label={tr('Search words')} role="group" in:pop>
+            <small>{tr('Search words')}</small>
+            {#each SEARCH_HELP as [w, about] (w)}<button type="button" onmousedown={(e) => { e.preventDefault(); offerWord(w); }}><code>{w}</code><span>{tr(about)}</span></button>{/each}
           </div>
         {/if}
       </div>
       {#if app.mail.q.trim() && !question}
-        <div class="qchips" aria-label="Search">
-          {#each searchChips as c (c.i)}<span class="chip" aria-pressed="true">{c.t}<button class="qx" aria-label="Remove {c.t}" title="Remove" onclick={() => dropWord(c.i)}>×</button></span>{/each}
-          {#if app.mail.list.length}<button class="btn ghost sm" onclick={saveSearch}><Icon name="add" size={13} />Save search</button>{/if}
+        <div class="qchips" aria-label={tr('Search')}>
+          {#each searchChips as c (c.i)}<span class="chip" aria-pressed="true">{c.t}<button class="qx" aria-label={tr('Remove {word}', { word: c.t })} title={tr('Remove')} onclick={() => dropWord(c.i)}>×</button></span>{/each}
+          {#if app.mail.list.length}<button class="btn ghost sm" onclick={saveSearch}><Icon name="add" size={13} />{tr('Save search')}</button>{/if}
         </div>
       {/if}
-      {#if question}<button class="aiaskmail" disabled={askBusy} onclick={askMail}><Icon name="spark" size={14} /><span>{askBusy ? 'Reading your email…' : `Ask AI: ${app.mail.q.trim()}`}</span><span class="grow"></span><span class="kbd">Enter</span></button>{/if}
+      {#if question}<button class="aiaskmail" disabled={askBusy} onclick={askMail}><Icon name="spark" size={14} /><span>{askBusy ? tr('Reading your email…') : tr('Ask AI: {question}', { question: app.mail.q.trim() })}</span><span class="grow"></span><span class="kbd">{tr('Enter')}</span></button>{/if}
       {#if chosen.length}
-        <div class="bulk" role="toolbar" aria-label="Selected emails">
-          <input type="checkbox" class="mpick-all" aria-label={allPicked ? 'Select none' : 'Select all'} checked={allPicked} indeterminate={!allPicked} onchange={() => (picked = allPicked ? [] : shown.map((x) => x.id))} />
-          <span class="bulk-n" role="status">{chosen.length} selected</span><span class="grow"></span>
-          <button class="btn ghost icon" title="Mark read" aria-label="Mark read" onclick={() => bulk('read')}><Icon name="check" size={15} /></button>
-          <button class="btn ghost icon" title="Mark unread" aria-label="Mark unread" onclick={() => bulk('unread')}><Icon name="unread" size={15} /></button>
-          <button class="btn ghost icon" title="Star" aria-label="Star" onclick={() => bulk('star')}><Icon name="starO" size={15} /></button>
-          <button class="btn ghost icon" title="Archive" aria-label="Archive" onclick={() => bulk('archive', `Archived ${emails(chosen.length)}.`)}><Icon name="archive" size={15} /></button>
-          <button class="btn ghost icon" title="Delete" aria-label="Delete" onclick={() => bulk('trash', `Deleted ${emails(chosen.length)}.`)}><Icon name="trash" size={15} /></button>
-          <button class="btn ghost icon" title="Move to (V)" aria-label="Move to" onclick={() => moveTo(chosen)}><Icon name="folder" size={15} /></button>
-          <button class="btn ghost sm" onclick={() => (picked = [])}>Cancel</button>
+        <div class="bulk" role="toolbar" aria-label={tr('Selected emails')}>
+          <input type="checkbox" class="mpick-all" aria-label={allPicked ? tr('Select none') : tr('Select all')} checked={allPicked} indeterminate={!allPicked} onchange={() => (picked = allPicked ? [] : shown.map((x) => x.id))} />
+          <span class="bulk-n" role="status">{tr('{n} selected', { n: chosen.length })}</span><span class="grow"></span>
+          <button class="btn ghost icon" title={tr('Mark read')} aria-label={tr('Mark read')} onclick={() => bulk('read')}><Icon name="check" size={15} /></button>
+          <button class="btn ghost icon" title={tr('Mark unread')} aria-label={tr('Mark unread')} onclick={() => bulk('unread')}><Icon name="unread" size={15} /></button>
+          <button class="btn ghost icon" title={tr('Star')} aria-label={tr('Star')} onclick={() => bulk('star')}><Icon name="starO" size={15} /></button>
+          <button class="btn ghost icon" title={tr('Archive')} aria-label={tr('Archive')} onclick={() => bulk('archive', tr('Archived {emails}.', { emails: emails(chosen.length) }))}><Icon name="archive" size={15} /></button>
+          <button class="btn ghost icon" title={tr('Delete')} aria-label={tr('Delete')} onclick={() => bulk('trash', tr('Deleted {emails}.', { emails: emails(chosen.length) }))}><Icon name="trash" size={15} /></button>
+          <button class="btn ghost icon" title={tr('Move to (V)')} aria-label={tr('Move to')} onclick={() => moveTo(chosen)}><Icon name="folder" size={15} /></button>
+          <button class="btn ghost sm" onclick={() => (picked = [])}>{tr('Cancel')}</button>
         </div>
       {:else}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{l}</button>{/each}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{#each CHIPS as [k, l] (k)}<button class="chip" aria-pressed={app.mail.chips.includes(k)} onclick={() => chip(k)}>{tr(l)}</button>{/each}</div>
       {/if}
       {#if needsHere || markHere}
         <div class="mlist-act">
-          {#if needsHere}{#if needCount || needsOn}<button class="btn sm" aria-pressed={needsOn} onclick={() => (needsOnly = !needsOn)}><Icon name="spark" size={13} />{needCount} {needCount === 1 ? 'needs' : 'need'} you</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? 'Sorting…' : 'What needs me'}</button>{/if}{/if}
+          {#if needsHere}{#if needCount || needsOn}<button class="btn sm" aria-pressed={needsOn} onclick={() => (needsOnly = !needsOn)}><Icon name="spark" size={13} />{trn(needCount, '{n} needs you', '{n} need you')}</button>{:else}<button class="btn ghost sm" disabled={triBusy} onclick={() => triage()}><Icon name="spark" size={13} />{triBusy ? tr('Sorting…') : tr('What needs me')}</button>{/if}{/if}
           <span class="grow"></span>
-          {#if markHere && app.mail.marking}<span class="btn ghost sm spin marking" role="status"><Icon name="refresh" size={13} />{markingText}</span>{:else if markHere}<button class="btn ghost sm" disabled={!mailListed()} title={needsOn ? 'Marks only the emails showing' : `Marks every unread email in ${title}`} onclick={readAll}><Icon name="check" size={13} />{needsOn ? `Mark ${shownUnread.length} as read` : 'Mark all as read'}</button>{/if}
+          {#if markHere && app.mail.marking}<span class="btn ghost sm spin marking" role="status"><Icon name="refresh" size={13} />{markingText}</span>{:else if markHere}<button class="btn ghost sm" disabled={!mailListed()} title={needsOn ? tr('Marks only the emails showing') : tr('Marks every unread email in {folder}', { folder: title })} onclick={readAll}><Icon name="check" size={13} />{needsOn ? tr('Mark {n} as read', { n: shownUnread.length }) : tr('Mark all as read')}</button>{/if}
         </div>
       {/if}
     </div>
-    <div class="mlist" role="list" aria-label="Messages">
+    <div class="mlist" role="list" aria-label={tr('Messages')}>
       {#key listKey}<div class="mpage">
       {#if app.mail.folder === 'followups'}
         {#each followShown as f (f.id)}
           <div class="orow frow" role="listitem" in:rise={{ y: -8 }}>
             <span class="av" style="--c:{f.state === 'due' ? 'var(--warn)' : f.state === 'replied' ? 'var(--free)' : 'var(--accent)'}">{initials(f.to[0] ?? '?')}</span>
             <span style="min-width:0">
-              <span class="l1"><span class="from">To: {f.to.join(', ')}</span><span class="tm">{rel(f.sent)}</span></span>
+              <span class="l1"><span class="from">{tr('To: {people}', { people: f.to.join(', ') })}</span><span class="tm">{rel(f.sent)}</span></span>
               <span class="subj">{f.subject}</span>
-              <span class="ost" class:bad={f.state === 'due'}>{f.state === 'due' ? `No reply yet. The reminder was for ${when(f.due)}.` : f.state === 'replied' ? 'They replied.' : `Reminds you on ${when(f.due)} if no reply comes.`}</span>
+              <span class="ost" class:bad={f.state === 'due'}>{f.state === 'due' ? tr('No reply yet. The reminder was for {when}.', { when: when(f.due) }) : f.state === 'replied' ? tr('They replied.') : tr('Reminds you on {when} if no reply comes.', { when: when(f.due) })}</span>
               <span class="oact">
-                {#if f.state !== 'replied'}<button class="btn sm" onclick={() => writeFollowUp(f)}>Write a follow-up</button>{/if}
-                <button class="btn ghost sm" onclick={() => followDone(f.id)}>{f.state === 'replied' ? 'Remove' : 'Done'}</button>
+                {#if f.state !== 'replied'}<button class="btn sm" onclick={() => writeFollowUp(f)}>{tr('Write a follow-up')}</button>{/if}
+                <button class="btn ghost sm" onclick={() => followDone(f.id)}>{f.state === 'replied' ? tr('Remove') : tr('Done')}</button>
               </span>
             </span>
           </div>
-        {:else}<p class="empty">Nothing waiting. In a new email, choose a reminder next to Send, and the email shows here until someone replies.</p>{/each}
+        {:else}<p class="empty">{tr('Nothing waiting. In a new email, choose a reminder next to Send, and the email shows here until someone replies.')}</p>{/each}
       {:else if app.mail.folder === 'files'}
         {#each app.mail.list.flatMap((m) => m.attachments.map((a) => ({ m, a }))) as { m, a } (m.id + a.index)}
           {@const sp = acct(m.account)?.space}
-          <button class="msg file {sp ? 'sp-' + sp : ''}" aria-current={app.mail.sel === m.id} onclick={() => backend.mailAttachment(m.id, a.index).then(() => openMail(m.id)).catch(fail)}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{size(a.size)} · from {m.from.name || m.from.address} · {m.subject}</span></span></button>
-        {:else}<div class="empty" style="padding:24px">No attachments here.</div>{/each}
+          <button class="msg file {sp ? 'sp-' + sp : ''}" aria-current={app.mail.sel === m.id} onclick={() => backend.mailAttachment(m.id, a.index).then(() => openMail(m.id)).catch(fail)}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{tr('{size} · from {sender} · {subject}', { size: size(a.size), sender: m.from.name || m.from.address, subject: m.subject })}</span></span></button>
+        {:else}<div class="empty" style="padding:24px">{tr('No attachments here.')}</div>{/each}
       {:else}
         {#if outboxHere.length && !app.mail.q.trim()}
-          <section class="obox" aria-label={app.mail.folder === 'scheduled' ? 'Scheduled' : 'Waiting to send'}>
-            {#if app.mail.folder !== 'scheduled'}<h3>Waiting to send</h3>{/if}
+          <section class="obox" aria-label={app.mail.folder === 'scheduled' ? tr('Scheduled') : tr('Waiting to send')}>
+            {#if app.mail.folder !== 'scheduled'}<h3>{tr('Waiting to send')}</h3>{/if}
             {#each outboxHere as o (o.id)}
               {@const d = draftOf(o)}
               <div class="orow" in:rise={{ y: -8 }}>
-                <span class="av" style="--c:var(--accent)">{initials(o.recipients[0] ?? 'You')}</span>
+                <span class="av" style="--c:var(--accent)">{initials(o.recipients[0] ?? tr('You'))}</span>
                 <span style="min-width:0">
-                  <span class="l1"><span class="from">To: {o.recipients.join(', ') || '(no one)'}</span></span>
-                  <span class="subj">{d.subject || '(No subject)'}</span>
+                  <span class="l1"><span class="from">{tr('To: {people}', { people: o.recipients.join(', ') || tr('(no one)') })}</span></span>
+                  <span class="subj">{d.subject || tr('(No subject)')}</span>
                   <span class="ost" class:bad={!!o.error} role={o.error ? 'alert' : undefined}>{outStatus(o)}</span>
                   <span class="oact">
-                    {#if o.error || scheduled(o)}<button class="btn sm" onclick={() => sendOutboxNow(o.id)}>Send now</button>{/if}
-                    <button class="btn ghost sm" onclick={() => editOutbox(o.id)}>Edit</button>
+                    {#if o.error || scheduled(o)}<button class="btn sm" onclick={() => sendOutboxNow(o.id)}>{tr('Send now')}</button>{/if}
+                    <button class="btn ghost sm" onclick={() => editOutbox(o.id)}>{tr('Edit')}</button>
                   </span>
                 </span>
               </div>
             {/each}
           </section>
         {:else if !['sent', 'scheduled'].includes(app.mail.folder) && failing}
-          <div class="banner" role="alert" style="--c:var(--danger);margin:8px 14px"><span class="ic"><Icon name="sent" size={18} /></span><div class="tx"><b>{failing === 1 ? '1 email is not sent yet' : `${failing} emails are not sent yet`}</b><span>TimeStack tries again each minute.</span></div><button class="btn sm" onclick={showOutbox}>Show</button></div>
+          <div class="banner" role="alert" style="--c:var(--danger);margin:8px 14px"><span class="ic"><Icon name="sent" size={18} /></span><div class="tx"><b>{trn(failing, '{n} email is not sent yet', '{n} emails are not sent yet')}</b><span>{tr('TimeStack tries again each minute.')}</span></div><button class="btn sm" onclick={showOutbox}>{tr('Show')}</button></div>
         {/if}
         {#if asked && asked.q === app.mail.q.trim()}
           <div class="banner aibox askmail" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
             <span class="aitext">{asked.a.answer}</span>
             {#each asked.a.sources as s (s.id)}<button class="aisrc" onclick={() => openSource(s)}><Icon name="inbox" size={13} /><b>{s.subject}</b><small>{s.from} · {rel(s.date)}</small></button>{/each}
-            <small>Written by AI from your email. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (asked = null)}>×</button></div>
+            <small>{tr('Written by AI from your email. Check it before you rely on it.')}</small></div><button class="btn ghost sm" aria-label={tr('Close')} onclick={() => (asked = null)}>×</button></div>
         {/if}
         {#each shown as m (m.id)}
           {@const sp = acct(m.account)?.space}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
           <div class="mrow" role="listitem" draggable="true" ondragstart={(e) => dragStart(e, m)} ondragend={() => (app.mail.drag = null)} class:picked={chosen.includes(m.id)} class:picking={chosen.length > 0} animate:flip in:rise={{ y: -8 }} out:rise={{ x: -24, y: 0, out: true }}>
-          <input type="checkbox" class="mpick" aria-label="Select the email from {m.from.name || m.from.address}: {m.subject}" checked={chosen.includes(m.id)} onclick={(e) => pick(m.id, e.shiftKey)} />
+          <input type="checkbox" class="mpick" aria-label={tr('Select the email from {sender}: {subject}', { sender: m.from.name || m.from.address, subject: m.subject })} checked={chosen.includes(m.id)} onclick={(e) => pick(m.id, e.shiftKey)} />
           <button class="msg {sp ? 'sp-' + sp : ''} {m.unread ? 'unread' : ''} {m.muted ? 'muted' : ''}" aria-current={app.mail.sel === m.id} onclick={() => openRow(m)}>
-            <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || 'You') : (m.from.name || m.from.address))}</span>
-            <span style="min-width:0"><span class="l1"><span class="from">{out ? 'To: ' + m.to.map((c) => c.name || c.address).join(', ') : (m.from.name || m.from.address)}</span><span class="tm">{rel(m.date)}</span></span>
+            <span class="av">{initials(out ? (m.to[0]?.name || m.to[0]?.address || tr('You')) : (m.from.name || m.from.address))}</span>
+            <span style="min-width:0"><span class="l1"><span class="from">{out ? tr('To: {people}', { people: m.to.map((c) => c.name || c.address).join(', ') }) : (m.from.name || m.from.address)}</span><span class="tm">{rel(m.date)}</span></span>
               <span class="subj">{subjectOf(m)}</span><span class="snip">{m.snippet}</span>
               <span class="tags">
-                {#if m.protection === 'encrypted'}<span class="pill" style="--c:var(--accent)"><Icon name="lock" size={11} /> Encrypted</span>{:else if m.protection === 'signed'}<span class="pill"><Icon name="shield" size={11} /> Signed</span>{/if}
-                {#if NEED_LABEL[marks[m.id]?.need ?? '']}<span class="pill need" style="--c:var(--accent)" title={marks[m.id].why}><Icon name="spark" size={11} /> {NEED_LABEL[marks[m.id].need]}{marks[m.id].why ? ': ' + marks[m.id].why : ''}</span>{/if}
+                {#if m.protection === 'encrypted'}<span class="pill" style="--c:var(--accent)"><Icon name="lock" size={11} /> {tr('Encrypted')}</span>{:else if m.protection === 'signed'}<span class="pill"><Icon name="shield" size={11} /> {tr('Signed')}</span>{/if}
+                {#if NEED_LABEL[marks[m.id]?.need ?? '']}<span class="pill need" style="--c:var(--accent)" title={marks[m.id].why}><Icon name="spark" size={11} /> {tr(NEED_LABEL[marks[m.id].need])}{marks[m.id].why ? ': ' + marks[m.id].why : ''}</span>{/if}
                 {#if app.space === 'all' && sp}<span class="pill sp-{sp}">{acct(m.account)?.name}</span>{/if}
-                {#if m.suggestion}<span class="pill" style="--c:var(--free)"><Icon name="cal" size={11} /> {m.suggestion.kind === 'invite' ? 'Invitation' : m.suggestion.kind === 'due' ? 'Due ' + m.suggestion.date.slice(5) : m.suggestion.title}</span>{/if}
-                {#if m.pinned}<span class="pill" style="--c:var(--accent)"><Icon name="pin" size={11} /> Pinned</span>{/if}
-                {#if m.muted}<span class="pill"><Icon name="mute" size={11} /> Muted</span>{/if}
+                {#if m.suggestion}<span class="pill" style="--c:var(--free)"><Icon name="cal" size={11} /> {m.suggestion.kind === 'invite' ? tr('Invitation') : m.suggestion.kind === 'due' ? tr('Due {date}', { date: dateText(parseKey(m.suggestion.date), { month: 'short', day: 'numeric' }) }) : m.suggestion.title}</span>{/if}
+                {#if m.pinned}<span class="pill" style="--c:var(--accent)"><Icon name="pin" size={11} /> {tr('Pinned')}</span>{/if}
+                {#if m.muted}<span class="pill"><Icon name="mute" size={11} /> {tr('Muted')}</span>{/if}
                 {#if m.attachments.length}<span class="pill"><Icon name="clip" size={11} /> {m.attachments.length}</span>{/if}
-                {#if m.starred}<span class="pill" style="--c:var(--warn)"><Icon name="starO" size={11} /> Starred</span>{/if}
-                {#if m.snoozed && m.snoozed > Date.now()}<span class="pill" style="--c:var(--shared)"><Icon name="snooze" size={11} /> {new Date(m.snoozed).toLocaleString('en-US', { weekday: 'short', hour: 'numeric' })}</span>{/if}
+                {#if m.starred}<span class="pill" style="--c:var(--warn)"><Icon name="starO" size={11} /> {tr('Starred')}</span>{/if}
+                {#if m.snoozed && m.snoozed > Date.now()}<span class="pill" style="--c:var(--shared)"><Icon name="snooze" size={11} /> {new Date(m.snoozed).toLocaleString(langNow(), { weekday: 'short', hour: 'numeric' })}</span>{/if}
               </span></span></button>
           </div>
-        {:else}{#if !(asked && asked.q === app.mail.q.trim()) && !(app.mail.folder === 'scheduled' && outboxHere.length)}<p class="empty">{needsOn ? 'Nothing here needs you now. To see all email, choose “0 need you”.' : !spaceMailIds().length ? `No mailbox belongs to ${spaceName(app.space)}.` : app.mail.q.trim() ?'No email has all of these words.' : app.mail.folder === 'inbox' ? 'Inbox zero. Enjoy it.' : app.mail.folder === 'scheduled' ? 'Nothing is scheduled. In a new email, choose Send later beside Send.' : 'Nothing here.'}</p>{/if}{/each}
-        {#if app.mail.more && !needsOn}<div class="more" {@attach nearEnd}><button class="btn sm ghost" onclick={() => void loadMoreMail()}>Show more</button></div>{/if}
+        {:else}{#if !(asked && asked.q === app.mail.q.trim()) && !(app.mail.folder === 'scheduled' && outboxHere.length)}<p class="empty">{needsOn ? tr('Nothing here needs you now. To see all email, choose “0 need you”.') : !spaceMailIds().length ? tr('No mailbox belongs to {space}.', { space: spaceName(app.space) }) : app.mail.q.trim() ? tr('No email has all of these words.') : app.mail.folder === 'inbox' ? tr('Inbox zero. Enjoy it.') : app.mail.folder === 'scheduled' ? tr('Nothing is scheduled. In a new email, choose Send later beside Send.') : tr('Nothing here.')}</p>{/if}{/each}
+        {#if app.mail.more && !needsOn}<div class="more" {@attach nearEnd}><button class="btn sm ghost" onclick={() => void loadMoreMail()}>{tr('Show more')}</button></div>{/if}
       {/if}
       </div>{/key}
     </div>
@@ -593,86 +616,90 @@
 
   <div class="mread">
     {#if !sel}
-      <div class="empty" style="margin:auto"><Icon name="inbox" size={28} /><p>Pick an email to read it here.</p></div>
+      <div class="empty" style="margin:auto"><Icon name="inbox" size={28} /><p>{tr('Pick an email to read it here.')}</p></div>
     {:else}
       {@const m = sel}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
       <div class="mread-bar">
-        <button class="btn ghost sm" title="Archive (E)" onclick={() => mailDo([m.id], 'archive', 'Archived.')}><Icon name="archive" size={15} />Archive</button>
-        <button class="btn ghost sm" title="Delete (#)" onclick={() => mailDo([m.id], 'trash', 'Moved to Trash.')}><Icon name="trash" size={15} />Delete</button>
-        <button class="btn ghost sm" title="Move to (V)" onclick={() => moveTo([m.id])}><Icon name="folder" size={15} />Move to</button>
-        <span style="position:relative"><button class="btn ghost sm" title="Snooze (H)" aria-expanded={snoozeOpen} onclick={() => (snoozeOpen = !snoozeOpen)}><Icon name="snooze" size={15} />Snooze</button>
-          {#if snoozeOpen}<div class="menu" role="menu" style="position:absolute;top:34px;left:0" in:pop out:fade={{ out: true }}>{#each SNOOZE as [label, when] (label)}{@const d = when()}<button role="menuitem" onclick={() => snooze(m, d)}>{label}<span>{d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></button>{/each}</div>{/if}</span>
-        <button class="btn ghost sm" title="Star (S)" aria-pressed={m.starred} onclick={() => mailDo([m.id], m.starred ? 'unstar' : 'star')}><Icon name="starO" size={15} />{m.starred ? 'Starred' : 'Star'}</button>
-        <button class="btn ghost sm" title="Mark unread (U)" aria-label="Mark unread" onclick={() => mailDo([m.id], 'unread', 'Marked unread.')}><Icon name="unread" size={15} /></button>
-        <button class="btn ghost sm" aria-pressed={m.pinned} title={m.pinned ? 'Unpin' : 'Pin to the top of the list'} aria-label={m.pinned ? 'Unpin' : 'Pin'} onclick={() => mailDo([m.id], m.pinned ? 'unpin' : 'pin')}><Icon name="pin" size={15} /></button>
-        <button class="btn ghost sm" aria-pressed={m.muted} title={m.muted ? 'Unmute' : 'Mute this conversation'} aria-label={m.muted ? 'Unmute' : 'Mute'} onclick={() => mailDo([m.id], m.muted ? 'unmute' : 'mute', m.muted ? undefined : 'Muted. No notifications from this conversation.')}><Icon name="mute" size={15} /></button>
-        <button class="btn ghost sm" title={m.tasked ? 'Task added' : 'Make a task from this email'} disabled={m.tasked} onclick={() => toTask(m)}><Icon name={m.tasked ? 'check' : 'task'} size={15} />Task</button>
+        <button class="btn ghost sm" title={tr('Archive (E)')} onclick={() => mailDo([m.id], 'archive', tr('Archived.'))}><Icon name="archive" size={15} />{tr('Archive')}</button>
+        <button class="btn ghost sm" title={tr('Delete (#)')} onclick={() => mailDo([m.id], 'trash', tr('Moved to Trash.'))}><Icon name="trash" size={15} />{tr('Delete')}</button>
+        <button class="btn ghost sm" title={tr('Move to (V)')} onclick={() => moveTo([m.id])}><Icon name="folder" size={15} />{tr('Move to')}</button>
+        <span style="position:relative"><button class="btn ghost sm" title={tr('Snooze (H)')} aria-expanded={snoozeOpen} onclick={() => (snoozeOpen = !snoozeOpen)}><Icon name="snooze" size={15} />{tr('Snooze')}</button>
+          {#if snoozeOpen}<div class="menu" role="menu" style="position:absolute;top:34px;left:0" in:pop out:fade={{ out: true }}>{#each SNOOZE as [label, when] (label)}{@const d = when()}<button role="menuitem" onclick={() => snooze(m, d)}>{tr(label)}<span>{d.toLocaleString(langNow(), { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></button>{/each}</div>{/if}</span>
+        <button class="btn ghost sm" title={tr('Star (S)')} aria-pressed={m.starred} onclick={() => mailDo([m.id], m.starred ? 'unstar' : 'star')}><Icon name="starO" size={15} />{m.starred ? tr('Starred') : tr('Star')}</button>
+        <button class="btn ghost sm" title={tr('Mark unread (U)')} aria-label={tr('Mark unread')} onclick={() => mailDo([m.id], 'unread', tr('Marked unread.'))}><Icon name="unread" size={15} /></button>
+        <button class="btn ghost sm" aria-pressed={m.pinned} title={m.pinned ? tr('Unpin') : tr('Pin to the top of the list')} aria-label={m.pinned ? tr('Unpin') : tr('Pin')} onclick={() => mailDo([m.id], m.pinned ? 'unpin' : 'pin')}><Icon name="pin" size={15} /></button>
+        <button class="btn ghost sm" aria-pressed={m.muted} title={m.muted ? tr('Unmute') : tr('Mute this conversation')} aria-label={m.muted ? tr('Unmute') : tr('Mute')} onclick={() => mailDo([m.id], m.muted ? 'unmute' : 'mute', m.muted ? undefined : tr('Muted. No notifications from this conversation.'))}><Icon name="mute" size={15} /></button>
+        <button class="btn ghost sm" title={m.tasked ? tr('Task added') : tr('Make a task from this email')} disabled={m.tasked} onclick={() => toTask(m)}><Icon name={m.tasked ? 'check' : 'task'} size={15} />{tr('Task')}</button>
         <span class="grow"></span>
-        {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>Unsubscribe</button>{/if}
-        {#if !out && m.from.address}<button class="btn ghost sm" title={personOf(m.from.address) ? 'Open in Contacts' : 'Add the sender to Contacts'} onclick={() => openPerson(m.from.name, m.from.address)}><Icon name="person" size={15} />{personOf(m.from.address) ? 'Contact' : 'Add to Contacts'}</button>{/if}
-        {#if app.settings.aiOn && m.protection !== 'encrypted'}<button class="btn ghost sm" disabled={aiBusy} onclick={() => aiSummary(m)}><Icon name="spark" size={14} />Summarize</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiReply(m)}>Draft reply</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiDates(m)}>Find dates</button>{/if}
-        <button class="btn sm" title="Reply (R)" onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} />Reply</button>
-        <button class="btn ghost sm" title="Reply all (A)" aria-label="Reply all" onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
-        <button class="btn ghost sm" title="Forward (F)" aria-label="Forward" onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
+        {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>{tr('Unsubscribe')}</button>{/if}
+        {#if !out && m.from.address}<button class="btn ghost sm" title={personOf(m.from.address) ? tr('Open in Contacts') : tr('Add the sender to Contacts')} onclick={() => openPerson(m.from.name, m.from.address)}><Icon name="person" size={15} />{personOf(m.from.address) ? tr('Contact') : tr('Add to Contacts')}</button>{/if}
+        {#if app.settings.aiOn && m.protection !== 'encrypted'}<button class="btn ghost sm" disabled={aiBusy} onclick={() => aiSummary(m)}><Icon name="spark" size={14} />{tr('Summarize')}</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiReply(m)}>{tr('Draft reply')}</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiDates(m)}>{tr('Find dates')}</button>{/if}
+        <button class="btn sm" title={tr('Reply (R)')} onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} />{tr('Reply')}</button>
+        <button class="btn ghost sm" title={tr('Reply all (A)')} aria-label={tr('Reply all')} onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
+        <button class="btn ghost sm" title={tr('Forward (F)')} aria-label={tr('Forward')} onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
       </div>
       {#key m.id}<div class="mread-scroll enter">
         {#snippet extras()}
+            {@const why = stackWhy(m, app.settings.mailRules)}
+            {#if why}
+              <div class="stackwhy" role="note" aria-label={tr('Why is this here?')}><Icon name={m.stack} size={14} /><span>{why}</span><button type="button" class="linkbtn" onclick={() => toPeople(m)}>{tr('Move to People')}</button></div>
+            {/if}
             {#if app.mail.body?.secure && (app.mail.body.secure.encrypted || app.mail.body.secure.signature.state !== 'none' || app.mail.body.secure.error)}
               {@const s = app.mail.body.secure}
               <div class="banner secure" role="status" style="--c:var(--{s.error || s.signature.state === 'bad' ? 'danger' : s.signature.state === 'unknown' ? 'warn' : 'free'})"><span class="ic"><Icon name={s.encrypted ? 'lock' : 'shield'} size={18} /></span>
-                <div class="tx"><b>{s.error ? 'This email could not be opened' : s.encrypted ? 'Encrypted' : 'Signed'}</b><span>{s.error ?? sigWord(s.signature, s.encrypted)}</span>
-                  {#if s.signature.state === 'verified'}<small>Key {s.signature.fingerprint.replace(/(.{4})/g, '$1 ').trim()}</small>{/if}</div>
-                {#if s.error && /Settings/.test(s.error)}<button class="btn sm" onclick={() => { app.nav = 'settings'; app.section = 'mail-encryption'; }}>Settings</button>{/if}</div>
+                <div class="tx"><b>{s.error ? tr('This email could not be opened') : s.encrypted ? tr('Encrypted') : tr('Signed')}</b><span>{s.error ?? sigWord(s.signature, s.encrypted)}</span>
+                  {#if s.signature.state === 'verified'}<small>{tr('Key {fingerprint}', { fingerprint: s.signature.fingerprint.replace(/(.{4})/g, '$1 ').trim() })}</small>{/if}</div>
+                {#if s.error && /Settings/.test(s.error)}<button class="btn sm" onclick={() => { app.nav = 'settings'; app.section = 'mail-encryption'; }}>{tr('Settings')}</button>{/if}</div>
             {/if}
             {#if aiOut && aiOut.id === m.id}
               <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
                 {#if aiOut.text}<span class="aitext">{aiOut.text}</span>{/if}
-                {#each aiOut.found as f, i (i)}<div class="aifound"><span>{f.title} · {f.date}{f.start !== null ? ', ' + fmtT(f.start, app.settings.h12) : ''}</span><button class="btn sm" onclick={() => addFound(f)}>{f.kind === 'due' ? 'Add task' : 'Add to calendar'}</button></div>
-                {:else}{#if !aiOut.text}<span>No dates found in this email.</span>{/if}{/each}
-                <small>Written by AI. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (aiOut = null)}>×</button></div>
+                {#each aiOut.found as f, i (i)}<div class="aifound"><span>{f.title} · {f.date}{f.start !== null ? ', ' + fmtT(f.start, app.settings.h12) : ''}</span><button class="btn sm" onclick={() => addFound(f)}>{f.kind === 'due' ? tr('Add task') : tr('Add to calendar')}</button></div>
+                {:else}{#if !aiOut.text}<span>{tr('No dates found in this email.')}</span>{/if}{/each}
+                <small>{tr('Written by AI. Check it before you rely on it.')}</small></div><button class="btn ghost sm" aria-label={tr('Close')} onclick={() => (aiOut = null)}>×</button></div>
             {/if}
             {#if m.suggestion}
               {@const s = m.suggestion}{@const match = s.uid ? app.items.find((i) => i.remote?.uid === s.uid) : undefined}{@const moved = !!match && (match.date !== s.date || match.start !== s.start)}
               <div class="banner" style="--c:var(--{s.kind === 'due' ? 'studio' : 'free'})"><span class="ic"><Icon name={s.kind === 'due' ? 'task' : /flight/i.test(s.title) ? 'travel' : 'cal'} size={18} /></span>
-                <div class="tx"><b>{moved ? 'This invitation changed' : s.kind === 'invite' ? 'Invitation' : s.kind === 'due' ? 'Due' : 'Booking'} · {new Date(s.date + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}{match && !moved ? ' · On your calendar' : ''}</span></div>
-                {#if match && moved}<button class="btn primary sm" onclick={() => saveItem({ ...match, date: s.date, start: s.start, end: s.end }, `Moved “${s.title}” to the new time.`)}>Update the event</button>
-                {:else if match}<button class="btn sm" onclick={() => openItem(match.id)}>Show</button>
-                {:else if s.kind === 'invite'}<button class="btn primary sm" onclick={() => invite(m, 'yes')}>Accept</button><button class="btn sm" onclick={() => invite(m, 'maybe')}>Maybe</button><button class="btn ghost sm" onclick={() => invite(m, 'no')}>Decline</button>
-                {:else}<button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? 'Add task' : 'Add to calendar'}</button>{/if}</div>
+                <div class="tx"><b>{moved ? tr('This invitation changed') : s.kind === 'invite' ? tr('Invitation') : s.kind === 'due' ? tr('Due') : tr('Booking')} · {fmtDayKey(s.date)}{s.start !== null ? ', ' + fmtT(s.start, app.settings.h12) : ''}</b><span>{s.title}{s.location ? ' · ' + s.location : ''}{match && !moved ? ' · ' + tr('On your calendar') : ''}</span></div>
+                {#if match && moved}<button class="btn primary sm" onclick={() => saveItem({ ...match, date: s.date, start: s.start, end: s.end }, tr('Moved “{title}” to the new time.', { title: s.title }))}>{tr('Update the event')}</button>
+                {:else if match}<button class="btn sm" onclick={() => openItem(match.id)}>{tr('Show')}</button>
+                {:else if s.kind === 'invite'}<button class="btn primary sm" onclick={() => invite(m, 'yes')}>{tr('Accept')}</button><button class="btn sm" onclick={() => invite(m, 'maybe')}>{tr('Maybe')}</button><button class="btn ghost sm" onclick={() => invite(m, 'no')}>{tr('Decline')}</button>
+                {:else}<button class="btn primary sm" onclick={() => addSuggestion(m)}>{s.kind === 'due' ? tr('Add task') : tr('Add to calendar')}</button>{/if}</div>
             {/if}
         {/snippet}
         {#snippet imgbar(t: Message, b: MailBody | null)}
           {#if blocked(t, b)}
-            <div class="imgbar"><Icon name="shield" size={15} /><span>Images from {t.from.name || t.from.address} are blocked, so the sender can’t tell you opened this.</span><span class="grow"></span><button type="button" class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, t.id])}>Show images</button>{#if t.from.address && !mine(t)}<button type="button" class="btn ghost sm" title="Always show images from {t.from.address}" onclick={() => trustSender(t)}>Always show from this sender</button>{/if}</div>
+            <div class="imgbar"><Icon name="shield" size={15} /><span>{tr('Images from {sender} are blocked, so the sender can’t tell you opened this.', { sender: t.from.name || t.from.address })}</span><span class="grow"></span><button type="button" class="btn sm" onclick={() => (app.mail.images = [...app.mail.images, t.id])}>{tr('Show images')}</button>{#if t.from.address && !mine(t)}<button type="button" class="btn ghost sm" title={tr('Always show images from {sender}', { sender: t.from.address })} onclick={() => trustSender(t)}>{tr('Always show from this sender')}</button>{/if}</div>
           {/if}
         {/snippet}
         {#snippet acts(t: Message, b: MailBody | null)}
-          <button type="button" class="btn ghost icon" title="Reply" aria-label="Reply" onclick={() => replyTo(t, 'reply', b)}><Icon name="reply" size={16} /></button>
-          <button type="button" class="btn ghost icon" title="Reply all" aria-label="Reply all" onclick={() => replyTo(t, 'replyall', b)}><Icon name="replyall" size={16} /></button>
-          <button type="button" class="btn ghost icon" title="Forward" aria-label="Forward" onclick={() => replyTo(t, 'forward', b)}><Icon name="forward" size={16} /></button>
+          <button type="button" class="btn ghost icon" title={tr('Reply')} aria-label={tr('Reply')} onclick={() => replyTo(t, 'reply', b)}><Icon name="reply" size={16} /></button>
+          <button type="button" class="btn ghost icon" title={tr('Reply all')} aria-label={tr('Reply all')} onclick={() => replyTo(t, 'replyall', b)}><Icon name="replyall" size={16} /></button>
+          <button type="button" class="btn ghost icon" title={tr('Forward')} aria-label={tr('Forward')} onclick={() => replyTo(t, 'forward', b)}><Icon name="forward" size={16} /></button>
         {/snippet}
         {#snippet atts(t: Message)}
           {@const list = t.id === m.id && app.mail.body?.secure?.encrypted ? app.mail.body.secure.attachments : t.attachments}
           {#if list.length}<div class="atts">{#each list as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(t.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
         {/snippet}
         {#snippet who(t: Message, cur: boolean)}
-          {@const name = mine(t) ? 'You' : (t.from.name || t.from.address)}
+          {@const name = mine(t) ? tr('You') : (t.from.name || t.from.address)}
           {#if cur && !mine(t) && t.from.address}
             <!-- The picture is for the mouse; the name is the button for the keyboard. -->
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <span class="av whoav" onclick={(e) => showCard(t, e.currentTarget.nextElementSibling?.querySelector('.whobtn') ?? e.currentTarget)}>{initials(name)}</span><span class="who"><span class="nm"><button type="button" class="whobtn" aria-haspopup="dialog" aria-expanded={card?.address === t.from.address} title="Show their email, files and details" onclick={(e) => showCard(t, e.currentTarget)}><b>{name}</b></button> <small>{mine(t) && t.from.name ? t.from.name + ' ' : ''}&lt;{t.from.address}&gt;</small></span><span class="to">To {t.to.map((c) => c.name || c.address).join(', ')}{t.cc.length ? ' · Cc ' + t.cc.map((c) => c.name || c.address).join(', ') : ''}{cur ? ' · ' + (acct(t.account)?.name ?? '') : ''}</span></span>
+            <span class="av whoav" onclick={(e) => showCard(t, e.currentTarget.nextElementSibling?.querySelector('.whobtn') ?? e.currentTarget)}>{initials(name)}</span><span class="who"><span class="nm"><button type="button" class="whobtn" aria-haspopup="dialog" aria-expanded={card?.address === t.from.address} title={tr('Show their email, files and details')} onclick={(e) => showCard(t, e.currentTarget)}><b>{name}</b></button> <small>{mine(t) && t.from.name ? t.from.name + ' ' : ''}&lt;{t.from.address}&gt;</small></span><span class="to">{tr('To {people}', { people: t.to.map((c) => c.name || c.address).join(', ') })}{t.cc.length ? ' · ' + tr('Cc {people}', { people: t.cc.map((c) => c.name || c.address).join(', ') }) : ''}{cur ? ' · ' + (acct(t.account)?.name ?? '') : ''}</span></span>
           {:else}
-          <span class="av">{initials(name)}</span><span class="who"><span class="nm"><b>{name}</b> <small>{mine(t) && t.from.name ? t.from.name + ' ' : ''}&lt;{t.from.address}&gt;</small></span><span class="to">To {t.to.map((c) => c.name || c.address).join(', ')}{t.cc.length ? ' · Cc ' + t.cc.map((c) => c.name || c.address).join(', ') : ''}{cur ? ' · ' + (acct(t.account)?.name ?? '') : ''}</span></span>
+          <span class="av">{initials(name)}</span><span class="who"><span class="nm"><b>{name}</b> <small>{mine(t) && t.from.name ? t.from.name + ' ' : ''}&lt;{t.from.address}&gt;</small></span><span class="to">{tr('To {people}', { people: t.to.map((c) => c.name || c.address).join(', ') })}{t.cc.length ? ' · ' + tr('Cc {people}', { people: t.cc.map((c) => c.name || c.address).join(', ') }) : ''}{cur ? ' · ' + (acct(t.account)?.name ?? '') : ''}</span></span>
           {/if}
         {/snippet}
         <h2>{app.mail.body?.secure?.subject ?? subjectOf(m)}</h2>
-        {#if convo.length > 1}<div class="convo-bar"><span>{convo.length} emails in this conversation</span>{#if view !== 'chat'}<button type="button" class="btn ghost sm" onclick={() => (allOpen ? (opened = []) : expandAll())}>{allOpen ? 'Collapse all' : 'Expand all'}</button>{/if}</div>{/if}
+        {#if convo.length > 1}<div class="convo-bar"><span>{tr('{n} emails in this conversation', { n: convo.length })}</span>{#if view !== 'chat'}<button type="button" class="btn ghost sm" onclick={() => (allOpen ? (opened = []) : expandAll())}>{allOpen ? tr('Collapse all') : tr('Expand all')}</button>{/if}</div>{/if}
         {#if view === 'chat'}{@render extras()}{/if}
         <div class="convo convo-{view}">
         {#each rows as r, i (r.m?.id ?? 'more')}
-          {#if r.more}<button type="button" class="convo-more" onclick={() => (showAll = true)}>{r.more} more {r.more === 1 ? 'email' : 'emails'}</button>
+          {#if r.more}<button type="button" class="convo-more" onclick={() => (showAll = true)}>{trn(r.more, '{n} more email', '{n} more emails')}</button>
           {:else if r.m}
-            {@const t = r.m}{@const cur = t.id === m.id}{@const open = cur || opened.includes(t.id)}{@const b = bodyFor(t, m.id)}{@const sp = acct(t.account)?.space}{@const name = mine(t) ? 'You' : (t.from.name || t.from.address)}
+            {@const t = r.m}{@const cur = t.id === m.id}{@const open = cur || opened.includes(t.id)}{@const b = bodyFor(t, m.id)}{@const sp = acct(t.account)?.space}{@const name = mine(t) ? tr('You') : (t.from.name || t.from.address)}
             {#if view === 'chat'}
               {@const prev = rows[i - 1]?.m}
               {#if !prev || dayOf(prev.date) !== dayOf(t.date)}<div class="cv-day">{dayLabel(t.date)}</div>{/if}
@@ -681,8 +708,8 @@
                 <div class="cv-col">
                   {#if !b || ownText(b)}<div class="cv-bubble">{b ? ownText(b) : t.snippet}</div>{/if}
                   {@render atts(t)}
-                  <div class="cv-meta"><span>{name} · {timeOf(t.date)}</span>{@render acts(t, b)}<button type="button" class="btn ghost sm" aria-expanded={asEmail.includes(t.id)} onclick={() => (asEmail = toggleIn(asEmail, t.id))}>{asEmail.includes(t.id) ? 'Close the email' : 'Open as email'}</button></div>
-                  {#if asEmail.includes(t.id)}{#if b}{@render imgbar(t, b)}<MailFrame html={b.html} text={b.text} images={imagesShown(t)} fold={convo[0]?.id !== t.id} title="Email from {t.from.name || t.from.address}" min={60} />{:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i></div>{/if}{/if}
+                  <div class="cv-meta"><span>{name} · {timeOf(t.date)}</span>{@render acts(t, b)}<button type="button" class="btn ghost sm" aria-expanded={asEmail.includes(t.id)} onclick={() => (asEmail = toggleIn(asEmail, t.id))}>{asEmail.includes(t.id) ? tr('Close the email') : tr('Open as email')}</button></div>
+                  {#if asEmail.includes(t.id)}{#if b}{@render imgbar(t, b)}<MailFrame html={b.html} text={b.text} images={imagesShown(t)} fold={convo[0]?.id !== t.id} title={tr('Email from {sender}', { sender: t.from.name || t.from.address })} min={60} />{:else}<div class="sk-lines" role="status" aria-label={tr('Opening the email')}><i></i><i></i></div>{/if}{/if}
                 </div>
               </div>
             {:else if !open}
@@ -692,18 +719,18 @@
               <article class="convo-msg {sp ? 'sp-' + sp : ''}" class:cur>
                 <div class="convo-head">
                   {#if cur}<div class="convo-who">{@render who(t, true)}</div>
-                  {:else}<button type="button" class="convo-who" aria-expanded="true" title="Fold this email" onclick={() => toggleCard(t)}>{@render who(t, false)}</button>{/if}
+                  {:else}<button type="button" class="convo-who" aria-expanded="true" title={tr('Fold this email')} onclick={() => toggleCard(t)}>{@render who(t, false)}</button>{/if}
                   <span class="tm">{fullDate(t.date)}</span>
-                  {#if view === 'stacked' && dark && b && !designed(b.html)}<button type="button" class="btn ghost icon" aria-pressed={lit.includes(t.id)} title={lit.includes(t.id) ? 'Show in the colors of TimeStack' : 'Show on white, as sent'} aria-label={lit.includes(t.id) ? 'Show in the colors of TimeStack' : 'Show on white, as sent'} onclick={() => (lit = toggleIn(lit, t.id))}><Icon name="sun" size={16} /></button>{/if}
+                  {#if view === 'stacked' && dark && b && !designed(b.html)}<button type="button" class="btn ghost icon" aria-pressed={lit.includes(t.id)} title={lit.includes(t.id) ? tr('Show in the colors of TimeStack') : tr('Show on white, as sent')} aria-label={lit.includes(t.id) ? tr('Show in the colors of TimeStack') : tr('Show on white, as sent')} onclick={() => (lit = toggleIn(lit, t.id))}><Icon name="sun" size={16} /></button>{/if}
                   {#if view === 'stacked'}{@render acts(t, b)}{/if}
                 </div>
                 {#if cur}{@render extras()}{/if}
                 <div class="convo-body">
-                  {#if b && blank(b)}{:else if b}{@render imgbar(t, b)}<MailFrame html={b.html} text={b.text} images={imagesShown(t)} fold={convo[0]?.id !== t.id} {plain} title="Email from {t.from.name || t.from.address}" min={cur && convo.length === 1 && !plain ? 240 : 40} />
-                  {:else}<div class="sk-lines" role="status" aria-label="Opening the email"><i></i><i></i><i></i></div>{/if}
+                  {#if b && blank(b)}{:else if b}{@render imgbar(t, b)}<MailFrame html={b.html} text={b.text} images={imagesShown(t)} fold={convo[0]?.id !== t.id} {plain} title={tr('Email from {sender}', { sender: t.from.name || t.from.address })} min={cur && convo.length === 1 && !plain ? 240 : 40} />
+                  {:else}<div class="sk-lines" role="status" aria-label={tr('Opening the email')}><i></i><i></i><i></i></div>{/if}
                   {@render atts(t)}
                 </div>
-                {#if view === 'cards'}<div class="convo-foot"><button type="button" class="btn sm" onclick={() => replyTo(t, 'reply', b)}><Icon name="reply" size={14} />Reply</button><button type="button" class="btn sm" onclick={() => replyTo(t, 'replyall', b)}><Icon name="replyall" size={14} />Reply all</button><button type="button" class="btn sm" onclick={() => replyTo(t, 'forward', b)}><Icon name="forward" size={14} />Forward</button></div>{/if}
+                {#if view === 'cards'}<div class="convo-foot"><button type="button" class="btn sm" onclick={() => replyTo(t, 'reply', b)}><Icon name="reply" size={14} />{tr('Reply')}</button><button type="button" class="btn sm" onclick={() => replyTo(t, 'replyall', b)}><Icon name="replyall" size={14} />{tr('Reply all')}</button><button type="button" class="btn sm" onclick={() => replyTo(t, 'forward', b)}><Icon name="forward" size={14} />{tr('Forward')}</button></div>{/if}
               </article>
             {/if}
           {/if}
@@ -711,23 +738,23 @@
         </div>
         {#if !out}
           {@const ai = app.settings.aiOn && m.protection !== 'encrypted'}
-          <div class="aireplies" role="group" aria-label="Reply">
+          <div class="aireplies" role="group" aria-label={tr('Reply')}>
             {#if ai}
               {#if ideas?.id === m.id}
                 {#each ideas.q.replies as r (r)}<button class="btn sm" onclick={() => openQuick(r)}>{r}</button>{/each}
-                {#if ideas.q.meeting}<button class="btn sm" disabled={aiBusy} onclick={() => aiSlots(m)}><Icon name="cal" size={13} />Offer my free times</button>{/if}
-              {:else}<button class="btn ghost sm" disabled={ideasBusy} onclick={() => loadIdeas(m)}><Icon name="spark" size={13} />{ideasBusy ? 'Thinking…' : 'Reply ideas'}</button>{/if}
+                {#if ideas.q.meeting}<button class="btn sm" disabled={aiBusy} onclick={() => aiSlots(m)}><Icon name="cal" size={13} />{tr('Offer my free times')}</button>{/if}
+              {:else}<button class="btn ghost sm" disabled={ideasBusy} onclick={() => loadIdeas(m)}><Icon name="spark" size={13} />{ideasBusy ? tr('Thinking…') : tr('Reply ideas')}</button>{/if}
             {/if}
-            {#if !qOpen}<button class="btn ghost sm" onclick={() => openQuick()}><Icon name="reply" size={13} />Quick reply</button>{/if}
+            {#if !qOpen}<button class="btn ghost sm" onclick={() => openQuick()}><Icon name="reply" size={13} />{tr('Quick reply')}</button>{/if}
             {#if ai}
-              {#if noteOpen}<input id="aiNote" class="sinput" aria-label="What to reply" placeholder={aiBusy ? 'Writing…' : 'Tell AI what to reply, such as: say no politely'} bind:value={replyNote} disabled={aiBusy} onblur={() => { if (!replyNote.trim() && !aiBusy) noteOpen = false; }} onkeydown={(e) => { if (e.key === 'Enter' && replyNote.trim()) { e.preventDefault(); void aiReply(m, replyNote.trim()); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); replyNote = ''; noteOpen = false; } }} />
-              {:else}<button class="btn ghost sm" disabled={aiBusy} onclick={openNote}><Icon name="spark" size={13} />Tell AI what to reply</button>{/if}
+              {#if noteOpen}<input id="aiNote" class="sinput" aria-label={tr('What to reply')} placeholder={aiBusy ? tr('Writing…') : tr('Tell AI what to reply, such as: say no politely')} bind:value={replyNote} disabled={aiBusy} onblur={() => { if (!replyNote.trim() && !aiBusy) noteOpen = false; }} onkeydown={(e) => { if (e.key === 'Enter' && replyNote.trim()) { e.preventDefault(); void aiReply(m, replyNote.trim()); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); replyNote = ''; noteOpen = false; } }} />
+              {:else}<button class="btn ghost sm" disabled={aiBusy} onclick={openNote}><Icon name="spark" size={13} />{tr('Tell AI what to reply')}</button>{/if}
             {/if}
           </div>
           {#if qOpen}
             <!-- With reply ideas loaded, the first shows in gray in the empty box; Tab puts it in. -->
             {@const idea = (app.settings.aiOpening ?? true) && ideas?.id === m.id && !quick ? (ideas.q.replies[0] ?? '') : ''}
-            <div class="qreply" in:rise={{ y: 8 }}><label class="sr" for="qr">Quick reply</label><textarea id="qr" rows="2" bind:value={quick} aria-describedby={idea ? 'qrTab' : undefined} placeholder={idea || `Reply to ${(m.from.name || m.from.address).split(' ')[0]}…`} onkeydown={(e) => { if (idea && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); quick = idea; } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); qOpen = false; } }}></textarea>{#if idea}<span class="kbd qtab" id="qrTab" title="Tab puts in the suggested reply">Tab</span>{/if}<button class="btn ghost sm" onclick={() => (qOpen = false)}>Cancel</button><button class="btn primary sm" disabled={!quick.trim()} onclick={() => quickSend(m)}>Send</button></div>
+            <div class="qreply" in:rise={{ y: 8 }}><label class="sr" for="qr">{tr('Quick reply')}</label><textarea id="qr" rows="2" bind:value={quick} aria-describedby={idea ? 'qrTab' : undefined} placeholder={idea || tr('Reply to {name}…', { name: (m.from.name || m.from.address).split(' ')[0] })} onkeydown={(e) => { if (idea && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); quick = idea; } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); qOpen = false; } }}></textarea>{#if idea}<span class="kbd qtab" id="qrTab" title={tr('Tab puts in the suggested reply')}>{tr('Tab')}</span>{/if}<button class="btn ghost sm" onclick={() => (qOpen = false)}>{tr('Cancel')}</button><button class="btn primary sm" disabled={!quick.trim()} onclick={() => quickSend(m)}>{tr('Send')}</button></div>
           {/if}
         {/if}
       </div>{/key}

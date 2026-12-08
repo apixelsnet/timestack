@@ -235,7 +235,8 @@ Once parts 2 to 5 are done, a release is started by hand from GitHub.
 The workflow then:
 
 - builds and tests TimeStack with the new version number;
-- makes the installer and the portable zip;
+- makes the installer and the portable zip, and `SHA256SUMS.txt` with the SHA-256 of both and of the program;
+- adds a build attestation for those three files (not for a trial run), which `gh attestation verify` checks;
 - signs the update files with your key;
 - for a **pre-release**, publishes it on GitHub, where copies with **Get preview builds** on find it. The Microsoft Store takes no pre-releases, so nothing else is left to do;
 - for a **release**, makes the Microsoft Store package and keeps the signed files for GitHub. **It tags and publishes nothing**: releases come to the Microsoft Store first.

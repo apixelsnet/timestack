@@ -6,6 +6,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { backend } from '../lib/backend';
+  import { tr } from '../lib/i18n.svelte';
 
   let busy = $state(false);
   let msg = $state('');
@@ -13,9 +14,9 @@
     busy = true; msg = '';
     try {
       if (await backend.unlock()) location.reload();
-      else msg = 'Windows Hello did not confirm it is you. Try again.';
+      else msg = tr('Windows Hello did not confirm it is you. Try again.');
     } catch (e) {
-      msg = typeof e === 'string' ? e : e instanceof Error ? e.message : 'Unlocking did not work.';
+      msg = typeof e === 'string' ? e : e instanceof Error ? e.message : tr('Unlocking did not work.');
     } finally { busy = false; }
   }
   // Ask at once when the window is in front (in the app; the sample waits for a click).
@@ -25,9 +26,9 @@
 <main class="lockscreen" aria-labelledby="lockT">
   <div class="lockcard">
     <div class="locklogo"><Icon name="lock" size={28} /></div>
-    <h1 id="lockT">TimeStack is locked</h1>
-    <p>Unlock with your Windows PIN, fingerprint or face.</p>
-    <button class="btn primary" disabled={busy} onclick={unlock}>{busy ? 'Waiting for Windows Hello…' : 'Unlock'}</button>
+    <h1 id="lockT">{tr('TimeStack is locked')}</h1>
+    <p>{tr('Unlock with your Windows PIN, fingerprint or face.')}</p>
+    <button class="btn primary" disabled={busy} onclick={unlock}>{busy ? tr('Waiting for Windows Hello…') : tr('Unlock')}</button>
     <p class="err-text" role="alert">{msg}</p>
   </div>
 </main>

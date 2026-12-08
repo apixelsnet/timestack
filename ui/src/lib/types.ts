@@ -1,4 +1,5 @@
 // Shapes shared with the Rust side (serde camelCase). Feature doc: docs/features/03-window-shell.md
+import { msg } from './lang';
 
 /** A status mark's state: works (green), waiting or needs a look (yellow), does not work (red), not known (gray), something new (accent). */
 export type Tone = 'ok' | 'wait' | 'bad' | 'off' | 'new';
@@ -59,8 +60,8 @@ export interface Item {
 
 /** Why a calendar cannot have guests; the app says the same when saving (docs/features/45-guests.md). */
 /** A guest's answer as shown. */
-export const ANSWERS: Record<Guest['answer'], string> = { none: 'No answer yet', accepted: 'Accepted', declined: 'Declined', maybe: 'Maybe' };
-export const NO_INVITES = 'This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.';
+export const ANSWERS: Record<Guest['answer'], string> = { none: msg('No answer yet'), accepted: msg('Accepted'), declined: msg('Declined'), maybe: msg('Maybe') };
+export const NO_INVITES = msg('This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.');
 /** Someone invited to an event, and their answer. */
 export interface Guest { address: string; name: string; answer: 'none' | 'accepted' | 'declined' | 'maybe' }
 /** When guests are busy: start and end in Unix milliseconds; null when not shared. */
@@ -263,7 +264,10 @@ export interface Settings {
   weekStart: number;
   h12: boolean;
   dateFmt: 'us' | 'iso' | 'eu';
+  /** The window's language: `system` (Windows' display language, when TimeStack has it) or an id of LANGUAGES (docs/features/13-accessibility-and-language.md). */
   lang: string;
+  /** Translated languages whose notice was shown once. */
+  langNoticeSeen: string[];
   startView: Nav;
   autostart: boolean;
   startMode: 'tray' | 'open';
@@ -302,6 +306,14 @@ export interface Settings {
   mailFavorites: string[];
   /** Sections of the folder pane opened or folded by the person: `favorites`, `space`, `acct:<id>`. */
   mailPane: Record<string, boolean>;
+  /** The folder pane folded to icons (Ctrl+Shift+B); it also folds by itself in a window under 1000 px. */
+  mailPaneNarrow: boolean;
+  /** First-visit hints, one per page (docs/features/03-window-shell.md). */
+  showTips: boolean;
+  /** Hints already closed, by id. */
+  tipsSeen: string[];
+  /** The version whose What's new was shown (major.minor); empty before the first. */
+  whatsNewSeen: string;
   /** How an email and its conversation show: stacked on one page (the default), as cards, or as chat bubbles. */
   mailView: 'stacked' | 'cards' | 'chat';
   undoSecs: number;
@@ -413,10 +425,10 @@ export const KEY_DEFAULTS: Keys = { palette: 'Ctrl+K', quick: 'N', global: 'Ctrl
 
 export function defaultSettings(): Settings {
   return {
-    theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'en-US',
+    theme: 'system', black: false, accent: '', density: 'comfortable', weekStart: 1, h12: false, dateFmt: 'us', lang: 'system', langNoticeSeen: [],
     startView: 'today', autostart: true, startMode: 'tray', onClose: 'tray', keepReady: false, qaSpace: 'active',
     calView: 'last', evLen: 30, tz2: '', remind: true, lead: 10, digest: true, digestAt: '07:30', quiet: true, quietFrom: 22,
-    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', mentionSeen: false, savedSearches: [], mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
+    quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', mentionSeen: false, mailPaneNarrow: false, showTips: true, tipsSeen: [], whatsNewSeen: '', savedSearches: [], mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiOpening: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
     widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,

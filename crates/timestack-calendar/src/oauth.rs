@@ -185,56 +185,90 @@ pub struct Loopback {
     listener: TcpListener,
     /// `http://127.0.0.1:<port>/`.
     pub redirect: String,
+    /// The words of the page the browser shows after the redirect.
+    pub words: PageWords,
 }
 
-/// The page the browser shows after the redirect, in the window's look
-/// (docs/features/11-design.md): the lock screen's layout, a 56 px tile,
-/// a 28 px title, Fluent neutrals, light or dark as Windows is set.
-macro_rules! page {
-    ($tile:literal, $icon:literal, $title:literal, $body:literal) => {
-        concat!(
-            "<!doctype html><html lang=en><meta charset=utf-8>",
-            "<meta name=viewport content=\"width=device-width,initial-scale=1\"><title>TimeStack</title><style>",
-            ":root{--bg:#F3F3F3;--fg:#1B1B1B;--muted:#5C5C5C;--accent:#005FB8;--on-accent:#FFFFFF;",
-            "--danger:#C42B1C;--on-danger:#FFFFFF;color-scheme:light dark}",
-            "@media (prefers-color-scheme:dark){:root{--bg:#202020;--fg:#FFFFFF;--muted:#C5C5C5;",
-            "--accent:#60CDFF;--on-accent:#000000;--danger:#FF99A4;--on-danger:#000000}}",
-            "html,body{height:100%;margin:0}",
-            "body{display:grid;place-items:center;background:var(--bg);color:var(--fg);",
-            "font:14px/1.45 \"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;-webkit-font-smoothing:antialiased}",
-            "main{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:32px;max-width:440px}",
-            ".tile{width:56px;height:56px;border-radius:8px;display:grid;place-items:center;",
-            "background:var(--accent);color:var(--on-accent)}",
-            ".tile.bad{background:var(--danger);color:var(--on-danger)}",
-            "h1{margin:8px 0 0;font:600 28px/1.25 \"Segoe UI Variable Display\",\"Segoe UI\",system-ui,sans-serif;",
-            "letter-spacing:-.4px}",
-            "p{margin:0;color:var(--muted)}",
-            "</style><main><div class=\"tile",
-            $tile,
-            "\"><svg width=28 height=28 viewBox=\"0 0 16 16\" fill=none stroke=currentColor stroke-width=1.5 ",
-            "stroke-linecap=round stroke-linejoin=round aria-hidden=true>",
-            $icon,
-            "</svg></div><h1>",
-            $title,
-            "</h1><p>",
-            $body,
-            "</p></main>"
-        )
+/// The words of the page the browser shows after the redirect, in the
+/// language the window shows. English unless the app gives others.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageWords {
+    /// Its language tag, such as `de`.
+    pub lang: String,
+    /// Whether it is written right to left.
+    pub rtl: bool,
+    /// The title after a sign-in that worked.
+    pub done_title: String,
+    /// The line under it.
+    pub done_body: String,
+    /// The title after a sign-in that did not finish.
+    pub fail_title: String,
+    /// The line under it.
+    pub fail_body: String,
+}
+
+impl Default for PageWords {
+    fn default() -> Self {
+        Self {
+            lang: "en".into(),
+            rtl: false,
+            done_title: "You are signed in".into(),
+            done_body: "Your calendars and mail appear in TimeStack in a moment. You can close this tab.".into(),
+            fail_title: "Sign-in did not finish".into(),
+            fail_body: "Go back to TimeStack and try again. You can close this tab.".into(),
+        }
+    }
+}
+
+/// The page's look (docs/features/11-design.md): the lock screen's layout,
+/// a 56 px tile, a 28 px title, Fluent neutrals, light or dark as Windows is set.
+const PAGE_STYLE: &str = concat!(
+    ":root{--bg:#F3F3F3;--fg:#1B1B1B;--muted:#5C5C5C;--accent:#005FB8;--on-accent:#FFFFFF;",
+    "--danger:#C42B1C;--on-danger:#FFFFFF;color-scheme:light dark}",
+    "@media (prefers-color-scheme:dark){:root{--bg:#202020;--fg:#FFFFFF;--muted:#C5C5C5;",
+    "--accent:#60CDFF;--on-accent:#000000;--danger:#FF99A4;--on-danger:#000000}}",
+    "html,body{height:100%;margin:0}",
+    "body{display:grid;place-items:center;background:var(--bg);color:var(--fg);",
+    "font:14px/1.45 \"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;-webkit-font-smoothing:antialiased}",
+    "main{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:32px;max-width:440px}",
+    ".tile{width:56px;height:56px;border-radius:8px;display:grid;place-items:center;",
+    "background:var(--accent);color:var(--on-accent)}",
+    ".tile.bad{background:var(--danger);color:var(--on-danger)}",
+    "h1{margin:8px 0 0;font:600 28px/1.25 \"Segoe UI Variable Display\",\"Segoe UI\",system-ui,sans-serif;",
+    "letter-spacing:-.4px}",
+    "p{margin:0;color:var(--muted)}",
+);
+
+/// Text put into the page, with the characters HTML gives meaning to escaped.
+fn esc(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The page the browser shows after the redirect: a check mark when the
+/// sign-in worked, an exclamation mark when it did not.
+fn page(ok: bool, w: &PageWords) -> String {
+    let (tile, icon, title, body) = if ok {
+        ("", "<path d=\"m3.5 8.5 3 3 6-7\"/>", &w.done_title, &w.done_body)
+    } else {
+        (" bad", "<path d=\"M8 4v5\"/><path d=\"M8 11.75v.25\"/>", &w.fail_title, &w.fail_body)
     };
+    format!(
+        concat!(
+            "<!doctype html><html lang=\"{lang}\" dir={dir}><meta charset=utf-8>",
+            "<meta name=viewport content=\"width=device-width,initial-scale=1\"><title>TimeStack</title><style>{style}",
+            "</style><main><div class=\"tile{tile}\"><svg width=28 height=28 viewBox=\"0 0 16 16\" fill=none ",
+            "stroke=currentColor stroke-width=1.5 stroke-linecap=round stroke-linejoin=round aria-hidden=true>{icon}",
+            "</svg></div><h1>{title}</h1><p>{body}</p></main>"
+        ),
+        lang = esc(&w.lang),
+        dir = if w.rtl { "rtl" } else { "ltr" },
+        style = PAGE_STYLE,
+        tile = tile,
+        icon = icon,
+        title = esc(title),
+        body = esc(body),
+    )
 }
-
-const DONE_PAGE: &str = page!(
-    "",
-    "<path d=\"m3.5 8.5 3 3 6-7\"/>",
-    "You are signed in",
-    "Your calendars and mail appear in TimeStack in a moment. You can close this tab."
-);
-const FAIL_PAGE: &str = page!(
-    " bad",
-    "<path d=\"M8 4v5\"/><path d=\"M8 11.75v.25\"/>",
-    "Sign-in did not finish",
-    "Go back to TimeStack and try again. You can close this tab."
-);
 
 impl Loopback {
     /// Listens on a free port.
@@ -244,7 +278,7 @@ impl Loopback {
     pub async fn bind() -> Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|e| CalendarError::SignIn(e.to_string()))?;
         let port = listener.local_addr().map_err(|e| CalendarError::SignIn(e.to_string()))?.port();
-        Ok(Self { listener, redirect: format!("http://127.0.0.1:{port}/") })
+        Ok(Self { listener, redirect: format!("http://127.0.0.1:{port}/"), words: PageWords::default() })
     }
 
     /// Waits for the redirect and returns its code, after checking `state`.
@@ -269,7 +303,7 @@ impl Loopback {
                     continue;
                 }
                 let ok = code.is_some() && get("state").as_deref() == Some(state);
-                let page = if ok { DONE_PAGE } else { FAIL_PAGE };
+                let page = page(ok, &self.words);
                 let resp = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
                     page.len()

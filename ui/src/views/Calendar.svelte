@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import Tip from '../components/Tip.svelte';
+  import { i18n, tr, trn, msg } from '../lib/i18n.svelte';
   import Help from '../components/Help.svelte';
   import { HELP } from '../lib/help';
   import {
@@ -8,7 +10,7 @@
   } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { stacks, freeGaps, loadWord, type Placed, type Span } from '../lib/day';
-  import { DOW, MON, MONL, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
+  import { dow, mon, monLong, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
   import { ANSWERS, type AiAnswer, type Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
@@ -21,21 +23,22 @@
   const h12 = $derived(app.settings.h12);
   const t = (m: number) => fmtT(m, h12);
   const cursor = $derived(parseKey(app.cal.cursor));
-  const TYPES: [string, string][] = [['event', 'Events'], ['task', 'Tasks'], ['focus', 'Focus'], ['email', 'From email']];
+  const TYPES: [string, string][] = [['event', msg('Events')], ['task', msg('Tasks')], ['focus', msg('Focus')], ['email', msg('From email')]];
+  const VIEWS: [CalView, string][] = [['day', msg('Day')], ['week', msg('Week')], ['month', msg('Month')], ['agenda', msg('Agenda')]];
 
   const days = $derived.by(() => {
     if (app.cal.view === 'day') return [app.cal.cursor];
     const ws = startOfWeek(cursor, app.settings.weekStart);
     return [0, 1, 2, 3, 4, 5, 6].map((i) => keyOf(addDays(ws, i)));
   });
-  const weekHeads = $derived([0, 1, 2, 3, 4, 5, 6].map((i) => DOW[(i + app.settings.weekStart) % 7]));
+  const weekHeads = $derived([0, 1, 2, 3, 4, 5, 6].map((i) => dow((i + app.settings.weekStart) % 7)));
 
   const label = $derived.by(() => {
     const v = app.cal.view;
-    if (v === 'week') { const ws = parseKey(days[0]), we = parseKey(days[6]); return [MONL[ws.getMonth()], `${MON[ws.getMonth()]} ${ws.getDate()} – ${ws.getMonth() !== we.getMonth() ? MON[we.getMonth()] + ' ' : ''}${we.getDate()}`]; }
+    if (v === 'week') { const ws = parseKey(days[0]), we = parseKey(days[6]); return [monLong(ws.getMonth()), new Intl.DateTimeFormat(i18n.lang, { month: 'short', day: 'numeric' }).formatRange(ws, we)]; }
     if (v === 'day') return [fmtDay(cursor), String(cursor.getFullYear())];
-    if (v === 'month') return [MONL[cursor.getMonth()], String(cursor.getFullYear())];
-    return ['Agenda', `from ${fmtDay(cursor)}`];
+    if (v === 'month') return [monLong(cursor.getMonth()), String(cursor.getFullYear())];
+    return [tr('Agenda'), tr('from {date}', { date: fmtDay(cursor) })];
   });
 
   // Moving through time slides the new period in from the side it comes from; changing the view fades it in.
@@ -92,7 +95,7 @@
   const clash = (cl: Placed<Shown>[]) => stacks(cl, (p) => ({ from: p.x.it.start ?? 0, to: p.x.it.end ?? 0 })).some((g) => g.length > 1);
   /** Free time of a day, and where its label goes: under a short item drawn past its end. */
   const freeFor = (k: string, list: Shown[]) => gapsFor(k).map((g) => ({ ...g, at: Math.max(g.from, ...list.map((x) => box(x.it)).filter((b) => b.from <= g.from).map((b) => b.to)) }));
-  const tip = (it: Item) => [it.title, it.start !== null ? `${t(it.start)}–${t(it.end ?? it.start)}` : 'All day', it.location].filter(Boolean).join('\n');
+  const tip = (it: Item) => [it.title, it.start !== null ? `${t(it.start)}–${t(it.end ?? it.start)}` : tr('All day'), it.location].filter(Boolean).join('\n');
 
   /** Notes as text: calendars such as Google's may keep theirs as HTML, which is parsed but never shown as HTML. */
   function plain(notes: string): string {
@@ -162,13 +165,13 @@
       if (!dMin) return;
       const end = Math.min(1440, Math.max((it.start ?? 0) + 15, (it.end ?? 0) + dMin));
       next = { ...before, end };
-      message = `“${it.title}” now ends at ${t(end)}.`;
+      message = tr('“{title}” now ends at {time}.', { title: it.title, time: t(end) });
     } else {
       if (!dMin && !dDay) return;
       const len = (it.end ?? 0) - (it.start ?? 0);
       const start = Math.max(0, Math.min(1440 - len, (it.start ?? 0) + dMin));
       next = { date: addKey(it.date, dDay), start, end: start + len };
-      message = `Moved “${it.title}” to ${fmtDayKey(next.date)}, ${t(start)}.`;
+      message = tr('Moved “{title}” to {date}, {time}.', { title: it.title, date: fmtDayKey(next.date), time: t(start) });
     }
     Object.assign(it, next);
     if (!(await saveItem({ ...it, ...next }, message))) Object.assign(it, before);
@@ -194,7 +197,7 @@
   async function countdownFor(it: Item) {
     try {
       await saveCountdown({ id: await backend.newId(), title: it.title, date: it.date, space: spaceOf(it) || (app.spaces[0]?.id ?? '') });
-      toast(`Counting down to “${it.title}” on Today.`);
+      toast(tr('Counting down to “{title}” on Today.', { title: it.title }));
     } catch (e) { fail(e); }
   }
   async function toggleCal(id: string) {
@@ -207,41 +210,42 @@
 <aside class="calside" class:open={app.cal.side}>
   <div>
     {#if app.space === 'all'}
-      <div class="toggle-row">Pick a space in the title bar to hide the others, or to show them as gray busy time.</div>
+      <div class="toggle-row">{tr('Pick a space in the title bar to hide the others, or to show them as gray busy time.')}</div>
     {:else}
-      <label class="toggle-row"><input type="checkbox" bind:checked={app.settings.busyOthers} /><span>Show other spaces as busy while in {spaceName(app.space)}</span></label>
+      <label class="toggle-row"><input type="checkbox" bind:checked={app.settings.busyOthers} /><span>{tr('Show other spaces as busy while in {space}', { space: spaceName(app.space) })}</span></label>
     {/if}
   </div>
-  <div><h4>Calendars</h4>
+  <div><h4>{tr('Calendars')}</h4>
     {#each app.calendars as c (c.id)}
-      <label class="cal {c.space ? 'sp-' + c.space : ''}" style={c.space ? '' : '--c:var(--accent)'}><input type="checkbox" checked={c.visible} onchange={() => toggleCal(c.id)} /><span class="box"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" style="stroke:var(--surface)" stroke-width="2.4" /></svg></span>{c.name}<em>{c.space ? spaceName(c.space) : 'Each event’s own space'}</em></label>
+      <label class="cal {c.space ? 'sp-' + c.space : ''}" style={c.space ? '' : '--c:var(--accent)'}><input type="checkbox" checked={c.visible} onchange={() => toggleCal(c.id)} /><span class="box"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" style="stroke:var(--surface)" stroke-width="2.4" /></svg></span>{c.name}<em>{c.space ? spaceName(c.space) : tr('Each event’s own space')}</em></label>
     {/each}
   </div>
-  <div><h4>Share<Help about="Export .ics" text={HELP.exportIcs} /></h4>
-    <button class="lens" onclick={() => backend.exportIcs(app.space === 'all' ? null : app.space).then((p) => toast(`Saved ${p.split(/[\\/]/).pop()} to your Downloads folder.`)).catch(fail)}><Icon name="download" size={14} />Export .ics</button>
+  <div><h4>{tr('Share')}<Help about={tr('Export .ics')} text={HELP.exportIcs} /></h4>
+    <button class="lens" onclick={() => backend.exportIcs(app.space === 'all' ? null : app.space).then((p) => toast(tr('Saved {file} to your Downloads folder.', { file: p.split(/[\\/]/).pop() ?? '' }))).catch(fail)}><Icon name="download" size={14} />{tr('Export .ics')}</button>
   </div>
-  <div><h4>Show only<Help about="Show only" text={HELP.showOnly} /></h4>
-    {#each LENSES as l (l.id)}<button class="lens" aria-pressed={app.cal.lens === l.id} onclick={() => (app.cal.lens = app.cal.lens === l.id ? null : l.id)}><Icon name="filter" size={14} />{l.name}</button>{/each}
+  <div><h4>{tr('Show only')}<Help about={tr('Show only')} text={HELP.showOnly} /></h4>
+    {#each LENSES as l (l.id)}<button class="lens" aria-pressed={app.cal.lens === l.id} onclick={() => (app.cal.lens = app.cal.lens === l.id ? null : l.id)}><Icon name="filter" size={14} />{tr(l.name)}</button>{/each}
   </div>
 </aside>
 
 <div class="calmain">
+  <Tip id="calendar" style="margin:10px 16px 0" text={tr('Double-click an empty time to add an event there. Drag an event to move it.')} />
   <div class="bar">
-    <button class="btn icon side-toggle" aria-label="Calendars and filters" onclick={() => (app.cal.side = !app.cal.side)}><Icon name="sliders" size={14} /></button>
+    <button class="btn icon side-toggle" aria-label={tr('Calendars and filters')} onclick={() => (app.cal.side = !app.cal.side)}><Icon name="sliders" size={14} /></button>
     <h2>{label[0]} <span>{label[1]}</span></h2>
-    <button class="btn icon" aria-label="Previous" onclick={() => go(-1)}>‹</button>
-    <button class="btn" onclick={goToday}>Today</button>
-    <button class="btn icon" aria-label="Next" onclick={() => go(1)}>›</button>
-    <div class="seg" role="group" aria-label="View">{#each ['day', 'week', 'month', 'agenda'] as v (v)}<button aria-pressed={app.cal.view === v} onclick={() => setView(v as CalView)}>{v[0].toUpperCase() + v.slice(1)}</button>{/each}</div>
+    <button class="btn icon" aria-label={tr('Previous')} onclick={() => go(-1)}>‹</button>
+    <button class="btn" onclick={goToday}>{tr('Today')}</button>
+    <button class="btn icon" aria-label={tr('Next')} onclick={() => go(1)}>›</button>
+    <div class="seg" role="group" aria-label={tr('View')}>{#each VIEWS as [v, name] (v)}<button aria-pressed={app.cal.view === v} onclick={() => setView(v)}>{tr(name)}</button>{/each}</div>
     <span class="grow"></span>
-    <button class="btn" onclick={() => newAt(app.cal.view === 'day' ? app.cal.cursor : app.today, Math.max(480, Math.ceil(app.now / 30) * 30))}>New event</button>
-    <label class="search"><Icon name="search" size={14} /><span class="sr">Search calendar</span><input bind:value={app.cal.q} placeholder="Search" autocomplete="off" /></label>
+    <button class="btn" onclick={() => newAt(app.cal.view === 'day' ? app.cal.cursor : app.today, Math.max(480, Math.ceil(app.now / 30) * 30))}>{tr('New event')}</button>
+    <label class="search"><Icon name="search" size={14} /><span class="sr">{tr('Search calendar')}</span><input bind:value={app.cal.q} placeholder={tr('Search')} autocomplete="off" /></label>
   </div>
   <div class="bar2">
-    <div role="group" aria-label="Show" style="display:flex;gap:6px;flex-wrap:wrap">
-      {#each TYPES as [k, l] (k)}<button class="chip" aria-pressed={app.cal.types.includes(k)} onclick={() => (app.cal.types = app.cal.types.includes(k) ? app.cal.types.filter((x) => x !== k) : [...app.cal.types, k])}>{l}</button>{/each}
+    <div role="group" aria-label={tr('Show')} style="display:flex;gap:6px;flex-wrap:wrap">
+      {#each TYPES as [k, l] (k)}<button class="chip" aria-pressed={app.cal.types.includes(k)} onclick={() => (app.cal.types = app.cal.types.includes(k) ? app.cal.types.filter((x) => x !== k) : [...app.cal.types, k])}>{tr(l)}</button>{/each}
     </div>
-    <span class="grow"></span><span style="font-size:12px;color:var(--faint)">Dashed green is free time. Click it to plan something; double-click any time to add an event.</span>
+    <span class="grow"></span><span style="font-size:12px;color:var(--faint)">{tr('Dashed green is free time. Click it to plan something; double-click any time to add an event.')}</span>
   </div>
   <div class="calbody">
     <div class="pclip">{#key period}<div class="period {dir > 0 ? 'from-next' : dir < 0 ? 'from-prev' : 'from-none'}">
@@ -250,9 +254,9 @@
         <div class="wk-h"></div>
         {#each days as k (k)}
           {@const d = parseKey(k)}{@const L = load(k)}
-          <div class="wk-h dh {k === app.today ? 'today' : ''}" role="button" tabindex="0" title="Open day" onclick={() => openDay(k)} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}><span class="d"><span>{DOW[d.getDay()]}</span><b>{d.getDate()}</b></span><span class="load"><i style="--p:{Math.round(L.p * 100)}%"></i>{L.word}</span></div>
+          <div class="wk-h dh {k === app.today ? 'today' : ''}" role="button" tabindex="0" title={tr('Open day')} onclick={() => openDay(k)} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}><span class="d"><span>{dow(d.getDay())}</span><b>{d.getDate()}</b></span><span class="load"><i style="--p:{Math.round(L.p * 100)}%"></i>{L.word}</span></div>
         {/each}
-        <div class="ad-label">all day</div>
+        <div class="ad-label">{tr('all day')}</div>
         {#each days as k (k)}
           <div class="ad">{#each shown(k).filter((x) => x.it.start === null && x.mode === 'full') as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {x.it.kind === 'task' ? 'task' : ''} {x.it.done ? 'done' : ''}" onclick={() => (app.cal.sel = x.it.id)}><span class="t"><Icon name={x.it.kind === 'task' ? (x.it.done ? 'check' : 'task') : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}</div>
         {/each}
@@ -263,30 +267,30 @@
           {@const list = shown(k).filter((x) => x.it.start !== null)}
           <div class="dcol {k === app.today ? 'today' : ''}" role="grid" tabindex="-1" style="height:{(H1 - H0) * ROW}px" ondblclick={(e) => onColDbl(e, k)} onpointermove={move}>
             {#each freeFor(k, list) as g (g.from)}
-              <button class="freeblk" class:tight={px(g.to - g.at) < 22} style="top:{px(g.at - H0 * 60) + 2}px;height:{px(g.to - g.at) - 5}px" title="Plan something here" onclick={() => newAt(k, g.from)}>Free {fmtDur(g.to - g.from)}</button>
+              <button class="freeblk" class:tight={px(g.to - g.at) < 22} style="top:{px(g.at - H0 * 60) + 2}px;height:{px(g.to - g.at) - 5}px" title={tr('Plan something here')} onclick={() => newAt(k, g.from)}>{tr('Free {length}', { length: fmtDur(g.to - g.from) })}</button>
             {/each}
             {#each stacks(list, (x) => box(x.it)) as cl, ci (ci)}
               {@const cs = Math.min(...cl.map((p) => p.x.it.start ?? 0))}{@const ce = Math.max(...cl.map((p) => p.x.it.end ?? 0))}{@const ck = k + '|' + cs}
               {#if cl.length > 1 && cl.every((p) => p.x.mode === 'full') && !app.cal.expanded.includes(ck) && clash(cl)}
                 {@const sp = spaceOf(cl[0].x.it)}{@const all = cl.map((p) => box(p.x.it))}{@const b = { from: Math.min(...all.map((x) => x.from)), to: Math.max(...all.map((x) => x.to)) }}{@const ht = heightOf(b) - 1}
-                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" class:settle={settled === ck} class:tight={ht < TIGHT} title={cl.map((p) => `${t(p.x.it.start ?? 0)} ${p.x.it.title}`).join('\n')} style="--h:{ht}px;top:{px(b.from - H0 * 60) + 1}px;height:{ht}px;left:2px;width:calc(100% - 5px)" aria-label="Stack of {cl.length} items. Open it" onclick={() => fan(ck, true)}><span class="n">Stack · {cl.length}</span><span class="lst">{#each cl as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}</span></button>
+                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" class:settle={settled === ck} class:tight={ht < TIGHT} title={cl.map((p) => `${t(p.x.it.start ?? 0)} ${p.x.it.title}`).join('\n')} style="--h:{ht}px;top:{px(b.from - H0 * 60) + 1}px;height:{ht}px;left:2px;width:calc(100% - 5px)" aria-label={trn(cl.length, 'Stack of {n} items. Open it', 'Stack of {n} items. Open it')} onclick={() => fan(ck, true)}><span class="n">{tr('Stack · {n}', { n: cl.length })}</span><span class="lst">{#each cl as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}</span></button>
               {:else}
                 {#each cl as p, pi (p.x.it.id)}
                   {@const it = p.x.it}{@const [ds, de] = dragTimes(it)}{@const b = box(it)}{@const top = px(b.from - H0 * 60) + 1}{@const ht = heightOf(b)}{@const w = 100 / p.lanes}
                   {#if p.x.mode === 'full' && it.travel && it.start !== null && it.start - it.travel >= H0 * 60}
-                    <div class="travelblk" aria-hidden="true" style="top:{((it.start - it.travel - H0 * 60) / 60) * ROW + 1}px;height:{Math.max((it.travel / 60) * ROW - 2, 6)}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><Icon name="travel" size={10} />{it.travel} min</div>
+                    <div class="travelblk" aria-hidden="true" style="top:{((it.start - it.travel - H0 * 60) / 60) * ROW + 1}px;height:{Math.max((it.travel / 60) * ROW - 2, 6)}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><Icon name="travel" size={10} />{tr('{n} min', { n: it.travel })}</div>
                   {/if}
                   {#if p.x.mode === 'busy'}
-                    <div class="ev busy" class:fan={fanned === ck} class:tight={ht < TIGHT} style="--i:{pi};--h:{ht}px;top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>Busy · {spaceName(spaceOf(it))}</span></span></div>
+                    <div class="ev busy" class:fan={fanned === ck} class:tight={ht < TIGHT} style="--i:{pi};--h:{ht}px;top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px)"><span class="t"><Icon name="lock" size={11} /><span>{tr('Busy · {space}', { space: spaceName(spaceOf(it)) })}</span></span></div>
                   {:else}
                     <button class="ev sp-{spaceOf(it)} {it.kind === 'focus' ? 'focus' : ''} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''} {app.cal.sel === it.id ? 'sel' : ''} {drag?.id === it.id && drag.moved ? 'dragging' : ''}" class:fan={fanned === ck} class:tight={ht < TIGHT} class:tall={linesFor(ht) > 1} title={tip(it)}
                       style="--i:{pi};--h:{ht}px;--lines:{linesFor(ht)};top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id, ht)}"
-                      aria-label="{it.title}, {t(it.start ?? 0)} to {t(it.end ?? 0)}"
+                      aria-label={tr('{title}, {from} to {to}', { title: it.title, from: t(it.start ?? 0), to: t(it.end ?? 0) })}
                       onpointerdown={(e) => down(e, it)} onpointermove={move} onpointerup={() => up(it)} onclick={(e) => pick(e, it)}>
                       <span class="t">{#if it.kind === 'task' || app.cal.view === 'day' || (ht >= TIGHT && p.lanes === 1)}<Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} />{/if}<span>{it.title}</span></span><span class="w">{t(ds)}–{t(de)}</span><span class="grip" aria-hidden="true"></span></button>
                   {/if}
                 {/each}
-                {#if cl.length > 1 && app.cal.expanded.includes(ck)}<button class="collapse-btn" style="top:{Math.max(0, ((cs - H0 * 60) / 60) * ROW - 9)}px;right:6px" onclick={() => fan(ck, false)}>Stack them</button>{/if}
+                {#if cl.length > 1 && app.cal.expanded.includes(ck)}<button class="collapse-btn" style="top:{Math.max(0, ((cs - H0 * 60) / 60) * ROW - 9)}px;right:6px" onclick={() => fan(ck, false)}>{tr('Stack them')}</button>{/if}
               {/if}
             {/each}
             {#if k === app.today}<div class="now" style="transform:translateY({((app.now - H0 * 60) / 60) * ROW}px)" aria-hidden="true"></div>{/if}
@@ -299,10 +303,10 @@
         {#each weekHeads as h (h)}<div class="mh">{h}</div>{/each}
         {#each Array.from({ length: 42 }, (_, i) => i) as i (i)}
           {@const d = addDays(start, i)}{@const k = keyOf(d)}{@const list = shown(k).filter((x) => x.mode === 'full').sort((a, b) => (a.it.start ?? -1) - (b.it.start ?? -1))}
-          <div class="mc {d.getMonth() !== cursor.getMonth() ? 'out' : ''} {k === app.today ? 'today' : ''}" role="button" tabindex="0" aria-label="{fmtDay(d)}, {list.length} items" onclick={(e) => { if (!(e.target as HTMLElement).closest('.ev')) openDay(k); }} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}>
+          <div class="mc {d.getMonth() !== cursor.getMonth() ? 'out' : ''} {k === app.today ? 'today' : ''}" role="button" tabindex="0" aria-label={trn(list.length, '{date}, {n} item', '{date}, {n} items', { date: fmtDay(d) })} onclick={(e) => { if (!(e.target as HTMLElement).closest('.ev')) openDay(k); }} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}>
             <span class="n">{d.getDate()}</span>
             {#each list.slice(0, 3) as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {isPast(x.it) ? 'past' : ''}" onclick={() => { app.cal.sel = x.it.id; }}><span class="t"><Icon name={x.it.kind === 'task' ? 'task' : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}
-            {#if list.length > 3}<span class="more">+{list.length - 3} more</span>{/if}
+            {#if list.length > 3}<span class="more">{tr('+{n} more', { n: list.length - 3 })}</span>{/if}
           </div>
         {/each}
       </div>
@@ -312,8 +316,8 @@
           {@const list = shown(k).filter((x) => x.mode === 'full').sort((a, b) => (a.it.start ?? -1) - (b.it.start ?? -1))}
           {#if list.length}
             {@const d = parseKey(k)}
-            <div class="ag-day"><h4>{DOW[d.getDay()]} {d.getDate()}<span>{MON[d.getMonth()]}{k === app.today ? ' · today' : ''}</span></h4><div class="ag-list">
-              {#each list as x (x.it.id)}<button class="ag-it sp-{spaceOf(x.it)}" style={isPast(x.it) ? 'opacity:.55' : ''} onclick={() => (app.cal.sel = x.it.id)}><span class="w">{x.it.start !== null ? t(x.it.start) + '–' + t(x.it.end ?? 0) : 'all day'}</span><span class="ic"><Icon name={x.it.kind === 'task' ? 'task' : x.it.icon} size={14} /></span><span class="ttl">{x.it.title}</span><span class="src">{calById(x.it.calendar)?.name ?? ''}</span></button>{/each}
+            <div class="ag-day"><h4>{dow(d.getDay())} {d.getDate()}<span>{mon(d.getMonth())}{k === app.today ? ' · ' + tr('today') : ''}</span></h4><div class="ag-list">
+              {#each list as x (x.it.id)}<button class="ag-it sp-{spaceOf(x.it)}" style={isPast(x.it) ? 'opacity:.55' : ''} onclick={() => (app.cal.sel = x.it.id)}><span class="w">{x.it.start !== null ? t(x.it.start) + '–' + t(x.it.end ?? 0) : tr('all day')}</span><span class="ic"><Icon name={x.it.kind === 'task' ? 'task' : x.it.icon} size={14} /></span><span class="ttl">{x.it.title}</span><span class="src">{calById(x.it.calendar)?.name ?? ''}</span></button>{/each}
             </div></div>
           {/if}
         {/each}
@@ -326,42 +330,42 @@
 {#if sel}
   {@const it = sel}{@const sp = spaceOf(it)}{@const c = calById(it.calendar) ?? (it.calendar === 'birthdays' ? { id: 'birthdays', name: 'Birthdays', source: 'local' as const, account: '', color: null, space: null, visible: true, readOnly: true, remote: '' } : undefined)}
   <aside class="detail" in:rise={{ x: 24, y: 0, duration: MS.slow }} out:rise={{ x: 16, y: 0, out: true }}>
-    <div class="det-h"><button class="btn ghost sm" onclick={() => (app.cal.sel = null)}>✕ Close</button><span class="grow"></span><span class="kbd">Esc</span></div>
+    <div class="det-h"><button class="btn ghost sm" onclick={() => (app.cal.sel = null)}>✕ {tr('Close')}</button><span class="grow"></span><span class="kbd">{tr('Esc')}</span></div>
     {#if !inSpace(sp)}
-      <div class="det"><h4>Busy · {spaceName(sp)}</h4><p class="callout">Details stay hidden while you are in {spaceName(app.space)}. Choose All in the title bar to see it.</p></div>
+      <div class="det"><h4>{tr('Busy · {space}', { space: spaceName(sp) })}</h4><p class="callout">{tr('Details stay hidden while you are in {space}. Choose All in the title bar to see it.', { space: spaceName(app.space) })}</p></div>
     {:else}
       <div class="det">
         <div><span class="pill sp-{sp}"><Icon name={it.icon} size={12} /> {spaceName(sp)}</span><h4 style="margin-top:8px">{it.title}</h4>
-          <div class="when">{fmtDayKey(it.date)}{it.endDate ? ' – ' + fmtDayKey(it.endDate) : ''} · {it.start !== null ? `${t(it.start)}–${t(it.end ?? 0)}` : 'all day'}</div></div>
+          <div class="when">{fmtDayKey(it.date)}{it.endDate ? ' – ' + fmtDayKey(it.endDate) : ''} · {it.start !== null ? `${t(it.start)}–${t(it.end ?? 0)}` : tr('all day')}</div></div>
         <div class="rows">
-          <div class="row"><span>Calendar</span><span>{c?.name ?? it.calendar}</span></div>
-          <div class="row"><span>Type</span><span>{it.kind === 'task' ? 'Task' : it.kind === 'focus' ? 'Focus block' : 'Event'}{it.estimate ? ' · ' + fmtDur(it.estimate) : ''}</span></div>
-          {#if it.repeat || it.remote?.recurring}<div class="row"><span>Repeats</span><span>{it.repeat ? describeRule(it.repeat) : 'Yes, on its calendar'}</span></div>{/if}
-          {#if it.location}<div class="row"><span>Where</span><span>{it.location}</span></div>{/if}
-          {#if it.organizer}<div class="row"><span>Invited by</span><span>{personOf(it.organizer)?.name || it.organizer}</span></div>{/if}
-          {#if it.guests?.length}<div class="row"><span>Guests</span><ul class="dguests">{#each it.guests as g (g.address)}<li><button type="button" class="linkish" title={g.address} onclick={() => void openPerson(g.name, g.address)}>{g.name || personOf(g.address)?.name || g.address}</button> <small>{ANSWERS[g.answer]}</small></li>{/each}</ul></div>{/if}
-          {#if it.travel && it.start !== null}<div class="row"><span>Travel</span><span>{it.travel} minutes · leave at {t(Math.max(0, it.start - it.travel))}</span></div>{/if}
-          {#if it.meetingNew && !it.meeting}<div class="row"><span>Meeting</span><span>{it.meetingNew === 'meet' ? 'Google Meet' : 'Teams'} makes the link when the event reaches its calendar.</span></div>{/if}
-          {#if it.notes}<div class="row"><span>Notes</span><span class="notes">{plain(it.notes)}</span></div>{/if}
+          <div class="row"><span>{tr('Calendar')}</span><span>{c?.name ?? it.calendar}</span></div>
+          <div class="row"><span>{tr('Type')}</span><span>{it.kind === 'task' ? tr('Task') : it.kind === 'focus' ? tr('Focus block') : tr('Event')}{it.estimate ? ' · ' + fmtDur(it.estimate) : ''}</span></div>
+          {#if it.repeat || it.remote?.recurring}<div class="row"><span>{tr('Repeats')}</span><span>{it.repeat ? describeRule(it.repeat) : tr('Yes, on its calendar')}</span></div>{/if}
+          {#if it.location}<div class="row"><span>{tr('Where')}</span><span>{it.location}</span></div>{/if}
+          {#if it.organizer}<div class="row"><span>{tr('Invited by')}</span><span>{personOf(it.organizer)?.name || it.organizer}</span></div>{/if}
+          {#if it.guests?.length}<div class="row"><span>{tr('Guests')}</span><ul class="dguests">{#each it.guests as g (g.address)}<li><button type="button" class="linkish" title={g.address} onclick={() => void openPerson(g.name, g.address)}>{g.name || personOf(g.address)?.name || g.address}</button> <small>{tr(ANSWERS[g.answer])}</small></li>{/each}</ul></div>{/if}
+          {#if it.travel && it.start !== null}<div class="row"><span>{tr('Travel')}</span><span>{tr('{n} minutes · leave at {time}', { n: it.travel, time: t(Math.max(0, it.start - it.travel)) })}</span></div>{/if}
+          {#if it.meetingNew && !it.meeting}<div class="row"><span>{tr('Meeting')}</span><span>{tr('{service} makes the link when the event reaches its calendar.', { service: it.meetingNew === 'meet' ? 'Google Meet' : 'Teams' })}</span></div>{/if}
+          {#if it.notes}<div class="row"><span>{tr('Notes')}</span><span class="notes">{plain(it.notes)}</span></div>{/if}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? 'Mark not done' : 'Mark done'}</button>{/if}
+          {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? tr('Mark not done') : tr('Mark done')}</button>{/if}
           {#if joinLink(it)}{@const j = joinLink(it) ?? ''}<button class="btn primary" title={j} onclick={() => backend.openUrl(j).catch(fail)}><Icon name="call" size={14} />{joinLabel(j)}</button>{/if}
-          {#if !c?.readOnly && (!it.remote?.recurring || timeOfSeries(it))}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags], skip: [...it.skip] })}>Edit</button>{/if}
-          <button class="btn" onclick={() => countdownFor(it)}>Count down</button>
-          {#if app.settings.aiOn && it.kind !== 'task'}<button class="btn" disabled={prepBusy} onclick={() => prepare(it)}><Icon name="spark" size={14} />{prepBusy ? 'Preparing…' : 'Prepare'}</button>{/if}
-          {#if !c?.readOnly && (!it.remote?.recurring || timeOfSeries(it))}<button class="btn ghost" style="color:var(--danger)" onclick={() => { if (it.series || it.remote?.recurring) app.dialog = { kind: 'delete', item: it }; else void deleteItem(it); }}>Delete</button>{/if}
+          {#if !c?.readOnly && (!it.remote?.recurring || timeOfSeries(it))}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags], skip: [...it.skip] })}>{tr('Edit')}</button>{/if}
+          <button class="btn" onclick={() => countdownFor(it)}>{tr('Count down')}</button>
+          {#if app.settings.aiOn && it.kind !== 'task'}<button class="btn" disabled={prepBusy} onclick={() => prepare(it)}><Icon name="spark" size={14} />{prepBusy ? tr('Preparing…') : tr('Prepare')}</button>{/if}
+          {#if !c?.readOnly && (!it.remote?.recurring || timeOfSeries(it))}<button class="btn ghost" style="color:var(--danger)" onclick={() => { if (it.series || it.remote?.recurring) app.dialog = { kind: 'delete', item: it }; else void deleteItem(it); }}>{tr('Delete')}</button>{/if}
         </div>
         {#if prep && prep.id === it.id}
           <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">
             <span class="aitext">{prep.a.answer}</span>
             {#each prep.a.sources as s (s.id)}<button class="aisrc" onclick={() => openSource(s)}><Icon name="inbox" size={13} /><b>{s.subject}</b><small>{s.from}</small></button>{/each}
-            <small>Written by AI from the event and your email. Check it before you rely on it.</small></div><button class="btn ghost sm" aria-label="Close" onclick={() => (prep = null)}>×</button></div>
+            <small>{tr('Written by AI from the event and your email. Check it before you rely on it.')}</small></div><button class="btn ghost sm" aria-label={tr('Close')} onclick={() => (prep = null)}>×</button></div>
         {/if}
-        {#if c && c.id === 'birthdays'}<p class="callout">Birthdays come from Contacts. <button class="btn sm" onclick={() => { const pid = (it.series ?? '').replace(/^birthday:/, ''); const p = app.people.find((x) => x.id === pid); if (p) void openPerson(p.name, p.emails[0] ?? ''); else { app.nav = 'contacts'; app.personOpen = pid; } }}>Open in Contacts</button></p>
-        {:else if c && c.readOnly}<p class="callout">{c.name} is a subscribed calendar: it can’t be changed here.</p>
-        {:else if it.remote?.recurring && !timeOfSeries(it)}<p class="callout">This event repeats on {c?.account || c?.name}; change it there.</p>
-        {:else if c && c.source !== 'local'}<p class="callout">Edits made here go back to {c.account || c.name}.</p>{/if}
+        {#if c && c.id === 'birthdays'}<p class="callout">{tr('Birthdays come from Contacts.')} <button class="btn sm" onclick={() => { const pid = (it.series ?? '').replace(/^birthday:/, ''); const p = app.people.find((x) => x.id === pid); if (p) void openPerson(p.name, p.emails[0] ?? ''); else { app.nav = 'contacts'; app.personOpen = pid; } }}>{tr('Open in Contacts')}</button></p>
+        {:else if c && c.readOnly}<p class="callout">{tr('{name} is a subscribed calendar: it can’t be changed here.', { name: c.name })}</p>
+        {:else if it.remote?.recurring && !timeOfSeries(it)}<p class="callout">{tr('This event repeats on {name}; change it there.', { name: c?.account || c?.name || '' })}</p>
+        {:else if c && c.source !== 'local'}<p class="callout">{tr('Edits made here go back to {name}.', { name: c.account || c.name })}</p>{/if}
       </div>
     {/if}
   </aside>

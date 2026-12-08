@@ -2,6 +2,7 @@
   // The plain-text signature of a mailbox (docs/features/40-templates-and-signatures.md).
   import FormDialog from '../../components/FormDialog.svelte';
   import { app, settingsChanged } from '../../lib/state.svelte';
+  import { tr } from '../../lib/i18n.svelte';
 
   const id = app.dialog?.kind === 'plainsig' ? app.dialog.account : '';
   const account = app.accounts.find((a) => a.id === id);
@@ -14,6 +15,6 @@
   }
 </script>
 
-<FormDialog title="Plain-text signature" intro={account ? `${account.name} (${account.user})` : ''} submit="Save changes" ready={!!account} onsubmit={save} onclose={close}>
-  <label class="ff"><span>Signature</span><textarea class="sinput" rows="5" aria-label="Signature" bind:value={text}></textarea><small>Leave empty for no signature.</small></label>
+<FormDialog title={tr('Plain-text signature')} intro={account ? `${account.name} (${account.user})` : ''} submit={tr('Save changes')} ready={!!account} onsubmit={save} onclose={close}>
+  <label class="ff"><span>{tr('Signature')}</span><textarea class="sinput" rows="5" aria-label={tr('Signature')} bind:value={text}></textarea><small>{tr('Leave empty for no signature.')}</small></label>
 </FormDialog>

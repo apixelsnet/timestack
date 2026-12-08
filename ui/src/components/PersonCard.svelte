@@ -4,6 +4,7 @@
   // Contacts get one too, made from mail. It takes the keyboard's focus and closes with Esc
   // or a click elsewhere, giving the focus back.
   // Feature doc: docs/features/38-contacts.md
+  import { tr } from '../lib/i18n.svelte';
   import { onMount, tick } from 'svelte';
   import Icon from './Icon.svelte';
   import PersonMail from './PersonMail.svelte';
@@ -50,9 +51,9 @@
   </div>
   <PersonMail {addresses} onleave={() => close(false)} />
   <div class="pcfoot">
-    <button type="button" class="btn primary sm" onclick={write}><Icon name="mail" size={13} />Write</button>
-    <button type="button" class="btn sm" onclick={search}><Icon name="search" size={13} />Search their email</button>
-    <button type="button" class="btn ghost sm" onclick={contact}><Icon name="person" size={13} />{person ? 'Open in Contacts' : 'Add to Contacts'}</button>
+    <button type="button" class="btn primary sm" onclick={write}><Icon name="mail" size={13} />{tr('Write')}</button>
+    <button type="button" class="btn sm" onclick={search}><Icon name="search" size={13} />{tr('Search their email')}</button>
+    <button type="button" class="btn ghost sm" onclick={contact}><Icon name="person" size={13} />{person ? tr('Open in Contacts') : tr('Add to Contacts')}</button>
   </div>
 </div>
 

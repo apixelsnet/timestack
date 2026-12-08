@@ -8,6 +8,7 @@
   import { app, personOf } from '../lib/state.svelte';
   import { addKey, fmtDayKey, fmtT, parseKey, todayKey } from '../lib/time';
   import { ANSWERS as ANSWER, NO_INVITES, type Calendar, type FreeBusy, type Guest, type PersonSuggestion } from '../lib/types';
+  import { tr } from '../lib/i18n.svelte';
 
   let { guests = $bindable(), calendar, organizer, date, start, end, space, itemId, onpick }: {
     guests: Guest[]; calendar: Calendar | undefined; organizer: string; date: string; start: number | null; end: number | null;
@@ -117,55 +118,55 @@
     }
     return out;
   });
-  const busyText = (b: { from: number; to: number }[]) => (b.length ? `busy ${b.map((x) => `${fmtT(x.from, app.settings.h12)} to ${fmtT(x.to, app.settings.h12)}`).join(', ')}` : 'free all day');
+  const busyText = (b: { from: number; to: number }[]) => (b.length ? tr('busy {times}', { times: b.map((x) => tr('{from} to {to}', { from: fmtT(x.from, app.settings.h12), to: fmtT(x.to, app.settings.h12) })).join(', ') }) : tr('free all day'));
 </script>
 
-<label for="ed-guests">Guests</label>
+<label for="ed-guests">{tr('Guests')}</label>
 <div class="guests">
   {#if guests.length}
-    <ul class="glist" aria-label="Guests">
+    <ul class="glist" aria-label={tr('Guests')}>
       {#each guests as g (g.address)}
-        <li class="gchip"><span class="gname" title={g.address}>{label(g)}</span><span class="gans" data-a={g.answer}>{ANSWER[g.answer]}</span>{#if can}<button type="button" class="gx" aria-label="Remove {label(g)}" onclick={() => remove(g)}>×</button>{/if}</li>
+        <li class="gchip"><span class="gname" title={g.address}>{label(g)}</span><span class="gans" data-a={g.answer}>{tr(ANSWER[g.answer])}</span>{#if can}<button type="button" class="gx" aria-label={tr('Remove {name}', { name: label(g) })} onclick={() => remove(g)}>×</button>{/if}</li>
       {/each}
     </ul>
   {/if}
   {#if theirs}
-    <p class="ghint">Invited by {personOf(organizer)?.name || organizer}. Only they can change the guests.</p>
+    <p class="ghint">{tr('Invited by {name}. Only they can change the guests.', { name: personOf(organizer)?.name || organizer })}</p>
   {:else if !calendar?.invites}
-    <input id="ed-guests" class="sinput" disabled placeholder="Guests" aria-describedby="ed-guests-why" />
-    <p class="ghint" id="ed-guests-why">{NO_INVITES}</p>
-    {#if guests.length}<p class="callout gwarn" role="alert">Remove the guests or pick another calendar to save.</p>{/if}
+    <input id="ed-guests" class="sinput" disabled placeholder={tr('Guests')} aria-describedby="ed-guests-why" />
+    <p class="ghint" id="ed-guests-why">{tr(NO_INVITES)}</p>
+    {#if guests.length}<p class="callout gwarn" role="alert">{tr('Remove the guests or pick another calendar to save.')}</p>{/if}
   {:else}
     <div class="gwrap">
       <input id="ed-guests" class="sinput" bind:value={text} oninput={typed} onkeydown={keys} onblur={() => setTimeout(() => (sug = null), 150)}
-        placeholder="Add people by name or email address" autocomplete="off"
+        placeholder={tr('Add people by name or email address')} autocomplete="off"
         role="combobox" aria-expanded={!!sug} aria-controls="gSug" aria-autocomplete="list" aria-activedescendant={sug ? `gSug${sug.i}` : undefined} />
       {#if sug}
-        <div class="gsugs" id="gSug" role="listbox" aria-label="People to invite">
-          {#each sug.list as s, i (s.address)}<div id="gSug{i}" role="option" tabindex="-1" aria-selected={sug.i === i} class="gsug" onmousedown={(e) => { e.preventDefault(); take(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · Contacts' : ''}</small></div>{/each}
+        <div class="gsugs" id="gSug" role="listbox" aria-label={tr('People to invite')}>
+          {#each sug.list as s, i (s.address)}<div id="gSug{i}" role="option" tabindex="-1" aria-selected={sug.i === i} class="gsug" onmousedown={(e) => { e.preventDefault(); take(s); }}><b>{s.name || s.address}</b><small>{s.address}{s.person ? ' · ' + tr('Contacts') : ''}</small></div>{/each}
         </div>
       {/if}
     </div>
     {#if guests.length}
-      <div class="fb" role="group" aria-label="When guests are free">
-        {#if fbErr}<p class="ghint">{fbErr}</p>{:else if !fb}<p class="ghint">Asking when they are free…</p>{:else}
+      <div class="fb" role="group" aria-label={tr('When guests are free')}>
+        {#if fbErr}<p class="ghint">{fbErr}</p>{:else if !fb}<p class="ghint">{tr('Asking when they are free…')}</p>{:else}
           <div class="fbscale" aria-hidden="true"><span>{fmtT(span.from, app.settings.h12)}</span><span>{fmtDayKey(date)}</span><span>{fmtT(span.to, app.settings.h12)}</span></div>
           {#each fb.people as p (p.address)}
             {@const b = p.busy ? busyOn(p.busy, date) : []}
             <div class="fbrow"><span class="fbname">{nameOf(p.address)}</span>
-              <div class="fbbar" class:off={!p.busy} role="img" aria-label="{nameOf(p.address)}: {p.busy ? busyText(b) : 'not shared'}">
-                {#if p.busy}{#each b as x (x.from)}<span class="fbbusy" style:left={pct(x.from)} style:width={wide(x.from, x.to)}></span>{/each}{:else}<span class="fbns">Not shared</span>{/if}
+              <div class="fbbar" class:off={!p.busy} role="img" aria-label="{nameOf(p.address)}: {p.busy ? busyText(b) : tr('not shared')}">
+                {#if p.busy}{#each b as x (x.from)}<span class="fbbusy" style:left={pct(x.from)} style:width={wide(x.from, x.to)}></span>{/each}{:else}<span class="fbns">{tr('Not shared')}</span>{/if}
                 {#if start !== null && end !== null}<span class="fbme" style:left={pct(start)} style:width={wide(start, end)}></span>{/if}
               </div>
             </div>
           {/each}
           {#if fb.note}<p class="ghint">{fb.note}</p>{/if}
           {#if shared.length}
-            <div class="fbfind" role="group" aria-label="Find a time"><span class="ghint">Find a time</span>
+            <div class="fbfind" role="group" aria-label={tr('Find a time')}><span class="ghint">{tr('Find a time')}</span>
               {#if times.length}{#each times as x (x.date + x.start)}<button type="button" class="btn sm" onclick={() => onpick(x.date, x.start)}>{fmtDayKey(x.date)}, {fmtT(x.start, app.settings.h12)}</button>{/each}
-              {:else}<span class="ghint">No time in the next {DAYS} days when everyone is free.</span>{/if}
+              {:else}<span class="ghint">{tr('No time in the next {n} days when everyone is free.', { n: DAYS })}</span>{/if}
             </div>
-            {#if notShared.length}<p class="ghint">Not counted, as they do not share when they are free: {notShared.map((p) => nameOf(p.address)).join(', ')}.</p>{/if}
+            {#if notShared.length}<p class="ghint">{tr('Not counted, as they do not share when they are free: {names}.', { names: notShared.map((p) => nameOf(p.address)).join(', ') })}</p>{/if}
           {/if}
         {/if}
       </div>

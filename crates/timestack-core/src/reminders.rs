@@ -101,6 +101,36 @@ pub fn leave_words(minutes: i32) -> String {
 /// The morning digest: a title and a line, or `None` on an empty day.
 #[must_use]
 pub fn digest(items: &[Item], today: Date, fmt_time: impl Fn(u16) -> String) -> Option<(String, String)> {
+    let d = day_digest(items, today)?;
+    let events = match d.events {
+        0 => "No events".to_owned(),
+        1 => "1 event".to_owned(),
+        n => format!("{n} events"),
+    };
+    let tasks_words = match d.tasks {
+        0 => String::new(),
+        1 => ", 1 task".to_owned(),
+        n => format!(", {n} tasks"),
+    };
+    let first = d.first.map(|(at, title)| format!("First: {} {title}", fmt_time(at))).unwrap_or_default();
+    Some((format!("Today: {events}{tasks_words}"), first))
+}
+
+/// What the morning digest counts: today's timed events, open tasks, and the
+/// first event's start and title.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DayDigest {
+    /// Timed events today.
+    pub events: usize,
+    /// Tasks due today and not done.
+    pub tasks: usize,
+    /// The first event: minutes after midnight and its title.
+    pub first: Option<(u16, String)>,
+}
+
+/// The digest of a day; `None` when it has no events and no tasks.
+#[must_use]
+pub fn day_digest(items: &[Item], today: Date) -> Option<DayDigest> {
     let mut timed: Vec<&Item> =
         items.iter().filter(|i| i.date == today && i.start.is_some() && i.kind != ItemKind::Task).collect();
     timed.sort_by_key(|i| i.start);
@@ -108,18 +138,8 @@ pub fn digest(items: &[Item], today: Date, fmt_time: impl Fn(u16) -> String) -> 
     if timed.is_empty() && tasks == 0 {
         return None;
     }
-    let events = match timed.len() {
-        0 => "No events".to_owned(),
-        1 => "1 event".to_owned(),
-        n => format!("{n} events"),
-    };
-    let tasks_words = match tasks {
-        0 => String::new(),
-        1 => ", 1 task".to_owned(),
-        n => format!(", {n} tasks"),
-    };
-    let first = timed.first().map(|f| format!("First: {} {}", fmt_time(f.start.unwrap_or(0)), f.title)).unwrap_or_default();
-    Some((format!("Today: {events}{tasks_words}"), first))
+    let first = timed.first().map(|f| (f.start.unwrap_or(0), f.title.clone()));
+    Some(DayDigest { events: timed.len(), tasks, first })
 }
 
 /// How long after a habit's session ends its question is still asked, in

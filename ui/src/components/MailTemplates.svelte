@@ -1,5 +1,6 @@
 <script lang="ts">
   // Saved replies (docs/features/40-templates-and-signatures.md): plain text, so a template cannot carry code.
+  import { tr, trn } from '../lib/i18n.svelte';
   import EmptyList from './EmptyList.svelte';
   import PageBar from './PageBar.svelte';
   import RowMenu from './RowMenu.svelte';
@@ -13,15 +14,15 @@
     const at = list.findIndex((x) => x.id === t.id);
     app.settings.templates = list.filter((x) => x.id !== t.id);
     settingsChanged();
-    toast(`Deleted “${t.name}”.`, { action: 'Undo', fn: () => { const l = [...(app.settings.templates ?? [])]; l.splice(at, 0, t); app.settings.templates = l; settingsChanged(); } });
+    toast(tr('Deleted “{name}”.', { name: t.name }), { action: tr('Undo'), fn: () => { const l = [...(app.settings.templates ?? [])]; l.splice(at, 0, t); app.settings.templates = l; settingsChanged(); } });
   }
 </script>
 
-<PageBar text="Write common messages once, then add them to a new email from Templates." add="New template" onadd={() => open(null)} />
+<PageBar text={tr('Write common messages once, then add them to a new email from Templates.')} add="New template" onadd={() => open(null)} />
 {#snippet row(t: Template)}
   <div class="srow"><div class="tx"><b>{t.name}</b><span>{t.subject || t.body.split('\n')[0]}</span></div><div class="ctl">
-    <RowMenu about={t.name} actions={[{ text: 'Edit', run: () => open(t.id) }, { text: 'Delete', danger: true, run: () => remove(t) }]} /></div></div>
+    <RowMenu about={t.name} actions={[{ text: tr('Edit'), run: () => open(t.id) }, { text: 'Delete', danger: true, run: () => remove(t) }]} /></div></div>
 {/snippet}
 {#if list.length}
-  <SearchList items={list} key={(t) => t.id} texts={(t) => [t.name, t.subject]} noun={['template', 'templates']} none="" grouped {row} />
-{:else}<EmptyList icon="draft" title="No templates yet" text="Create one here. Or, while you write an email, choose Templates › Save this email as a template." />{/if}
+  <SearchList items={list} key={(t) => t.id} texts={(t) => [t.name, t.subject]} count={(n) => trn(n, '{n} template', '{n} templates')} label={tr('Search templates')} none="" grouped {row} />
+{:else}<EmptyList icon="draft" title={tr('No templates yet')} text={tr('Create one here. Or, while you write an email, choose Templates › Save this email as a template.')} />{/if}

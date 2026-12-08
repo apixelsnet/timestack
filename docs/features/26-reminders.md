@@ -62,3 +62,6 @@ Code: `check_ins` in `crates/timestack-core/src/reminders.rs`, `ask_check_in` an
 
 Verified: Rust test `a_session_that_ended_is_asked_about_once`.
 Not verified: in the exe on this PC.
+
+## Result (2026-12-08) — in the language of the window
+Reminders, check-ins, the digest, update, follow-up and new email notices and the tray menu follow the language the window shows (docs/features/13-accessibility-and-language.md, `crates/timestack/src/lang.rs`). The words of the digest and of grouped email come as data from `timestack-core` (`day_digest`, `Notice::Many { total, from }`); its English wording stays for its tests.

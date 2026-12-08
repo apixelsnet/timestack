@@ -53,6 +53,18 @@ impl Stack {
             Self::Receipts => "receipts",
         }
     }
+
+    /// The stack stored under `name`.
+    ///
+    /// ```
+    /// use timestack_core::mail::Stack;
+    /// assert_eq!(Stack::named("updates"), Some(Stack::Updates));
+    /// assert_eq!(Stack::named("other"), None);
+    /// ```
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        [Self::People, Self::Plans, Self::Updates, Self::Newsletters, Self::Receipts].into_iter().find(|s| s.name() == name)
+    }
 }
 
 /// A file attached to a message.

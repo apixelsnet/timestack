@@ -4,6 +4,7 @@
   // Feature doc: docs/features/11-design.md
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
+  import { tr } from '../lib/i18n.svelte';
 
   /** `about` names the field ("More about Password"); `text` is the explanation. */
   let { text, about }: { text: string; about: string } = $props();
@@ -60,8 +61,8 @@
   });
 </script>
 
-<button bind:this={btn} type="button" class="help" aria-label="More about {about}" aria-expanded={open} aria-describedby={open ? id : undefined}
+<button bind:this={btn} type="button" class="help" aria-label={tr('More about {field}', { field: about })} aria-expanded={open} aria-describedby={open ? id : undefined}
   onclick={toggle} onpointerenter={enter} onpointerleave={leave} onfocus={() => void show()} onblur={() => { if (!pinned) hide(); }}><Icon name="help" size={14} /></button>
 {#if open}
-  <div bind:this={tip} use:portal {id} role="tooltip" class="tip" style:left="{pos.x}px" style:top="{pos.y}px" onpointerenter={() => clearTimeout(timer)} onpointerleave={leave}>{text}</div>
+  <div bind:this={tip} use:portal {id} role="tooltip" class="tip" style:left="{pos.x}px" style:top="{pos.y}px" onpointerenter={() => clearTimeout(timer)} onpointerleave={leave}>{tr(text)}</div>
 {/if}

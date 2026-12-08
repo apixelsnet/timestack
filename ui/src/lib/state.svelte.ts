@@ -4,9 +4,10 @@
 import { tick as settled } from 'svelte';
 import { backend } from './backend';
 import { defaultSettings, type Account, type AiDraft, type AiSource, type Calendar, type Countdown, type DoneTask, type DraftIn, type FocusSession, type Habit, type Item, type MailBody, type MailFilter, type MailQuery, type FolderCount, type OwnFolder, type Marked, type Message, type OutboxItem, type RemovedMail, type Nav, type Scope, type Settings, type Space } from './types';
-import { addKey, daysBetween, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey } from './time';
+import { addKey, daysBetween, fmtDayKey, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey, useDayOrder } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
+import { langNow, msg, setLanguage, tr, trn, useWindowsLanguages } from './i18n.svelte';
 import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
 import { sproutStage, type Pose } from './companion';
 import { blocks } from './mailtools';
@@ -17,7 +18,7 @@ import type { NoticeKind, OwnKey, FollowUp, OlderStatus, Person, SigProfile } fr
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | { kind: 'search'; id: string | null; name?: string; query?: string } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' | 'shortcuts' | 'whatsnew' | 'langnotice' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | { kind: 'search'; id: string | null; name?: string; query?: string } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -104,23 +105,36 @@ class AppState {
 }
 
 export const app = new AppState();
+useDayOrder(() => app.settings.dateFmt ?? 'us');
+
+let askedWindows = false;
+/** Shows the window in a language and tells the app, whose tray menu, notifications and sign-in page follow it.
+ * "Windows language" (the default) reads the languages chosen in Windows, the same list the app uses. */
+export async function showLanguage(setting: string) {
+  if (!askedWindows) {
+    askedWindows = true;
+    useWindowsLanguages(await backend.windowsLanguages().catch(() => []));
+  }
+  await setLanguage(setting);
+  await backend.languageShown(langNow()).catch(() => {});
+}
 // The browser sample exposes the state so e2e tests can check numbers against the items.
 if (app.sample) Object.assign(globalThis, { __timestack: app, __timestackRun: (cmd: string) => runCommand(cmd) });
 let range = { from: '', to: '' };
 
 // ------------------------------------------------------------ lookups
 export const spaceById = (id: string | null | undefined) => app.spaces.find((s) => s.id === id);
-export const spaceName = (id: string | null | undefined) => spaceById(id)?.name ?? 'Every space';
+export const spaceName = (id: string | null | undefined) => spaceById(id)?.name ?? tr('Every space');
 export const calById = (id: string) => app.calendars.find((c) => c.id === id);
 export function spaceOf(it: Item): string { return it.space ?? calById(it.calendar)?.space ?? ''; }
 export const inSpace = (sp: string) => app.space === 'all' || !sp || sp === app.space;
 export const weekStartKey = (k: string) => keyOf(startOfWeek(parseKey(k), app.settings.weekStart));
 
 export const LENSES: { id: string; name: string; test: (it: Item) => boolean }[] = [
-  { id: 'email', name: 'From email', test: (it) => it.fromEmail },
-  { id: 'deep', name: 'Deep work', test: (it) => it.kind === 'focus' },
-  { id: 'travel', name: 'Travel', test: (it) => it.icon === 'travel' || it.tags.includes('travel') },
-  { id: 'evenings', name: 'Evenings', test: (it) => it.start !== null && it.start >= 18 * 60 },
+  { id: 'email', name: msg('From email'), test: (it) => it.fromEmail },
+  { id: 'deep', name: msg('Deep work'), test: (it) => it.kind === 'focus' },
+  { id: 'travel', name: msg('Travel'), test: (it) => it.icon === 'travel' || it.tags.includes('travel') },
+  { id: 'evenings', name: msg('Evenings'), test: (it) => it.start !== null && it.start >= 18 * 60 },
 ];
 
 /** How an item shows: in full, as gray busy time, or not at all. */
@@ -153,7 +167,7 @@ export function toastMore(msg: string) {
   if (t && !t.action && Date.now() - t.n < 1500 && !t.msg.includes(msg)) toast(`${t.msg} ${msg}`);
   else toast(msg);
 }
-export function fail(e: unknown) { toast(typeof e === 'string' ? e : e instanceof Error ? e.message : 'Something went wrong.'); }
+export function fail(e: unknown) { toast(typeof e === 'string' ? e : e instanceof Error ? e.message : tr('Something went wrong.')); }
 
 // ------------------------------------------------------------ loading
 export async function load() {
@@ -179,7 +193,8 @@ export async function load() {
     app.nav = app.settings.startView;
     if (app.settings.calView !== 'last') app.cal.view = app.settings.calView;
     applyLook();
-    await refresh();
+    // The language's catalog loads with the first data, so the window opens in it.
+    await Promise.all([refresh(), showLanguage(app.settings.lang)]);
     app.loaded = true;
     const cmd = backend.startCommand();
     if (cmd) runCommand(cmd);
@@ -196,14 +211,14 @@ export async function load() {
     void loadRemoved();
     backend.onMail((ev, detail) => {
       void loadMail();
-      if (ev === 'sent') toast('Sent.');
-      else toast(`Not sent yet: ${detail} It tries again in a minute.`, { action: 'Show', fn: showOutbox });
+      if (ev === 'sent') toast(tr('Sent.'));
+      else toast(tr('Not sent yet: {reason} It tries again in a minute.', { reason: detail }), { action: msg('Show'), fn: showOutbox });
     });
     void loadMail();
     void loadProgress();
     setInterval(tick, 20_000);
   } catch (e) {
-    app.error = typeof e === 'string' ? e : e instanceof Error ? e.message : 'TimeStack could not read its data.';
+    app.error = typeof e === 'string' ? e : e instanceof Error ? e.message : tr('TimeStack could not read its data.');
   }
 }
 
@@ -292,7 +307,7 @@ export async function signInAgain(a: Account) {
   try {
     const still = await backend.signInAgain(a.id);
     await reloadData();
-    toast(still ?? `Signed in again${a.user ? ' as ' + a.user : ''}. Changes made here are sent to ${a.name} now.`);
+    toast(still ?? (a.user ? tr('Signed in again as {user}. Changes made here are sent to {name} now.', { user: a.user, name: a.name }) : tr('Signed in again. Changes made here are sent to {name} now.', { name: a.name })));
   } catch (e) { fail(e); }
 }
 
@@ -378,7 +393,7 @@ export async function saveItem(it: Item, message?: string, scope?: Scope) {
   try {
     const saved = await backend.saveItem($state.snapshot(it) as Item, scope);
     await refresh();
-    if (message) toast(message, { action: 'Show', fn: () => openItem(saved.id) });
+    if (message) toast(message, { action: msg('Show'), fn: () => openItem(saved.id) });
     return saved;
   } catch (e) { fail(e); return null; }
 }
@@ -389,8 +404,8 @@ export async function deleteItem(it: Item, all = false) {
     await backend.deleteItem(all && it.series ? it.series : it.id, remote ? (all ? 'all' : 'one') : undefined);
     if (app.cal.sel === it.id) app.cal.sel = null;
     await refresh();
-    if (it.series || remote) toast(all ? `Deleted every “${it.title}”.` : `Removed “${it.title}” on ${parseKey(it.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}.`);
-    else toast(`Deleted “${it.title}”.`, { action: 'Undo', fn: () => { void saveItem(it); } });
+    if (it.series || remote) toast(all ? tr('Deleted every “{title}”.', { title: it.title }) : tr('Removed “{title}” on {date}.', { title: it.title, date: fmtDayKey(it.date) }));
+    else toast(tr('Deleted “{title}”.', { title: it.title }), { action: msg('Undo'), fn: () => { void saveItem(it); } });
   } catch (e) { fail(e); }
 }
 export async function toggleDone(it: Item) {
@@ -459,11 +474,11 @@ export function fmtUnit(v: number, unit: Unit): string {
   const n = Math.round(v * 10) / 10;
   switch (unit) {
     case 'min': return fmtDur(Math.round(v));
-    case 'hours': return `${n} ${n === 1 ? 'hour' : 'hours'}`;
-    case 'days': return `${n} ${n === 1 ? 'day' : 'days'}`;
-    case 'weeks': return `${n} ${n === 1 ? 'week' : 'weeks'}`;
-    case 'tasks': return `${n} ${n === 1 ? 'task' : 'tasks'}`;
-    case 'sessions': return `${n} ${n === 1 ? 'session' : 'sessions'}`;
+    case 'hours': return trn(n, '{n} hour', '{n} hours');
+    case 'days': return trn(n, '{n} day', '{n} days');
+    case 'weeks': return trn(n, '{n} week', '{n} weeks');
+    case 'tasks': return trn(n, '{n} task', '{n} tasks');
+    case 'sessions': return trn(n, '{n} session', '{n} sessions');
   }
 }
 /** What a change brought: a milestone first, else a record beaten (never a first one). Marks the milestone seen. */
@@ -476,11 +491,11 @@ function progressNews(before: Snap | null): string | null {
     app.settings.milestonesSeen = [...seen, ...fresh.map((m) => m.id)];
     settingsChanged();
     cheer();
-    return `Milestone: ${fresh[fresh.length - 1].name}.`;
+    return tr('Milestone: {name}.', { name: fresh[fresh.length - 1].name });
   }
   const beat = records(x).find((r) => (before.records.get(r.id) ?? 0) > 0 && r.value > (before.records.get(r.id) ?? 0));
   if (beat) cheer();
-  return beat ? `New record: ${beat.name.charAt(0).toLowerCase()}${beat.name.slice(1)}, ${fmtUnit(beat.value, beat.unit)}.` : null;
+  return beat ? tr('New record: {name}, {value}.', { name: langNow().startsWith('en') ? beat.name.charAt(0).toLowerCase() + beat.name.slice(1) : beat.name, value: fmtUnit(beat.value, beat.unit) }) : null;
 }
 export function openItem(id: string) {
   // A repeating event is shown by its times, which carry the series' ID: open the first.
@@ -501,7 +516,7 @@ export async function quickAdd(text: string) {
     const space = app.settings.qaSpace === 'active' ? (app.space === 'all' ? null : app.space) : app.settings.qaSpace;
     const it = await backend.quickAdd(text, space);
     await refresh();
-    toast(`Added “${it.title}” on ${parseKey(it.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}.`, { action: 'Show', fn: () => openItem(it.id) });
+    toast(tr('Added “{title}” on {date}.', { title: it.title, date: fmtDayKey(it.date) }), { action: msg('Show'), fn: () => openItem(it.id) });
   } catch (e) { fail(e); }
 }
 
@@ -521,7 +536,7 @@ export function busySpans(items: Item[]): { from: number; to: number }[] {
 /** Plans a task without a time into a free gap. */
 export async function planTask(task: Item, from: number) {
   const len = task.estimate ?? app.settings.evLen;
-  await saveItem({ ...task, date: app.today, start: from, end: Math.min(from + len, 1440) }, `Planned “${task.title}”.`);
+  await saveItem({ ...task, date: app.today, start: from, end: Math.min(from + len, 1440) }, tr('Planned “{title}”.', { title: task.title }));
 }
 
 // ------------------------------------------------------------ focus timer (docs/features/22-focus-timer.md)
@@ -536,13 +551,13 @@ export function startFocus(min: number, label: string) {
     app.focus.left -= 1;
     if (app.focus.left <= 0) endFocus(true);
   }, 1000);
-  toast(`Focus for ${min} minutes${label ? `: ${label}` : ''}.`);
+  toast(label ? trn(min, 'Focus for {n} minute: {label}.', 'Focus for {n} minutes: {label}.', { label }) : trn(min, 'Focus for {n} minute.', 'Focus for {n} minutes.'));
 }
 export async function endFocus(finished: boolean) {
   clearInterval(focusTimer);
   const mins = Math.round((app.focus.total - Math.max(app.focus.left, 0)) / 60);
   app.focus.on = false;
-  const msg = finished ? `Focus done: ${Math.round(app.focus.total / 60)} minutes. Take a short break.` : `Focus stopped after ${mins} ${mins === 1 ? 'minute' : 'minutes'}. It counts toward today.`;
+  const msg = finished ? trn(Math.round(app.focus.total / 60), 'Focus done: {n} minute. Take a short break.', 'Focus done: {n} minutes. Take a short break.') : trn(mins, 'Focus stopped after {n} minute. It counts toward today.', 'Focus stopped after {n} minutes. It counts toward today.');
   if (mins <= 0) { toast(msg); return; }
   // The space: the task's, when the timer was for one, or the space that is showing.
   const task = app.focus.label ? app.items.find((it) => it.kind === 'task' && it.title === app.focus.label && it.date === app.today) : undefined;
@@ -585,13 +600,13 @@ export async function logHabit(h: Habit, date = app.today) {
   await tickSessions(h, date, adding);
   if (!adding) return;
   if (date !== app.today) {
-    toast(`“${h.title}” is logged for ${date === addKey(app.today, -1) ? 'yesterday' : date}.`, { action: 'Undo', fn: () => { void logHabit({ ...h, done }, date); } });
+    toast(date === addKey(app.today, -1) ? tr('“{title}” is logged for yesterday.', { title: h.title }) : tr('“{title}” is logged for {date}.', { title: h.title, date: fmtDayKey(date) }), { action: msg('Undo'), fn: () => { void logHabit({ ...h, done }, date); } });
     return;
   }
   const news = progressNews(before);
   const met = h.perWeek < 7 && habitWeek({ ...h, done }) === h.perWeek && celebrating();
   if (met) cheer();
-  if (news || met) toast([met ? `${h.title}: done for this week.` : '', news ?? ''].filter(Boolean).join(' '));
+  if (news || met) toast([met ? tr('{title}: done for this week.', { title: h.title }) : '', news ?? ''].filter(Boolean).join(' '));
 }
 /** Ticks (or unticks) the sessions of a habit on a day, so the calendar shows what was logged. */
 async function tickSessions(h: Habit, date: string, done: boolean) {
@@ -624,8 +639,8 @@ export async function addSessions(h: Habit, slots: Slot[]): Promise<number> {
   }
   if (added.length) {
     await refresh().catch(fail);
-    toast(`Planned ${added.length === 1 ? 'a session' : `${added.length} sessions`} of “${h.title}”.`, {
-      action: 'Undo',
+    toast(trn(added.length, 'Planned {n} session of “{title}”.', 'Planned {n} sessions of “{title}”.', { title: h.title }), {
+      action: msg('Undo'),
       fn: () => { void Promise.all(added.map((id) => backend.deleteItem(id))).catch(fail).then(refresh).catch(fail); },
     });
   }
@@ -774,9 +789,9 @@ export async function loadMoreMail() {
 }
 
 /** "1 email", "2 emails". */
-export const emails = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'email' : 'emails'}`;
+export const emails = (n: number) => trn(n, '{n} email', '{n} emails');
 /** The offline periods, shortest first. */
-export const OFFLINE: [string, string][] = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year'], ['all', 'All mail']];
+export const OFFLINE: [string, string][] = [['30', msg('Last 30 days')], ['90', msg('Last 90 days')], ['365', msg('Last year')], ['all', msg('All mail')]];
 /** A size such as "411.4 MB" or "2.1 GB". */
 export const fileSize = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`);
 /** Reads which removed accounts have email on this PC. */
@@ -799,10 +814,10 @@ export function olderNow(): string {
   if (!on.length) return '';
   const going = on.filter((o) => o.state === 'downloading');
   const total = going.reduce((n, o) => n + o.total, 0);
-  if (going.length) return total ? `Downloading email ${Math.floor((going.reduce((n, o) => n + o.done, 0) / total) * 100)}%` : 'Downloading email…';
-  if (on.some((o) => o.state === 'counting')) return 'Counting older email…';
-  if (on.some((o) => o.error)) return 'Email download is waiting';
-  return on.some((o) => o.state === 'waiting') ? 'Email download is starting…' : 'Email download goes on tomorrow';
+  if (going.length) return total ? tr('Downloading email {percent}%', { percent: Math.floor((going.reduce((n, o) => n + o.done, 0) / total) * 100) }) : tr('Downloading email…');
+  if (on.some((o) => o.state === 'counting')) return tr('Counting older email…');
+  if (on.some((o) => o.error)) return tr('Email download is waiting');
+  return on.some((o) => o.state === 'waiting') ? tr('Email download is starting…') : tr('Email download goes on tomorrow');
 }
 let olderRunning = false, olderAgain = false;
 /** Reads how far the downloads of older email are. Calls made meanwhile become one more read. */
@@ -816,13 +831,13 @@ export async function loadOlder() {
       app.older = await backend.mailOlderStatus();
       for (const o of app.older) {
         if (o.state !== 'done' || !before.some((b) => b.account === o.account && b.state !== 'done')) continue;
-        toast(o.failed ? `The older email of ${o.name} is here, but the server did not send ${emails(o.failed)}.` : `The older email of ${o.name} is here.`, { action: 'Show', fn: showOlder });
+        toast(o.failed ? tr('The older email of {name} is here, but the server did not send {emails}.', { name: o.name, emails: emails(o.failed) }) : tr('The older email of {name} is here.', { name: o.name }), { action: msg('Show'), fn: showOlder });
       }
     } while (olderAgain);
   } catch { /* the next change reads it again */ } finally { olderRunning = false; }
 }
 /** An exact count for a list, such as "17,595"; nothing for none. */
-export const tally = (n: number | undefined) => (n ? n.toLocaleString('en-US') : '');
+export const tally = (n: number | undefined) => (n ? n.toLocaleString(langNow()) : '');
 
 /** Runs a marking of many emails, with its progress, then reads the lists again whatever came of it. */
 async function marking(work: () => Promise<Marked>): Promise<Marked | null> {
@@ -847,25 +862,25 @@ export async function markAllRead(ids: string[] | null, ask: { name: string; cou
   const filter = listFilter(accounts);
   if (!ask) return markListRead(ids, filter);
   app.dialog = {
-    kind: 'confirm', title: ask.count === null ? 'Mark every email in this list as read?' : `Mark ${emails(ask.count)} as read?`, about: ask.name,
-    button: 'Mark as read', working: 'Marking…',
-    text: 'This takes in every unread email in this list, also those not showing yet. It changes them on your mail server too. Undo shows for up to 20 seconds after it ends. After that, TimeStack no longer knows which emails were unread.',
+    kind: 'confirm', title: ask.count === null ? tr('Mark every email in this list as read?') : tr('Mark {emails} as read?', { emails: emails(ask.count) }), about: ask.name,
+    button: tr('Mark as read'), working: tr('Marking…'),
+    text: tr('This takes in every unread email in this list, also those not showing yet. It changes them on your mail server too. Undo shows for up to 20 seconds after it ends. After that, TimeStack no longer knows which emails were unread.'),
     run: async () => { void markListRead(ids, filter); },
   };
 }
 async function markListRead(ids: string[] | null, filter: MailFilter) {
   const r = await marking(() => (ids ? backend.mailMark(ids, true, true) : backend.mailReadAll(filter)));
   if (!r) return;
-  const undo = r.changed.length ? { action: 'Undo', fn: () => { void undoRead(r.changed); } } : {};
-  const done = r.emails ? `Marked ${emails(r.emails)} as read.` : '';
-  if (r.failed) toast(`${done} ${emails(r.failed)} could not be marked. ${r.error ?? ''}`.trim(), undo, 20_000);
-  else toast(done || 'Nothing here is unread.', undo, r.changed.length ? 20_000 : undefined);
+  const undo = r.changed.length ? { action: msg('Undo'), fn: () => { void undoRead(r.changed); } } : {};
+  const done = r.emails ? tr('Marked {emails} as read.', { emails: emails(r.emails) }) : '';
+  if (r.failed) toast(`${done} ${tr('{emails} could not be marked.', { emails: emails(r.failed) })} ${r.error ?? ''}`.trim(), undo, 20_000);
+  else toast(done || tr('Nothing here is unread.'), undo, r.changed.length ? 20_000 : undefined);
 }
 async function undoRead(ids: string[]) {
   const r = await marking(() => backend.mailMark(ids, false, false));
   if (!r) return;
-  if (r.failed) toast(`${emails(r.failed)} could not be marked unread again. ${r.error ?? ''}`.trim());
-  else toast(`${emails(r.changed.length)} marked unread again.`);
+  if (r.failed) toast(`${tr('{emails} could not be marked unread again.', { emails: emails(r.failed) })} ${r.error ?? ''}`.trim());
+  else toast(tr('{emails} marked unread again.', { emails: emails(r.changed.length) }));
 }
 
 /** Opens Sent, where emails still waiting to send are listed first. */
@@ -876,14 +891,14 @@ export function showOutbox() {
 /** Takes an email out of the outbox and opens it again to change it. */
 export async function editOutbox(id: string) {
   const draft = await backend.mailUnsend(id).catch(fail);
-  if (draft) app.compose = { ...JSON.parse(draft), files: [], title: 'New mail' };
-  else if (draft === null) toast('It was already sent.');
+  if (draft) app.compose = { ...JSON.parse(draft), files: [], title: msg('New mail') };
+  else if (draft === null) toast(tr('It was already sent.'));
   void loadMail();
 }
 /** Sends a waiting email now instead of at its time. */
 export async function sendOutboxNow(id: string) {
   const ok = await backend.mailSendNow(id).catch(fail);
-  toast(ok ? 'Sending…' : 'It was already sent.');
+  toast(ok ? tr('Sending…') : tr('It was already sent.'));
   void loadMail();
 }
 
@@ -897,7 +912,7 @@ export async function openDraft(id: string): Promise<boolean> {
   if (app.compose?.draftId === id) return true;
   if (app.compose) { app.compose = null; await settled(); }
   const draft = JSON.parse(d) as DraftIn;
-  app.compose = { ...draft, files: [], sendAt: null, title: 'Draft', reply: !!draft.inReplyTo, draftId: id };
+  app.compose = { ...draft, files: [], sendAt: null, title: msg('Draft'), reply: !!draft.inReplyTo, draftId: id };
   return true;
 }
 
@@ -943,7 +958,7 @@ export async function mailDo(ids: string[], action: string, message?: string) {
     const undo = moved.length ? () => backend.mailMoveBack(moved) : opposite ? () => backend.mailAction(ids, opposite) : null;
     const cleared = plainInbox && app.mail.list.length === 0 && celebrating();
     if (plainInbox && app.mail.list.length === 0) cheer();
-    if (message) toast(cleared ? `${message} Inbox empty.` : message, undo ? { action: 'Undo', fn: () => { void undo().catch(fail).then(loadMail).catch(fail); } } : {});
+    if (message) toast(cleared ? `${message} ${tr('Inbox empty.')}` : message, undo ? { action: msg('Undo'), fn: () => { void undo().catch(fail).then(loadMail).catch(fail); } } : {});
   } catch (e) { fail(e); await loadMail(); }
 }
 
@@ -966,7 +981,7 @@ export function edgesFor(account: string, from: string, reply: boolean): { heade
 export function newMail(init: Partial<DraftIn & { title: string; reply?: boolean }> = {}) {
   const accounts = mailAccounts();
   const inSpace = accounts.find((a) => app.space !== 'all' && a.space === app.space) ?? accounts[0];
-  if (!inSpace) { toast('Add a mailbox under Settings › Accounts first.'); return; }
+  if (!inSpace) { toast(tr('Add a mailbox under Settings › Accounts first.')); return; }
   const account = init.account ?? inSpace.id;
   const reply = init.reply ?? false;
   const e = edgesFor(account, init.from ?? '', reply);
@@ -974,7 +989,7 @@ export function newMail(init: Partial<DraftIn & { title: string; reply?: boolean
   const html = `${e.header}<p><br></p>${e.sig}${e.footer}${quote}`;
   const sender = (init.from || app.accounts.find((a) => a.id === account)?.user || '').toLowerCase();
   const signable = (app.settings.pgpSign ?? false) && sender !== '';
-  app.compose = { account, from: '', to: '', cc: '', subject: '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: 'New mail', followUp: app.settings.followUpDays || null, sign: signable, encrypt: false, ...init, html, reply };
+  app.compose = { account, from: '', to: '', cc: '', subject: '', inReplyTo: '', sendAt: null, files: [], calendar: null, title: msg('New mail'), followUp: app.settings.followUpDays || null, sign: signable, encrypt: false, ...init, html, reply };
 }
 
 /** Whether an email's remote images show: images are not blocked, were shown for it, or its sender is trusted. */
@@ -1066,9 +1081,9 @@ export async function sendMail(d: DraftIn & { draftId?: string }) {
     // The outbox, Drafts and the counts of Sent and Scheduled in the folder pane.
     void loadMail();
     const later = d.sendAt && d.sendAt > Date.now() + 60_000;
-    toast(later ? `Scheduled for ${new Date(d.sendAt ?? 0).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 })}.` : 'Sending…', {
-      action: 'Undo',
-      fn: () => { void backend.mailUnsend(id).then((draft) => { if (draft) { app.compose = { ...JSON.parse(draft), files: [], title: 'New mail' }; toast('Not sent. The email is open again.'); } else toast('It was already sent.'); }); },
+    toast(later ? tr('Scheduled for {time}.', { time: new Date(d.sendAt ?? 0).toLocaleString(langNow(), { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: app.settings.h12 }) }) : tr('Sending…'), {
+      action: msg('Undo'),
+      fn: () => { void backend.mailUnsend(id).then((draft) => { if (draft) { app.compose = { ...JSON.parse(draft), files: [], title: msg('New mail') }; toast(tr('Not sent. The email is open again.')); } else toast(tr('It was already sent.')); }); },
     });
   } catch (e) { fail(e); }
 }
