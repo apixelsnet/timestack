@@ -201,7 +201,7 @@
     const time = fmtT(next.start ?? 0, app.settings.h12);
     if (next.date === app.today) return ' · ' + tr('next today {time}', { time });
     if (next.date === addKey(app.today, 1)) return ' · ' + tr('next tomorrow {time}', { time });
-    return ' · ' + tr('next {date} {time}', { date: dateText(parseKey(next.date), { weekday: 'short', month: 'short', day: 'numeric' }), time });
+    return ' · ' + tr('next {date} {time}', { date: fmtDayKey(next.date), time });
   }
   /** "Your 15:00 session has ended. Did you do it?": a day of a habit that is not logged. */
   function askText(a: Ask): string {

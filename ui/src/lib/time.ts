@@ -44,11 +44,19 @@ export const daysBetween = (a: string, b: string) => Math.round((parseKey(b).get
 export const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 export const todayKey = () => keyOf(new Date());
 
+const twelve = new Map<string, Intl.DateTimeFormat>();
+/** A time from minutes after midnight. The 12-hour clock writes AM and PM in the language of the window (午前, م, …). */
 export function fmtT(min: number, h12: boolean): string {
   const h = Math.floor(min / 60), m = Math.round(min % 60);
   if (h12) {
-    const H = ((h + 11) % 12) + 1;
-    return `${H}:${pad(m)} ${h < 12 || h === 24 ? 'AM' : 'PM'}`;
+    const lang = langNow();
+    if (lang.startsWith('en')) {
+      const H = ((h + 11) % 12) + 1;
+      return `${H}:${pad(m)} ${h < 12 || h === 24 ? 'AM' : 'PM'}`;
+    }
+    let f = twelve.get(lang);
+    if (!f) twelve.set(lang, (f = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit', hour12: true })));
+    return f.format(new Date(2000, 0, 1, h, m));
   }
   return `${pad(h)}:${pad(m)}`;
 }
@@ -56,7 +64,19 @@ export function fmtDur(min: number): string {
   const m = Math.round(min), H = Math.floor(m / 60), M = m % 60;
   return H && M ? tr('{h} h {m} m', { h: H, m: M }) : H ? tr('{h} h', { h: H }) : tr('{m} m', { m: M });
 }
-export const fmtDay = (d: Date) => dateText(d, { weekday: 'short', month: 'short', day: 'numeric' });
+/** Settings › Language and time › Date format: the language's own order, day before month, or year-month-day. */
+export type DayOrder = 'us' | 'eu' | 'iso';
+let dayOrder: () => DayOrder = () => 'us';
+/** Tells the formatters where the Date format setting lives; read on each call, so a change shows at once. */
+export const useDayOrder = (get: () => DayOrder) => { dayOrder = get; };
+/** A short day in a given order: Tue, Nov 24 (in the language's order) · Tue 24 Nov · Tue 2026-11-24. */
+export function dayIn(order: DayOrder, d: Date): string {
+  if (order === 'eu') return `${dow(d.getDay())} ${d.getDate()} ${mon(d.getMonth())}`;
+  if (order === 'iso') return `${dow(d.getDay())} ${keyOf(d)}`;
+  return dateText(d, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+/** A short day as the Date format setting asks. */
+export const fmtDay = (d: Date) => dayIn(dayOrder(), d);
 export const fmtDayKey = (k: string) => fmtDay(parseKey(k));
 export const fmtClock = (secs: number) => `${Math.floor(secs / 60)}:${pad(Math.max(0, secs) % 60)}`;
 export function halfHours(from: number, to: number, h12: boolean): [number, string][] {

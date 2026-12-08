@@ -75,3 +75,12 @@ Code: `ui/src/components/` (`Dialogs.svelte`, `EventEditor.svelte`, `HabitPlan.s
 Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete); `e2e/languages.spec.ts` adds quick add in German, with the notice and its Show button in German; the full e2e suite (217 tests).
 
 Not verified: the Rust texts (tray, Windows notifications, sign-in page) are still English; 12- or 24-hour times and date order still follow the English setting; a review by native speakers.
+
+## Result (2026-12-08) — languages, date order and 12-hour clock
+Code: `ui/src/lib/time.ts` (`dayIn`, `fmtDay`, `useDayOrder`, `fmtT`), `ui/src/lib/state.svelte.ts`, `ui/src/views/Settings.svelte`, `Mail.svelte`, `Insights.svelte`, `Today.svelte`.
+- **Date format** now does what it says: short days (notices, mail day headers, invitations, Insights tiles, the next repeat on Today) follow the language's own order, day before month (Tue 24 Nov), or year-month-day (Tue 2026-11-24). Its choices show the sample day in each order, in the language.
+- The 12-hour clock writes AM and PM as the language does (午前 and 午後, ص and م) through Intl; English keeps AM and PM as before. The 24-hour clock is the same in every language.
+
+Verified on this PC (Chromium, sample backend): `npm run check`; `e2e/languages.spec.ts` adds Date format changing a notice's date to "Fri 27 Nov" and the 12-hour clock in Japanese on Today; the settings and quick add tests in English.
+
+Not verified: long dates (the calendar's day header, the reading pane) keep the language's own order whatever Date format says; the Rust texts are still English.

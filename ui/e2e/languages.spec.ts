@@ -185,3 +185,18 @@ test('dialogs and notices follow the language', async ({ app }) => {
   await toast.getByRole('button', { name: 'Anzeigen' }).click();
   await expect(app.locator('.detail h4')).toHaveText('Coffee with Ana');
 });
+
+test('Date format orders short dates, and the 12-hour clock writes AM and PM in the language', async ({ app }) => {
+  await settings(app, 'Language and time');
+  const order = app.getByRole('combobox', { name: 'Date format' });
+  await expect(order.locator('option')).toHaveText(['Tue, Nov 24', 'Tue 24 Nov', 'Tue 2026-11-24']);
+  await order.selectOption('eu');
+  await app.keyboard.press('n');
+  await app.locator('#pin').fill('Coffee with Ana fri 3pm 45m #life');
+  await app.keyboard.press('Enter');
+  await expect(app.locator('.toast:not([inert])')).toContainText('Added “Coffee with Ana” on Fri 27 Nov.');
+  await app.locator('.sbody .seg button', { hasText: '12-hour' }).click();
+  await language(app).selectOption('ja');
+  await app.locator('.rail .nav', { hasText: '今日' }).click();
+  await expect(app.locator('.next .w')).toContainText(/午前|午後/);
+});
