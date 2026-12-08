@@ -70,11 +70,22 @@ test('What’s new lists highlights that are in the changelog, each with Show me
   await app.getByRole('button', { name: 'What’s new' }).click();
   const box = app.getByRole('dialog', { name: /What’s new in TimeStack 1\.2/ });
   await expect(box).toBeVisible();
-  const titles = await box.locator('li b').allTextContents();
+  const tabs = box.getByRole('tab');
+  const titles = (await tabs.allTextContents()).map((t) => t.trim());
   expect(titles.length).toBeGreaterThanOrEqual(3);
   const log = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8');
   const start = log.indexOf('## Unreleased'), unreleased = log.slice(start, log.indexOf('\n## ', start + 5));
   for (const t of titles) expect(unreleased, t).toContain(`- **${t}.**`);
+  // The first is picked; the arrow keys move along the list, and the preview follows.
+  const panel = box.getByRole('tabpanel');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('heading')).toHaveText(titles[0]);
+  await tabs.first().focus();
+  await app.keyboard.press('ArrowDown');
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(panel.getByRole('heading')).toHaveText(titles[1]);
+  await app.keyboard.press('End');
+  await expect(panel.getByRole('heading')).toHaveText('Keyboard shortcuts and tips');
   await box.getByRole('button', { name: 'Show me: Keyboard shortcuts and tips' }).click();
   await expect(app.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
 });

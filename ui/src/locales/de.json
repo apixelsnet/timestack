@@ -218,6 +218,10 @@
     "one": "{n} Vorlage",
     "other": "{n} Vorlagen"
   },
+  "{n} things to try": {
+    "one": "{n} Neuerung zum Ausprobieren",
+    "other": "{n} Neuerungen zum Ausprobieren"
+  },
   "{n} times a week": {
     "one": "{n}-mal pro Woche",
     "other": "{n}-mal pro Woche"
@@ -312,7 +316,6 @@
   "A calendar link (.ics)": "Ein Kalenderlink (.ics)",
   "A colored folder pane in Mail.": "Ein farbiger Ordnerbereich in Mail.",
   "A date, such as after:2026-11-01": "Ein Datum, z. B. after:2026-11-01",
-  "A few of the changes. The changelog has all of them.": "Einige der Änderungen. Das Änderungsprotokoll enthält alle.",
   "A few things worth knowing:": "Ein paar Dinge, die gut zu wissen sind:",
   "A file from Export settings (Settings › Backup and restore) on your other PC.": "Eine Datei aus „Einstellungen exportieren“ (Einstellungen › Sichern und wiederherstellen) auf Ihrem anderen PC.",
   "A folder, such as in:archive": "Ein Ordner, z. B. in:archive",
@@ -1007,6 +1010,7 @@
   "Hide examples": "Beispiele ausblenden",
   "Hide quoted text": "Zitierten Text ausblenden",
   "Hide the subject": "Betreff verbergen",
+  "Highlights": "Highlights",
   "Highlights primary actions, selections, today’s date and progress.": "Hebt Hauptaktionen, Auswahl, das heutige Datum und Fortschritt hervor.",
   "Holidays": "Feiertage",
   "Holidays, sports, school terms": "Feiertage, Sport, Schulferien",

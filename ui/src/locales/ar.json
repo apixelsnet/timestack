@@ -394,6 +394,14 @@
     "many": "{n} قالبًا",
     "other": "{n} قالب"
   },
+  "{n} things to try": {
+    "zero": "لا جديد للتجربة",
+    "one": "ميزة واحدة للتجربة",
+    "two": "ميزتان للتجربة",
+    "few": "{n} ميزات للتجربة",
+    "many": "{n} ميزة للتجربة",
+    "other": "{n} ميزة للتجربة"
+  },
   "{n} times a week": {
     "zero": "{n} مرة في الأسبوع",
     "one": "مرة واحدة في الأسبوع",
@@ -528,7 +536,6 @@
   "A calendar link (.ics)": "رابط تقويم (.ics)",
   "A colored folder pane in Mail.": "جزء مجلدات ملوّن في البريد.",
   "A date, such as after:2026-11-01": "تاريخ، مثل after:2026-11-01",
-  "A few of the changes. The changelog has all of them.": "بعض التغييرات. سجل التغييرات يضم جميعها.",
   "A few things worth knowing:": "بعض الأمور المفيدة:",
   "A file from Export settings (Settings › Backup and restore) on your other PC.": "ملف من «تصدير الإعدادات» (الإعدادات › النسخ الاحتياطي والاستعادة) على جهازك الآخر.",
   "A folder, such as in:archive": "مجلد، مثل in:archive",
@@ -1255,6 +1262,7 @@
   "Hide examples": "إخفاء الأمثلة",
   "Hide quoted text": "إخفاء النص المقتبس",
   "Hide the subject": "إخفاء الموضوع",
+  "Highlights": "أبرز الميزات",
   "Highlights primary actions, selections, today’s date and progress.": "يُبرز الإجراءات الرئيسية والتحديد وتاريخ اليوم والتقدم.",
   "Holidays": "العطلات",
   "Holidays, sports, school terms": "العطلات والرياضة والفصول الدراسية",

@@ -5,7 +5,8 @@
 import { app, newMail, saveUi } from './state.svelte';
 import { msg } from './i18n.svelte';
 
-export interface Highlight { title: string; text: string; show: () => void }
+/** A highlight: its icon (lib/icons), its folder color token (--f-*), and the key or words to try, if any. */
+export interface Highlight { title: string; text: string; icon: string; color: string; key?: string; show: () => void }
 
 const mail = () => { app.nav = 'mail'; saveUi(); };
 
@@ -14,11 +15,11 @@ export const WHATS_NEW: { version: string; highlights: Highlight[] }[] = [
   {
     version: '1.2',
     highlights: [
-      { title: msg('A colored folder pane in Mail.'), text: msg('Each folder has a color and shows unread and total. Ctrl+Shift+B folds the pane to icons.'), show: mail },
-      { title: msg('Search words and saved searches in Mail.'), text: msg('Search with from:, has:file, is:unread or in:archive, and keep a search under Searches.'), show: mail },
-      { title: msg('A person\'s email and files.'), text: msg('Click a sender’s name for their card, with recent email and files.'), show: () => { app.nav = 'contacts'; } },
-      { title: msg('@mentions in a new email.'), text: msg('Type @ and a name to mention someone; they are added to To.'), show: () => newMail() },
-      { title: msg('Keyboard shortcuts and tips.'), text: msg('Press ? to see the shortcuts of the page you are on.'), show: () => { app.dialog = { kind: 'shortcuts' }; } },
+      { title: msg('A colored folder pane in Mail.'), text: msg('Each folder has a color and shows unread and total. Ctrl+Shift+B folds the pane to icons.'), icon: 'folder', color: '--f-inbox', key: 'Ctrl+Shift+B', show: mail },
+      { title: msg('Search words and saved searches in Mail.'), text: msg('Search with from:, has:file, is:unread or in:archive, and keep a search under Searches.'), icon: 'search', color: '--f-snooze', key: 'from: has:file', show: mail },
+      { title: msg('A person\'s email and files.'), text: msg('Click a sender’s name for their card, with recent email and files.'), icon: 'person', color: '--f-draft', show: () => { app.nav = 'contacts'; } },
+      { title: msg('@mentions in a new email.'), text: msg('Type @ and a name to mention someone; they are added to To.'), icon: 'mail', color: '--f-arch', key: '@', show: () => newMail() },
+      { title: msg('Keyboard shortcuts and tips.'), text: msg('Press ? to see the shortcuts of the page you are on.'), icon: 'keyboard', color: '--f-sent', key: '?', show: () => { app.dialog = { kind: 'shortcuts' }; } },
     ],
   },
 ];
