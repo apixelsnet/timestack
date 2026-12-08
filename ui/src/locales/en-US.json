@@ -218,6 +218,10 @@
     "one": "{n} template",
     "other": "{n} templates"
   },
+  "{n} things to try": {
+    "one": "{n} thing to try",
+    "other": "{n} things to try"
+  },
   "{n} times a week": {
     "one": "{n} time a week",
     "other": "{n} times a week"
@@ -312,7 +316,6 @@
   "A calendar link (.ics)": "A calendar link (.ics)",
   "A colored folder pane in Mail.": "A colored folder pane in Mail.",
   "A date, such as after:2026-11-01": "A date, such as after:2026-11-01",
-  "A few of the changes. The changelog has all of them.": "A few of the changes. The changelog has all of them.",
   "A few things worth knowing:": "A few things worth knowing:",
   "A file from Export settings (Settings › Backup and restore) on your other PC.": "A file from Export settings (Settings › Backup and restore) on your other PC.",
   "A folder, such as in:archive": "A folder, such as in:archive",
@@ -1007,6 +1010,7 @@
   "Hide examples": "Hide examples",
   "Hide quoted text": "Hide quoted text",
   "Hide the subject": "Hide the subject",
+  "Highlights": "Highlights",
   "Highlights primary actions, selections, today’s date and progress.": "Highlights primary actions, selections, today’s date and progress.",
   "Holidays": "Holidays",
   "Holidays, sports, school terms": "Holidays, sports, school terms",

@@ -174,6 +174,9 @@
   "{n} templates": {
     "other": "テンプレート {n} 件"
   },
+  "{n} things to try": {
+    "other": "試してみたい新機能 {n} 個"
+  },
   "{n} times a week": {
     "other": "週 {n} 回"
   },
@@ -258,7 +261,6 @@
   "A calendar link (.ics)": "カレンダー リンク (.ics)",
   "A colored folder pane in Mail.": "メールの色分けされたフォルダー ウィンドウ。",
   "A date, such as after:2026-11-01": "日付 (例: after:2026-11-01)",
-  "A few of the changes. The changelog has all of them.": "主な変更点です。すべての変更は変更履歴にあります。",
   "A few things worth knowing:": "知っておくと役立つこと:",
   "A file from Export settings (Settings › Backup and restore) on your other PC.": "もう一台の PC の「設定をエクスポート」(設定 › バックアップと復元) で作ったファイル。",
   "A folder, such as in:archive": "フォルダー (例: in:archive)",
@@ -945,6 +947,7 @@
   "Hide examples": "例を隠す",
   "Hide quoted text": "引用テキストを隠す",
   "Hide the subject": "件名を隠す",
+  "Highlights": "注目の機能",
   "Highlights primary actions, selections, today’s date and progress.": "主な操作、選択、今日の日付、進捗を強調表示します。",
   "Holidays": "祝日",
   "Holidays, sports, school terms": "祝日、スポーツ、学校の学期",

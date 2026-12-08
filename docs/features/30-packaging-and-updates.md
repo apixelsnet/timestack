@@ -151,3 +151,10 @@ Code: `ui/src/lib/whatsnew.ts`, `ui/src/components/WhatsNew.svelte`; `whatsNew` 
 - Each highlight's title is the bold title of an entry under **Unreleased** in CHANGELOG.md; the e2e test fails when one is not there. When a version ships, its highlights stay with its number.
 Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
 Not verified: the first start after a real update.
+
+## Result (2026-12-08) — What's new: a list and a preview
+Code: `ui/src/lib/whatsnew.ts`, `ui/src/components/WhatsNew.svelte`.
+- The window lists the highlights on the left and shows the one picked on the right, in its folder color, with Show me (design: docs/features/11-design.md › What's new window; picture: `docs/screenshots/whats-new.png`).
+- **For each new minor version**, add an entry at the top of `WHATS_NEW` with the version and three to six highlights. Each highlight has `title` (the bold title of its CHANGELOG entry, with its period), `text` (one or two sentences), `icon` (a name from `ui/src/lib/icons.ts`), `color` (a `--f-*` token, each highlight a different one), `key` when there is a shortcut or words to type (shown as written, so not words to translate), and `show` (what Show me opens). Wrap `title` and `text` in `msg()` and translate them in the six languages.
+
+Verified: `npm run check`; `ui/e2e/find-features.spec.ts`.

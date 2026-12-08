@@ -47,6 +47,14 @@ Every feature that lists things, or adds or edits them, follows this, and every 
 
 **Page with an editor**: opened from its list, with that list's name on the way back. It says **Changes are saved as you make them.**, has labels above its fields, and a preview beside them when there is one. Back puts the focus on the item's **⋯** (`id="open-<page>"`). Without an item to edit, as after a restart, the list shows.
 
+**What's new window** (`WhatsNew.svelte`, picture: `docs/screenshots/whats-new.png`): every version's highlights use this design; change it here first.
+- 760 px wide (`min(760px, 100%)`). The title **What's new in TimeStack <major.minor>** (20/600) with "<n> things to try" beside it in 13 px `--muted`.
+- On the left, a 260 px list on `--sunken` with a 1 px `--line` edge: one row per highlight, a 24 px tile with 6 px corners in the highlight's folder color (`--f-*`) and its icon in `--on-color`, then the title (13 px; 600 when picked). The picked row has the `--line` fill and the 3 px `--accent` pill at its start, as in the menus.
+- On the right, the picked highlight: a 170 px panel with 8 px corners, solid in its color, holding a 64 px `--surface` tile with 14 px corners and the icon (30 px) in the color, and, when there is one, the key or words to try in a mono 14 px chip with a 1 px border in `--on-color`; then the title (16/600), its text (13 px `--muted`), and **Show me** (primary) at the bottom.
+- Below, **See the full changelog** and **Close** (a plain button; the primary one is Show me).
+- It is a vertical tab list: Up, Down, Home and End move between highlights, and only the picked one is in the Tab order. Below 720 px the list goes above the preview, and the panel is 120 px.
+- Each highlight has a different folder color, in this order where it fits: `--f-inbox`, `--f-snooze`, `--f-draft`, `--f-arch`, `--f-sent`, then `--f-sched` and `--f-star`. Never a gradient, a tint or a picture. Three to six highlights; five is best.
+
 **Words**
 - Names are short and familiar: **Trusted senders**, not “Senders whose images always show”. A button that opens a page says what can be done there (**Manage**, **View backups**), not **Open**.
 - A description gives a benefit, result, limit or useful number, and never repeats its label. Without one of these, leave it out. A count goes after it, such as `· 5 senders`, and is left out when it is 0.
@@ -396,3 +404,9 @@ Code: `ui/src/components/GuestsField.svelte`; `.dguests` in `ui/src/styles/app.c
 - Find a time offers up to three small buttons.
 
 Verified: `ui/e2e/event-guests.spec.ts`.
+
+## Result (2026-12-08) — What's new: a list and a preview
+Code: `ui/src/components/WhatsNew.svelte`; `icon`, `color` and `key` in `ui/src/lib/whatsnew.ts`. The rule is under Design language › What's new window; this replaces the 520 px list of the earlier Result. Chosen from four designs by the owner.
+
+Verified: `npm run check`; `ui/e2e/find-features.spec.ts` (the tabs are the changelog's titles, the first is picked, Down and End move the preview, Show me opens the shortcuts); screenshots in light, dark and black at 1280 and 640 px wide.
+Not verified: high contrast mode of Windows; a wider font.
