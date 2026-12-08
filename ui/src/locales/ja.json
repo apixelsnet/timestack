@@ -9,11 +9,15 @@
   "(No subject)": "（件名なし）",
   "(signs in as {login})": "({login} としてサインイン)",
   "{account} is up to date.": "{account} は最新です。",
-  "{account} now syncs automatically.": "{account} は自動で同期されるようになりました。",
-  "{account} now syncs only when you choose Sync now.": "{account} は「今すぐ同期」を選んだときだけ同期されるようになりました。",
-  "{bad} of {n} accounts have a problem.": { "other": "{n} 件のアカウントのうち {bad} 件に問題があります。" },
-  "{count} new emails": { "other": "新着メール {count} 件" },
-  "{date}, {n} items": { "other": "{date}、{n} 件" },
+  "{bad} of {n} accounts have a problem.": {
+    "other": "{n} 件のアカウントのうち {bad} 件に問題があります。"
+  },
+  "{count} new emails": {
+    "other": "新着メール {count} 件"
+  },
+  "{date}, {n} items": {
+    "other": "{date}、{n} 件"
+  },
   "{date}: {tiles}": "{date}: {tiles}",
   "{done} of {total}": "{total} 件中 {done} 件",
   "{done} of {total} emails": "{total} 件中 {done} 件のメール",
@@ -24,7 +28,9 @@
   "{emails} in your inbox would match": "受信トレイの {emails} が該当します",
   "{emails} in your newest 200 would match": "最新 200 件のうち {emails} が該当します",
   "{emails} marked unread again.": "{emails}を未読に戻しました。",
-  "{emails} of {names} are still on this PC. Earlier versions kept email when an account was removed.": { "other": "{names} の {emails} がまだこの PC にあります。以前のバージョンでは、アカウントを削除してもメールが残っていました。" },
+  "{emails} of {names} are still on this PC. Earlier versions kept email when an account was removed.": {
+    "other": "{names} の {emails} がまだこの PC にあります。以前のバージョンでは、アカウントを削除してもメールが残っていました。"
+  },
   "{emails} unread": "未読 {emails}",
   "{emails}, {size}. Mail older than the offline period keeps its line in the list; its body is removed and read again from the server when opened.": "{emails}、{size}。オフライン期間より古いメールは一覧に行が残ります。内容は削除され、開いたときにサーバーから読み直されます。",
   "{found} of {total}": "{total} 件中 {found} 件",
@@ -34,75 +40,175 @@
   "{key} is already the shortcut for {action}.": "{key} はすでに {action} のショートカットです。",
   "{key} is already used by TimeStack.": "{key} はすでに TimeStack で使われています。",
   "{keys} to send": "{keys} で送信",
-  "{left} of {n} could not be added. Look at the ones planned before you try again.": { "other": "{n} 件中 {left} 件を追加できませんでした。もう一度試す前に、計画済みのものを確認してください。" },
+  "{left} of {n} could not be added. Look at the ones planned before you try again.": {
+    "other": "{n} 件中 {left} 件を追加できませんでした。もう一度試す前に、計画済みのものを確認してください。"
+  },
   "{length} of focus time.": "集中時間 {length}。",
   "{length} today": "今日 {length}",
   "{m} m": "{m} 分",
-  "{n} accounts have a problem": { "other": "{n} 件のアカウントに問題があります" },
-  "{n} accounts need to be signed in again": { "other": "{n} 件のアカウントでもう一度サインインが必要です" },
-  "{n} accounts sync without problems.": { "other": "{n} 件のアカウントが問題なく同期しています。" },
-  "{n} backups": { "other": "バックアップ {n} 件" },
-  "{n} calendars": { "other": "カレンダー {n} 件" },
-  "{n} clocks": { "other": "{n} 個の時計" },
-  "{n} copies": { "other": "{n} 件のコピー" },
-  "{n} days": { "other": "{n} 日" },
-  "{n} days in a row": { "other": "{n} 日連続" },
-  "{n} emails": { "other": "{n} 件のメール" },
-  "{n} emails are not sent yet": { "other": "{n} 件のメールがまだ送信されていません" },
+  "{n} accounts have a problem": {
+    "other": "{n} 件のアカウントに問題があります"
+  },
+  "{n} accounts need to be signed in again": {
+    "other": "{n} 件のアカウントでもう一度サインインが必要です"
+  },
+  "{n} accounts sync without problems.": {
+    "other": "{n} 件のアカウントが問題なく同期しています。"
+  },
+  "{n} backups": {
+    "other": "バックアップ {n} 件"
+  },
+  "{n} calendars": {
+    "other": "カレンダー {n} 件"
+  },
+  "{n} clocks": {
+    "other": "{n} 個の時計"
+  },
+  "{n} copies": {
+    "other": "{n} 件のコピー"
+  },
+  "{n} days": {
+    "other": "{n} 日"
+  },
+  "{n} days in a row": {
+    "other": "{n} 日連続"
+  },
+  "{n} emails": {
+    "other": "{n} 件のメール"
+  },
+  "{n} emails are not sent yet": {
+    "other": "{n} 件のメールがまだ送信されていません"
+  },
   "{n} emails in this conversation": "この会話のメール {n} 件",
-  "{n} events": { "other": "予定 {n} 件" },
-  "{n} events and tasks": { "other": "{n} 件の予定とタスク" },
-  "{n} focus blocks": { "other": "集中ブロック {n} 件" },
-  "{n} focus hours": { "other": "集中 {n} 時間" },
+  "{n} events": {
+    "other": "予定 {n} 件"
+  },
+  "{n} events and tasks": {
+    "other": "{n} 件の予定とタスク"
+  },
+  "{n} focus blocks": {
+    "other": "集中ブロック {n} 件"
+  },
+  "{n} focus hours": {
+    "other": "集中 {n} 時間"
+  },
   "{n} free": "空き {n}",
-  "{n} full focus sessions": { "other": "完全な集中セッション {n} 回" },
+  "{n} full focus sessions": {
+    "other": "完全な集中セッション {n} 回"
+  },
   "{n} h ago": "{n} 時間前",
-  "{n} habits": { "other": "習慣 {n} 件" },
-  "{n} habits and countdowns": { "other": "{n} 件の習慣とカウントダウン" },
-  "{n} hours": { "other": "{n} 時間" },
+  "{n} habits": {
+    "other": "習慣 {n} 件"
+  },
+  "{n} habits and countdowns": {
+    "other": "{n} 件の習慣とカウントダウン"
+  },
+  "{n} hours": {
+    "other": "{n} 時間"
+  },
   "{n} in all": "全 {n} 件",
   "{n} left today": "今日の残り {n}",
-  "{n} meetings": { "other": "会議 {n} 件" },
-  "{n} meetings took {length}, {share}% of planned time.": { "other": "会議 {n} 件で {length}、予定時間の {share}% でした。" },
-  "{n} meetings took {length}.": { "other": "会議 {n} 件で {length} でした。" },
+  "{n} meetings": {
+    "other": "会議 {n} 件"
+  },
+  "{n} meetings took {length}, {share}% of planned time.": {
+    "other": "会議 {n} 件で {length}、予定時間の {share}% でした。"
+  },
+  "{n} meetings took {length}.": {
+    "other": "会議 {n} 件で {length} でした。"
+  },
   "{n} min": "{n} 分",
   "{n} min ago": "{n} 分前",
-  "{n} minutes": { "other": "{n} 分" },
+  "{n} minutes": {
+    "other": "{n} 分"
+  },
   "{n} minutes · leave at {time}": "{n} 分 · {time} に出発",
-  "{n} minutes before": { "other": "{n} 分前" },
-  "{n} more emails": { "other": "ほかに {n} 件のメール" },
-  "{n} need you": { "other": "対応が必要 {n} 件" },
+  "{n} minutes before": {
+    "other": "{n} 分前"
+  },
+  "{n} more emails": {
+    "other": "ほかに {n} 件のメール"
+  },
+  "{n} need you": {
+    "other": "対応が必要 {n} 件"
+  },
   "{n} of {total} this week": "今週 {total} 回中 {n} 回",
-  "{n} other addresses": { "other": "ほか {n} 件のアドレス" },
-  "{n} people": { "other": "{n} 人" },
-  "{n} rules": { "other": "ルール {n} 件" },
-  "{n} searches": { "other": "{n} 件の検索" },
+  "{n} other addresses": {
+    "other": "ほか {n} 件のアドレス"
+  },
+  "{n} people": {
+    "other": "{n} 人"
+  },
+  "{n} rules": {
+    "other": "ルール {n} 件"
+  },
+  "{n} searches": {
+    "other": "{n} 件の検索"
+  },
   "{n} selected": "{n} 件を選択",
-  "{n} senders": { "other": "差出人 {n} 件" },
-  "{n} sessions": { "other": "{n} セッション" },
-  "{n} signatures": { "other": "{n} 件の署名" },
-  "{n} spaces": { "other": "{n} 個のスペース" },
-  "{n} tasks": { "other": "タスク {n} 件" },
-  "{n} tasks are still open.": { "other": "タスクが {n} 件残っています。" },
-  "{n} tasks done": { "other": "タスク {n} 件完了" },
-  "{n} tasks done; {overdue} overdue.": { "other": "タスク {n} 件完了、期限切れ {overdue} 件。" },
-  "{n} templates": { "other": "テンプレート {n} 件" },
-  "{n} times a week": { "other": "週 {n} 回" },
-  "{n} tips are closed.": { "other": "{n} 件のヒントを閉じました。" },
+  "{n} senders": {
+    "other": "差出人 {n} 件"
+  },
+  "{n} sessions": {
+    "other": "{n} セッション"
+  },
+  "{n} signatures": {
+    "other": "{n} 件の署名"
+  },
+  "{n} spaces": {
+    "other": "{n} 個のスペース"
+  },
+  "{n} tasks": {
+    "other": "タスク {n} 件"
+  },
+  "{n} tasks are still open.": {
+    "other": "タスクが {n} 件残っています。"
+  },
+  "{n} tasks done": {
+    "other": "タスク {n} 件完了"
+  },
+  "{n} tasks done; {overdue} overdue.": {
+    "other": "タスク {n} 件完了、期限切れ {overdue} 件。"
+  },
+  "{n} templates": {
+    "other": "テンプレート {n} 件"
+  },
+  "{n} times a week": {
+    "other": "週 {n} 回"
+  },
+  "{n} tips are closed.": {
+    "other": "{n} 件のヒントを閉じました。"
+  },
   "{n} unread": "未読 {n} 件",
-  "{n} weeks": { "other": "{n} 週" },
-  "{n}-day focus streak": { "other": "{n} 日連続の集中" },
-  "{n}-day habit streak": { "other": "{n} 日連続の習慣" },
-  "{n}-day streak": { "other": "{n} 日連続" },
-  "{n}-week habit streak": { "other": "{n} 週連続の習慣" },
-  "{n}-week streak": { "other": "{n} 週連続" },
+  "{n} weeks": {
+    "other": "{n} 週"
+  },
+  "{n}-day focus streak": {
+    "other": "{n} 日連続の集中"
+  },
+  "{n}-day habit streak": {
+    "other": "{n} 日連続の習慣"
+  },
+  "{n}-day streak": {
+    "other": "{n} 日連続"
+  },
+  "{n}-week habit streak": {
+    "other": "{n} 週連続の習慣"
+  },
+  "{n}-week streak": {
+    "other": "{n} 週連続"
+  },
   "{name} is a subscribed calendar: it can’t be changed here.": "{name} は購読カレンダーのため、ここでは変更できません。",
   "{name} is larger than 20 MB.": "{name} は 20 MB を超えています。",
   "{name} moved to position {n} of {total}.": "{name} を {total} 中 {n} 番目に移動しました。",
-  "{name} sends from {n} addresses.": { "other": "{name} は {n} 件のアドレスから送信します。" },
+  "{name} sends from {n} addresses.": {
+    "other": "{name} は {n} 件のアドレスから送信します。"
+  },
   "{name} sends only from {address}.": "{name} は {address} からのみ送信します。",
   "{name}, earned {date}": "{name}、{date} に達成",
-  "{names} are still syncing.": { "other": "{names} はまだ同期中です。" },
+  "{names} are still syncing.": {
+    "other": "{names} はまだ同期中です。"
+  },
   "{provider} API key": "{provider} API キー",
   "{rule} moved to position {n} of {total}.": "{rule} を {total} 件中 {n} 番目に移動しました。",
   "{rule} on {days}": "{rule} ({days})",
@@ -237,7 +343,9 @@
   "Added “{title}” to your tasks.": "「{title}」をタスクに追加しました。",
   "Added “{title}”.": "「{title}」を追加しました。",
   "Added “Reply: {subject}” to today’s tasks.": "「返信: {subject}」を今日のタスクに追加しました。",
-  "Added {n} events from {file} to On this PC.": { "other": "{file} の予定 {n} 件を「この PC」に追加しました。" },
+  "Added {n} events from {file} to On this PC.": {
+    "other": "{file} の予定 {n} 件を「この PC」に追加しました。"
+  },
   "Added {name} to To.": "{name} を宛先に追加しました。",
   "Added {name} to To. Mentioning someone adds them to To; taking out the mention leaves them there.": "{name} を宛先に追加しました。メンションすると宛先に追加されます。メンションを消しても宛先には残ります。",
   "Added {name}. Its calendars are syncing.": "{name} を追加しました。カレンダーを同期しています。",
@@ -327,6 +435,9 @@
   "Attachments": "添付ファイル",
   "Automatic replies": "自動応答",
   "Automatic reply message": "自動応答メッセージ",
+  "Automatic sync is off": "自動同期はオフです",
+  "Automatic sync is off for {account}. Use Sync now to sync it.": "{account} の自動同期をオフにしました。同期するには「今すぐ同期」を使います。",
+  "Automatic sync is on for {account}.": "{account} の自動同期をオンにしました。",
   "Automatic updates": "自動更新",
   "Away for {trip} ({from} to {to})?": "{trip} で不在ですか ({from} ～ {to})?",
   "Away from": "不在の開始日",
@@ -515,7 +626,9 @@
   "Date": "日付",
   "Date format": "日付の形式",
   "Day": "日",
-  "days": { "other": "日" },
+  "days": {
+    "other": "日"
+  },
   "Days left show on Today.": "残り日数が「今日」に表示されます。",
   "Decline": "辞退",
   "Declined “{title}”.": "「{title}」を辞退しました。",
@@ -720,10 +833,18 @@
   "Focus": "集中",
   "Focus block": "集中ブロック",
   "Focus by day": "日別の集中",
-  "Focus done: {n} minutes. Take a short break.": { "other": "集中が終わりました: {n} 分。少し休憩しましょう。" },
-  "Focus for {n} minutes: {label}.": { "other": "{n} 分間集中: {label}。" },
-  "Focus for {n} minutes.": { "other": "{n} 分間集中します。" },
-  "Focus stopped after {n} minutes. It counts toward today.": { "other": "{n} 分で集中を停止しました。今日の分として数えます。" },
+  "Focus done: {n} minutes. Take a short break.": {
+    "other": "集中が終わりました: {n} 分。少し休憩しましょう。"
+  },
+  "Focus for {n} minutes: {label}.": {
+    "other": "{n} 分間集中: {label}。"
+  },
+  "Focus for {n} minutes.": {
+    "other": "{n} 分間集中します。"
+  },
+  "Focus stopped after {n} minutes. It counts toward today.": {
+    "other": "{n} 分で集中を停止しました。今日の分として数えます。"
+  },
   "focus streak": "集中の連続日数",
   "Focus streak": "集中の連続記録",
   "focus time": "集中時間",
@@ -756,7 +877,9 @@
   "From {a}": "{a} から",
   "From {a} and {b}": "{a} と {b} から",
   "From {a}, {b} and {c}": "{a}、{b}、{c} から",
-  "From {a}, {b} and {n} others": { "other": "{a}、{b} ほか {n} 人から" },
+  "From {a}, {b} and {n} others": {
+    "other": "{a}、{b} ほか {n} 人から"
+  },
   "from {date}": "{date} から",
   "From {from} to {to}.": "{from} から {to} まで。",
   "From {from} until you turn it off.": "{from} から、オフにするまで。",
@@ -794,7 +917,9 @@
   "Gym": "ジム",
   "Habit deleted.": "習慣を削除しました。",
   "Habits": "習慣",
-  "habits logged": { "other": "記録した習慣" },
+  "habits logged": {
+    "other": "記録した習慣"
+  },
   "Half a year of days, each in the color of the space that had the most tiles": "半年分の日々。各日はタイルが最も多かったスペースの色",
   "Handles your AI requests. Ollama and LM Studio run on this PC.": "AI のリクエストを処理します。Ollama と LM Studio はこの PC で動きます。",
   "Happening now": "進行中",
@@ -846,7 +971,9 @@
   "Importing…": "インポートしています…",
   "In {account}": "{account} 内",
   "In {folder}, in {account}": "{account} の {folder} 内",
-  "In {n} minutes": { "other": "{n} 分後" },
+  "In {n} minutes": {
+    "other": "{n} 分後"
+  },
   "In {time}": "{time}後",
   "In 1 hour": "1 時間後",
   "In an empty email, a first line in gray from the subject and the email you answer, and the first reply idea in an empty quick reply. Tab takes it. When Show what will be sent is on, the first one waits for Tab.": "空のメールでは件名と返信元のメールから 1 行目を灰色で、空のクイック返信では最初の返信案を表示します。Tab で確定します。「送信内容を表示」がオンのときは、最初の 1 回は Tab を待ちます。",
@@ -911,7 +1038,9 @@
   "Leave empty for no signature.": "署名を使わない場合は空欄にします。",
   "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.": "キーにない場合は空欄にします。TimeStack はロック解除に 1 回だけ使い、キーは暗号化したまま保存します。",
   "Leave empty to keep the subject of the email.": "空欄にするとメールの件名をそのまま使います。",
-  "Leave in {n} minutes": { "other": "{n} 分後に出発" },
+  "Leave in {n} minutes": {
+    "other": "{n} 分後に出発"
+  },
   "Leave it empty for the default model, or type the name of another one from the provider’s list of models.": "空欄にすると既定のモデルを使います。プロバイダーのモデル一覧からほかの名前を入力することもできます。",
   "Leave now": "今すぐ出発",
   "Length": "長さ",
@@ -1025,8 +1154,12 @@
   "Moved “{title}” to the new time.": "「{title}」を新しい時刻に移動しました。",
   "Moved “{title}” to today.": "「{title}」を今日に移動しました。",
   "Moved {emails} to {folder}.": "{emails} を {folder} に移動しました。",
-  "Moved {n} emails to {folder}.": { "other": "{n} 件のメールを {folder} に移動しました。" },
-  "Moved {n} tasks to tomorrow.": { "other": "タスク {n} 件を明日に移動しました。" },
+  "Moved {n} emails to {folder}.": {
+    "other": "{n} 件のメールを {folder} に移動しました。"
+  },
+  "Moved {n} tasks to tomorrow.": {
+    "other": "タスク {n} 件を明日に移動しました。"
+  },
   "Moved to People. New email from {sender} goes there too.": "人に移動しました。{sender} からの新しいメールもそこに入ります。",
   "Moved to Trash.": "ごみ箱に移動しました。",
   "Mute": "ミュート",
@@ -1094,7 +1227,9 @@
   "No events": "予定なし",
   "No focus time yet.": "まだ集中時間はありません。",
   "No folder is named like that.": "その名前のフォルダーはありません。",
-  "No free {n} minutes on another day, this week or next.": { "other": "今週と来週の別の日に、空いている {n} 分がありません。" },
+  "No free {n} minutes on another day, this week or next.": {
+    "other": "今週と来週の別の日に、空いている {n} 分がありません。"
+  },
   "No habits yet. Add them on Today.": "まだ習慣はありません。今日から追加できます。",
   "No key for {people}": "{people} の鍵がありません",
   "No key for {people}, so this email cannot be encrypted.": "{people} の鍵がないため、このメールは暗号化できません。",
@@ -1268,8 +1403,12 @@
   "Plan these": "この計画にする",
   "Planned": "計画済み",
   "Planned “{title}”.": "「{title}」を計画しました。",
-  "Planned {n} sessions of “{title}”.": { "other": "「{title}」のセッションを {n} 回計画しました。" },
-  "Planned {n} tasks into today.": { "other": "タスク {n} 件を今日に計画しました。" },
+  "Planned {n} sessions of “{title}”.": {
+    "other": "「{title}」のセッションを {n} 回計画しました。"
+  },
+  "Planned {n} tasks into today.": {
+    "other": "タスク {n} 件を今日に計画しました。"
+  },
   "Planned already": "計画済み",
   "Planning…": "計画中…",
   "Plans": "予定",
@@ -1356,7 +1495,9 @@
   "Removed “{title}” on {date}.": "{date} の「{title}」を削除しました。",
   "Removed {name}.": "{name} を削除しました。",
   "Removed {name}. Its email is being deleted in the background.": "{name} を削除しました。メールはバックグラウンドで削除されます。",
-  "Removed the bodies of {n} older emails.": { "other": "{n} 件の古いメールの内容を削除しました。" },
+  "Removed the bodies of {n} older emails.": {
+    "other": "{n} 件の古いメールの内容を削除しました。"
+  },
   "Removing…": "削除しています…",
   "Rename": "名前を変更",
   "Rename folder": "フォルダー名を変更",
@@ -1602,8 +1743,12 @@
   "Spam": "迷惑メール",
   "Speed:": "速度:",
   "Stack · {n}": "スタック · {n}",
-  "Stack · {n} items": { "other": "スタック · {n} 件" },
-  "Stack of {n} items. Open it": { "other": "{n} 件のスタック。開く" },
+  "Stack · {n} items": {
+    "other": "スタック · {n} 件"
+  },
+  "Stack of {n} items. Open it": {
+    "other": "{n} 件のスタック。開く"
+  },
   "Stack them": "スタックにまとめる",
   "Stack: {value}": "スタック: {value}",
   "Stacked": "積み重ね",
@@ -1618,7 +1763,9 @@
   "Start quietly in the tray": "トレイで静かに起動する",
   "Start using TimeStack": "TimeStack を使い始める",
   "Start with Windows": "Windows と同時に起動",
-  "Started {n} minutes ago": { "other": "{n} 分前に開始" },
+  "Started {n} minutes ago": {
+    "other": "{n} 分前に開始"
+  },
   "Starting…": "開始中…",
   "Starts in {length}, at {time}": "{length}後の {time} に開始",
   "Startup": "起動",
@@ -1661,14 +1808,11 @@
   "Switch to light theme": "ライト テーマに切り替え",
   "Switch to the Microsoft Store version": "Microsoft Store 版に切り替える",
   "Sync": "同期",
-  "Sync automatically": "自動で同期",
   "Sync now": "今すぐ同期",
-  "Sync only when I ask": "指示したときだけ同期",
   "Synced {when}": "同期: {when}",
   "Syncing {names}. A first sync of a large mailbox can take a few minutes.": "{names} を同期しています。大きなメールボックスの初回同期には数分かかることがあります。",
   "Syncing every account now…": "すべてのアカウントを同期しています…",
   "Syncing…": "同期しています…",
-  "Syncs only when you ask": "指示したときだけ同期します",
   "Tab": "Tab",
   "Tab puts in the suggested reply": "Tab キーで候補の返信を挿入",
   "Task": "タスク",
@@ -1794,7 +1938,9 @@
   "Time": "時刻",
   "Time between events": "予定の間の時間",
   "Time format": "時刻の形式",
-  "Time to leave: {n} minutes ago": { "other": "出発時刻: {n} 分前" },
+  "Time to leave: {n} minutes ago": {
+    "other": "出発時刻: {n} 分前"
+  },
   "Time zone": "タイム ゾーン",
   "Time:": "時間:",
   "TimeStack · next: {event}": "TimeStack · 次: {event}",
@@ -1852,7 +1998,9 @@
   "Trusted senders": "信頼する差出人",
   "Try it": "試す",
   "Try:": "例:",
+  "Turn off automatic sync": "自動同期をオフにする",
   "Turn off to hide records, milestones, the mosaic, closing the day and the short messages. Streaks then count every missed day.": "オフにすると、記録、マイルストーン、モザイク、1 日の締めくくり、短いメッセージが非表示になります。連続記録は休んだ日をすべて数えるようになります。",
+  "Turn on automatic sync": "自動同期をオンにする",
   "Turn on backups": "バックアップをオンにする",
   "Turn on to pick the hours.": "オンにすると時間帯を選べます。",
   "Turns on Encrypt in a new email once every recipient has a key.": "すべての受信者に鍵があるとき、新規メールで「暗号化」をオンにします。",
@@ -2010,6 +2158,8 @@
   "Your name": "名前",
   "Your name for {account}": "{account} での名前",
   "Your server address ends in /remote.php/dav/. An app password works best.": "サーバー アドレスは /remote.php/dav/ で終わります。アプリ パスワードがおすすめです。",
-  "Your settings and {n} spaces are here.": { "other": "設定と {n} 個のスペースが戻りました。" },
+  "Your settings and {n} spaces are here.": {
+    "other": "設定と {n} 個のスペースが戻りました。"
+  },
   "Your spaces": "あなたのスペース"
 }

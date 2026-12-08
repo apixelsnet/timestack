@@ -269,3 +269,9 @@ The account sections of the folder pane list the account's own folders, Gmail la
 ## Result (2026-12-07) — the sender's card
 Code: `who` in `ui/src/views/Mail.svelte`, `ui/src/components/PersonCard.svelte`. In the email shown, the sender's name is a button and their picture opens the same card (docs/features/38-contacts.md): their recent email and files, Write, Search their email, and Open in Contacts or Add to Contacts. Your own emails and the folded emails of a conversation keep the plain name.
 Verified: `ui/e2e/contact-card.spec.ts`.
+
+## Result (2026-12-08) — clearer words for syncing by hand
+Code: `ui/src/views/Settings.svelte`, `ui/e2e/status.spec.ts`.
+- The account menu says **Turn off automatic sync** and **Turn on automatic sync** (was "Sync only when I ask" and "Sync automatically"); such an account says "Automatic sync is off" (was "Syncs only when you ask"), and the notices say "Automatic sync is off for {account}. Use Sync now to sync it." and "Automatic sync is on for {account}." Translated in the six languages; nothing stored changed (`manual` stays).
+
+Verified on this PC (Chromium, sample backend): `npm run check`; `e2e/status.spec.ts` with the new words, kept after a reload.

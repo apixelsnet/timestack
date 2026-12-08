@@ -9,11 +9,18 @@
   "(No subject)": "(Sin asunto)",
   "(signs in as {login})": "(inicia sesión como {login})",
   "{account} is up to date.": "{account} está al día.",
-  "{account} now syncs automatically.": "{account} ahora se sincroniza automáticamente.",
-  "{account} now syncs only when you choose Sync now.": "{account} ahora se sincroniza solo cuando eliges «Sincronizar ahora».",
-  "{bad} of {n} accounts have a problem.": { "one": "{bad} de {n} cuenta tiene un problema.", "other": "{bad} de {n} cuentas tienen un problema." },
-  "{count} new emails": { "one": "{count} correo nuevo", "other": "{count} correos nuevos" },
-  "{date}, {n} items": { "one": "{date}, {n} elemento", "other": "{date}, {n} elementos" },
+  "{bad} of {n} accounts have a problem.": {
+    "one": "{bad} de {n} cuenta tiene un problema.",
+    "other": "{bad} de {n} cuentas tienen un problema."
+  },
+  "{count} new emails": {
+    "one": "{count} correo nuevo",
+    "other": "{count} correos nuevos"
+  },
+  "{date}, {n} items": {
+    "one": "{date}, {n} elemento",
+    "other": "{date}, {n} elementos"
+  },
   "{date}: {tiles}": "{date}: {tiles}",
   "{done} of {total}": "{done} de {total}",
   "{done} of {total} emails": "{done} de {total} correos",
@@ -24,7 +31,10 @@
   "{emails} in your inbox would match": "Coincidirían {emails} de tu bandeja de entrada",
   "{emails} in your newest 200 would match": "Coincidirían {emails} de tus 200 más recientes",
   "{emails} marked unread again.": "{emails} marcados de nuevo como no leídos.",
-  "{emails} of {names} are still on this PC. Earlier versions kept email when an account was removed.": { "one": "{emails} de {names} sigue en este PC. Las versiones anteriores conservaban el correo al quitar una cuenta.", "other": "{emails} de {names} siguen en este PC. Las versiones anteriores conservaban el correo al quitar una cuenta." },
+  "{emails} of {names} are still on this PC. Earlier versions kept email when an account was removed.": {
+    "one": "{emails} de {names} sigue en este PC. Las versiones anteriores conservaban el correo al quitar una cuenta.",
+    "other": "{emails} de {names} siguen en este PC. Las versiones anteriores conservaban el correo al quitar una cuenta."
+  },
   "{emails} unread": "{emails} sin leer",
   "{emails}, {size}. Mail older than the offline period keeps its line in the list; its body is removed and read again from the server when opened.": "{emails}, {size}. El correo anterior al periodo sin conexión conserva su fila en la lista; su contenido se quita y se vuelve a leer del servidor al abrirlo.",
   "{found} of {total}": "{found} de {total}",
@@ -34,75 +44,226 @@
   "{key} is already the shortcut for {action}.": "{key} ya es el atajo de {action}.",
   "{key} is already used by TimeStack.": "TimeStack ya usa {key}.",
   "{keys} to send": "{keys} para enviar",
-  "{left} of {n} could not be added. Look at the ones planned before you try again.": { "one": "{left} de {n} no se pudo añadir. Revisa las ya planificadas antes de volver a intentarlo.", "other": "{left} de {n} no se pudieron añadir. Revisa las ya planificadas antes de volver a intentarlo." },
+  "{left} of {n} could not be added. Look at the ones planned before you try again.": {
+    "one": "{left} de {n} no se pudo añadir. Revisa las ya planificadas antes de volver a intentarlo.",
+    "other": "{left} de {n} no se pudieron añadir. Revisa las ya planificadas antes de volver a intentarlo."
+  },
   "{length} of focus time.": "{length} de concentración.",
   "{length} today": "{length} hoy",
   "{m} m": "{m} min",
-  "{n} accounts have a problem": { "one": "{n} cuenta tiene un problema", "other": "{n} cuentas tienen un problema" },
-  "{n} accounts need to be signed in again": { "one": "{n} cuenta necesita volver a iniciar sesión", "other": "{n} cuentas necesitan volver a iniciar sesión" },
-  "{n} accounts sync without problems.": { "one": "{n} cuenta se sincroniza sin problemas.", "other": "{n} cuentas se sincronizan sin problemas." },
-  "{n} backups": { "one": "{n} copia de seguridad", "other": "{n} copias de seguridad" },
-  "{n} calendars": { "one": "{n} calendario", "other": "{n} calendarios" },
-  "{n} clocks": { "one": "{n} reloj", "other": "{n} relojes" },
-  "{n} copies": { "one": "{n} copia", "other": "{n} copias" },
-  "{n} days": { "one": "{n} día", "other": "{n} días" },
-  "{n} days in a row": { "one": "{n} día seguido", "other": "{n} días seguidos" },
-  "{n} emails": { "one": "{n} correo", "many": "{n} de correos", "other": "{n} correos" },
-  "{n} emails are not sent yet": { "one": "{n} correo aún no se ha enviado", "other": "{n} correos aún no se han enviado" },
+  "{n} accounts have a problem": {
+    "one": "{n} cuenta tiene un problema",
+    "other": "{n} cuentas tienen un problema"
+  },
+  "{n} accounts need to be signed in again": {
+    "one": "{n} cuenta necesita volver a iniciar sesión",
+    "other": "{n} cuentas necesitan volver a iniciar sesión"
+  },
+  "{n} accounts sync without problems.": {
+    "one": "{n} cuenta se sincroniza sin problemas.",
+    "other": "{n} cuentas se sincronizan sin problemas."
+  },
+  "{n} backups": {
+    "one": "{n} copia de seguridad",
+    "other": "{n} copias de seguridad"
+  },
+  "{n} calendars": {
+    "one": "{n} calendario",
+    "other": "{n} calendarios"
+  },
+  "{n} clocks": {
+    "one": "{n} reloj",
+    "other": "{n} relojes"
+  },
+  "{n} copies": {
+    "one": "{n} copia",
+    "other": "{n} copias"
+  },
+  "{n} days": {
+    "one": "{n} día",
+    "other": "{n} días"
+  },
+  "{n} days in a row": {
+    "one": "{n} día seguido",
+    "other": "{n} días seguidos"
+  },
+  "{n} emails": {
+    "one": "{n} correo",
+    "many": "{n} de correos",
+    "other": "{n} correos"
+  },
+  "{n} emails are not sent yet": {
+    "one": "{n} correo aún no se ha enviado",
+    "other": "{n} correos aún no se han enviado"
+  },
   "{n} emails in this conversation": "{n} correos en esta conversación",
-  "{n} events": { "one": "{n} evento", "other": "{n} eventos" },
-  "{n} events and tasks": { "one": "{n} evento o tarea", "other": "{n} eventos y tareas" },
-  "{n} focus blocks": { "one": "{n} bloque de concentración", "other": "{n} bloques de concentración" },
-  "{n} focus hours": { "one": "{n} hora de concentración", "other": "{n} horas de concentración" },
+  "{n} events": {
+    "one": "{n} evento",
+    "other": "{n} eventos"
+  },
+  "{n} events and tasks": {
+    "one": "{n} evento o tarea",
+    "other": "{n} eventos y tareas"
+  },
+  "{n} focus blocks": {
+    "one": "{n} bloque de concentración",
+    "other": "{n} bloques de concentración"
+  },
+  "{n} focus hours": {
+    "one": "{n} hora de concentración",
+    "other": "{n} horas de concentración"
+  },
   "{n} free": "{n} libre",
-  "{n} full focus sessions": { "one": "{n} sesión de concentración completa", "other": "{n} sesiones de concentración completas" },
+  "{n} full focus sessions": {
+    "one": "{n} sesión de concentración completa",
+    "other": "{n} sesiones de concentración completas"
+  },
   "{n} h ago": "hace {n} h",
-  "{n} habits": { "one": "{n} hábito", "other": "{n} hábitos" },
-  "{n} habits and countdowns": { "one": "{n} hábito o cuenta atrás", "other": "{n} hábitos y cuentas atrás" },
-  "{n} hours": { "one": "{n} hora", "other": "{n} horas" },
+  "{n} habits": {
+    "one": "{n} hábito",
+    "other": "{n} hábitos"
+  },
+  "{n} habits and countdowns": {
+    "one": "{n} hábito o cuenta atrás",
+    "other": "{n} hábitos y cuentas atrás"
+  },
+  "{n} hours": {
+    "one": "{n} hora",
+    "other": "{n} horas"
+  },
   "{n} in all": "{n} en total",
   "{n} left today": "{n} pendientes hoy",
-  "{n} meetings": { "one": "{n} reunión", "other": "{n} reuniones" },
-  "{n} meetings took {length}, {share}% of planned time.": { "one": "{n} reunión ocupó {length}, el {share} % del tiempo previsto.", "other": "{n} reuniones ocuparon {length}, el {share} % del tiempo previsto." },
-  "{n} meetings took {length}.": { "one": "{n} reunión ocupó {length}.", "other": "{n} reuniones ocuparon {length}." },
+  "{n} meetings": {
+    "one": "{n} reunión",
+    "other": "{n} reuniones"
+  },
+  "{n} meetings took {length}, {share}% of planned time.": {
+    "one": "{n} reunión ocupó {length}, el {share} % del tiempo previsto.",
+    "other": "{n} reuniones ocuparon {length}, el {share} % del tiempo previsto."
+  },
+  "{n} meetings took {length}.": {
+    "one": "{n} reunión ocupó {length}.",
+    "other": "{n} reuniones ocuparon {length}."
+  },
   "{n} min": "{n} min",
   "{n} min ago": "hace {n} min",
-  "{n} minutes": { "one": "{n} minuto", "other": "{n} minutos" },
+  "{n} minutes": {
+    "one": "{n} minuto",
+    "other": "{n} minutos"
+  },
   "{n} minutes · leave at {time}": "{n} minutos · salir a las {time}",
-  "{n} minutes before": { "one": "{n} minuto antes", "other": "{n} minutos antes" },
-  "{n} more emails": { "one": "{n} correo más", "other": "{n} correos más" },
-  "{n} need you": { "one": "{n} te necesita", "other": "{n} te necesitan" },
+  "{n} minutes before": {
+    "one": "{n} minuto antes",
+    "other": "{n} minutos antes"
+  },
+  "{n} more emails": {
+    "one": "{n} correo más",
+    "other": "{n} correos más"
+  },
+  "{n} need you": {
+    "one": "{n} te necesita",
+    "other": "{n} te necesitan"
+  },
   "{n} of {total} this week": "{n} de {total} esta semana",
-  "{n} other addresses": { "one": "{n} dirección más", "other": "{n} direcciones más" },
-  "{n} people": { "one": "{n} persona", "other": "{n} personas" },
-  "{n} rules": { "one": "{n} regla", "other": "{n} reglas" },
-  "{n} searches": { "one": "{n} búsqueda", "other": "{n} búsquedas" },
+  "{n} other addresses": {
+    "one": "{n} dirección más",
+    "other": "{n} direcciones más"
+  },
+  "{n} people": {
+    "one": "{n} persona",
+    "other": "{n} personas"
+  },
+  "{n} rules": {
+    "one": "{n} regla",
+    "other": "{n} reglas"
+  },
+  "{n} searches": {
+    "one": "{n} búsqueda",
+    "other": "{n} búsquedas"
+  },
   "{n} selected": "{n} seleccionados",
-  "{n} senders": { "one": "{n} remitente", "other": "{n} remitentes" },
-  "{n} sessions": { "one": "{n} sesión", "other": "{n} sesiones" },
-  "{n} signatures": { "one": "{n} firma", "other": "{n} firmas" },
-  "{n} spaces": { "one": "{n} espacio", "other": "{n} espacios" },
-  "{n} tasks": { "one": "{n} tarea", "other": "{n} tareas" },
-  "{n} tasks are still open.": { "one": "Queda una tarea abierta.", "other": "Quedan {n} tareas abiertas." },
-  "{n} tasks done": { "one": "{n} tarea hecha", "other": "{n} tareas hechas" },
-  "{n} tasks done; {overdue} overdue.": { "one": "{n} tarea hecha; {overdue} atrasadas.", "other": "{n} tareas hechas; {overdue} atrasadas." },
-  "{n} templates": { "one": "{n} plantilla", "other": "{n} plantillas" },
-  "{n} times a week": { "one": "{n} vez por semana", "other": "{n} veces por semana" },
-  "{n} tips are closed.": { "one": "{n} consejo está cerrado.", "other": "{n} consejos están cerrados." },
+  "{n} senders": {
+    "one": "{n} remitente",
+    "other": "{n} remitentes"
+  },
+  "{n} sessions": {
+    "one": "{n} sesión",
+    "other": "{n} sesiones"
+  },
+  "{n} signatures": {
+    "one": "{n} firma",
+    "other": "{n} firmas"
+  },
+  "{n} spaces": {
+    "one": "{n} espacio",
+    "other": "{n} espacios"
+  },
+  "{n} tasks": {
+    "one": "{n} tarea",
+    "other": "{n} tareas"
+  },
+  "{n} tasks are still open.": {
+    "one": "Queda una tarea abierta.",
+    "other": "Quedan {n} tareas abiertas."
+  },
+  "{n} tasks done": {
+    "one": "{n} tarea hecha",
+    "other": "{n} tareas hechas"
+  },
+  "{n} tasks done; {overdue} overdue.": {
+    "one": "{n} tarea hecha; {overdue} atrasadas.",
+    "other": "{n} tareas hechas; {overdue} atrasadas."
+  },
+  "{n} templates": {
+    "one": "{n} plantilla",
+    "other": "{n} plantillas"
+  },
+  "{n} times a week": {
+    "one": "{n} vez por semana",
+    "other": "{n} veces por semana"
+  },
+  "{n} tips are closed.": {
+    "one": "{n} consejo está cerrado.",
+    "other": "{n} consejos están cerrados."
+  },
   "{n} unread": "{n} sin leer",
-  "{n} weeks": { "one": "{n} semana", "other": "{n} semanas" },
-  "{n}-day focus streak": { "one": "Racha de concentración de {n} día", "other": "Racha de concentración de {n} días" },
-  "{n}-day habit streak": { "one": "Racha de hábito de {n} día", "other": "Racha de hábito de {n} días" },
-  "{n}-day streak": { "one": "Racha de {n} día", "other": "Racha de {n} días" },
-  "{n}-week habit streak": { "one": "Racha de hábito de {n} semana", "other": "Racha de hábito de {n} semanas" },
-  "{n}-week streak": { "one": "Racha de {n} semana", "other": "Racha de {n} semanas" },
+  "{n} weeks": {
+    "one": "{n} semana",
+    "other": "{n} semanas"
+  },
+  "{n}-day focus streak": {
+    "one": "Racha de concentración de {n} día",
+    "other": "Racha de concentración de {n} días"
+  },
+  "{n}-day habit streak": {
+    "one": "Racha de hábito de {n} día",
+    "other": "Racha de hábito de {n} días"
+  },
+  "{n}-day streak": {
+    "one": "Racha de {n} día",
+    "other": "Racha de {n} días"
+  },
+  "{n}-week habit streak": {
+    "one": "Racha de hábito de {n} semana",
+    "other": "Racha de hábito de {n} semanas"
+  },
+  "{n}-week streak": {
+    "one": "Racha de {n} semana",
+    "other": "Racha de {n} semanas"
+  },
   "{name} is a subscribed calendar: it can’t be changed here.": "{name} es un calendario suscrito: no se puede cambiar aquí.",
   "{name} is larger than 20 MB.": "{name} supera los 20 MB.",
   "{name} moved to position {n} of {total}.": "{name} movido a la posición {n} de {total}.",
-  "{name} sends from {n} addresses.": { "one": "{name} envía desde {n} dirección.", "other": "{name} envía desde {n} direcciones." },
+  "{name} sends from {n} addresses.": {
+    "one": "{name} envía desde {n} dirección.",
+    "other": "{name} envía desde {n} direcciones."
+  },
   "{name} sends only from {address}.": "{name} solo envía desde {address}.",
   "{name}, earned {date}": "{name}, conseguido el {date}",
-  "{names} are still syncing.": { "one": "{names} aún se está sincronizando.", "other": "{names} aún se están sincronizando." },
+  "{names} are still syncing.": {
+    "one": "{names} aún se está sincronizando.",
+    "other": "{names} aún se están sincronizando."
+  },
   "{provider} API key": "Clave de API de {provider}",
   "{rule} moved to position {n} of {total}.": "{rule} se movió a la posición {n} de {total}.",
   "{rule} on {days}": "{rule} los {days}",
@@ -237,7 +398,10 @@
   "Added “{title}” to your tasks.": "Se agregó «{title}» a tus tareas.",
   "Added “{title}”.": "Se añadió «{title}».",
   "Added “Reply: {subject}” to today’s tasks.": "Se agregó «Responder: {subject}» a las tareas de hoy.",
-  "Added {n} events from {file} to On this PC.": { "one": "Se añadió {n} evento de {file} a En este PC.", "other": "Se añadieron {n} eventos de {file} a En este PC." },
+  "Added {n} events from {file} to On this PC.": {
+    "one": "Se añadió {n} evento de {file} a En este PC.",
+    "other": "Se añadieron {n} eventos de {file} a En este PC."
+  },
   "Added {name} to To.": "Se agregó a {name} en Para.",
   "Added {name} to To. Mentioning someone adds them to To; taking out the mention leaves them there.": "Se agregó a {name} en Para. Mencionar a alguien lo agrega a Para; quitar la mención lo deja ahí.",
   "Added {name}. Its calendars are syncing.": "Se añadió {name}. Sus calendarios se están sincronizando.",
@@ -327,6 +491,9 @@
   "Attachments": "Adjuntos",
   "Automatic replies": "Respuestas automáticas",
   "Automatic reply message": "Mensaje de respuesta automática",
+  "Automatic sync is off": "La sincronización automática está desactivada",
+  "Automatic sync is off for {account}. Use Sync now to sync it.": "La sincronización automática está desactivada para {account}. Usa «Sincronizar ahora» para sincronizarla.",
+  "Automatic sync is on for {account}.": "La sincronización automática está activada para {account}.",
   "Automatic updates": "Actualizaciones automáticas",
   "Away for {trip} ({from} to {to})?": "¿Fuera por {trip} ({from} a {to})?",
   "Away from": "Fuera desde",
@@ -515,7 +682,10 @@
   "Date": "Fecha",
   "Date format": "Formato de fecha",
   "Day": "Día",
-  "days": { "one": "día", "other": "días" },
+  "days": {
+    "one": "día",
+    "other": "días"
+  },
   "Days left show on Today.": "Los días que faltan se muestran en Hoy.",
   "Decline": "Rechazar",
   "Declined “{title}”.": "Rechazaste «{title}».",
@@ -720,10 +890,22 @@
   "Focus": "Concentración",
   "Focus block": "Bloque de concentración",
   "Focus by day": "Concentración por día",
-  "Focus done: {n} minutes. Take a short break.": { "one": "Concentración terminada: {n} minuto. Toma un breve descanso.", "other": "Concentración terminada: {n} minutos. Toma un breve descanso." },
-  "Focus for {n} minutes: {label}.": { "one": "Concentración durante {n} minuto: {label}.", "other": "Concentración durante {n} minutos: {label}." },
-  "Focus for {n} minutes.": { "one": "Concentración durante {n} minuto.", "other": "Concentración durante {n} minutos." },
-  "Focus stopped after {n} minutes. It counts toward today.": { "one": "Concentración detenida tras {n} minuto. Cuenta para hoy.", "other": "Concentración detenida tras {n} minutos. Cuentan para hoy." },
+  "Focus done: {n} minutes. Take a short break.": {
+    "one": "Concentración terminada: {n} minuto. Toma un breve descanso.",
+    "other": "Concentración terminada: {n} minutos. Toma un breve descanso."
+  },
+  "Focus for {n} minutes: {label}.": {
+    "one": "Concentración durante {n} minuto: {label}.",
+    "other": "Concentración durante {n} minutos: {label}."
+  },
+  "Focus for {n} minutes.": {
+    "one": "Concentración durante {n} minuto.",
+    "other": "Concentración durante {n} minutos."
+  },
+  "Focus stopped after {n} minutes. It counts toward today.": {
+    "one": "Concentración detenida tras {n} minuto. Cuenta para hoy.",
+    "other": "Concentración detenida tras {n} minutos. Cuentan para hoy."
+  },
   "focus streak": "racha de concentración",
   "Focus streak": "Racha de concentración",
   "focus time": "tiempo de concentración",
@@ -756,7 +938,10 @@
   "From {a}": "De {a}",
   "From {a} and {b}": "De {a} y {b}",
   "From {a}, {b} and {c}": "De {a}, {b} y {c}",
-  "From {a}, {b} and {n} others": { "one": "De {a}, {b} y {n} más", "other": "De {a}, {b} y {n} más" },
+  "From {a}, {b} and {n} others": {
+    "one": "De {a}, {b} y {n} más",
+    "other": "De {a}, {b} y {n} más"
+  },
   "from {date}": "desde el {date}",
   "From {from} to {to}.": "Del {from} al {to}.",
   "From {from} until you turn it off.": "Desde el {from}, hasta que las desactives.",
@@ -794,7 +979,10 @@
   "Gym": "Gimnasio",
   "Habit deleted.": "Hábito eliminado.",
   "Habits": "Hábitos",
-  "habits logged": { "one": "hábito registrado", "other": "hábitos registrados" },
+  "habits logged": {
+    "one": "hábito registrado",
+    "other": "hábitos registrados"
+  },
   "Half a year of days, each in the color of the space that had the most tiles": "Medio año de días, cada uno del color del espacio que tuvo más fichas",
   "Handles your AI requests. Ollama and LM Studio run on this PC.": "Gestiona tus solicitudes de IA. Ollama y LM Studio se ejecutan en este PC.",
   "Happening now": "Ahora mismo",
@@ -846,7 +1034,10 @@
   "Importing…": "Importando…",
   "In {account}": "En {account}",
   "In {folder}, in {account}": "En {folder}, en {account}",
-  "In {n} minutes": { "one": "En {n} minuto", "other": "En {n} minutos" },
+  "In {n} minutes": {
+    "one": "En {n} minuto",
+    "other": "En {n} minutos"
+  },
   "In {time}": "En {time}",
   "In 1 hour": "En 1 hora",
   "In an empty email, a first line in gray from the subject and the email you answer, and the first reply idea in an empty quick reply. Tab takes it. When Show what will be sent is on, the first one waits for Tab.": "En un correo vacío, una primera línea en gris a partir del asunto y del correo al que respondes, y la primera idea de respuesta en una respuesta rápida vacía. Tab la acepta. Con «Mostrar lo que se enviará» activado, la primera espera a Tab.",
@@ -911,7 +1102,10 @@
   "Leave empty for no signature.": "Déjalo vacío para no usar firma.",
   "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.": "Déjalo vacío si la clave no tiene. TimeStack la usa una vez para desbloquear y guarda la clave cifrada.",
   "Leave empty to keep the subject of the email.": "Déjalo vacío para conservar el asunto del correo.",
-  "Leave in {n} minutes": { "one": "Sal en {n} minuto", "other": "Sal en {n} minutos" },
+  "Leave in {n} minutes": {
+    "one": "Sal en {n} minuto",
+    "other": "Sal en {n} minutos"
+  },
   "Leave it empty for the default model, or type the name of another one from the provider’s list of models.": "Déjalo vacío para el modelo predeterminado o escribe el nombre de otro de la lista de modelos del proveedor.",
   "Leave now": "Sal ahora",
   "Length": "Duración",
@@ -1025,8 +1219,14 @@
   "Moved “{title}” to the new time.": "«{title}» se movió a la nueva hora.",
   "Moved “{title}” to today.": "«{title}» movido a hoy.",
   "Moved {emails} to {folder}.": "Se movieron {emails} a {folder}.",
-  "Moved {n} emails to {folder}.": { "one": "Se movió {n} correo a {folder}.", "other": "Se movieron {n} correos a {folder}." },
-  "Moved {n} tasks to tomorrow.": { "one": "{n} tarea movida a mañana.", "other": "{n} tareas movidas a mañana." },
+  "Moved {n} emails to {folder}.": {
+    "one": "Se movió {n} correo a {folder}.",
+    "other": "Se movieron {n} correos a {folder}."
+  },
+  "Moved {n} tasks to tomorrow.": {
+    "one": "{n} tarea movida a mañana.",
+    "other": "{n} tareas movidas a mañana."
+  },
   "Moved to People. New email from {sender} goes there too.": "Se movió a Personas. El correo nuevo de {sender} también irá ahí.",
   "Moved to Trash.": "Se movió a la papelera.",
   "Mute": "Silenciar",
@@ -1094,7 +1294,10 @@
   "No events": "Sin eventos",
   "No focus time yet.": "Todavía no hay tiempo de concentración.",
   "No folder is named like that.": "Ninguna carpeta se llama así.",
-  "No free {n} minutes on another day, this week or next.": { "one": "No hay {n} minuto libre otro día, esta semana ni la siguiente.", "other": "No hay {n} minutos libres otro día, esta semana ni la siguiente." },
+  "No free {n} minutes on another day, this week or next.": {
+    "one": "No hay {n} minuto libre otro día, esta semana ni la siguiente.",
+    "other": "No hay {n} minutos libres otro día, esta semana ni la siguiente."
+  },
   "No habits yet. Add them on Today.": "Todavía no hay hábitos. Agrégalos en Hoy.",
   "No key for {people}": "Sin clave para {people}",
   "No key for {people}, so this email cannot be encrypted.": "No hay clave para {people}, así que este correo no se puede cifrar.",
@@ -1268,8 +1471,14 @@
   "Plan these": "Planear estas",
   "Planned": "Previsto",
   "Planned “{title}”.": "Se planificó «{title}».",
-  "Planned {n} sessions of “{title}”.": { "one": "Se planificó {n} sesión de «{title}».", "other": "Se planificaron {n} sesiones de «{title}»." },
-  "Planned {n} tasks into today.": { "one": "{n} tarea planeada para hoy.", "other": "{n} tareas planeadas para hoy." },
+  "Planned {n} sessions of “{title}”.": {
+    "one": "Se planificó {n} sesión de «{title}».",
+    "other": "Se planificaron {n} sesiones de «{title}»."
+  },
+  "Planned {n} tasks into today.": {
+    "one": "{n} tarea planeada para hoy.",
+    "other": "{n} tareas planeadas para hoy."
+  },
   "Planned already": "Ya planificado",
   "Planning…": "Planeando…",
   "Plans": "Planes",
@@ -1356,7 +1565,10 @@
   "Removed “{title}” on {date}.": "Se quitó «{title}» el {date}.",
   "Removed {name}.": "Se quitó {name}.",
   "Removed {name}. Its email is being deleted in the background.": "Se quitó {name}. Su correo se elimina en segundo plano.",
-  "Removed the bodies of {n} older emails.": { "one": "Se quitó el contenido de {n} correo anterior.", "other": "Se quitó el contenido de {n} correos anteriores." },
+  "Removed the bodies of {n} older emails.": {
+    "one": "Se quitó el contenido de {n} correo anterior.",
+    "other": "Se quitó el contenido de {n} correos anteriores."
+  },
   "Removing…": "Quitando…",
   "Rename": "Cambiar nombre",
   "Rename folder": "Cambiar nombre de la carpeta",
@@ -1602,8 +1814,14 @@
   "Spam": "Correo no deseado",
   "Speed:": "Velocidad:",
   "Stack · {n}": "Pila · {n}",
-  "Stack · {n} items": { "one": "Pila · {n} elemento", "other": "Pila · {n} elementos" },
-  "Stack of {n} items. Open it": { "one": "Pila de {n} elemento. Ábrela", "other": "Pila de {n} elementos. Ábrela" },
+  "Stack · {n} items": {
+    "one": "Pila · {n} elemento",
+    "other": "Pila · {n} elementos"
+  },
+  "Stack of {n} items. Open it": {
+    "one": "Pila de {n} elemento. Ábrela",
+    "other": "Pila de {n} elementos. Ábrela"
+  },
   "Stack them": "Apilarlos",
   "Stack: {value}": "Pila: {value}",
   "Stacked": "Apilado",
@@ -1618,7 +1836,10 @@
   "Start quietly in the tray": "Iniciar en silencio en la bandeja",
   "Start using TimeStack": "Empezar a usar TimeStack",
   "Start with Windows": "Iniciar con Windows",
-  "Started {n} minutes ago": { "one": "Empezó hace {n} minuto", "other": "Empezó hace {n} minutos" },
+  "Started {n} minutes ago": {
+    "one": "Empezó hace {n} minuto",
+    "other": "Empezó hace {n} minutos"
+  },
   "Starting…": "Iniciando…",
   "Starts in {length}, at {time}": "Empieza en {length}, a las {time}",
   "Startup": "Inicio",
@@ -1661,14 +1882,11 @@
   "Switch to light theme": "Cambiar al tema claro",
   "Switch to the Microsoft Store version": "Cambiar a la versión de Microsoft Store",
   "Sync": "Sincronizar",
-  "Sync automatically": "Sincronizar automáticamente",
   "Sync now": "Sincronizar ahora",
-  "Sync only when I ask": "Sincronizar solo cuando lo pida",
   "Synced {when}": "Sincronizado {when}",
   "Syncing {names}. A first sync of a large mailbox can take a few minutes.": "Sincronizando {names}. La primera sincronización de un buzón grande puede tardar unos minutos.",
   "Syncing every account now…": "Sincronizando todas las cuentas…",
   "Syncing…": "Sincronizando…",
-  "Syncs only when you ask": "Se sincroniza solo cuando lo pides",
   "Tab": "Tab",
   "Tab puts in the suggested reply": "Tab inserta la respuesta sugerida",
   "Task": "Tarea",
@@ -1794,7 +2012,10 @@
   "Time": "Hora",
   "Time between events": "Tiempo entre eventos",
   "Time format": "Formato de hora",
-  "Time to leave: {n} minutes ago": { "one": "Hora de salir: hace {n} minuto", "other": "Hora de salir: hace {n} minutos" },
+  "Time to leave: {n} minutes ago": {
+    "one": "Hora de salir: hace {n} minuto",
+    "other": "Hora de salir: hace {n} minutos"
+  },
   "Time zone": "Zona horaria",
   "Time:": "Tiempo:",
   "TimeStack · next: {event}": "TimeStack · siguiente: {event}",
@@ -1852,7 +2073,9 @@
   "Trusted senders": "Remitentes de confianza",
   "Try it": "Probarlo",
   "Try:": "Prueba:",
+  "Turn off automatic sync": "Desactivar la sincronización automática",
   "Turn off to hide records, milestones, the mosaic, closing the day and the short messages. Streaks then count every missed day.": "Desactívalo para ocultar récords, hitos, el mosaico, el cierre del día y los mensajes breves. Las rachas cuentan entonces cada día perdido.",
+  "Turn on automatic sync": "Activar la sincronización automática",
   "Turn on backups": "Activar las copias de seguridad",
   "Turn on to pick the hours.": "Actívalo para elegir las horas.",
   "Turns on Encrypt in a new email once every recipient has a key.": "Activa Cifrar en un correo nuevo cuando cada destinatario tiene una clave.",
@@ -2010,6 +2233,9 @@
   "Your name": "Tu nombre",
   "Your name for {account}": "Tu nombre para {account}",
   "Your server address ends in /remote.php/dav/. An app password works best.": "La dirección de tu servidor termina en /remote.php/dav/. Funciona mejor con una contraseña de aplicación.",
-  "Your settings and {n} spaces are here.": { "one": "Tu configuración y {n} espacio están aquí.", "other": "Tu configuración y {n} espacios están aquí." },
+  "Your settings and {n} spaces are here.": {
+    "one": "Tu configuración y {n} espacio están aquí.",
+    "other": "Tu configuración y {n} espacios están aquí."
+  },
   "Your spaces": "Tus espacios"
 }
