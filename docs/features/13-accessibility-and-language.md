@@ -84,3 +84,14 @@ Code: `ui/src/lib/time.ts` (`dayIn`, `fmtDay`, `useDayOrder`, `fmtT`), `ui/src/l
 Verified on this PC (Chromium, sample backend): `npm run check`; `e2e/languages.spec.ts` adds Date format changing a notice's date to "Fri 27 Nov" and the 12-hour clock in Japanese on Today; the settings and quick add tests in English.
 
 Not verified: long dates (the calendar's day header, the reading pane) keep the language's own order whatever Date format says; the Rust texts are still English.
+
+## Result (2026-12-08) — languages, tray, notifications and sign-in page
+Code: `crates/timestack/src/lang.rs` (new), `crates/timestack/build.rs`, `reminders.rs`, `notices.rs`, `people.rs`, `app.rs`, `commands.rs` (`language_shown`), `providers.rs`; `crates/timestack-calendar/src/oauth.rs` (`PageWords`); `crates/timestack-core/src/reminders.rs` (`day_digest`), `mailnotify.rs` (`Many` carries the count and senders); `ui/src/lib/state.svelte.ts` (`showLanguage`), `ui/scripts/i18n-check.mjs`.
+- The program reads the window's own catalogs: `crates/timestack/build.rs` takes from each only the texts the program's code asks for, so the window's catalogs are not embedded twice and the program stays under 15 MB. So the tray menu and tooltip, reminders (Join, Snooze 10 minutes, "In 10 minutes"), habit check-ins, the morning digest, update and follow-up notices, new email notices and the page the browser shows after sign-in follow the language. Plural forms use the same rules as the window.
+- The window tells the program which language it shows each time it changes or opens; the program keeps it in its database, so notifications that come before the window opens after a restart are in that language too. Until the window has opened once, they are in English.
+- The catalog check also reads `lang::t`, `lang::tv` and `lang::tn` in `crates/`, so the program's texts are in `en-US.json` and every catalog: 31 new texts, 2,013 in all.
+- The tray menu changes at its next refresh, within 20 seconds of a language change. The window's frame on Windows (title bar buttons, the jump list) is still English.
+
+Verified on this PC: `npm run check` (every catalog complete); remote build (`build/ci.sh`: fmt, clippy Linux and Windows, tests including `lang` plural rules and the German catalog, Windows release build).
+
+Not verified: the tray, notifications and sign-in page on a running Windows PC in another language; error messages from the program (sync and sign-in failures) are still English.

@@ -197,6 +197,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             crate::lock::lock_verify,
             commands::bootstrap,
             commands::ready,
+            commands::language_shown,
             commands::items_between,
             commands::open_tasks,
             commands::save_item,
@@ -396,6 +397,9 @@ fn open_data(app: &AppHandle, begin: Begin) {
     });
     let opened = opened.and_then(|store| {
         let settings = AgentSettings::from_json(&store.settings()?);
+        if let Some(lang) = store.meta(crate::lang::META)? {
+            crate::lang::set(&lang);
+        }
         Ok((store, settings, crate::net::Http::new()?))
     });
     tip(&startup::Status::Ready);
@@ -565,10 +569,11 @@ pub fn show_window(app: &AppHandle, command: Option<&str>) {
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open TimeStack", true, None::<&str>)?;
-    let today = MenuItem::with_id(app, "today", "Today", true, None::<&str>)?;
-    let new = MenuItem::with_id(app, "new", "New event…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit TimeStack", true, None::<&str>)?;
+    use crate::lang;
+    let open = MenuItem::with_id(app, "open", lang::t("Open TimeStack"), true, None::<&str>)?;
+    let today = MenuItem::with_id(app, "today", lang::t("Today"), true, None::<&str>)?;
+    let new = MenuItem::with_id(app, "new", lang::t("New event…"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", lang::t("Quit TimeStack"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&open, &today, &new, &sep, &quit])?;
     let mut tray = TrayIconBuilder::with_id("main")

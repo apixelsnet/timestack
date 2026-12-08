@@ -11,7 +11,7 @@ pub const GATHER_MS: i64 = 4_000;
 /// The least time between two notifications at first, in minutes.
 const EVERY: i64 = 5;
 /// More than this many are counted as "999+".
-const MOST: usize = 999;
+pub const MOST: usize = 999;
 
 /// The least time between two notifications of new email, in milliseconds:
 /// the `mailEvery` setting, in minutes (0: as it arrives).
@@ -45,6 +45,10 @@ pub enum Notice {
         title: String,
         /// Such as "From Sam Lee, Kim Park and 2 others".
         line: String,
+        /// How many came in.
+        total: usize,
+        /// Who they are from, newest first, each once.
+        from: Vec<String>,
     },
 }
 
@@ -119,6 +123,7 @@ pub fn notice(mut mail: Vec<NewMail>) -> Option<Notice> {
             names.push(&m.from);
         }
     }
+    let from: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
     let line = match names.as_slice() {
         [a] => format!("From {a}"),
         [a, b] => format!("From {a} and {b}"),
@@ -127,7 +132,7 @@ pub fn notice(mut mail: Vec<NewMail>) -> Option<Notice> {
         [] => String::new(),
     };
     let count = if mail.len() > MOST { format!("{MOST}+") } else { mail.len().to_string() };
-    Some(Notice::Many { title: format!("{count} new emails"), line })
+    Some(Notice::Many { title: format!("{count} new emails"), line, total: mail.len(), from })
 }
 
 #[cfg(test)]
@@ -173,7 +178,7 @@ mod tests {
         let words = |names: &[&str]| {
             let all = names.iter().zip(1..).map(|(n, i)| mail(&i.to_string(), n, i)).collect();
             match notice(all) {
-                Some(Notice::Many { title, line }) => format!("{title}: {line}"),
+                Some(Notice::Many { title, line, .. }) => format!("{title}: {line}"),
                 other => format!("{other:?}"),
             }
         };

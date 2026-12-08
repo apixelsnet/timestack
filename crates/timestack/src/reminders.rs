@@ -18,6 +18,7 @@ use timestack_core::sounds::Event;
 use timestack_core::{Habit, Id, Item, ItemKind, now_ms};
 
 use crate::app::AppState;
+use crate::lang;
 use crate::notices::{self, Notice};
 use crate::quick::hhmm;
 use crate::sync::with_store;
@@ -59,15 +60,16 @@ fn remind(app: &AppHandle, item: &Item, minutes: i32) {
     let key = reminders::key(item);
     let when = item.start.zip(item.end).map(|(s, e)| format!("{}–{}", hhmm(s), hhmm(e))).unwrap_or_default();
     let place = if item.location.is_empty() { String::new() } else { format!(" · {}", item.location) };
-    let words = if item.travel_minutes() > 0 { reminders::leave_words(minutes) } else { reminders::when_words(minutes) };
+    let words = if item.travel_minutes() > 0 { leave_words(minutes) } else { when_words(minutes) };
     let line = format!("{words} · {when}{place}");
     let snooze = format!("timestack://snooze/{key}");
     let join = item.join_link();
+    let (join_label, snooze_label) = (lang::t("Join"), lang::t("Snooze 10 minutes"));
     let mut actions: Vec<(&str, &str)> = Vec::new();
     if let Some(j) = &join {
-        actions.push(("Join", j.as_str()));
+        actions.push((join_label.as_str(), j.as_str()));
     }
-    actions.push(("Snooze 10 minutes", snooze.as_str()));
+    actions.push((snooze_label.as_str(), snooze.as_str()));
     let open = format!("timestack://open/{}", item.series.as_ref().unwrap_or(&item.id));
     notices::show(app, &Notice { event: Event::Reminder, title: &item.title, line: &line, open: &open, actions: &actions });
 }
@@ -75,9 +77,10 @@ fn remind(app: &AppHandle, item: &Item, minutes: i32) {
 /// Asks whether a habit's session that has just ended was done.
 fn ask_check_in(app: &AppHandle, item: &Item, habit: &Habit) {
     let ended = item.end.map(hhmm).unwrap_or_default();
-    let line = format!("The session ended at {ended}. Did you do it?");
+    let line = lang::tv("The session ended at {time}. Did you do it?", &[("time", &ended)]);
     let done = format!("timestack://habit/{}/{}", habit.id, item.date);
-    let actions = [("Done", done.as_str())];
+    let done_label = lang::t("Done");
+    let actions = [(done_label.as_str(), done.as_str())];
     notices::show(
         app,
         &Notice { event: Event::Reminder, title: &habit.title, line: &line, open: "timestack://today", actions: &actions },
@@ -126,8 +129,8 @@ pub fn log_habit(app: &AppHandle, rest: &str) {
 pub fn notify_update(app: &AppHandle, version: &str) {
     let notice = Notice {
         event: Event::Update,
-        title: &format!("TimeStack {version} is available"),
-        line: "See what's new and install it from TimeStack.",
+        title: &lang::tv("TimeStack {version} is available", &[("version", version)]),
+        line: &lang::t("See what's new and install it from TimeStack."),
         open: "timestack://update",
         actions: &[],
     };
@@ -136,12 +139,14 @@ pub fn notify_update(app: &AppHandle, version: &str) {
 
 /// Shows a sample reminder.
 pub fn test(app: &AppHandle) {
+    let line = format!("{} · 14:00–15:00 · Room 4", when_words(10));
+    let snooze = lang::t("Snooze 10 minutes");
     let notice = Notice {
         event: Event::Reminder,
-        title: "Design review",
-        line: "In 10 minutes · 14:00–15:00 · Room 4",
+        title: &lang::t("Design review"),
+        line: &line,
         open: "timestack://open/",
-        actions: &[("Snooze 10 minutes", "timestack://snooze/test")],
+        actions: &[(snooze.as_str(), "timestack://snooze/test")],
     };
     notices::show(app, &notice);
 }
@@ -194,7 +199,7 @@ fn tick(app: &AppHandle) {
     if s.digest && minute >= s.digest_at && minute < s.digest_at + 60 && !quiet {
         let sent = with_store(app, |st| st.meta(&digest_key)).ok().flatten().is_some();
         if !sent {
-            if let Some((title, line)) = reminders::digest(&items, today, hhmm) {
+            if let Some((title, line)) = digest_words(&items, today) {
                 let open = "timestack://today";
                 notices::show(app, &Notice { event: Event::Digest, title: &title, line: &line, open, actions: &[] });
             }
@@ -221,22 +226,59 @@ fn update_tray(app: &AppHandle, items: &[Item], minute: u16) {
     let build = || -> tauri::Result<Menu<tauri::Wry>> {
         let menu = Menu::new(app)?;
         if next.is_empty() {
-            menu.append(&MenuItem::with_id(app, "agenda-none", "Nothing more today", false, None::<&str>)?)?;
+            menu.append(&MenuItem::with_id(app, "agenda-none", lang::t("Nothing more today"), false, None::<&str>)?)?;
         }
         for (i, line) in next.iter().enumerate() {
             menu.append(&MenuItem::with_id(app, format!("agenda-{i}"), line, false, None::<&str>)?)?;
         }
         menu.append(&PredefinedMenuItem::separator(app)?)?;
-        menu.append(&MenuItem::with_id(app, "open", "Open TimeStack", true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(app, "today", "Today", true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(app, "new", "New event…", true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "open", lang::t("Open TimeStack"), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "today", lang::t("Today"), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "new", lang::t("New event…"), true, None::<&str>)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
-        menu.append(&MenuItem::with_id(app, "quit", "Quit TimeStack", true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "quit", lang::t("Quit TimeStack"), true, None::<&str>)?)?;
         Ok(menu)
     };
     if let Ok(menu) = build() {
         let _ = tray.set_menu(Some(menu));
-        let tip = next.first().map_or_else(|| "TimeStack".to_owned(), |n| format!("TimeStack · next: {n}"));
+        let tip = next.first().map_or_else(|| "TimeStack".to_owned(), |n| lang::tv("TimeStack · next: {event}", &[("event", n)]));
         let _ = tray.set_tooltip(Some(tip));
     }
+}
+
+/// "In 10 minutes", "Now", "Started 4 minutes ago", in the language shown.
+fn when_words(minutes: i32) -> String {
+    match minutes {
+        0 => lang::t("Now"),
+        m if m > 0 => lang::tn(i64::from(m), "In {n} minute", "In {n} minutes", &[]),
+        m => lang::tn(-i64::from(m), "Started {n} minute ago", "Started {n} minutes ago", &[]),
+    }
+}
+
+/// "Leave in 10 minutes", "Leave now", "Time to leave: 4 minutes ago", in the language shown.
+fn leave_words(minutes: i32) -> String {
+    match minutes {
+        0 => lang::t("Leave now"),
+        m if m > 0 => lang::tn(i64::from(m), "Leave in {n} minute", "Leave in {n} minutes", &[]),
+        m => lang::tn(-i64::from(m), "Time to leave: {n} minute ago", "Time to leave: {n} minutes ago", &[]),
+    }
+}
+
+/// The morning digest's title and line, in the language shown.
+fn digest_words(items: &[Item], today: Date) -> Option<(String, String)> {
+    let d = reminders::day_digest(items, today)?;
+    let events = if d.events == 0 {
+        lang::t("No events")
+    } else {
+        lang::tn(i64::try_from(d.events).unwrap_or(i64::MAX), "{n} event", "{n} events", &[])
+    };
+    let title = if d.tasks == 0 {
+        lang::tv("Today: {events}", &[("events", &events)])
+    } else {
+        let tasks = lang::tn(i64::try_from(d.tasks).unwrap_or(i64::MAX), "{n} task", "{n} tasks", &[]);
+        lang::tv("Today: {events}, {tasks}", &[("events", &events), ("tasks", &tasks)])
+    };
+    let line =
+        d.first.map(|(at, name)| lang::tv("First: {time} {title}", &[("time", &hhmm(at)), ("title", &name)])).unwrap_or_default();
+    Some((title, line))
 }

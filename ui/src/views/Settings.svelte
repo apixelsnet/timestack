@@ -12,7 +12,7 @@
   import { KINDS } from '../lib/companion';
   import { aiSig, aiConn, accountTone, backupTone, attention } from '../lib/health';
   import { HELP } from '../lib/help';
-  import { app, emails, fileSize as mb, loadOlder, loadRemoved, removeAccount as removeIt, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, signInAgain, spaceName, tasksOf, loadMail, companionStage, companionColor } from '../lib/state.svelte';
+  import { app, showLanguage, emails, fileSize as mb, loadOlder, loadRemoved, removeAccount as removeIt, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, signInAgain, spaceName, tasksOf, loadMail, companionStage, companionColor } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
@@ -21,7 +21,7 @@
   import { fmtT, nowMinutes, zoneName, zones, dayIn } from '../lib/time';
   import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
-  import { tr, trn, msg, langNow, around, i18n, LANGUAGES, NOTICE, languageOf, resolveLanguage, reportUrl, setLanguage } from '../lib/i18n.svelte';
+  import { tr, trn, msg, langNow, around, i18n, LANGUAGES, NOTICE, languageOf, resolveLanguage, reportUrl } from '../lib/i18n.svelte';
   import { KEY_DEFAULTS, defaultSettings, type Account, type BackupStatus, type OlderStatus, type RemovedMail, type TbProfile, type Keys, type Tone } from '../lib/types';
 
   // Feature docs: 03-window-shell, 09-spaces, 12-command-palette, 13-accessibility-and-language, 31-ai, 30-packaging-and-updates
@@ -30,7 +30,7 @@
   // The language shows at once; its notice is under the menu, so the one of the first start is not needed.
   async function pickLanguage() {
     changed();
-    await setLanguage(app.settings.lang);
+    await showLanguage(app.settings.lang);
     if (i18n.lang !== 'en-US' && !app.settings.langNoticeSeen.includes(i18n.lang)) { app.settings.langNoticeSeen = [...app.settings.langNoticeSeen, i18n.lang]; changed(); }
   }
   /** Opens the Translation problem form on GitHub; the app sends nothing. */
