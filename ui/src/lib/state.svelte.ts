@@ -7,7 +7,7 @@ import { defaultSettings, type Account, type AiDraft, type AiSource, type Calend
 import { addKey, daysBetween, fmtDayKey, fmtDur, keyOf, nowMinutes, parseKey, startOfWeek, todayKey, useDayOrder } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
-import { langNow, msg, setLanguage, tr, trn } from './i18n.svelte';
+import { langNow, msg, setLanguage, tr, trn, useWindowsLanguages } from './i18n.svelte';
 import { dailyStreak, focusByDay, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
 import { sproutStage, type Pose } from './companion';
 import { blocks } from './mailtools';
@@ -107,8 +107,14 @@ class AppState {
 export const app = new AppState();
 useDayOrder(() => app.settings.dateFmt ?? 'us');
 
-/** Shows the window in a language and tells the app, whose tray menu, notifications and sign-in page follow it. */
+let askedWindows = false;
+/** Shows the window in a language and tells the app, whose tray menu, notifications and sign-in page follow it.
+ * "Windows language" (the default) reads the languages chosen in Windows, the same list the app uses. */
 export async function showLanguage(setting: string) {
+  if (!askedWindows) {
+    askedWindows = true;
+    useWindowsLanguages(await backend.windowsLanguages().catch(() => []));
+  }
   await setLanguage(setting);
   await backend.languageShown(langNow()).catch(() => {});
 }

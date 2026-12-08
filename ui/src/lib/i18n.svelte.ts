@@ -32,7 +32,14 @@ export const i18n = new I18n();
 useSource(i18n);
 
 /** The language a setting means: `system` is Windows' display language, if TimeStack has it. */
-export function resolveLanguage(setting: string, preferred: readonly string[] = typeof navigator === 'undefined' ? [] : navigator.languages): string {
+/** Windows' languages, most preferred first, as the program reads them; the browser's until it has answered. */
+let windowsLanguages: readonly string[] = typeof navigator === 'undefined' ? [] : navigator.languages;
+/** Uses the languages chosen in Windows for "Windows language" (an empty list keeps the browser's). */
+export function useWindowsLanguages(list: readonly string[]) {
+  if (list.length) windowsLanguages = list;
+}
+
+export function resolveLanguage(setting: string, preferred: readonly string[] = windowsLanguages): string {
   if (setting !== 'system') return LANGUAGES.some((l) => l.id === setting) ? setting : 'en-US';
   for (const want of preferred) {
     const exact = LANGUAGES.find((l) => l.id.toLowerCase() === want.toLowerCase());

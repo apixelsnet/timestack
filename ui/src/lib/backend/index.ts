@@ -11,6 +11,8 @@ export interface Backend {
   ready(): Promise<void>;
   /** The language the window shows, for the tray menu, notifications and the sign-in page. */
   languageShown(lang: string): Promise<void>;
+  /** The languages chosen in Windows, most preferred first (BCP-47 tags). */
+  windowsLanguages(): Promise<string[]>;
   /** What the app is doing while it opens the data; every other call waits for ready. */
   startupStatus(): Promise<StartupStatus>;
   itemsBetween(from: string, to: string): Promise<Item[]>;
