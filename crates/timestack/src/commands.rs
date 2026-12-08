@@ -121,11 +121,18 @@ pub fn ready(window: tauri::WebviewWindow) {
 }
 
 /// The window shows a language: the tray menu, notifications and the sign-in
-/// page follow it, and it is kept for the next start, before the window opens.
+/// page follow it at once. At the next start the program finds it again
+/// from the Language setting and Windows' languages.
 #[tauri::command]
-pub async fn language_shown(app: tauri::AppHandle, lang: String) -> Res<()> {
-    let id = crate::lang::set(&lang);
-    with_state(app, move |state| store(state)?.set_meta(crate::lang::META, Some(id)).map_err(msg)).await
+pub fn language_shown(lang: &str) {
+    crate::lang::set(lang);
+}
+
+/// The languages chosen in Windows, most preferred first, for the Language
+/// setting's "Windows language".
+#[tauri::command]
+pub fn windows_languages() -> Vec<String> {
+    timestack_win::preferred_languages()
 }
 
 #[tauri::command]

@@ -198,6 +198,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::bootstrap,
             commands::ready,
             commands::language_shown,
+            commands::windows_languages,
             commands::items_between,
             commands::open_tasks,
             commands::save_item,
@@ -396,10 +397,10 @@ fn open_data(app: &AppHandle, begin: Begin) {
         startup.set(status);
     });
     let opened = opened.and_then(|store| {
-        let settings = AgentSettings::from_json(&store.settings()?);
-        if let Some(lang) = store.meta(crate::lang::META)? {
-            crate::lang::set(&lang);
-        }
+        let raw = store.settings()?;
+        let settings = AgentSettings::from_json(&raw);
+        let chosen = raw.get("lang").and_then(serde_json::Value::as_str).unwrap_or("system");
+        crate::lang::set(crate::lang::resolve(chosen, &timestack_win::preferred_languages()));
         Ok((store, settings, crate::net::Http::new()?))
     });
     tip(&startup::Status::Ready);

@@ -1,7 +1,8 @@
 //! The language of what TimeStack shows outside its window: the tray menu,
 //! notifications and the sign-in page. They read the window's own catalogs
-//! (`ui/src/locales`), keyed by the US English text, and follow the language
-//! the window last showed, kept in the store for the next start.
+//! (`ui/src/locales`), keyed by the US English text. The language comes from
+//! Settings › Language and time › Language: Windows' own languages by
+//! default, or the one chosen there.
 //!
 //! Feature doc: docs/features/13-accessibility-and-language.md
 
@@ -9,9 +10,6 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 
 use serde_json::Value;
-
-/// The store's meta key that keeps the language the window last showed.
-pub const META: &str = "lang.shown";
 
 /// US English, the original: its texts are the keys themselves.
 const ENGLISH: &str = "en-US";
@@ -33,6 +31,27 @@ struct Shown {
 }
 
 static SHOWN: RwLock<Option<Shown>> = RwLock::new(None);
+
+/// The language for a Language setting: a language TimeStack offers, or for
+/// `system` the first of Windows' languages it offers (Portuguese of Portugal
+/// reads the Brazilian text, English of anywhere US English), else US English.
+/// The same rule as the window's (`resolveLanguage` in ui/src/lib/i18n.svelte.ts).
+pub fn resolve(setting: &str, preferred: &[String]) -> &'static str {
+    let ids = || std::iter::once(ENGLISH).chain(CATALOGS.iter().map(|(id, _)| *id));
+    if setting != "system" {
+        return ids().find(|id| *id == setting).unwrap_or(ENGLISH);
+    }
+    for want in preferred {
+        if let Some(id) = ids().find(|id| id.eq_ignore_ascii_case(want)) {
+            return id;
+        }
+        let base = want.split('-').next().unwrap_or_default();
+        if let Some(id) = ids().find(|id| id.split('-').next().is_some_and(|b| b.eq_ignore_ascii_case(base))) {
+            return id;
+        }
+    }
+    ENGLISH
+}
 
 /// Follows the language the window shows; an unknown one is US English.
 /// Returns the language now in use.
@@ -140,6 +159,19 @@ mod tests {
         assert_eq!(category("ar", 5), "few");
         assert_eq!(category("ar", 11), "many");
         assert_eq!(category("ar", 100), "other");
+    }
+
+    #[test]
+    fn the_windows_language_is_used_unless_one_is_chosen() {
+        let win = |tags: &[&str]| tags.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>();
+        assert_eq!(resolve("system", &win(&["de-DE", "en-US"])), "de");
+        assert_eq!(resolve("system", &win(&["pt-PT"])), "pt-BR");
+        assert_eq!(resolve("system", &win(&["en-GB", "fr-FR"])), "en-US");
+        assert_eq!(resolve("system", &win(&["ko-KR", "ja-JP"])), "ja");
+        assert_eq!(resolve("system", &win(&["ko-KR"])), "en-US");
+        assert_eq!(resolve("system", &[]), "en-US");
+        assert_eq!(resolve("fr", &win(&["de-DE"])), "fr");
+        assert_eq!(resolve("xx", &win(&["de-DE"])), "en-US");
     }
 
     #[test]

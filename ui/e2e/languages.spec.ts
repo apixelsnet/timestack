@@ -200,3 +200,23 @@ test('Date format orders short dates, and the 12-hour clock writes AM and PM in 
   await app.locator('.rail .nav', { hasText: '今日' }).click();
   await expect(app.locator('.next .w')).toContainText(/午前|午後/);
 });
+
+test.describe('on a PC whose Windows language is German', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('TimeStack starts in German, and Settings › Language can choose another and go back', async ({ app }) => {
+    await expect(app.locator('html')).toHaveAttribute('lang', 'de');
+    await expect(app.locator('.rail .nav', { hasText: 'Kalender' })).toBeVisible();
+    // The first start in a translated language says so once.
+    await app.getByRole('dialog', { name: 'TimeStack auf Deutsch' }).getByRole('button', { name: 'OK' }).click();
+    await app.locator('.rail .nav', { hasText: 'Einstellungen' }).click();
+    await app.locator('.snav button', { hasText: 'Sprache und Zeit' }).click();
+    await expect(language(app)).toHaveValue('system');
+    await expect(language(app).locator('option[value="system"]')).toHaveText('Windows-Sprache (Deutsch)');
+    await language(app).selectOption('en-US');
+    await expect(app.locator('html')).toHaveAttribute('lang', 'en-US');
+    await expect(app.locator('.rail .nav', { hasText: 'Calendar' })).toBeVisible();
+    await language(app).selectOption('system');
+    await expect(app.locator('html')).toHaveAttribute('lang', 'de');
+  });
+});

@@ -12,6 +12,8 @@ mod hello;
 #[cfg(windows)]
 pub mod jumplist;
 #[cfg(windows)]
+mod languages;
+#[cfg(windows)]
 mod message;
 #[cfg(windows)]
 mod package;
@@ -54,6 +56,20 @@ pub fn hello_verify(hwnd: isize, message: &str) -> Result<bool, WinError> {
     {
         let _ = (hwnd, message);
         Err(WinError("Windows Hello is only on Windows".into()))
+    }
+}
+
+/// The languages chosen in Windows, most preferred first (BCP-47 tags such
+/// as `de-DE`). Empty on other systems.
+#[must_use]
+pub fn preferred_languages() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        languages::preferred()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
     }
 }
 
