@@ -279,6 +279,8 @@ fn calendar(account: &Account, remote_id: &str, name: String, color: Option<Colo
         visible: true,
         read_only,
         remote: remote_id.to_owned(),
+        // Google and Microsoft send invitations for events on calendars that can be changed.
+        invites: !read_only,
     }
 }
 
@@ -311,7 +313,12 @@ async fn sync_google_calendars(app: &AppHandle, account: &Account) -> Result<usi
         let read_only = !matches!(gc.access_role.as_str(), "owner" | "writer");
         let cal = ensure_calendar(app, calendar(account, &gc.id, gc.summary.clone(), color, read_only))?;
         let key = format!("sync:{}", cal.id);
+        // Events synced before guests were read are read again in full once, so no
+        // event is changed later with its guests missing (docs/features/45-guests.md).
+        let guests_key = format!("guests-read:{}", cal.id);
+        let guests_read = with_store(app, |s| s.meta(&guests_key))?.is_some();
         let last: Option<(i64, String)> = with_store(app, |s| s.meta(&key))?
+            .filter(|_| guests_read)
             .and_then(|v| v.split_once('|').map(|(a, b)| (a.parse().unwrap_or(0), b.to_owned())));
         let started = jiff::Timestamp::now().to_string();
         match last.clone().filter(|(at, _)| now_ms() - at < 86_400_000) {
@@ -320,7 +327,7 @@ async fn sync_google_calendars(app: &AppHandle, account: &Account) -> Result<usi
                 total += changed.len();
                 with_store(app, |s| {
                     for ev in &changed {
-                        match google::to_item(ev, &cal.id, &tz) {
+                        match google::to_item(ev, &cal.id, &tz).map(|it| without_me(it, account)) {
                             Some(it) => s.put_item_quiet(&it)?,
                             None => s.delete_item_quiet(&Id::from_string(map::item_id(&cal.id, &ev.id)))?,
                         }
@@ -330,9 +337,13 @@ async fn sync_google_calendars(app: &AppHandle, account: &Account) -> Result<usi
             }
             None => {
                 let all = client.events(&gc.id, &tmin, &tmax, None).await.map_err(|e| e.to_string())?;
-                let items: Vec<Item> = all.iter().filter_map(|e| google::to_item(e, &cal.id, &tz)).collect();
+                let items: Vec<Item> =
+                    all.iter().filter_map(|e| google::to_item(e, &cal.id, &tz)).map(|it| without_me(it, account)).collect();
                 total += with_store(app, |s| s.replace_calendar_items(&cal.id, &items))?;
-                with_store(app, |s| s.set_meta(&key, Some(&format!("{}|{started}", now_ms()))))?;
+                with_store(app, |s| {
+                    s.set_meta(&key, Some(&format!("{}|{started}", now_ms())))?;
+                    s.set_meta(&guests_key, Some("1"))
+                })?;
                 continue;
             }
         }
@@ -365,7 +376,10 @@ async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<
         let color = mc.hex_color.as_deref().and_then(|c| c.to_uppercase().parse::<Color>().ok());
         let cal = ensure_calendar(app, calendar(account, &mc.id, mc.name.clone(), color, !mc.can_edit))?;
         let key = format!("delta:{}", cal.id);
-        let link = with_store(app, |s| s.meta(&key))?;
+        // Read in full once since guests are read (see the Google sync above).
+        let guests_key = format!("guests-read:{}", cal.id);
+        let guests_read = with_store(app, |s| s.meta(&guests_key))?.is_some();
+        let link = with_store(app, |s| s.meta(&key))?.filter(|_| guests_read);
         let delta = match client.delta(&mc.id, &start, &end, link.as_deref()).await {
             Err(timestack_calendar::CalendarError::Status(410)) => None,
             other => Some(other.map_err(|e| e.to_string())?),
@@ -377,11 +391,17 @@ async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<
         total += delta.changed.len() + delta.removed.len();
         with_store(app, |s| {
             if fresh {
-                let items: Vec<Item> = delta.changed.iter().filter_map(|e| graph::to_item(e, &cal.id, &tz)).collect();
+                let items: Vec<Item> = delta
+                    .changed
+                    .iter()
+                    .filter_map(|e| graph::to_item(e, &cal.id, &tz))
+                    .map(|it| without_me(it, account))
+                    .collect();
                 s.replace_calendar_items(&cal.id, &items)?;
+                s.set_meta(&guests_key, Some("1"))?;
             } else {
                 for ev in &delta.changed {
-                    match graph::to_item(ev, &cal.id, &tz) {
+                    match graph::to_item(ev, &cal.id, &tz).map(|it| without_me(it, account)) {
                         Some(it) => s.put_item_quiet(&it)?,
                         None => s.delete_item_quiet(&Id::from_string(map::item_id(&cal.id, &ev.id)))?,
                     }
@@ -396,33 +416,81 @@ async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<
     Ok(total)
 }
 
+/// Leaves the account's own addresses out of an event's guests (Microsoft
+/// and CalDAV servers list you among them when you were invited), and
+/// clears the organizer when it is you.
+#[must_use]
+pub fn without_me(mut item: Item, account: &Account) -> Item {
+    let me = |a: &str| {
+        !a.is_empty()
+            && (a.eq_ignore_ascii_case(&account.user)
+                || a.eq_ignore_ascii_case(&account.login)
+                || account.aliases.iter().any(|x| x.eq_ignore_ascii_case(a)))
+    };
+    item.guests.retain(|g| !me(&g.address));
+    if me(&item.organizer) {
+        item.organizer.clear();
+    }
+    item
+}
+
+/// Whether the guests were changed here: only then are they sent, so an
+/// event is never sent with fewer guests than its server has.
+pub fn guests_changed(before: Option<&Item>, after: &Item) -> bool {
+    let list = |it: &Item| {
+        let mut v: Vec<String> = it.guests.iter().map(|g| g.address.to_lowercase()).collect();
+        v.sort();
+        v
+    };
+    before.map_or(!after.guests.is_empty(), |b| list(b) != list(after))
+}
+
 /// Sends an item to Google or Microsoft. A new event comes back with the
 /// provider's ID; the item is stored under that, and returned. One time of a
 /// repeating event is changed alone ([`Scope::One`]), or with every time
-/// ([`push_series`]).
-pub async fn push(app: &AppHandle, cal: &Calendar, account: &Account, item: &Item, scope: Scope) -> Result<Option<Item>, String> {
+/// ([`push_series`]). `before` is the item as it was before this change.
+///
+/// Guests go only to a calendar that invites, only for your own events, and
+/// only when they were changed; Google is then asked to email them, and so
+/// is it for any change to an event with guests. Outlook emails them itself.
+pub async fn push(
+    app: &AppHandle,
+    cal: &Calendar,
+    account: &Account,
+    item: &Item,
+    scope: Scope,
+    before: Option<&Item>,
+) -> Result<Option<Item>, String> {
     if scope == Scope::All && item.remote.as_ref().is_some_and(|r| r.recurring) {
         return push_series(app, cal, account, item).await.map(|()| None);
     }
     let token = access_token(app, account).await?;
     let tz = TimeZone::system();
     let existing = item.remote.as_ref().map(|r| r.uid.clone()).filter(|u| !u.is_empty());
+    let invite = cal.invites && item.organizer.is_empty();
+    let send_guests = invite && guests_changed(before, item);
     let saved = if account.kind == AccountKind::Google {
-        let client =
-            google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(|e| e.to_string())?;
+        let client = google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind))
+            .map_err(|e| e.to_string())?
+            .send_updates(invite && (send_guests || !item.guests.is_empty()));
         let etag = item.remote.as_ref().map(|r| r.etag.clone()).unwrap_or_default();
-        let ev =
-            client.put(&cal.remote, existing.as_deref(), &etag, &google::body(item, &tz)).await.map_err(|e| e.to_string())?;
+        let mut body = google::body(item, &tz);
+        if send_guests {
+            body["attendees"] = google::guests_body(item);
+        }
+        let ev = client.put(&cal.remote, existing.as_deref(), &etag, &body).await.map_err(|e| e.to_string())?;
         google::to_item(&ev, &cal.id, &tz)
     } else {
         let client =
             graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(|e| e.to_string())?;
-        let before = existing.as_ref().and_then(|_| with_store(app, |s| s.item(&item.id)).ok().flatten());
-        let body = graph_body(item, before.as_ref().is_none_or(|b| notes_changed(b, item)), &tz);
+        let mut body = graph_body(item, existing.is_none() || before.is_none_or(|b| notes_changed(b, item)), &tz);
+        if send_guests {
+            body["attendees"] = graph::guests_body(item);
+        }
         let ev = client.put(&cal.remote, existing.as_deref(), &body).await.map_err(|e| e.to_string())?;
         graph::to_item(&ev, &cal.id, &tz)
     };
-    let Some(mut fresh) = saved else { return Ok(None) };
+    let Some(mut fresh) = saved.map(|it| without_me(it, account)) else { return Ok(None) };
     fresh.space.clone_from(&item.space);
     fresh.repeat.clone_from(&item.repeat);
     fresh.done = item.done;
@@ -462,20 +530,34 @@ async fn push_series(app: &AppHandle, cal: &Calendar, account: &Account, item: &
     let token = access_token(app, account).await?;
     let tz = TimeZone::system();
     let problem = |e: timestack_calendar::CalendarError| e.to_string();
+    let invite = cal.invites && item.organizer.is_empty();
+    let send_guests = invite && guests_changed(Some(&before), item);
     if account.kind == AccountKind::Google {
-        let client = google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(problem)?;
+        let client = google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind))
+            .map_err(problem)?
+            .send_updates(invite && (send_guests || !item.guests.is_empty()));
         let ev = client.event(&cal.remote, &series).await.map_err(problem)?;
         let master = google::to_item(&ev, &cal.id, &tz).ok_or_else(|| "The repeating event is gone.".to_owned())?;
-        let all = series_with(&master, &before, item);
-        client.put(&cal.remote, Some(&series), &ev.etag, &google::body(&all, &tz)).await.map_err(problem)?;
+        let mut all = series_with(&master, &before, item);
+        all.guests.clone_from(&item.guests);
+        let mut body = google::body(&all, &tz);
+        if send_guests {
+            body["attendees"] = google::guests_body(&all);
+        }
+        client.put(&cal.remote, Some(&series), &ev.etag, &body).await.map_err(problem)?;
     } else {
         let client = graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(problem)?;
         let ev = client.event(&series).await.map_err(problem)?;
         // The series itself is not an item: read it as a single event.
         let first = graph::MsEvent { kind: "singleInstance".to_owned(), ..ev };
         let master = graph::to_item(&first, &cal.id, &tz).ok_or_else(|| "The repeating event is gone.".to_owned())?;
-        let all = series_with(&master, &before, item);
-        client.put(&cal.remote, Some(&series), &graph_body(&all, notes_changed(&before, item), &tz)).await.map_err(problem)?;
+        let mut all = series_with(&master, &before, item);
+        all.guests.clone_from(&item.guests);
+        let mut body = graph_body(&all, notes_changed(&before, item), &tz);
+        if send_guests {
+            body["attendees"] = graph::guests_body(&all);
+        }
+        client.put(&cal.remote, Some(&series), &body).await.map_err(problem)?;
     }
     resync(app, account);
     Ok(())
@@ -489,7 +571,9 @@ pub async fn delete_series(app: &AppHandle, cal: &Calendar, account: &Account, i
     let token = access_token(app, account).await?;
     let problem = |e: timestack_calendar::CalendarError| e.to_string();
     if account.kind == AccountKind::Google {
-        let client = google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(problem)?;
+        let client = google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind))
+            .map_err(problem)?
+            .send_updates(cancels(cal, item));
         client.delete(&cal.remote, &series).await.map_err(problem)?;
     } else {
         let client = graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(problem)?;
@@ -516,6 +600,12 @@ fn resync(app: &AppHandle, account: &Account) {
     });
 }
 
+/// Whether deleting `item` sends its guests the cancellation: your own
+/// event with guests, on a calendar that invites. Outlook always sends it.
+fn cancels(cal: &Calendar, item: &Item) -> bool {
+    cal.invites && item.organizer.is_empty() && !item.guests.is_empty()
+}
+
 /// Deletes an event at Google or Microsoft.
 pub async fn push_delete(app: &AppHandle, cal: &Calendar, account: &Account, item: &Item) -> Result<(), String> {
     let Some(uid) = item.remote.as_ref().map(|r| r.uid.clone()).filter(|u| !u.is_empty()) else { return Ok(()) };
@@ -523,6 +613,7 @@ pub async fn push_delete(app: &AppHandle, cal: &Calendar, account: &Account, ite
     if account.kind == AccountKind::Google {
         google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind))
             .map_err(|e| e.to_string())?
+            .send_updates(cancels(cal, item))
             .delete(&cal.remote, &uid)
             .await
             .map_err(|e| e.to_string())
@@ -532,6 +623,41 @@ pub async fn push_delete(app: &AppHandle, cal: &Calendar, account: &Account, ite
             .delete(&uid)
             .await
             .map_err(|e| e.to_string())
+    }
+}
+
+/// When each guest is busy from `from` to `to`, as the calendar's server
+/// shares it (docs/features/45-guests.md), with a note when it shares none.
+/// Only start and end times come back, never titles.
+///
+/// # Errors
+/// When the sign-in is refused or the server cannot be reached.
+pub async fn free_busy(
+    app: &AppHandle,
+    cal: &Calendar,
+    account: &Account,
+    people: &[String],
+    from: jiff::Timestamp,
+    to: jiff::Timestamp,
+) -> Result<(Vec<timestack_calendar::Busy>, Option<String>), String> {
+    let token = access_token(app, account).await?;
+    if account.kind == AccountKind::Google {
+        let client =
+            google::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(|e| e.to_string())?;
+        let busy = client.free_busy(people, &from.to_string(), &to.to_string()).await.map_err(|e| e.to_string())?;
+        return Ok((busy, None));
+    }
+    let client = graph::Client::with_http(crate::net::api(app), &token, &api_base(account.kind)).map_err(|e| e.to_string())?;
+    let utc = |t: jiff::Timestamp| TimeZone::UTC.to_datetime(t).strftime("%Y-%m-%dT%H:%M:%S").to_string();
+    match client.schedule(people, &utc(from), &utc(to)).await {
+        Ok(busy) => Ok((busy, None)),
+        Err(timestack_calendar::CalendarError::Auth) => Err("Sign in to this account again.".to_owned()),
+        // Microsoft shares free/busy only for work and school accounts.
+        Err(e) => {
+            tracing::info!(calendar = %cal.id, "free/busy not shared: {e}");
+            let none = people.iter().map(|p| timestack_calendar::Busy { address: p.to_lowercase(), busy: None }).collect();
+            Ok((none, Some(crate::lang::t("Outlook.com accounts do not show when guests are free."))))
+        }
     }
 }
 
@@ -545,5 +671,40 @@ mod tests {
         assert_eq!(built_in(Some("")), None);
         assert_eq!(built_in(Some("  ")), None);
         assert_eq!(built_in(Some("id.apps.googleusercontent.com")), Some("id.apps.googleusercontent.com"));
+    }
+
+    #[test]
+    fn guests_are_sent_only_when_changed_and_never_include_you() {
+        let mut a = Item::new(Id::from_string("e"), "Planning", CalendarId::new("A:c"), jiff::civil::date(2026, 12, 9));
+        assert!(!guests_changed(None, &a), "a new event without guests");
+        a.guests = vec![timestack_core::Guest::new("sam@example.com", "Sam"), timestack_core::Guest::new("ana@work.example", "")];
+        assert!(guests_changed(None, &a), "a new event with guests");
+        let mut b = a.clone();
+        b.guests.reverse();
+        b.guests[0].answer = timestack_core::Answer::Accepted;
+        assert!(!guests_changed(Some(&a), &b), "the same people in another order, with an answer");
+        b.guests.pop();
+        assert!(guests_changed(Some(&a), &b), "one taken out");
+
+        let account = Account {
+            id: Id::from_string("A"),
+            kind: AccountKind::Microsoft,
+            name: "Work".to_owned(),
+            url: String::new(),
+            user: "Ana@Work.example".to_owned(),
+            space: None,
+            synced: 0,
+            error: None,
+            mail: true,
+            smtp: String::new(),
+            login: String::new(),
+            aliases: vec!["ana@alias.example".to_owned()],
+            manual: false,
+        };
+        let mut invited = a.clone();
+        invited.organizer = "ana@alias.example".to_owned();
+        let mine = without_me(invited, &account);
+        assert_eq!(mine.guests.len(), 1, "you are not your own guest");
+        assert!(mine.organizer.is_empty(), "organized by one of your addresses: yours");
     }
 }

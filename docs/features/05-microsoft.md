@@ -40,3 +40,12 @@ Not verified: a real Microsoft account with this build.
 Code: `MsEvent.series_master_id` kept as `Remote.series`, `Client::event`, `graph_body` in `crates/timestack/src/providers.rs`. Occurrences and exceptions can be changed now: alone with a PATCH of their own ID, or every time with a PATCH of the series (read first). Every time is deleted with a DELETE of the series. A change sends the notes only when they were changed here, as Outlook gives only their start. See docs/features/20-event-editing-and-quick-add.md.
 
 Verified: Rust test (the series ID of an occurrence). Not verified: a real Microsoft account.
+
+## Result (2026-12-07) — guests
+Code: `MsAttendee`, `is_organizer`, `guests_body`, `schedule` in `crates/timestack-calendar/src/graph.rs`; `push`, `free_busy` in `crates/timestack/src/providers.rs`.
+- Events are read with their `attendees` (answers from `status.response`; rooms left out) and, when `isOrganizer` is false, `organizer`. Your own events send `attendees` when their guests were changed here; Outlook emails the invitations, changes and cancellations itself. Free/busy comes from `getSchedule` (`Prefer: outlook.timezone="UTC"`); personal accounts, which Microsoft does not offer it for, show every guest as "Not shared" with a one-line note. See docs/features/45-guests.md.
+- Outlook notes are now compared with the event as it was before the change (`push_scoped` takes it), so changed notes are sent; before, the saved item was compared with itself.
+- Each Microsoft calendar is read again in full once after this change. The sign-in permission does not change (`Calendars.ReadWrite` covers `getSchedule`).
+
+Verified: `guests_answers_and_free_busy`.
+Not verified: real work, school and Outlook.com accounts.

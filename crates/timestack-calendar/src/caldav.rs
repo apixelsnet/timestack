@@ -231,6 +231,33 @@ impl Client {
         }
     }
 
+    /// Whether the server sends invitations for events in `calendar` itself
+    /// (RFC 6638): its OPTIONS answer lists `calendar-auto-schedule`.
+    ///
+    /// # Errors
+    /// When the server refuses the sign-in or cannot be reached.
+    pub async fn schedules(&self, calendar: &url::Url) -> Result<bool> {
+        self.check(calendar)?;
+        let resp = self
+            .http
+            .request(Method::OPTIONS, calendar.clone())
+            .basic_auth(&self.user, Some(self.password.as_str()))
+            .header(UA, USER_AGENT)
+            .send()
+            .await?;
+        match resp.status().as_u16() {
+            401 | 403 => Err(CalendarError::Auth),
+            s if (200..300).contains(&s) => Ok(resp
+                .headers()
+                .get_all("DAV")
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .flat_map(|v| v.split(','))
+                .any(|c| c.trim().eq_ignore_ascii_case("calendar-auto-schedule"))),
+            _ => Ok(false),
+        }
+    }
+
     /// Deletes an event file.
     ///
     /// # Errors

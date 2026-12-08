@@ -37,3 +37,9 @@ Code: `ui/src/components/PersonMail.svelte` (Recent email and Files), `ui/src/co
 
 Verified: `ui/e2e/contact-card.spec.ts` (a contact's recent email opens in Mail, Show all, the card from an email, Esc and the focus, Search their email, Add to Contacts); `mailsearch::tests::search_words` and `mail::tests::search_words_narrow_the_list` (`with:`); the remote CI.
 Not verified: a screen reader; a person with many addresses and much mail.
+
+## Result (2026-12-07) — Upcoming events
+Code: `upcoming` in `ui/src/components/PersonMail.svelte`.
+- A person's card, in Contacts and from an email, shows **Upcoming events** first when there are some: up to 3 events in the next 60 days they are a guest of or invited you to (docs/features/45-guests.md), each opening in Calendar.
+
+Verified: `ui/e2e/event-guests.spec.ts`.

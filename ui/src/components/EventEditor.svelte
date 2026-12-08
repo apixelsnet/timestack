@@ -2,10 +2,11 @@
   import { onMount } from 'svelte';
   import { keepFocus } from '../lib/focus';
   import Icon from './Icon.svelte';
+  import GuestsField from './GuestsField.svelte';
   import { app, saveItem, deleteItem, spaceOf } from '../lib/state.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { fmtT } from '../lib/time';
-  import { ICONS, type Item, type Scope } from '../lib/types';
+  import { ICONS, NO_INVITES, type Item, type Scope } from '../lib/types';
   import { repeatChoices, describeRule } from '../lib/recur';
   import { checkedLink, jitsiLink } from '../lib/mailtools';
   import { tr, trn, msg } from '../lib/i18n.svelte';
@@ -13,14 +14,23 @@
   // Feature doc: docs/features/20-event-editing-and-quick-add.md
   const start = app.editor as Item;
   const isNew = !app.items.some((i) => i.id === start.id);
-  const writable = app.calendars.filter((c) => !c.readOnly && (c.source === 'local' || c.source === 'caldav'));
+  const writable = app.calendars.filter((c) => !c.readOnly && c.source !== 'ics');
   // One time of an event that repeats at Google or Microsoft: this time alone, or every time.
   const repeatsOn = start.remote?.recurring ?? false;
   const startCal = app.calendars.find((c) => c.id === start.calendar);
   /** Times of a series at a CalDAV server are changed there. */
   const timeOfSeries = repeatsOn && (startCal?.source === 'google' || startCal?.source === 'microsoft');
   let scope = $state<Scope>('one');
-  let it = $state<Item>({ ...start, tags: [...start.tags], meeting: start.meeting ?? '', meetingNew: start.meetingNew ?? null, travel: start.travel ?? null });
+  let it = $state<Item>({ ...start, tags: [...start.tags], meeting: start.meeting ?? '', meetingNew: start.meetingNew ?? null, travel: start.travel ?? null, guests: (start.guests ?? []).map((g) => ({ ...g })), organizer: start.organizer ?? '' });
+  // Guests (docs/features/45-guests.md): only where the calendar's server sends the invitations.
+  const cal = $derived(app.calendars.find((c) => c.id === it.calendar));
+  const list = (g: Item['guests']) => (g ?? []).map((x) => x.address).sort().join();
+  const guestsChanged = $derived(list(it.guests) !== list(start.guests));
+  /** A time from Find a time: the event keeps its length. */
+  function pick(date: string, s: number) {
+    const len = it.start !== null && it.end !== null && it.end > it.start ? it.end - it.start : app.settings.evLen;
+    allDay = false; it.date = date; it.endDate = null; it.start = s; it.end = Math.min(s + len, 1440);
+  }
   // Meeting links (docs/features/41-meeting-links-and-travel.md): a Google calendar makes Meet links, a Microsoft one Teams links.
   const source = $derived(app.calendars.find((c) => c.id === it.calendar)?.source ?? 'local');
   let linkOpen = $state(false);
@@ -54,8 +64,15 @@
     if (isNew && out.travel == null && out.location.trim() && td > 0) out.travel = td;
     if (allDay || out.kind === 'task') out.travel = null;
     if (out.kind === 'task') out.icon = 'task'; else if (out.kind === 'focus' && out.icon === 'meet') out.icon = 'focus';
+    if (guestsChanged && !out.organizer && !cal?.invites) { err = tr(NO_INVITES); return; }
+    // Says who emails the guests: the calendar's server, never TimeStack.
+    const server = cal?.source === 'google' ? 'Google' : cal?.source === 'microsoft' ? 'Outlook' : tr('The calendar’s server');
+    const before = new Set((start.guests ?? []).map((g) => g.address));
+    const added = (out.guests ?? []).filter((g) => !before.has(g.address)).length;
+    const invited = guestsChanged && !out.organizer ? ' ' + (added ? tr('{server} will email the invitations.', { server }) : tr('{server} will tell the people taken off.', { server })) : '';
+    const said = isNew ? tr('Added “{title}”.', { title: out.title }) : timeOfSeries && scope === 'all' ? tr('Changed every “{title}”.', { title: out.title }) : invited ? tr('Saved “{title}”.', { title: out.title }) : undefined;
     app.editor = null;
-    await saveItem(out, isNew ? tr('Added “{title}”.', { title: out.title }) : timeOfSeries && scope === 'all' ? tr('Changed every “{title}”.', { title: out.title }) : undefined, timeOfSeries ? scope : undefined);
+    await saveItem(out, said ? said + invited : undefined, timeOfSeries ? scope : undefined);
     if (!isNew) app.cal.sel = out.id;
   }
   async function remove() { app.editor = null; if (start.series || timeOfSeries) app.dialog = { kind: 'delete', item: start }; else await deleteItem(start); }
@@ -119,6 +136,9 @@
             <label for="ed-travel">{tr('Travel time')}</label>
             <select id="ed-travel" class="ssel" value={it.travel ?? 0} onchange={(e) => (it.travel = Number((e.target as HTMLSelectElement).value) || null)}>{#each TRAVEL as m (m)}<option value={m}>{m ? trn(m, '{n} minute before', '{n} minutes before') : tr('None')}</option>{/each}</select>
           {/if}
+        {/if}
+        {#if it.kind === 'event' && it.guests}
+          <GuestsField bind:guests={it.guests} calendar={cal} organizer={it.organizer ?? ''} date={it.date} start={allDay ? null : it.start} end={allDay ? null : it.end} space={spaceOf(it)} itemId={it.id} onpick={pick} />
         {/if}
         <label for="ed-notes">{tr('Notes')}</label><textarea id="ed-notes" class="sinput ssig" bind:value={it.notes}></textarea>
       </div>

@@ -69,6 +69,22 @@ impl From<reqwest::Error> for CalendarError {
 /// Result of a calendar call.
 pub type Result<T> = std::result::Result<T, CalendarError>;
 
+/// When one guest is busy, as their calendar server shares it
+/// (docs/features/45-guests.md). Only start and end times, never titles.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Busy {
+    /// Their address, in lower case.
+    pub address: String,
+    /// Busy times, start and end in Unix milliseconds; `None` when their
+    /// free/busy is not shared with you.
+    pub busy: Option<Vec<(i64, i64)>>,
+}
+
+/// An RFC 3339 time, such as `2026-12-07T09:00:00Z`, in Unix milliseconds.
+fn rfc3339_ms(s: &str) -> Option<i64> {
+    s.parse::<jiff::Timestamp>().ok().map(jiff::Timestamp::as_millisecond)
+}
+
 /// The user agent sent with every request.
 pub const USER_AGENT: &str = concat!("TimeStack/", env!("CARGO_PKG_VERSION"));
 

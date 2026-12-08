@@ -202,6 +202,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::items_between,
             commands::open_tasks,
             commands::save_item,
+            commands::free_busy,
             commands::delete_item,
             commands::search_items,
             commands::parse_quick,

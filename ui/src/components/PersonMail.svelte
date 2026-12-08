@@ -4,9 +4,10 @@
   // Feature doc: docs/features/38-contacts.md
   import { tr, langNow } from '../lib/i18n.svelte';
   import Icon from './Icon.svelte';
-  import { app, fail, showPersonMail } from '../lib/state.svelte';
+  import { app, fail, openItem, showPersonMail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import type { Attachment, Message } from '../lib/types';
+  import { addKey } from '../lib/time';
+  import type { Attachment, Item, Message } from '../lib/types';
 
   let { addresses, onleave }: { addresses: string[]; onleave?: () => void } = $props();
   const uid = $props.id();
@@ -31,12 +32,34 @@
       .catch(() => { if (!gone) { recent = []; files = []; } });
     return () => { gone = true; };
   });
+  // Upcoming events they are invited to, or invited you to, in the next 60 days (docs/features/45-guests.md).
+  let upcoming = $state<Item[] | null>(null);
+  $effect(() => {
+    const mine = new Set(addresses.map((a) => a.toLowerCase()));
+    void app.items; // again when events change
+    let gone = false;
+    void backend.itemsBetween(app.today, addKey(app.today, 60))
+      .then((list) => {
+        if (gone) return;
+        const theirs = (i: Item) => mine.has(i.organizer ?? '') || (i.guests ?? []).some((g) => mine.has(g.address));
+        upcoming = list.filter((i) => i.kind === 'event' && theirs(i)).sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)).slice(0, 3);
+      })
+      .catch(() => { if (!gone) upcoming = []; });
+    return () => { gone = true; };
+  });
+  const day = (k: string) => new Date(`${k}T00:00`).toLocaleDateString(langNow(), { weekday: 'short', month: 'short', day: 'numeric' });
   const when = (ms: number) => new Date(ms).toLocaleDateString(langNow(), { month: 'short', day: 'numeric', year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
   const subject = (m: Message) => (m.protection === 'encrypted' && m.subject === '...' ? tr('Encrypted email') : m.subject || tr('No subject'));
   // The addresses are read first: leaving can take the card, and its props, away.
   function open(id: string | null) { const list = [...addresses]; onleave?.(); void showPersonMail(list, id); }
 </script>
 
+{#if upcoming?.length}
+  <section class="pmail" aria-labelledby="{uid}-events">
+    <h4 id="{uid}-events">{tr('Upcoming events')}</h4>
+    {#each upcoming as e (e.id)}<button type="button" class="pm" onclick={() => { onleave?.(); openItem(e.id); }}><Icon name="cal" size={14} /><span class="ps">{e.title}</span><small>{day(e.date)}</small></button>{/each}
+  </section>
+{/if}
 <section class="pmail" aria-labelledby="{uid}-recent">
   <h4 id="{uid}-recent">{tr('Recent email')}</h4>
   {#if recent === null}<div class="sk-lines" role="status" aria-label={tr('Reading their email')}><i></i><i></i></div>

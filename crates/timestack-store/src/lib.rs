@@ -187,6 +187,7 @@ pub fn birthdays_calendar() -> Calendar {
         visible: true,
         read_only: true,
         remote: String::new(),
+        invites: false,
     }
 }
 

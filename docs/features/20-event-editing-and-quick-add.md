@@ -68,3 +68,11 @@ Code: `EXAMPLES` in `ui/src/components/Palette.svelte`.
 - Under the box, **Examples** lists six phrases with what each makes; choosing one puts it in the box, where the preview shows it, to change before Enter. The one read with AI shows only with AI on.
 
 Verified: `ui/e2e/find-features.spec.ts` (an example put in the box and read as a task).
+
+## Result (2026-12-07) — guests, and new events on Google and Microsoft calendars
+Code: `writable`, `pick` and `save` in `ui/src/components/EventEditor.svelte`; `ui/src/components/GuestsField.svelte`.
+- **Calendar** in the window of a new event lists every calendar that can be changed, Google and Microsoft ones too, not only On this PC and CalDAV.
+- **Guests**, before Notes, for events: see docs/features/45-guests.md. Find a time moves the event to the time picked, keeping its length.
+
+Verified: `ui/e2e/event-guests.spec.ts`.
+Not verified: a new event saved to a real Google or Microsoft calendar.

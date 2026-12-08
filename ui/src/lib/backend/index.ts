@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { FolderCount, OwnFolder, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
+import type { FreeBusy, FolderCount, OwnFolder, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -76,6 +76,8 @@ export interface Backend {
   mailFolderCounts(accounts: string[]): Promise<FolderCount[]>;
   /** Unread emails a saved search finds, up to 1,000. */
   mailUnreadCount(filter: Pick<MailFilter, 'accounts' | 'query' | 'spaceAccounts'>): Promise<number>;
+  /** When guests are busy, `days` days from `from`, as the calendar's server shares it (docs/features/45-guests.md). */
+  freeBusy(calendar: string, guests: string[], from: string, days: number): Promise<FreeBusy>;
   /** The folders of your own of these accounts, as their last sync found them. */
   mailFolders(accounts: string[]): Promise<OwnFolder[]>;
   mailFolderNew(account: string, name: string, parent: string | null): Promise<void>;

@@ -11,12 +11,12 @@
   import { backend } from '../lib/backend';
   import { stacks, freeGaps, loadWord, type Placed, type Span } from '../lib/day';
   import { dow, mon, monLong, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
-  import type { AiAnswer, Item } from '../lib/types';
+  import { ANSWERS, type AiAnswer, type Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
   import { rise, MS } from '../lib/motion';
   import { joinLink, joinLabel } from '../lib/mailtools';
-  import { openPerson } from '../lib/state.svelte';
+  import { openPerson, personOf } from '../lib/state.svelte';
 
   const H0 = 7, H1 = 24;
   const ROW = $derived(app.settings.density === 'compact' ? 36 : 46);
@@ -342,6 +342,8 @@
           <div class="row"><span>{tr('Type')}</span><span>{it.kind === 'task' ? tr('Task') : it.kind === 'focus' ? tr('Focus block') : tr('Event')}{it.estimate ? ' · ' + fmtDur(it.estimate) : ''}</span></div>
           {#if it.repeat || it.remote?.recurring}<div class="row"><span>{tr('Repeats')}</span><span>{it.repeat ? describeRule(it.repeat) : tr('Yes, on its calendar')}</span></div>{/if}
           {#if it.location}<div class="row"><span>{tr('Where')}</span><span>{it.location}</span></div>{/if}
+          {#if it.organizer}<div class="row"><span>{tr('Invited by')}</span><span>{personOf(it.organizer)?.name || it.organizer}</span></div>{/if}
+          {#if it.guests?.length}<div class="row"><span>{tr('Guests')}</span><ul class="dguests">{#each it.guests as g (g.address)}<li><button type="button" class="linkish" title={g.address} onclick={() => void openPerson(g.name, g.address)}>{g.name || personOf(g.address)?.name || g.address}</button> <small>{tr(ANSWERS[g.answer])}</small></li>{/each}</ul></div>{/if}
           {#if it.travel && it.start !== null}<div class="row"><span>{tr('Travel')}</span><span>{tr('{n} minutes · leave at {time}', { n: it.travel, time: t(Math.max(0, it.start - it.travel)) })}</span></div>{/if}
           {#if it.meetingNew && !it.meeting}<div class="row"><span>{tr('Meeting')}</span><span>{tr('{service} makes the link when the event reaches its calendar.', { service: it.meetingNew === 'meet' ? 'Google Meet' : 'Teams' })}</span></div>{/if}
           {#if it.notes}<div class="row"><span>{tr('Notes')}</span><span class="notes">{plain(it.notes)}</span></div>{/if}
