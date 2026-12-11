@@ -240,6 +240,8 @@ export interface Bootstrap {
   portable: boolean;
   /** The Microsoft Store copy, which the Store updates. */
   store: boolean;
+  /** The Store copy on Windows 11, whose Widgets board can show its card (Windows 10 has none). */
+  widgets: boolean;
 }
 
 export interface LockStatus { locked: boolean; available: boolean }

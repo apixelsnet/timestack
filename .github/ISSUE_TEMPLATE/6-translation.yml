@@ -1,5 +1,5 @@
 name: Translation problem
-description: A text in German, French, Spanish, Portuguese (Brazil), Japanese or Arabic is wrong or reads badly.
+description: A text in German, French, Spanish, Portuguese (Brazil), Italian, Dutch, Japanese, Korean, Chinese (Simplified) or Arabic is wrong or reads badly.
 title: "[Translation]: "
 labels: ["translation", "status: needs triage"]
 body:

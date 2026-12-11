@@ -17,7 +17,11 @@ export const LANGUAGES: Language[] = [
   { id: 'fr', name: 'Français', english: 'French', preview: true },
   { id: 'es', name: 'Español', english: 'Spanish', preview: true },
   { id: 'pt-BR', name: 'Português (Brasil)', english: 'Portuguese (Brazil)', preview: true },
+  { id: 'it', name: 'Italiano', english: 'Italian', preview: true },
+  { id: 'nl', name: 'Nederlands', english: 'Dutch', preview: true },
   { id: 'ja', name: '日本語', english: 'Japanese', preview: true },
+  { id: 'ko', name: '한국어', english: 'Korean', preview: true },
+  { id: 'zh-CN', name: '中文（简体）', english: 'Chinese (Simplified)', preview: true },
   { id: 'ar', name: 'العربية', english: 'Arabic', rtl: true, preview: true },
 ];
 
@@ -39,12 +43,17 @@ export function useWindowsLanguages(list: readonly string[]) {
   if (list.length) windowsLanguages = list;
 }
 
+/** Chinese written in Traditional characters: zh-Hant, zh-TW, zh-HK, zh-MO and the tags under them. */
+const TRADITIONAL = /^zh-(hant|tw|hk|mo)(-|$)/i;
+
 export function resolveLanguage(setting: string, preferred: readonly string[] = windowsLanguages): string {
   if (setting !== 'system') return LANGUAGES.some((l) => l.id === setting) ? setting : 'en-US';
   for (const want of preferred) {
     const exact = LANGUAGES.find((l) => l.id.toLowerCase() === want.toLowerCase());
     if (exact) return exact.id;
-    // Portuguese of Portugal reads the Brazilian text; English of anywhere reads US English.
+    // Portuguese of Portugal reads the Brazilian text; English of anywhere reads US English. Traditional
+    // Chinese (Taiwan, Hong Kong, Macao) does not read the Simplified text: it goes on to the next language.
+    if (TRADITIONAL.test(want)) continue;
     const base = want.split('-')[0].toLowerCase();
     const near = LANGUAGES.find((l) => l.id.split('-')[0].toLowerCase() === base);
     if (near) return near.id;

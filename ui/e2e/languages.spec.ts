@@ -16,7 +16,7 @@ async function catchOpened(app: Page) {
   });
   return () => app.evaluate(() => (window as unknown as { opened: string[] }).opened);
 }
-const language = (app: Page) => app.locator('.sbody').getByRole('combobox', { name: /^(Language|Sprache|اللغة)$/ });
+const language = (app: Page) => app.locator('.sbody').getByRole('combobox', { name: /^(Language|Sprache|اللغة|语言)$/ });
 
 test('Language shows the window in German at once, with the notice, the English and the report link', async ({ app }) => {
   const opened = await catchOpened(app);
@@ -113,7 +113,7 @@ test('plurals follow the rules of each language', async ({ app }) => {
   const forms = await app.evaluate(async () => {
     const i18n = await import('/src/lib/i18n.svelte.ts');
     const out: string[] = [];
-    for (const lang of ['de', 'ja', 'ar']) {
+    for (const lang of ['de', 'ja', 'ar', 'it', 'nl', 'ko', 'zh-CN']) {
       await i18n.setLanguage(lang);
       out.push([1, 2, 5, 11].map((n) => i18n.trn(n, '{n} email', '{n} emails')).join(' | '));
     }
@@ -124,7 +124,33 @@ test('plurals follow the rules of each language', async ({ app }) => {
     '1 E-Mail | 2 E-Mails | 5 E-Mails | 11 E-Mails',
     '1 件のメール | 2 件のメール | 5 件のメール | 11 件のメール',
     'رسالة واحدة | رسالتان | 5 رسائل | 11 رسالة',
+    '1 email | 2 email | 5 email | 11 email',
+    '1 e-mail | 2 e-mails | 5 e-mails | 11 e-mails',
+    '메일 1개 | 메일 2개 | 메일 5개 | 메일 11개',
+    '1 封邮件 | 2 封邮件 | 5 封邮件 | 11 封邮件',
   ]);
+});
+
+test('Windows languages pick Italian, Dutch, Korean and Simplified Chinese, but Traditional Chinese goes on to the next', async ({ app }) => {
+  const picked = await app.evaluate(async () => {
+    const { resolveLanguage } = await import('/src/lib/i18n.svelte.ts');
+    return [['it-CH'], ['nl-BE'], ['ko-KR', 'ja-JP'], ['zh-Hans-CN'], ['zh-SG'], ['zh-TW', 'ja-JP'], ['zh-Hant-HK'], ['zh-MO', 'de-DE']].map((l) => resolveLanguage('system', l));
+  });
+  expect(picked).toEqual(['it', 'nl', 'ko', 'zh-CN', 'zh-CN', 'ja', 'en-US', 'de']);
+});
+
+test('Chinese and Korean show the window in their own script', async ({ app }) => {
+  await settings(app, 'Language and time');
+  await expect(language(app).locator('option', { hasText: '中文（简体）' })).toHaveText('中文（简体） · Chinese (Simplified) · Preview');
+  await language(app).selectOption('zh-CN');
+  await expect(app.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect(app.locator('.sbody > h2')).toHaveText('语言和时间');
+  await expect(app.locator('.rail .nav', { hasText: '日历' })).toBeVisible();
+  await expect(app.locator('.langnote')).toContainText('此翻译借助 AI 完成，可能有错误。');
+  await language(app).selectOption('ko');
+  await expect(app.locator('html')).toHaveAttribute('lang', 'ko');
+  await expect(app.locator('.sbody > h2')).toHaveText('언어 및 시간');
+  await expect(app.locator('.rail .nav', { hasText: '캘린더' })).toBeVisible();
 });
 
 test('Today, Calendar and repeat rules follow the language, with its own day and month names', async ({ app }) => {

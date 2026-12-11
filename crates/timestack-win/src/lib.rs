@@ -102,6 +102,25 @@ pub fn packaged() -> bool {
     package_family().is_some()
 }
 
+/// Windows' build number, such as 19045 for Windows 10 22H2 or 26100 for
+/// Windows 11 24H2 (Windows 11 starts at 22000). None off Windows, or when
+/// Windows does not say.
+#[must_use]
+pub fn windows_build() -> Option<u32> {
+    #[cfg(windows)]
+    {
+        // DeviceFamilyVersion is the four parts of the version in one number,
+        // 16 bits each: major, minor, build, revision.
+        let info = windows::System::Profile::AnalyticsInfo::VersionInfo().ok()?;
+        let version: u64 = info.DeviceFamilyVersion().ok()?.to_string().parse().ok()?;
+        u32::try_from((version >> 16) & 0xFFFF).ok()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// Whether Windows started this packaged run through its startup task (at
 /// sign-in). Always false for a copy from GitHub.
 #[must_use]

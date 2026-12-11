@@ -24,3 +24,6 @@ Code: `crates/timestack-win/src/widgets/mod.rs` (the COM class factory and `IWid
 
 Verified: the build for Windows (clippy with `-D warnings`, release exe); the Rust test of the card's data (`the_card_lists_what_fits_and_counts_all`); the manifest is well-formed XML; the picker screenshots were looked at.
 Not verified: the card on the Widgets board, the buttons, the activation by the board, and Partner Center accepting the manifest. They need the Store package installed on this PC, which is not done while the owner uses it.
+
+## Result (2026-12-11) — only on Windows 11
+The Store package also installs on Windows 10 (docs/features/44-microsoft-store.md), which has no Widgets board. Settings › General shows **Widgets card** only when `app.widgets` is true: the Store copy on build 22000 or later (`timestack_win::windows_build`). Not verified on Windows 10.
