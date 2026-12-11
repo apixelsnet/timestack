@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **The Microsoft Store version on Windows 10.** The Store package now installs on Windows 10, version 2004 or later, as well as Windows 11. The Widgets card stays Windows 11 only, so Settings mentions it only there. About now says **Windows 10 and 11, 64-bit**.
 - **Print.** Print (Ctrl+P) in Mail prints the email you are reading, with its subject, people and date, and its images only when they show. In Calendar it prints the days you see: the day, the week, the month or the agenda's two weeks, with times, titles and places, and busy time as Busy. Windows' print dialog can also save a PDF.
 - **Attachment preview.** An image or PDF in an email opens in a preview in the window, with ← and → through the email's other images and PDFs and **Open in its app**. It is read from the email each time and never saved to disk. Other files open in their app, as before.
 - **Block sender.** **Block** in an email moves it and the other email from that sender in the list to Spam, and adds a rule, Block <sender>, that moves their next email there too, with Undo. Rules can now Move to Spam.

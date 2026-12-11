@@ -34,9 +34,9 @@ TimeStack does not need administrator rights, and no other software is needed.
 
 ## 2. Download and install
 
-**Recommended: [get TimeStack from the Microsoft Store](https://apps.microsoft.com/detail/9N7JBBP5X65G).** New releases are available there first, the Store keeps TimeStack up to date, and your purchase supports its development. It requires Windows 11. Install it, open it, and go on to [section 3](#3-first-start).
+**Recommended: [get TimeStack from the Microsoft Store](https://apps.microsoft.com/detail/9N7JBBP5X65G).** New releases are available there first, the Store keeps TimeStack up to date, and your purchase supports its development. It runs on Windows 10 (version 2004 or later) and Windows 11. Install it, open it, and go on to [section 3](#3-first-start).
 
-For the free GitHub version, follow the steps below. It also works on Windows 10.
+For the free GitHub version, follow the steps below.
 
 ### Step 1: Download
 
@@ -265,7 +265,7 @@ TimeStack then locks when you close it to the tray, after that time away, or whe
 
 ### Switch to the Microsoft Store version
 
-The Microsoft Store version requires Windows 11 and is a purchase. New releases are available there first, and the Store keeps it up to date. The GitHub version remains free, and preview builds are available only there.
+The Microsoft Store version runs on Windows 10 (version 2004 or later) and Windows 11 and is a purchase. New releases are available there first, and the Store keeps it up to date. The GitHub version remains free, and preview builds are available only there.
 
 The two versions keep separate data, even on the same PC. A backup moves your settings, spaces and contacts, and TimeStack's own events, tasks, habits, countdowns and focus sessions. Your accounts are added again, and their mail and calendars sync again.
 

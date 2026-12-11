@@ -30,6 +30,8 @@ class AppState {
   portable = $state(false);
   /** The Microsoft Store copy, which the Store updates. */
   store = $state(false);
+  /** The Store copy on Windows 11, whose Widgets board can show its card. */
+  widgets = $state(false);
   error = $state('');
   version = $state('0.1.0');
   dataDir = $state('');
@@ -177,6 +179,7 @@ export async function load() {
     app.encrypted = b.encrypted;
     app.portable = b.portable;
     app.store = b.store;
+    app.widgets = b.widgets;
     app.today = b.today;
     app.settings = { ...defaultSettings(), ...b.settings, keys: { ...defaultSettings().keys, ...(b.settings.keys ?? {}) } };
     app.spaces = b.spaces;

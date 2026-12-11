@@ -29,6 +29,8 @@ function nestFolders(all: OwnFolder[]): OwnFolder[] {
 
 /** The sample acts as the Microsoft Store copy with ?store in the address. */
 const STORE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('store');
+/** `?store&win10` is a Store copy on Windows 10, which has no Widgets board. */
+const WIN10 = typeof location !== 'undefined' && new URLSearchParams(location.search).has('win10');
 
 // Raised when the sample mail or events change, so a browser that kept older sample data gets the new one.
 const KEY = 'timestack-sample-v6';
@@ -302,7 +304,7 @@ export function sampleBackend(): Backend {
   return {
     kind: 'sample',
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
-      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts.map(view), providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false, store: STORE }),
+      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts.map(view), providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false, store: STORE, widgets: STORE && !WIN10 }),
     ready: async () => {},
     languageShown: async () => {},
     windowsLanguages: async () => [...navigator.languages],
