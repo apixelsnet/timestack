@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Print.** Print (Ctrl+P) in Mail prints the email you are reading, with its subject, people and date, and its images only when they show. In Calendar it prints the days you see: the day, the week, the month or the agenda's two weeks, with times, titles and places, and busy time as Busy. Windows' print dialog can also save a PDF.
 - **Habits ask when a session ends.** Under a habit, Today asks "Did you do it?" once a planned session has ended, with **Done** and **Not today**, and a notification asks too, with **Done**. A day you forgot can be logged the next day with **Log yesterday**, or skipped.
 - **Logging a habit ticks its session in the calendar**, and ticking the session logs the habit.
 - **Sync one account.** The menu of an account in Settings › Accounts has **Sync now**, and **Turn off automatic sync** for an account you want to sync by hand.

@@ -7,6 +7,7 @@
   import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem, PersonSuggestion } from '../lib/types';
   import { parseSearch, withoutPiece, chipText, typingWord, SEARCH_HELP } from '../lib/searchwords';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
+  import { printDoc, emailPage } from '../lib/print';
   import MailPane, { STACKS, ACCOUNT_LISTS } from '../components/MailPane.svelte';
   import PersonCard from '../components/PersonCard.svelte';
   import Tip from '../components/Tip.svelte';
@@ -442,7 +443,19 @@
       } });
     } catch (e) { fail(e); }
   }
+  /** Print (Ctrl+P): the email open in the reader on paper, with its images as the reader shows them (docs/features/14-mail-accounts-and-reading.md). */
+  function printMail(m: Message) {
+    const b = app.mail.body;
+    if (!b || app.mail.sel !== m.id) return;
+    const date = new Date(m.date).toLocaleString(langNow(), { dateStyle: 'full', timeStyle: 'short' });
+    printDoc(m.subject || tr('Email from {sender}', { sender: m.from.name || m.from.address }), emailPage(m, b, { from: tr('From'), to: tr('To'), cc: tr('Cc'), date: tr('Date') }, date), imagesShown(m));
+  }
   function keys(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p' && app.nav === 'mail' && !app.palette && !app.compose && !app.dialog) {
+      e.preventDefault();
+      if (sel) printMail(sel);
+      return;
+    }
     // Esc clears a selection of emails, also from its check boxes.
     if (e.key === 'Escape' && chosen.length && app.nav === 'mail' && !app.palette && !app.compose && !app.dialog) { e.preventDefault(); picked = []; return; }
     if (app.nav !== 'mail' || app.palette || app.compose || app.dialog || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -630,6 +643,7 @@
         <button class="btn ghost sm" aria-pressed={m.pinned} title={m.pinned ? tr('Unpin') : tr('Pin to the top of the list')} aria-label={m.pinned ? tr('Unpin') : tr('Pin')} onclick={() => mailDo([m.id], m.pinned ? 'unpin' : 'pin')}><Icon name="pin" size={15} /></button>
         <button class="btn ghost sm" aria-pressed={m.muted} title={m.muted ? tr('Unmute') : tr('Mute this conversation')} aria-label={m.muted ? tr('Unmute') : tr('Mute')} onclick={() => mailDo([m.id], m.muted ? 'unmute' : 'mute', m.muted ? undefined : tr('Muted. No notifications from this conversation.'))}><Icon name="mute" size={15} /></button>
         <button class="btn ghost sm" title={m.tasked ? tr('Task added') : tr('Make a task from this email')} disabled={m.tasked} onclick={() => toTask(m)}><Icon name={m.tasked ? 'check' : 'task'} size={15} />{tr('Task')}</button>
+        <button class="btn ghost sm" title={tr('Print (Ctrl+P)')} aria-label={tr('Print')} disabled={!app.mail.body} onclick={() => printMail(m)}><Icon name="print" size={15} /></button>
         <span class="grow"></span>
         {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>{tr('Unsubscribe')}</button>{/if}
         {#if !out && m.from.address}<button class="btn ghost sm" title={personOf(m.from.address) ? tr('Open in Contacts') : tr('Add the sender to Contacts')} onclick={() => openPerson(m.from.name, m.from.address)}><Icon name="person" size={15} />{personOf(m.from.address) ? tr('Contact') : tr('Add to Contacts')}</button>{/if}

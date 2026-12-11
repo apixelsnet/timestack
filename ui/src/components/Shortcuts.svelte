@@ -23,7 +23,7 @@
       ['J or ↓', msg('Next email')], ['K or ↑', msg('Previous email')], ['C', msg('New email')],
       ['R', msg('Reply')], ['A', msg('Reply all')], ['F', msg('Forward')],
       ['E', msg('Archive')], ['# or Delete', msg('Move to Trash')], ['S', msg('Star or unstar')], ['U', msg('Mark as read or unread')],
-      ['V', msg('Move to')], ['H', msg('Snooze')], ['Ctrl+Shift+B', msg('Fold the folder pane to icons')],
+      ['V', msg('Move to')], ['H', msg('Snooze')], ['Ctrl+P', msg('Print the email')], ['Ctrl+Shift+B', msg('Fold the folder pane to icons')],
     ] },
     { id: 'compose', title: msg('New email'), rows: [['Ctrl+Enter', msg('Send')], ['@', msg('Type @ and a name to mention someone and add them to To')]] },
     { id: 'palette', title: msg('Command palette'), rows: [['↑ or ↓', msg('Move')], ['Enter', msg('Run the command, or add it with quick add')]] },
