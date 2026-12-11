@@ -15,11 +15,11 @@ Code: `Habit` in `crates/timestack-core/src/item.rs` (weekly count, streak, test
 Verified: core test for weeks and streaks; in Chromium the card and dialog.
 
 ## Result (2026-11-26) — rest days and best streaks
-Code: `habitStreak` in `ui/src/lib/progress.ts`, `habitStreaks` in `state.svelte.ts`, Today's habits card. Streaks keep going over rest days (Settings › Progress), and the card shows the best streak once it is longer than the current one. Details in [37-progress.md](37-progress.md).
+Code: `habitStreak` in `ui/src/lib/progress.ts`, `habitStreaks` in `progress-state.svelte.ts`, Today's habits card. Streaks keep going over rest days (Settings › Progress), and the card shows the best streak once it is longer than the current one. Details in [37-progress.md](37-progress.md).
 Verified: e2e unit tests for daily and weekly streaks with and without rest.
 
 ## Result (2026-11-30) — better times, and Edit on every habit
-Code: `ui/src/lib/habits.ts` (`habitTimes`, `ahead`, `needIn`, `isSession`); `ui/src/components/HabitPlan.svelte`; `habitItems`, `habitIn` and `addSessions` in `ui/src/lib/state.svelte.ts`; the habits card in `ui/src/views/Today.svelte`; **Best time** in `ui/src/components/Dialogs.svelte`; `DayPart`, `Habit::part` and `Item::habit` in `crates/timestack-core/src/item.rs`; the AI request in doc 31.
+Code: `ui/src/lib/habits.ts` (`habitTimes`, `ahead`, `needIn`, `isSession`); `ui/src/components/HabitPlan.svelte`; `habitItems`, `habitIn` and `addSessions` in `ui/src/lib/progress-state.svelte.ts`; the habits card in `ui/src/views/Today.svelte`; **Best time** in `ui/src/components/Dialogs.svelte`; `DayPart`, `Habit::part` and `Item::habit` in `crates/timestack-core/src/item.rs`; the AI request in doc 31.
 - Reported by the owner: a habit 3 times a week had no way to edit it, and pressing **Plan** 3 times put 3 sessions one after another on the next day.
 - Causes: only every-day habits had **Edit**. `nextSlot` took the first free gap from 8:00 to 21:00, from today on. It did not know of sessions planned before, so the next one went right after the last, and it did not look at the hours of the space.
 - **Edit** is on every habit. **Best time** is any time (7:00 to 22:00), morning (6:00 to 12:00), afternoon (12:00 to 18:00) or evening (18:00 to 23:00). An older record, or a value from a newer version, is any time.
@@ -39,7 +39,7 @@ Code: `ui/src/components/Dialogs.svelte`. Habits and countdowns have their label
 Verified: e2e (`ui/e2e/habits.spec.ts`, `today.spec.ts`).
 
 ## Result (2026-12-04) — asked when a session ends, and yesterday
-Code: `toAsk` in `ui/src/lib/habits.ts`; `logHabit` (now with a day), `tickSessions`, `skipAsk` and `toggleDone` in `ui/src/lib/state.svelte.ts`; the habits card in `ui/src/views/Today.svelte`; `check_ins` and `check_in_key` in `crates/timestack-core/src/reminders.rs`; `ask_check_in` and `log_habit` in `crates/timestack/src/reminders.rs`; `habit/` links in `handle_uri` (`crates/timestack/src/app.rs`).
+Code: `toAsk` in `ui/src/lib/habits.ts`; `logHabit` (now with a day), `tickSessions`, `skipAsk` and `toggleDone` in `ui/src/lib/progress-state.svelte.ts`, `ui/src/lib/state.svelte.ts`; the habits card in `ui/src/views/Today.svelte`; `check_ins` and `check_in_key` in `crates/timestack-core/src/reminders.rs`; `ask_check_in` and `log_habit` in `crates/timestack/src/reminders.rs`; `habit/` links in `handle_uri` (`crates/timestack/src/app.rs`).
 - Reported by the owner: the tick of a habit is easy to forget.
 - Under a habit, Today asks about a session of today that has ended: "Your 15:00 session has ended. Did you do it?", with **Done** and **Not today**. When today is logged, or has no session that ended, it asks about yesterday: "Yesterday's 18:00 session is not logged." (or "Yesterday is not logged." for an every-day habit without a session), with **Log yesterday** (Undo) and **Skip**. Nothing is asked about yesterday for a habit with nothing logged before it, such as a new one. Skipped days are kept in the window's storage, the last 50.
 - When a session ends, a notification asks "Did you do it?" with **Done**, which logs the habit for that day without opening the window. One a habit, up to 2 hours after the end (for a PC that slept), once a session, not in Do not disturb hours, and only with reminders on. Its sound is the reminders' sound.

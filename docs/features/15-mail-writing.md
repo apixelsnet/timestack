@@ -12,7 +12,7 @@ Phase 2.
 Each account type sends, undoes and schedules a message.
 
 ## Result (2026-11-25) — writing and sending (IMAP accounts)
-Code: `crates/timestack-mail/src/compose.rs` (mail-builder), `smtp.rs` (lettre: `smtps://` 465, `smtp://` 587 with STARTTLS, `smtp+plain://`), outbox in the store, `queue` and the outbox worker in `crates/timestack/src/mail.rs`; UI `ui/src/components/Compose.svelte`.
+Code: `crates/timestack-mail/src/compose.rs` (mail-builder), `smtp.rs` (lettre: `smtps://` 465, `smtp://` 587 with STARTTLS, `smtp+plain://`), outbox in the store, `queue` and the outbox worker in `crates/timestack/src/mail/send.rs`; UI `ui/src/components/Compose.svelte`.
 - New mail, Reply, Reply all, Forward (quoted, threaded with In-Reply-To and References), quick reply in the reader; From any mailbox; To and Cc; bold, italic, lists, links; signatures per mailbox (settings `sigs`); files up to 20 MB each; Insert free times (the next three working days with an hour free between 9:00 and 17:00).
 - Undo send: the message waits in the outbox for the Undo time (Settings › Mail, 10 seconds by default; Off sends at once) and the toast's Undo brings the draft back. Send later: in 1 hour, tomorrow at 8:00, Monday at 8:00, or **Choose a date and time…**. A failed send stays in the outbox and is tried again each minute.
 - A copy goes to the Sent folder by IMAP APPEND, except on servers that keep one themselves (Gmail, Outlook).
@@ -21,7 +21,7 @@ Verified: Rust test (built message read back: subject, threading, text part, att
 Not verified: STARTTLS and TLS servers.
 
 ## Result (2026-11-27) — faster sending, your name, fewer emails taken for spam
-Code: `start`, `send_due`, `keep_sent_copy`, `sender_name` and `DraftIn::from_name` in `crates/timestack/src/mail.rs`; `document` in `crates/timestack-mail/src/compose.rs`; Settings › Mail (`senderNames`, Undo send Off) in `ui/src/views/Settings.svelte`; `sendMail` in `ui/src/lib/state.svelte.ts`; every address under the mailbox in `ui/src/views/Mail.svelte`.
+Code: `start`, `send_due`, `keep_sent_copy`, `sender_name` and `DraftIn::from_name` in `crates/timestack/src/mail/mod.rs`, `crates/timestack/src/mail/send.rs`; `document` in `crates/timestack-mail/src/compose.rs`; Settings › Mail (`senderNames`, Undo send Off) in `ui/src/views/Settings.svelte`; `sendMail` in `ui/src/lib/mail-state.svelte.ts`; every address under the mailbox in `ui/src/views/Mail.svelte`.
 - Faster: "Sent." comes as soon as the server takes the message. The copy put in an IMAP Sent folder and the sync after it run afterward, instead of first (a second sign-in to the server). The outbox worker wakes at once when an email is queued or sent now, instead of at its next 2-second turn. **Undo send** can be **Off (sends at once)**.
 - **Your name** (Settings › Mail, per mailbox): the From header carries it ("Alex Morgan" <alex@example.com>); one line, at most 80 characters, also on automatic replies and invitation answers. Empty sends the bare address as before.
 - The HTML part is a whole document (`<!DOCTYPE html>`, `<html>`, `<body>`); a bare fragment is scored as spam by some filters. Date, MIME-Version and Message-ID are checked by a test.
@@ -32,7 +32,7 @@ Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: your name on a sent email, e
 Not verified: delivery to Gmail's inbox after these changes; the time saved against an internet mail server.
 
 ## Result (2026-11-27) — send later at any time, and the outbox in Sent
-Code: `Compose.svelte` (Send later), `Mail.svelte` and `showOutbox`, `editOutbox`, `sendOutboxNow` in `ui/src/lib/state.svelte.ts`; `send_due`, `send_now`, `send_error` in `crates/timestack/src/mail.rs`; `mail_outbox`, `mail_send_now` in `crates/timestack/src/commands.rs`.
+Code: `Compose.svelte` (Send later), `Mail.svelte` and `showOutbox`, `editOutbox`, `sendOutboxNow` in `ui/src/lib/mail-state.svelte.ts`; `send_due`, `send_now`, `send_error` in `crates/timestack/src/mail/send.rs`; `mail_outbox`, `mail_send_now` in `crates/timestack/src/commands/mailbox.rs`.
 - Send later › **Choose a date and time…** shows a date and a time, starting an hour from now rounded up to 15 minutes; **Schedule** (or Enter) queues the email, and a time less than a minute away says "Choose a time at least a minute from now." The notice names the day: "Scheduled for Thu, Dec 3, 09:30."
 - Emails still in the outbox are listed first in **Sent** under **Waiting to send**, with the recipients, subject and state: "Sending…" during the Undo time, "Scheduled for …", or "Not sent: <the server's reason> Tries again at …" after a failed try. **Send now** sends a scheduled or failed one at once; **Edit** takes it out and opens it again. Sent's count in the folder list is the number waiting, red while one is failing, and other folders show "1 email is not sent yet" with **Show**. The "Not sent yet" notice has **Show** too.
 - The reason of a failed try is kept in memory by the outbox worker (filled again by the next try after a restart).
@@ -48,7 +48,7 @@ Gmail accounts send through the Gmail API (`messages/send`, raw MIME in base64ur
 Write with AI (**/** at the start of a line, or the toolbar button) and gray suggestions taken with Tab, in `ui/src/components/Compose.svelte`. See `docs/features/31-ai.md` (Result 2026-11-27).
 
 ## Result (2026-11-26) — sending from another address
-Code: `from` on `DraftIn` and `queue` in `crates/timestack/src/mail.rs`; From in `ui/src/components/Compose.svelte`; `replyTo` and `addressesOf` in `ui/src/lib/state.svelte.ts`.
+Code: `from` on `DraftIn` and `queue` in `crates/timestack/src/mail/send.rs`; From in `ui/src/components/Compose.svelte`; `replyTo` and `addressesOf` in `ui/src/lib/mail-state.svelte.ts`.
 - From lists every address of every mailbox ("Name · address"). A draft carries `from`, one of the account's addresses (empty: its own); any other address is refused with "… does not send from …; add it to the mailbox's addresses in Settings › Accounts". It is the From header, the SMTP sender and the domain of the Message-ID.
 - A reply goes out from the address the email was sent to (To or Cc), or the one it was sent from in Sent; Reply all leaves out every address of the mailbox. Automatic replies and invitation answers do the same, and the invitation answer names that address as the attendee.
 
@@ -56,13 +56,13 @@ Verified: e2e on the sample (From offers the other addresses; the sent email is 
 Not verified: a reply from another address through a real server.
 
 ## Result (2026-11-27) — the quote in a reply
-Code: `quotedBody` and `quote` in `ui/src/lib/state.svelte.ts`.
+Code: `quotedBody` and `quote` in `ui/src/lib/mail-state.svelte.ts`.
 - The composer is part of the window, not a sandboxed frame, so the quoted email is put in it safely: a text-only email and the sender's name are escaped, and while images are blocked for that email its remote images are left out and CSS backgrounds (`url(…)`) removed. The signature is escaped too.
 
 Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: a reply to the newsletter quotes its text without its remote image).
 
 ## Result (2026-11-28) — drafts and one row of controls
-Code: `save_draft`, `open_draft`, `delete_draft` and the draft case of `apply_local` in `crates/timestack/src/mail.rs`; `mail_draft_save`, `mail_draft_open`, `mail_draft_delete` in `crates/timestack/src/commands.rs`; `openDraft` and `sendMail` in `ui/src/lib/state.svelte.ts`; the drafts block and the footer in `ui/src/components/Compose.svelte`; `openRow` in `ui/src/views/Mail.svelte`; `mailDraft*` in `ui/src/lib/backend/sample.ts`.
+Code: `save_draft`, `open_draft`, `delete_draft` and the draft case of `apply_local` in `crates/timestack/src/mail/send.rs`; `mail_draft_save`, `mail_draft_open`, `mail_draft_delete` in `crates/timestack/src/commands/mailbox.rs`; `openDraft` and `sendMail` in `ui/src/lib/mail-state.svelte.ts`; the drafts block and the footer in `ui/src/components/Compose.svelte`; `openRow` in `ui/src/views/Mail.svelte`; `mailDraft*` in `ui/src/lib/backend/sample.ts`.
 - What is written is saved two seconds after a change (input in any field, From, a suggestion taken, the reminder, Encrypt, Sign) and when Compose closes (✕, or another draft opened in its place); one save runs at a time, so a new draft is made once. Nothing is saved while To, Cc, Subject and the email's own words (without signature blocks and quote) are empty. The footer says "Saving…" then "Saved to Drafts"; ✕ says "Saved to Drafts."
 - A draft is a `messages` row in `drafts` with an empty remote place, built through `compose::build` and `parse::parse` like a sent email, plus meta `draft:<id>` with the composer's JSON (`DraftIn` without files and send time, signature marks kept). Syncs leave it alone: IMAP skips rows with no remote place, and a folder rebuilt on the server (UIDVALIDITY) no longer removes mail kept only on this PC (imports too). Gmail and Outlook remove only IDs they report.
 - Clicking a draft in Drafts opens it in Compose (title "Draft"); a reply draft stays a reply. Send removes the draft once the email is in the outbox; Discard (and Delete in the reader) removes it, "Draft discarded."
@@ -72,7 +72,7 @@ Verified: e2e on the sample (`ui/e2e/mail.spec.ts`: a new email closed, listed i
 Not verified: drafts with the Windows build against real mailboxes. Drafts are not put on the server (IMAP APPEND, Gmail drafts, Graph), so they do not show in other mail apps.
 
 ## Result (2026-12-07) — Scheduled
-Code: `ui/src/components/MailPane.svelte`, `outboxHere` in `ui/src/views/Mail.svelte`, `sendMail` in `ui/src/lib/state.svelte.ts`.
+Code: `ui/src/components/MailPane.svelte`, `outboxHere` in `ui/src/views/Mail.svelte`, `sendMail` in `ui/src/lib/mail-state.svelte.ts`.
 - Emails sent later are listed in **Scheduled** in the folder pane, with their time, **Send now** and **Edit**; its count is how many are scheduled. **Sent** keeps **Waiting to send** for emails in their Undo time and those the server refused. Empty, Scheduled says "Nothing is scheduled. In a new email, choose Send later beside Send."
 - The folder counts are read again as soon as an email is sent or scheduled.
 
