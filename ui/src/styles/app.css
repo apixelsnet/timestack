@@ -481,6 +481,15 @@ button{cursor:pointer}
 .palette .hints{padding:10px 18px 14px; font-size:12px; color:var(--faint); display:flex; flex-direction:column; gap:4px; border-top:1px solid var(--line)}
 .modal{background:var(--surface); border:1px solid var(--line); border-radius:8px; width:min(680px,100%); max-height:min(80dvh,720px); overflow:auto; box-shadow:var(--shadow)}
 .modal-h{padding:18px 20px 6px; display:flex; gap:10px; align-items:flex-start}
+/* Attachment preview (docs/features/19-attachments.md): the file on the sunken neutral, as large as the window allows. */
+.scrim:has(.pview){place-items:center; padding:24px}
+.pview{width:min(1100px,100%); height:min(88dvh,1000px); max-height:none; display:flex; flex-direction:column; overflow:hidden}
+.pv-h{display:flex; align-items:center; gap:8px; padding:10px 12px 10px 16px; border-bottom:1px solid var(--line)}
+.pv-h h3{margin:0; font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+.pv-h small{color:var(--muted); white-space:nowrap}
+.pv-b{flex:1; min-height:0; display:grid; place-items:center; background:var(--sunken); overflow:auto}
+.pv-b img{max-width:100%; max-height:100%; object-fit:contain}
+.pv-b iframe{width:100%; height:100%; border:0; background:#fff}
 .modal-h h3{margin:0; font-family:var(--font-display); font-size:20px; letter-spacing:-.3px}
 .modal-h p{margin:4px 0 0; color:var(--muted); font-size:13px; max-width:60ch}
 .modal-b{padding:10px 20px 20px; display:flex; flex-direction:column; gap:16px}

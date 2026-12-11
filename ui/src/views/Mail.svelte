@@ -4,9 +4,10 @@
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, dowLong, dateText, whenText, timeText, parseKey, fmtDay, fmtDayKey } from '../lib/time';
-  import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, MailRule, Message, OutboxItem, PersonSuggestion } from '../lib/types';
+  import type { AiAnswer, AiFound, AiMark, AiQuick, Attachment, DraftIn, MailBody, MailRule, Message, OutboxItem, PersonSuggestion } from '../lib/types';
   import { parseSearch, withoutPiece, chipText, typingWord, SEARCH_HELP } from '../lib/searchwords';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
+  import { previewable } from '../components/AttachmentPreview.svelte';
   import MailPane, { STACKS, ACCOUNT_LISTS } from '../components/MailPane.svelte';
   import PersonCard from '../components/PersonCard.svelte';
   import Tip from '../components/Tip.svelte';
@@ -442,6 +443,11 @@
       } });
     } catch (e) { fail(e); }
   }
+  /** An image or PDF opens in the preview (with the email's others); any other file in its app (docs/features/19-attachments.md). */
+  function openAttachment(id: string, list: Attachment[], at: Attachment) {
+    if (previewable(at)) app.dialog = { kind: 'preview', id, list, index: at.index };
+    else void backend.mailAttachment(id, at.index).catch(fail);
+  }
   /**
    * Block: the sender's email goes to Spam, this email and theirs in the list now, and their next
    * ones by a rule (Settings › Mail › Rules), with Undo (docs/features/16-mail-organizing.md).
@@ -578,7 +584,7 @@
       {:else if app.mail.folder === 'files'}
         {#each app.mail.list.flatMap((m) => m.attachments.map((a) => ({ m, a }))) as { m, a } (m.id + a.index)}
           {@const sp = acct(m.account)?.space}
-          <button class="msg file {sp ? 'sp-' + sp : ''}" aria-current={app.mail.sel === m.id} onclick={() => backend.mailAttachment(m.id, a.index).then(() => openMail(m.id)).catch(fail)}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{tr('{size} · from {sender} · {subject}', { size: size(a.size), sender: m.from.name || m.from.address, subject: m.subject })}</span></span></button>
+          <button class="msg file {sp ? 'sp-' + sp : ''}" aria-current={app.mail.sel === m.id} onclick={() => { void openMail(m.id); openAttachment(m.id, m.attachments, a); }}><span class="av ft">{ext(a.name)}</span><span style="min-width:0"><span class="l1"><span class="from">{a.name}</span><span class="tm">{rel(m.date)}</span></span><span class="snip">{tr('{size} · from {sender} · {subject}', { size: size(a.size), sender: m.from.name || m.from.address, subject: m.subject })}</span></span></button>
         {:else}<div class="empty" style="padding:24px">{tr('No attachments here.')}</div>{/each}
       {:else}
         {#if outboxHere.length && !app.mail.q.trim()}
@@ -703,7 +709,7 @@
         {/snippet}
         {#snippet atts(t: Message)}
           {@const list = t.id === m.id && app.mail.body?.secure?.encrypted ? app.mail.body.secure.attachments : t.attachments}
-          {#if list.length}<div class="atts">{#each list as at (at.index)}<button class="att" onclick={() => backend.mailAttachment(t.id, at.index).catch(fail)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
+          {#if list.length}<div class="atts">{#each list as at (at.index)}<button class="att" onclick={() => openAttachment(t.id, list, at)}><Icon name="clip" size={14} />{at.name}<small>{size(at.size)}</small></button>{/each}</div>{/if}
         {/snippet}
         {#snippet who(t: Message, cur: boolean)}
           {@const name = mine(t) ? tr('You') : (t.from.name || t.from.address)}

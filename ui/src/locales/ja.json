@@ -133,6 +133,7 @@
   "{n} need you": {
     "other": "対応が必要 {n} 件"
   },
+  "{n} of {total}": "{n} / {total}",
   "{n} of {total} this week": "今週 {total} 回中 {n} 回",
   "{n} other addresses": {
     "other": "ほか {n} 件のアドレス"
@@ -1076,6 +1077,7 @@
   "Link address": "リンクのアドレス",
   "Links": "リンク",
   "Live sync: see this space’s events on your phone.": "ライブ同期: このスペースの予定をスマートフォンで確認できます。",
+  "Loading the file…": "ファイルを読み込んでいます…",
   "Loading TimeStack": "TimeStack を読み込んでいます",
   "Local Folders": "ローカル フォルダー",
   "Local MCP server": "ローカル MCP サーバー",
@@ -1224,6 +1226,7 @@
   "Next": "次へ",
   "next {date} {time}": "次回 {date} {time}",
   "Next email": "次のメール",
+  "Next file": "次のファイル",
   "next today {time}": "次回 今日 {time}",
   "next tomorrow {time}": "次回 明日 {time}",
   "Next week": "次の週",
@@ -1365,6 +1368,7 @@
   "Open day": "この日を開く",
   "Open folder": "フォルダーを開く",
   "Open in Contacts": "連絡先で開く",
+  "Open in its app": "アプリで開く",
   "Open Keyboard": "「キーボード」を開く",
   "Open mail": "メールを開く",
   "Open on": "開くアプリ",
@@ -1452,6 +1456,7 @@
   "Preview of {name}": "{name} のプレビュー",
   "Previous": "前へ",
   "Previous email": "前のメール",
+  "Previous file": "前のファイル",
   "Previous week": "前の週",
   "Privacy and security": "プライバシーとセキュリティ",
   "Private key": "秘密鍵",
@@ -1955,6 +1960,7 @@
   "This event repeats in its calendar.": "この予定は元のカレンダーで繰り返します。",
   "This event repeats on {name}; change it there.": "この予定は {name} で繰り返されています。そちらで変更してください。",
   "This event repeats: changes apply to every time.": "この予定は繰り返します。変更はすべての回に適用されます。",
+  "This file cannot be shown here. Open it in its app.": "このファイルはここでは表示できません。対応するアプリで開いてください。",
   "This invitation changed": "この招待は変更されました",
   "This is not the same.": "一致しません。",
   "This takes in every unread email in this list, also those not showing yet. It changes them on your mail server too. Undo shows for up to 20 seconds after it ends. After that, TimeStack no longer knows which emails were unread.": "まだ表示されていないものも含め、このリストのすべての未読メールが対象です。メール サーバー上でも変更されます。終了後 20 秒間は「元に戻す」が表示されます。それを過ぎると、TimeStack はどのメールが未読だったかわからなくなります。",

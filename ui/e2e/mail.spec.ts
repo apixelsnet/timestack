@@ -143,7 +143,7 @@ test('snooze puts the email on the calendar and hides it', async ({ app }) => {
 test('attachments, suggestions and email to task', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.fold', { hasText: 'Attachments' }).click();
-  await expect(app.locator('.msg.file')).toHaveCount(4);
+  await expect(app.locator('.msg.file')).toHaveCount(5);
   await app.locator('.fold', { hasText: 'All inboxes' }).click();
   await app.locator('.msg', { hasText: 'Your flight to Tokyo' }).click();
   await expect(app.locator('.banner')).toContainText('Flight SH123 to Tokyo Haneda');

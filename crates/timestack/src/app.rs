@@ -261,6 +261,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::mail_outbox,
             commands::mail_send_now,
             commands::mail_attachment,
+            commands::mail_attachment_preview,
             commands::mail_to_task,
             commands::mail_folders,
             commands::open_url,

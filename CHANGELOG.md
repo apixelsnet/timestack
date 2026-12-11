@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Attachment preview.** An image or PDF in an email opens in a preview in the window, with ← and → through the email's other images and PDFs and **Open in its app**. It is read from the email each time and never saved to disk. Other files open in their app, as before.
 - **Block sender.** **Block** in an email moves it and the other email from that sender in the list to Spam, and adds a rule, Block <sender>, that moves their next email there too, with Undo. Rules can now Move to Spam.
 - **Habits ask when a session ends.** Under a habit, Today asks "Did you do it?" once a planned session has ended, with **Done** and **Not today**, and a notification asks too, with **Done**. A day you forgot can be logged the next day with **Log yesterday**, or skipped.
 - **Logging a habit ticks its session in the calendar**, and ticking the session logs the habit.

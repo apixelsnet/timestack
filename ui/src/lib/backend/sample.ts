@@ -670,6 +670,26 @@ export function sampleBackend(): Backend {
     }),
     mailSendNow: async (oid) => { const o = db.outbox.find((x) => x.id === oid); if (!o) return false; o.at = Date.now(); save(); deliver(oid); return true; },
     mailAttachment: async () => {},
+    // A small picture and a one-page PDF stand for any file.
+    mailAttachmentPreview: async (mid, index) => {
+      const a = db.mail.find((m) => m.id === mid)?.attachments.find((x) => x.index === index);
+      if (!a) throw new Error('That attachment is gone.');
+      if (/\.pdf$/i.test(a.name)) return { mime: 'application/pdf', data: btoa('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 300 144]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF') };
+      if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(a.name)) {
+        const c = document.createElement('canvas'), g = c.getContext('2d');
+        c.width = 640; c.height = 260;
+        if (g) {
+          g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 260);
+          g.fillStyle = '#0f6cbd'; g.fillRect(0, 0, 640, 56);
+          g.fillStyle = '#fff'; g.font = '600 22px "Segoe UI", sans-serif'; g.fillText('SkyHigh Air · Boarding pass', 24, 36);
+          g.fillStyle = '#1b1b1b'; g.font = '600 18px "Segoe UI", sans-serif'; g.fillText('Ana · Flight SH123 to Tokyo Haneda', 24, 104);
+          g.fillStyle = '#5c5c5c'; g.font = '15px "Segoe UI", sans-serif'; g.fillText('Gate 42   ·   Seat 14A   ·   Boarding 09:20', 24, 140);
+          for (let x = 24; x < 616; x += 6) { g.fillStyle = '#1b1b1b'; g.fillRect(x, 180, (x * 7) % 4 + 1, 52); }
+        }
+        return { mime: 'image/png', data: c.toDataURL('image/png').split(',')[1] };
+      }
+      throw new Error('This file cannot be shown here. Open it in its app.');
+    },
     mailToTask: async (mid) => {
       const m = db.mail.find((x) => x.id === mid);
       if (!m) throw new Error('That email is gone.');
