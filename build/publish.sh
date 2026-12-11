@@ -77,7 +77,7 @@ else
     *-*) kind=--prerelease ;;
     *)
       kind=--latest
-      printf '**[Get TimeStack from the Microsoft Store](%s)** (Windows 11). New releases are available there first, and your purchase supports development. The downloads below remain free.\n\n' "$store" > "$notes"
+      printf '**[Get TimeStack from the Microsoft Store](%s)** (Windows 10 and 11). New releases are available there first, and your purchase supports development. The downloads below remain free.\n\n' "$store" > "$notes"
       ;;
   esac
   cat "$p/release-notes.md" >> "$notes"

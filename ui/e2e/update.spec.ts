@@ -30,6 +30,25 @@ test('the Microsoft Store copy leaves updates to the Store and asks for no donat
   await expect(app.getByText('Switch to the Microsoft Store version')).toHaveCount(0);
 });
 
+test('the Widgets card shows only in a Store copy on Windows 11, and About names Windows 10 and 11', async ({ app }) => {
+  const card = app.locator('.srow', { hasText: 'Widgets card' });
+  const note = app.getByText('A Widgets card (Win+W) comes with TimeStack from the Microsoft Store.');
+  await settings(app, 'About');
+  await expect(app.locator('.abouthd')).toContainText('Windows 10 and 11, 64-bit');
+  await settings(app, 'General');
+  await expect(note, 'a copy from GitHub').toBeVisible();
+  await expect(card).toHaveCount(0);
+  await app.goto('/?store');
+  await settings(app, 'General');
+  await expect(card, 'the Store copy on Windows 11').toContainText('Open Widgets (Win+W)');
+  await expect(note).toHaveCount(0);
+  await app.goto('/?store&win10');
+  await settings(app, 'General');
+  await expect(app.locator('.sbody > h2')).toHaveText('General');
+  await expect(card, 'Windows 10 has no Widgets board').toHaveCount(0);
+  await expect(note).toHaveCount(0);
+});
+
 test('a copy from GitHub points to the Microsoft Store, says it is a purchase, and how to switch', async ({ app }) => {
   // What each button opens.
   await app.evaluate(() => { window.open = (url) => { document.body.dataset.opened = String(url); return null; }; });
@@ -37,7 +56,7 @@ test('a copy from GitHub points to the Microsoft Store, says it is a purchase, a
   await settings(app, 'About');
   const store = app.getByRole('group', { name: 'TimeStack in the Microsoft Store' });
   await expect(store).toContainText('New releases are available there first');
-  await expect(store).toContainText('Your purchase supports its development. The Store version requires Windows 11.');
+  await expect(store).toContainText('Your purchase supports its development.');
   await expect(app.locator('.sbody .btn.primary'), 'the only primary button of the page').toHaveText('View in Microsoft Store');
   await store.getByRole('button', { name: 'View in Microsoft Store' }).click();
   expect(await opened()).toBe('ms-windows-store://pdp/?ProductId=9N7JBBP5X65G');

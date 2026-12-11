@@ -28,6 +28,7 @@ features = [
     "Foundation_Collections",
     "Security_Credentials_UI",
     "Storage_Streams",
+    "System_Profile",
     "System_UserProfile",
     "UI_Notifications",
     "Win32_Foundation",

@@ -396,8 +396,8 @@
     </div>
     <div class="sgroup"><h3>{tr('Taskbar and Widgets')}</h3>
       <div class="srow"><div class="tx"><b>{tr('Jump list')}</b><span>{tr('Right-click the TimeStack icon on the taskbar for New event, New email, Today and Start focus.')}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.jumplist} onchange={changed} aria-label={tr('Jump list')} /></div></div>
-      {#if app.store}<div class="srow"><div class="tx"><b>{tr('Widgets card')}</b><span>{tr('Open Widgets (Win+W), choose Add widgets, then TimeStack: Today. It shows what is next today, with Today and New event buttons.')}</span></div></div>
-      {:else}<div class="notyet"><Icon name="info" size={14} /><span>{tr('A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.')}</span></div>{/if}
+      {#if app.widgets}<div class="srow"><div class="tx"><b>{tr('Widgets card')}</b><span>{tr('Open Widgets (Win+W), choose Add widgets, then TimeStack: Today. It shows what is next today, with Today and New event buttons.')}</span></div></div>
+      {:else if !app.store}<div class="notyet"><Icon name="info" size={14} /><span>{tr('A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.')}</span></div>{/if}
     </div>
   {:else if app.section === 'appearance'}
     <h2>{tr('Appearance')}</h2>{@const [a, b] = around(tr('Personalize the look of TimeStack. Changes apply immediately. For space colors, see {page}.'), 'page')}<p class="sintro">{a}<button class="linkbtn" onclick={() => go('spaces')}>{tr('Spaces')}</button>{b}</p>
@@ -645,12 +645,12 @@
     </div>
   {:else if app.section === 'about'}
     <h2>{tr('About')}</h2>
-    <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>{tr('Version {version}', { version: app.version })} · {app.store ? 'Microsoft Store' : app.version.includes('-') ? tr('Preview build') : tr('Release')} · {tr('Windows 11, 64-bit')}</span><span>{tr('All your calendars and mail, sorted into spaces.')}</span></div><button class="btn" onclick={() => { app.dialog = { kind: 'whatsnew' }; }}>{tr('What’s new')}</button></div></div>
+    <div class="sgroup"><div class="abouthd"><span class="logo"><Icon name="cal" size={26} /></span><div class="tx"><b>TimeStack</b><span>{tr('Version {version}', { version: app.version })} · {app.store ? 'Microsoft Store' : app.version.includes('-') ? tr('Preview build') : tr('Release')} · {tr('Windows 10 and 11, 64-bit')}</span><span>{tr('All your calendars and mail, sorted into spaces.')}</span></div><button class="btn" onclick={() => { app.dialog = { kind: 'whatsnew' }; }}>{tr('What’s new')}</button></div></div>
     <div class="sgroup"><h3>{tr('Translations')}</h3>
       <div class="srow"><div class="tx"><b>{tr('Report a translation problem')}</b><span>{tr('Opens a form on GitHub with the language filled in. Nothing is sent from TimeStack.')}</span></div><div class="ctl"><button class="btn" onclick={() => reportProblem('Settings › About')}>{tr('Report')}</button></div></div>
     </div>
     {#if !app.store}<div class="sgroup"><h3>{'Microsoft Store'}</h3>
-      <div class="banner assist" role="group" aria-label={tr('TimeStack in the Microsoft Store')}><span class="ic"><Icon name="download" size={18} /></span><div class="tx"><b>{tr('Get TimeStack from the Microsoft Store')}</b><span>{tr('New releases are available there first, and the Store keeps TimeStack up to date. Your purchase supports its development. The Store version requires Windows 11.')}</span></div><button type="button" class="btn primary" onclick={() => open(STORE)}><Icon name="ext" size={14} />{tr('View in Microsoft Store')}</button></div>
+      <div class="banner assist" role="group" aria-label={tr('TimeStack in the Microsoft Store')}><span class="ic"><Icon name="download" size={18} /></span><div class="tx"><b>{tr('Get TimeStack from the Microsoft Store')}</b><span>{tr('New releases are available there first, and the Store keeps TimeStack up to date. Your purchase supports its development.')}</span></div><button type="button" class="btn primary" onclick={() => open(STORE)}><Icon name="ext" size={14} />{tr('View in Microsoft Store')}</button></div>
       <div class="srow"><div class="tx"><b>{tr('Switch to the Microsoft Store version')}</b><span>{tr('It keeps its own data on this PC. The guide shows what you can bring with you and what to check before you uninstall this version. The GitHub version remains free, and preview builds are available only there.')}</span></div><div class="ctl"><button type="button" class="btn" onclick={() => open(REPO + '/blob/main/docs/SETUP.md#switch-to-the-microsoft-store-version')}><Icon name="ext" size={14} />{tr('View guide')}</button></div></div>
     </div>{/if}
     {#if app.store}<div class="sgroup"><h3>{tr('Updates')}</h3>

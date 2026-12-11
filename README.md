@@ -104,7 +104,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | **AI, if you want it** | Off until you add a key. Email summaries, reply drafts and reply ideas, help writing email (describe it after **/**, gray suggestions you take with **Tab**, rewrite a selection), what needs you in the inbox, questions about your email, quick add in plain words, a plan for your day, meeting preparation, a weekly review, dates found in mail, questions about your plans and a daily brief, with Claude, OpenAI, Gemini, Mistral, OpenRouter, Ollama, LM Studio or any OpenAI-compatible server. Nothing is sent without your click. Free and private on your own PC with an open-source model: [Run AI on your own PC](docs/LOCAL-AI.md). *(Settings › AI)* |
 | **Settings to another PC** | Export your settings and spaces to a file and import it on another PC; then sign in to your accounts there. *(Settings › Backup and restore)* |
 | **Languages** | English (United States), and previews in German, French, Spanish, Portuguese (Brazil), Italian, Dutch, Japanese, Korean, Chinese (Simplified) and Arabic (right to left), following the languages chosen in Windows until you choose one (the tray and notifications too). The previews were translated with the help of AI; **Report a translation problem** opens a GitHub form with the language filled in. *(Settings › Language and time)* |
-| **Made for Windows** | Windows 11 look and motion (off with Reduce motion), tray icon, start with Windows, taskbar jump list, a Windows Widgets card (Microsoft Store copy), light and dark themes (with a black background for OLED screens), accent color, text size, rebindable shortcuts and the command palette (**Ctrl+K**). |
+| **Made for Windows** | Windows 11 look and motion (off with Reduce motion), tray icon, start with Windows, taskbar jump list, a Windows Widgets card (Microsoft Store copy on Windows 11), light and dark themes (with a black background for OLED screens), accent color, text size, rebindable shortcuts and the command palette (**Ctrl+K**). |
 | **Private** | Everything is stored on your PC, in an encrypted database; passwords are kept in Windows Credential Manager. An optional app lock asks for Windows Hello. See [PRIVACY.md](PRIVACY.md). *(Settings › Privacy and security)* |
 
 ## Getting started
@@ -113,13 +113,13 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 
 <a href="https://apps.microsoft.com/detail/9N7JBBP5X65G"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft"></a>
 
-New releases are available in the Microsoft Store first. The Store installs TimeStack and keeps it up to date, and your purchase supports its development. The Microsoft Store version requires Windows 11.
+New releases are available in the Microsoft Store first. The Store installs TimeStack and keeps it up to date, and your purchase supports its development. The Microsoft Store version runs on Windows 10 (version 2004 or later) and Windows 11.
 
 Already use the GitHub version? [Switch to the Microsoft Store version](docs/SETUP.md#switch-to-the-microsoft-store-version), and bring your settings and your own events with you.
 
 ### GitHub (free)
 
-The GitHub version is free and also works on Windows 10. Each release comes to GitHub after it is available in the Microsoft Store. Preview builds are available only on GitHub.
+The GitHub version is free. Each release comes to GitHub after it is available in the Microsoft Store. Preview builds are available only on GitHub.
 
 1. Download **`TimeStack-<version>-setup.exe`** from the newest [release](../../releases).
 2. Open it. It installs for your user only and does not need administrator rights.

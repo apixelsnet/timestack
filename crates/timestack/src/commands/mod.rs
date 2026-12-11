@@ -95,6 +95,9 @@ pub struct Bootstrap {
     portable: bool,
     /// The Microsoft Store copy, which the Store updates.
     store: bool,
+    /// The Store copy on Windows 11, whose Widgets board can show its card;
+    /// Windows 10 has no Widgets board (docs/features/44-microsoft-store.md).
+    widgets: bool,
 }
 
 #[tauri::command]
@@ -122,6 +125,7 @@ fn bootstrap_now(state: &tauri::State<'_, AppState>) -> Res<Bootstrap> {
             .is_ok_and(|f| f == timestack_store::FileState::Encrypted),
         portable: crate::paths::portable(),
         store: crate::paths::store(),
+        widgets: crate::paths::store() && timestack_win::windows_build().is_some_and(|b| b >= 22000),
     })
 }
 
