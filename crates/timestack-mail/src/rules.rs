@@ -13,7 +13,7 @@ pub struct Rule {
     pub field: String,
     /// Words the field contains (any case).
     pub contains: String,
-    /// `archive`, `read`, `star`, `mute`, `trash`, or `stack:<name>`. With
+    /// `archive`, `read`, `star`, `mute`, `trash`, `spam` (Block sender), or `stack:<name>`. With
     /// `off:` before it, the rule is off. Versions that do not know this do
     /// nothing for it either, so going back to one never runs such a rule.
     pub then: String,
@@ -41,7 +41,7 @@ pub fn apply(rules: &[Rule], m: &Message) -> (Vec<String>, Option<Stack>, bool) 
         match r.then.as_str() {
             "mute" => mute = true,
             s if s.starts_with("stack:") => stack = Stack::named(&s[6..]).or(stack),
-            "archive" | "read" | "star" | "trash" => actions.push(r.then.clone()),
+            "archive" | "read" | "star" | "trash" | "spam" => actions.push(r.then.clone()),
             _ => {}
         }
     }
@@ -101,5 +101,8 @@ mod tests {
             then: format!("off:{then}"),
         });
         assert_eq!(apply(&off, &m), (Vec::new(), None, false), "rules that are off do nothing");
+
+        let blocked = [Rule { field: "from".into(), contains: "DEALS@shop.example".into(), then: "spam".into() }];
+        assert_eq!(apply(&blocked, &m).0, ["spam"], "a blocked sender's email goes to Spam");
     }
 }

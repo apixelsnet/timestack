@@ -450,6 +450,32 @@ test('unsubscribe archives the newsletter', async ({ app }) => {
   await expect(app.locator('.msg', { hasText: 'This week in Rust' })).toHaveCount(0);
 });
 
+test('Block sends the sender to Spam with a rule, and Undo takes both back', async ({ app }) => {
+  await nav(app, 'Mail');
+  const news = app.locator('.msg', { hasText: 'This week in Rust' });
+  await news.click();
+  await app.locator('.mread-bar').getByRole('button', { name: 'Block', exact: true }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Blocked The Weekly Rust. Their email goes to Spam.');
+  await expect(news).toHaveCount(0);
+  await app.locator('.fold', { hasText: 'Spam' }).first().click();
+  await expect(news).toHaveCount(1);
+  // Spam has no Block: the sender is blocked already.
+  await news.click();
+  await expect(app.locator('.mread-bar').getByRole('button', { name: 'Block', exact: true })).toHaveCount(0);
+  await subpage(app, 'Mail', 'Rules');
+  await expect(app.locator('.srow', { hasText: 'Block The Weekly Rust' })).toContainText('Move to Spam');
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'All inboxes' }).click();
+  // Undo: the email is back in the inbox and the rule is gone.
+  await app.locator('.msg', { hasText: 'Your electricity bill' }).click();
+  await app.locator('.mread-bar').getByRole('button', { name: 'Block', exact: true }).click();
+  await app.locator('.toast:not([inert])').getByRole('button', { name: 'Undo' }).click();
+  await expect(app.locator('.msg', { hasText: 'Your electricity bill' })).toHaveCount(1);
+  await subpage(app, 'Mail', 'Rules');
+  await expect(app.locator('.srow', { hasText: 'Block City Power' })).toHaveCount(0);
+  await expect(app.locator('.srow', { hasText: 'Block The Weekly Rust' })).toHaveCount(1);
+});
+
 test('rules and automatic replies are kept in Settings › Mail', async ({ app }) => {
   await subpage(app, 'Mail', 'Rules');
   await app.getByRole('button', { name: 'New rule' }).click();
