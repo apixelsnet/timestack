@@ -142,7 +142,7 @@ pub(super) fn keep(
     let (m, actions) = intake(app, account, m, &p, role, news);
     let saved = with_store(app, |s| s.put_message(&m, &html, &p.text, Some(sent.raw)))?;
     // A rule is about to take it out of the inbox, or to mark it as read.
-    let handled = actions.iter().any(|a| matches!(a.as_str(), "archive" | "read" | "trash"));
+    let handled = actions.iter().any(|a| matches!(a.as_str(), "archive" | "read" | "trash" | "spam"));
     if read != Read::Older {
         pending_actions(&account.id, &m.id, actions);
     }
