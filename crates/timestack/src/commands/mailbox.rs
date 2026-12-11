@@ -325,19 +325,64 @@ pub async fn mail_attachment(app: tauri::AppHandle, id: Id, index: usize) -> Res
     on_ui(&app, move || tauri_plugin_opener::open_path(path.display().to_string(), None::<&str>)).await
 }
 
-/// Writes an attachment to the data folder; returns its path and safe file name.
-pub(super) fn save_attachment(app: &tauri::AppHandle, id: &Id, index: usize) -> Res<(std::path::PathBuf, String)> {
-    let state = app.state::<AppState>();
+/// An attachment shown in the window: what it is, and its bytes in base64.
+#[derive(Serialize)]
+pub struct Preview {
+    /// `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/bmp` or `application/pdf`.
+    mime: &'static str,
+    /// The file, in base64.
+    data: String,
+}
+
+/// The largest attachment shown in the window; a larger one opens in its app.
+const PREVIEW_MAX: usize = 25 * 1024 * 1024;
+
+/// Shows an image or PDF attachment in the window. It is read from the email each time and
+/// never written to disk, so an encrypted email's files stay off the disk too.
+#[tauri::command]
+pub async fn mail_attachment_preview(app: tauri::AppHandle, id: Id, index: usize) -> Res<Preview> {
+    off_ui(app, move |app| {
+        let (_, bytes) = attachment_bytes(app, &id, index)?;
+        let mime = preview_kind(&bytes).ok_or_else(|| "This file cannot be shown here. Open it in its app.".to_owned())?;
+        Ok(Preview { mime, data: timestack_mail::b64::encode(&bytes) })
+    })
+    .await
+}
+
+/// What the window can show, from the file's first bytes, never from the name or type the
+/// sender gave it: a web page named photo.png is not shown.
+pub(super) fn preview_kind(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() > PREVIEW_MAX {
+        return None;
+    }
+    match bytes {
+        [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, ..] => Some("image/png"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        [b'B', b'M', ..] if bytes.len() > 26 => Some("image/bmp"),
+        [b'%', b'P', b'D', b'F', b'-', ..] => Some("application/pdf"),
+        _ => None,
+    }
+}
+
+/// An attachment's name and bytes, from the email kept on this PC (decrypted, for an encrypted one).
+fn attachment_bytes(app: &tauri::AppHandle, id: &Id, index: usize) -> Res<(String, Vec<u8>)> {
     let (m, raw) = sync::with_store(app, |s| Ok((s.message(id)?, s.message_raw(id)?)))?;
     let m = m.ok_or_else(|| "That email is gone.".to_owned())?;
     let raw = raw.ok_or_else(|| "The file is not kept on this PC; it is older than the offline mail setting.".to_owned())?;
-    let (name, bytes) = if m.protection == timestack_core::mail::Protection::Encrypted {
-        crate::secure::attachment(app, &m, &raw, index)?
-    } else {
-        let a = m.attachments.iter().find(|a| a.index == index).ok_or_else(|| "That attachment is gone.".to_owned())?;
-        let bytes = timestack_mail::parse::attachment(&raw, index).ok_or_else(|| "The file could not be read.".to_owned())?;
-        (a.name.clone(), bytes)
-    };
+    if m.protection == timestack_core::mail::Protection::Encrypted {
+        return crate::secure::attachment(app, &m, &raw, index);
+    }
+    let a = m.attachments.iter().find(|a| a.index == index).ok_or_else(|| "That attachment is gone.".to_owned())?;
+    let bytes = timestack_mail::parse::attachment(&raw, index).ok_or_else(|| "The file could not be read.".to_owned())?;
+    Ok((a.name.clone(), bytes))
+}
+
+/// Writes an attachment to the data folder; returns its path and safe file name.
+pub(super) fn save_attachment(app: &tauri::AppHandle, id: &Id, index: usize) -> Res<(std::path::PathBuf, String)> {
+    let state = app.state::<AppState>();
+    let (name, bytes) = attachment_bytes(app, id, index)?;
     let safe: String =
         name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') { c } else { '_' }).collect();
     let dir = state.data_dir.join("attachments").join(id.as_str());
@@ -441,7 +486,7 @@ pub async fn mail_auto_reply(
 
 #[cfg(test)]
 mod tests {
-    use super::runs_code;
+    use super::{preview_kind, runs_code};
 
     #[test]
     fn programs_in_attachments_are_not_opened() {
@@ -453,5 +498,19 @@ mod tests {
         for name in ["report.pdf", "q4.xlsx", "photo.jpg", "notes.txt", "archive.zip", "noextension"] {
             assert!(!runs_code(name), "{name}");
         }
+    }
+
+    #[test]
+    fn previews_are_known_by_their_bytes_not_their_names() {
+        assert_eq!(preview_kind(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
+        assert_eq!(preview_kind(b"\xff\xd8\xff\xe0rest"), Some("image/jpeg"));
+        assert_eq!(preview_kind(b"GIF89a.."), Some("image/gif"));
+        assert_eq!(preview_kind(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(preview_kind(b"%PDF-1.7\n"), Some("application/pdf"));
+        assert_eq!(preview_kind(&[b"BM".as_slice(), &[0; 40]].concat()), Some("image/bmp"));
+        for other in [b"<html><script>".as_slice(), b"<svg onload=x>", b"PK\x03\x04", b"", b"BM"] {
+            assert_eq!(preview_kind(other), None, "{other:?}");
+        }
+        assert_eq!(preview_kind(&[b"%PDF-".as_slice(), &vec![0; 25 * 1024 * 1024]].concat()), None, "too large");
     }
 }

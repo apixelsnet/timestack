@@ -410,3 +410,7 @@ Code: `ui/src/components/WhatsNew.svelte`; `icon`, `color` and `key` in `ui/src/
 
 Verified: `npm run check`; `ui/e2e/find-features.spec.ts` (the tabs are the changelog's titles, the first is picked, Down and End move the preview, Show me opens the shortcuts); screenshots in light, dark and black at 1280 and 640 px wide.
 Not verified: high contrast mode of Windows; a wider font.
+
+## Result (2026-12-11) — attachment preview
+Code: `.pview`, `.pv-h`, `.pv-b` in `ui/src/styles/app.css`; `ui/src/components/AttachmentPreview.svelte`.
+- A large window (up to 1100 × 1000 px, 88% of the window's height), centered: a header row (clip icon, the file name in 14 px semibold, its size and "1 of 2" in muted text, then ‹ ›, **Open in its app** and ✕) over the file on the sunken neutral, fitted inside without being enlarged. A PDF fills the area in the built-in viewer on white.

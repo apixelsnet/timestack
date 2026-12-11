@@ -107,6 +107,8 @@ export interface Backend {
   mailOutbox(): Promise<OutboxItem[]>;
   mailSendNow(id: string): Promise<boolean>;
   mailAttachment(id: string, index: number): Promise<void>;
+  /** An image or PDF attachment to show in the window (docs/features/19-attachments.md); its type comes from its bytes. */
+  mailAttachmentPreview(id: string, index: number): Promise<{ mime: string; data: string }>;
   mailToTask(id: string): Promise<Item>;
   mailInvite(id: string, answer: 'yes' | 'maybe' | 'no'): Promise<Item | null>;
   mailUnsubscribe(id: string): Promise<string>;
