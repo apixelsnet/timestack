@@ -275,3 +275,11 @@ Code: `ui/src/views/Settings.svelte`, `ui/e2e/status.spec.ts`.
 - The account menu says **Turn off automatic sync** and **Turn on automatic sync** (was "Sync only when I ask" and "Sync automatically"); such an account says "Automatic sync is off" (was "Syncs only when you ask"), and the notices say "Automatic sync is off for {account}. Use Sync now to sync it." and "Automatic sync is on for {account}." Translated in the six languages; nothing stored changed (`manual` stays).
 
 Verified on this PC (Chromium, sample backend): `npm run check`; `e2e/status.spec.ts` with the new words, kept after a reload.
+
+## Result (2026-12-11) — Print
+Code: `ui/src/lib/print.ts` (`printDoc`, `emailPage`); `printMail` and the Ctrl+P case of `keys` in `ui/src/views/Mail.svelte`; `print` in `ui/src/lib/icons.ts`; Ctrl+P in `ui/src/components/Shortcuts.svelte`.
+- **Print** (an icon in the reader's bar, or Ctrl+P in Mail) prints the email open in the reader: its subject (the encrypted subject, when it has one), From, To, Cc and the date, then the email as its sender wrote it, black on white whatever the theme.
+- The page is built in a frame of its own, as the reader's is: no scripts, and remote images only when they show in the reader (Show images or a trusted sender). It then opens the system's print dialog, which in the app is WebView2's print preview, with Save as PDF. The frame stays, hidden, until the next print.
+
+Verified: e2e on the sample (`ui/e2e/print.spec.ts` › an email prints with its subject, people and date, and no remote images unless shown; the print dialog is replaced by a recorder).
+Not verified: the print preview of the real app (WebView2), and a printer.

@@ -69,6 +69,7 @@ export const PATHS: Record<string, string> = {
   chart: '<path d="M2.5 13.5h11"/><path class="bar" d="M4.5 11V8.5"/><path class="bar" d="M8 11V4.5"/><path class="bar" d="M11.5 11V6.5"/>',
   ext: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5V13a.5.5 0 0 1-.5.5h-8A.5.5 0 0 1 3 13V5a.5.5 0 0 1 .5-.5H7"/>',
   chevron: '<path d="m4 6 4 4 4-4"/>',
+  print: '<path d="M4.5 6V2.2h7V6M4.5 11.5H2.6a.8.8 0 0 1-.8-.8V6.8a.8.8 0 0 1 .8-.8h10.8a.8.8 0 0 1 .8.8v3.9a.8.8 0 0 1-.8.8h-1.9"/><rect x="4.5" y="9.2" width="7" height="4.6" rx=".4"/>',
   // Folder pane (docs/features/11-design.md): a folder of the person's own, Spam, and emails sent later.
   folder: '<path d="M1.8 3.6h4.4l1.5 1.5h6.5v7.7a.8.8 0 0 1-.8.8H2.6a.8.8 0 0 1-.8-.8z"/>',
   spam: '<circle cx="8" cy="8" r="6"/><path d="m3.8 12.2 8.4-8.4"/>',

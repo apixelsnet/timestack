@@ -43,3 +43,11 @@ Not verified: on the release exe; screenshots in light and black.
 - The work of switching to Calendar is 5.7–5.9 ms (median of 5) in the production build with the sample data; see `docs/features/03-window-shell.md` for how it is measured (`ui/screens/speed.spec.ts`).
 
 Not verified: a busy month of real data.
+
+## Result (2026-12-11) — Print
+Code: `printDays` and `printKey` in `ui/src/views/Calendar.svelte`; `daysPage` and `printDoc` in `ui/src/lib/print.ts`.
+- **Print** (an icon in the bar, or Ctrl+P) prints the days of the view: the day, the week, every day of the month, or the agenda's 14 days. Each day has its date in full, then its items in order: the time (or All day), the title and the place. Items the space shows as busy print as Busy, with no title or place. A day with nothing says Nothing planned.
+- It is the same print as an email's: a page of its own, black on white, then the system's print dialog.
+
+Verified: e2e on the sample (`ui/e2e/print.spec.ts` › Print in the calendar prints the days of the week, and of the month in Month).
+Not verified: the print preview of the real app (WebView2), and a printer.

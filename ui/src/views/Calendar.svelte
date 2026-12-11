@@ -14,6 +14,7 @@
   import { ANSWERS, type AiAnswer, type Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
+  import { printDoc, daysPage, type PrintDay } from '../lib/print';
   import { rise, MS } from '../lib/motion';
   import { joinLink, joinLabel } from '../lib/mailtools';
   import { openPerson, personOf } from '../lib/state.svelte';
@@ -65,6 +66,23 @@
     fanTimer = setTimeout(() => { fanned = null; settled = null; }, 600);
   }
 
+  /** Print (Ctrl+P): the days of the view on paper, busy time as Busy (docs/features/08-calendar-views.md). */
+  function printDays() {
+    const v = app.cal.view, y = cursor.getFullYear(), mo = cursor.getMonth();
+    const keys = v === 'month' ? Array.from({ length: new Date(y, mo + 1, 0).getDate() }, (_, i) => keyOf(new Date(y, mo, i + 1)))
+      : v === 'agenda' ? Array.from({ length: 14 }, (_, i) => addKey(app.cal.cursor, i)) : days;
+    const long = new Intl.DateTimeFormat(i18n.lang, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const out: PrintDay[] = keys.map((k) => ({ label: long.format(parseKey(k)), items: shown(k).sort((a, b) => (a.it.start ?? -1) - (b.it.start ?? -1)).map((x) => ({
+      time: x.it.start !== null ? `${t(x.it.start)}–${t(x.it.end ?? 0)}` : tr('All day'),
+      title: x.mode === 'busy' ? tr('Busy') : x.it.title,
+      where: x.mode === 'busy' ? '' : x.it.location,
+    })) }));
+    const title = `${label[0]} ${label[1]}`;
+    printDoc(title, daysPage(title, out, tr('Nothing planned.')));
+  }
+  function printKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p' && !app.palette && !app.compose && !app.dialog) { e.preventDefault(); printDays(); }
+  }
   const shown = (k: string) => itemsOn(k).map((it) => ({ it, mode: visibility(it) })).filter((x): x is { it: Item; mode: 'full' | 'busy' } => x.mode !== null);
   function load(k: string) {
     const m = itemsOn(k).filter((it) => it.start !== null && it.kind !== 'task' && visibility(it) === 'full').reduce((a, it) => a + Math.max(0, Math.min(it.end ?? 0, 1200) - Math.max(it.start ?? 0, 480)), 0);
@@ -207,6 +225,8 @@
   }
 </script>
 
+<svelte:window onkeydown={printKey} />
+
 <aside class="calside" class:open={app.cal.side}>
   <div>
     {#if app.space === 'all'}
@@ -238,6 +258,7 @@
     <button class="btn icon" aria-label={tr('Next')} onclick={() => go(1)}>›</button>
     <div class="seg" role="group" aria-label={tr('View')}>{#each VIEWS as [v, name] (v)}<button aria-pressed={app.cal.view === v} onclick={() => setView(v)}>{tr(name)}</button>{/each}</div>
     <span class="grow"></span>
+    <button class="btn icon" aria-label={tr('Print')} title={tr('Print (Ctrl+P)')} onclick={printDays}><Icon name="print" size={14} /></button>
     <button class="btn" onclick={() => newAt(app.cal.view === 'day' ? app.cal.cursor : app.today, Math.max(480, Math.ceil(app.now / 30) * 30))}>{tr('New event')}</button>
     <label class="search"><Icon name="search" size={14} /><span class="sr">{tr('Search calendar')}</span><input bind:value={app.cal.q} placeholder={tr('Search')} autocomplete="off" /></label>
   </div>
