@@ -305,6 +305,7 @@ pub fn answer_invite(app: &AppHandle, id: &Id, answer: &str) -> Result<Option<ti
         encrypt: false,
         sign: false,
         follow_up: None,
+        replaces: None,
     };
     queue(app, &draft)?;
     if answer == "no" {
@@ -361,6 +362,7 @@ pub async fn unsubscribe(app: &AppHandle, id: &Id) -> Result<String, String> {
                 encrypt: false,
                 sign: false,
                 follow_up: None,
+                replaces: None,
             },
         )?;
         "Sent the unsubscribe email.".to_owned()

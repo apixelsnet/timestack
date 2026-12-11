@@ -279,7 +279,7 @@ The two versions keep separate data, even on the same PC. A backup moves your se
 5. Check that everything you need is there.
 
 > [!IMPORTANT]
-> **Before you uninstall the GitHub version:** a backup does not have drafts kept only on this PC, emails waiting to be sent, email you imported from files, snoozed emails, follow-ups or your OpenPGP keys. Send the emails, or copy the drafts. Keep the files that you imported email from. Save a copy of your own OpenPGP keys under **Settings › Mail › Encryption**: without them, you cannot read email encrypted to you.
+> **Before you uninstall the GitHub version:** a backup does not have drafts marked Encrypt (other drafts are in your mailbox's Drafts folder), emails waiting to be sent, email you imported from files, snoozed emails, follow-ups or your OpenPGP keys. Send the emails, or copy the encrypted drafts. Keep the files that you imported email from. Save a copy of your own OpenPGP keys under **Settings › Mail › Encryption**: without them, you cannot read email encrypted to you.
 
 On the same PC, both versions use the same backup password, and the same AI keys. If you change or remove one, it changes in both. Each version deletes only its own old backups.
 

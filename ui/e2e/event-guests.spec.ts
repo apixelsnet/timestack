@@ -50,7 +50,7 @@ test('guests only on a calendar that invites, with free/busy, Find a time and th
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await app.getByRole('button', { name: 'Create event' }).click();
   await expect(app.locator('.toast:not([inert])')).toContainText('Added “Planning”. Google will email the invitations.');
-  const saved = await app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').items as { title: string; guests?: { address: string }[] }[]).find((i) => i.title === 'Planning'));
+  const saved = await app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}').items as { title: string; guests?: { address: string }[] }[]).find((i) => i.title === 'Planning'));
   expect(saved?.guests?.map((g) => g.address)).toEqual(['sam@example.com']);
 });
 

@@ -75,7 +75,7 @@ test('an Outlook mailbox can be chosen, and one that cannot be counted cannot an
   await app.getByLabel('Download attachments').selectOption('all');
   await app.clock.runFor(1000);
   await app.evaluate(() => {
-    const key = 'timestack-sample-v5';
+    const key = 'timestack-sample-v6';
     const db = JSON.parse(localStorage.getItem(key) ?? 'null');
     db.accounts[0].kind = 'microsoft';
     db.accounts[1].error = 'The password is wrong.';

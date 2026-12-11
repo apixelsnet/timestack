@@ -111,7 +111,7 @@ test('one time of a Google series changes alone or with every time, and every ti
   await app.getByRole('button', { name: /^Google/ }).click();
   await app.getByRole('button', { name: /^Sign in with/ }).click();
   await expect(app.locator('.toast:not([inert])')).toContainText('Signed in to');
-  const titles = () => app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').items as { title: string; remote: { series?: string } | null; start: number }[])
+  const titles = () => app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}').items as { title: string; remote: { series?: string } | null; start: number }[])
     .filter((i) => i.remote?.series === 'w1').map((i) => `${i.title} ${i.start}`).sort());
   const save = () => app.getByRole('button', { name: 'Save changes' }).click();
   const edit = async (title: RegExp) => {

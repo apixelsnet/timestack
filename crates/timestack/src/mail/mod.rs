@@ -28,12 +28,14 @@ use crate::missed::{self, Asked};
 use crate::sync::with_store;
 
 mod actions;
+mod drafts;
 mod import;
 mod send;
 mod sync;
 mod web;
 
 pub use actions::*;
+pub use drafts::*;
 pub use import::*;
 pub use send::*;
 pub use sync::*;

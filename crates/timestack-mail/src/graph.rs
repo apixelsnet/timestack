@@ -404,6 +404,31 @@ impl Client {
         Ok(Some(new).filter(|id| !id.is_empty()))
     }
 
+    /// Keeps a MIME message as a new draft in Drafts. Returns its ID.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn create_draft(&self, raw: &[u8]) -> Result<String> {
+        let made = self
+            .req(reqwest::Method::POST, "me/messages")
+            .header(reqwest::header::CONTENT_TYPE, "text/plain")
+            .body(b64::encode(raw))
+            .send()
+            .await?;
+        Ok(json::<MsMail>(made).await?.id)
+    }
+
+    /// Deletes a message (a draft replaced or sent). One that is gone already counts as deleted.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn delete(&self, id: &str) -> Result<()> {
+        match ok(self.req(reqwest::Method::DELETE, &format!("me/messages/{id}")).send().await?).await {
+            Err(MailError::Gone) => Ok(()),
+            other => other,
+        }
+    }
+
     /// Sends a MIME message; Outlook keeps the sent copy.
     ///
     /// # Errors
@@ -472,10 +497,12 @@ mod tests {
                     r#"{"id":"o1-moved","isRead":false}"#.to_owned()
                 } else if line.contains("$value") {
                     "From: b@x.com\r\nSubject: Outlook\r\n\r\nHi".to_owned()
+                } else if line.starts_with("POST /me/messages ") {
+                    r#"{"id":"draft1","isRead":true}"#.to_owned()
                 } else {
                     String::new()
                 };
-                let status = if line.contains("/gone/") { "404 Not Found" } else { "200 OK" };
+                let status = if line.contains("/gone/") || line.contains("/gone ") { "404 Not Found" } else { "200 OK" };
                 let resp = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 s.write_all(resp.as_bytes()).unwrap();
             }
@@ -495,7 +522,11 @@ mod tests {
         assert!(matches!(c.mime("gone").await, Err(MailError::Gone)), "nor to read");
         assert!(!c.state("o1").await.unwrap().is_read, "its read state");
         c.send_mime(b"raw").await.unwrap();
+        assert_eq!(c.create_draft(b"raw").await.unwrap(), "draft1", "a draft made from MIME");
+        c.delete("draft1").await.unwrap();
+        c.delete("gone").await.unwrap();
         let log = seen.lock().unwrap().join("\n");
+        assert!(log.contains("DELETE /me/messages/draft1 "), "the replaced draft deleted");
         assert!(log.contains(r#"{"destinationId":"archive"}"#), "move body");
         assert!(log.contains("cmF3"), "send body is base64");
     }

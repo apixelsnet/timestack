@@ -1,4 +1,4 @@
-//! The outbox (Undo send, Send later), sending, and drafts.
+//! The outbox (Undo send, Send later) and sending.
 //!
 //! Feature doc: docs/features/15-mail-writing.md
 
@@ -176,6 +176,10 @@ pub struct DraftIn {
     /// reminder (docs/features/39-follow-ups.md).
     #[serde(default)]
     pub follow_up: Option<u16>,
+    /// The draft from the server that this one takes the place of: one
+    /// written elsewhere and opened here (see `drafts`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<Id>,
 }
 
 /// A file attached in the window.
@@ -250,71 +254,4 @@ pub fn queue(app: &AppHandle, d: &DraftIn) -> Result<String, String> {
     }
     WAKE.notify_one();
     Ok(id)
-}
-
-/// Where a draft kept on this PC holds what the composer needs to open it again.
-pub(super) fn draft_key(id: &Id) -> String {
-    format!("draft:{id}")
-}
-
-/// Keeps an email being written in Drafts, on this PC only: a new draft, or
-/// `id` again. Attachments and a send time are not kept. Returns its ID.
-pub fn save_draft(app: &AppHandle, id: Option<&Id>, d: &DraftIn) -> Result<Id, String> {
-    let account = with_store(app, |s| s.accounts())?
-        .into_iter()
-        .find(|a| a.id == d.account)
-        .ok_or_else(|| "Pick the account to send from.".to_owned())?;
-    let sender = match d.from.trim() {
-        "" => account.user.clone(),
-        f => f.to_lowercase(),
-    };
-    let draft = Draft {
-        from: Contact { name: sender_name(&d.from_name), address: sender.clone() },
-        to: compose::contacts(&d.to),
-        cc: compose::contacts(&d.cc),
-        subject: d.subject.clone(),
-        html: d.html.clone(),
-        in_reply_to: d.in_reply_to.clone(),
-        attachments: Vec::new(),
-        calendar: None,
-    };
-    let key = match id {
-        Some(id) => id.to_string(),
-        None => Id::generate().map_err(|e| e.to_string())?.to_string(),
-    };
-    let domain = sender.split('@').nth(1).unwrap_or("timestack.local");
-    let raw = compose::build(&draft, &format!("{}@{domain}", key.to_lowercase())).map_err(|e| e.to_string())?;
-    let p = parse::parse(&raw).ok_or_else(|| "The draft could not be saved.".to_owned())?;
-    // An empty remote place keeps it on this PC: syncs and server actions leave it alone.
-    let (mut m, html) = message_from(&account, "drafts", &key, String::new(), &p, true, false);
-    if let Some(id) = id {
-        m.id = id.clone();
-    }
-    m.date = now_ms();
-    m.suggestion = None;
-    let mut stored = d.clone();
-    stored.files.clear();
-    stored.send_at = None;
-    let json = serde_json::to_string(&stored).map_err(|e| e.to_string())?;
-    with_store(app, |s| {
-        s.put_message(&m, &html, &p.text, None)?;
-        s.set_meta(&draft_key(&m.id), Some(&json))
-    })?;
-    Ok(m.id)
-}
-
-/// The composer's copy of a draft kept on this PC; `None` for any other email.
-pub fn open_draft(app: &AppHandle, id: &Id) -> Result<Option<String>, String> {
-    with_store(app, |s| s.meta(&draft_key(id)))
-}
-
-/// Removes a draft kept on this PC (sent or discarded).
-pub fn delete_draft(app: &AppHandle, id: &Id) -> Result<(), String> {
-    with_store(app, |s| {
-        if s.meta(&draft_key(id))?.is_some() {
-            s.delete_message(id)?;
-            s.set_meta(&draft_key(id), None)?;
-        }
-        Ok(())
-    })
 }

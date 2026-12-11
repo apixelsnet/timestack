@@ -86,7 +86,7 @@ test('travel days and full days are left out, light days and usual times come fi
 
 const piano = (app: Page) => app.locator('.habit', { hasText: 'Practice piano' });
 const plan = (app: Page) => app.getByRole('dialog', { name: 'Plan Practice piano' });
-const sessions = (app: Page) => app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').items as Item[]).filter((i) => i.habit === 'h3'));
+const sessions = (app: Page) => app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}').items as Item[]).filter((i) => i.habit === 'h3'));
 
 test('Plan suggests the week on different days, adds it once, and Undo takes it back', async ({ app }) => {
   await piano(app).getByRole('button', { name: 'Plan', exact: true }).click();
@@ -209,12 +209,12 @@ test('Today asks about a session that ended, Done logs it and ticks the session,
   await gym.getByRole('button', { name: 'Log Gym today' }).click();
   await gym.getByRole('button', { name: 'Log Gym today' }).click();
   await app.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}');
+    const db = JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}');
     const model = db.items.find((i: Item) => i.calendar === 'local' && i.kind === 'event');
     const one = (id: string, date: string, start: number) => ({ ...model, id, title: 'Practice piano', space: 'studio', habit: 'h3', date, start, end: start + 30, done: false, repeat: null, series: null, skip: [] });
     db.items.push(one('s-today', '2026-11-24', 540), one('s-yesterday', '2026-11-23', 1080));
     db.habits.find((h: Habit) => h.id === 'h3').done = ['2026-11-10'];
-    localStorage.setItem('timestack-sample-v5', JSON.stringify(db));
+    localStorage.setItem('timestack-sample-v6', JSON.stringify(db));
   });
   await app.reload();
   const asked = app.locator('.hask');
@@ -222,7 +222,7 @@ test('Today asks about a session that ended, Done logs it and ticks the session,
   await expect(asked).toContainText(/Your 0?9:00( AM)? session has ended\. Did you do it\?/);
   await asked.getByRole('button', { name: 'Done: Practice piano' }).click();
   await expect.poll(() => app.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}');
+    const db = JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}');
     return [db.habits.find((h: Habit) => h.id === 'h3').done, db.items.find((i: Item) => i.id === 's-today').done];
   })).toEqual([['2026-11-10', '2026-11-24'], true]);
   // Today is logged: yesterday's session is next.

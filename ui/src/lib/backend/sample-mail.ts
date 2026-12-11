@@ -3,7 +3,7 @@ import type { Message } from '../types';
 import { addKey, todayKey } from '../time';
 
 /** `secret`: what an encrypted email holds, shown only once a key is added (as the app decrypts it). */
-/** `draft`: the composer's copy of a draft kept on this PC. */
+/** `draft`: the composer's copy of a draft written here; a draft in `drafts` without it came from the server. */
 export type SampleMail = Message & { html: string; text: string; secret?: { subject: string; html: string; text: string }; draft?: string };
 
 const at = (daysAgo: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(h, m, 0, 0); return d.getTime(); };
@@ -55,5 +55,8 @@ export function sampleMail(): SampleMail[] {
     mail({ account: 'mb-work', from: { name: '', address: 'noreply-dmarc-support@google.com' }, to: [{ name: '', address: 'ana@contoso.com' }], folder: 'archive', unread: false, subject: 'Report domain: contoso.com Submitter: google.com Report-ID: 154413867', text: '', html: '', messageId: 'report-154413867@google.com', thread: 'report-154413867@google.com', date: at(2, 7, 59), stack: 'updates', attachments: [{ index: 0, name: 'google.com!contoso.com!1795651200!1795737599.zip', mime: 'application/zip', size: 717 }] }),
     mail({ account: 'mb-work', from: { name: 'Priya Shah', address: 'priya@contoso.com' }, to: [{ name: 'Ana', address: 'ana@contoso.com' }], folder: 'archive', unread: false, subject: '...', text: '', html: '', snippet: 'Encrypted email', protection: 'encrypted', date: at(2, 15), thread: 'enc1', messageId: 'enc1@contoso.com',
       secret: { subject: 'Salary bands for next year', html: '<p>Hi Ana,</p><p>The new salary bands are in. Please keep them to yourself until Monday.</p><p>Priya</p>', text: 'Hi Ana, the new salary bands are in.' } }),
+    // A draft started on another device: on the server, so it opens in Compose to finish here.
+    mail({ account: 'mb-work', from: { name: 'Ana', address: 'ana@contoso.com' }, to: [{ name: 'Priya Shah', address: 'priya@contoso.com' }], cc: [{ name: 'Jordan Blake', address: 'jordan@contoso.com' }], folder: 'drafts', remote: 'Drafts\n7', unread: false,
+      subject: 'Notes for the roadmap review', text: 'Priya,\n\nMy notes so far: the calendar sync first, then email.', date: at(0, 8, 10) }),
   ];
 }

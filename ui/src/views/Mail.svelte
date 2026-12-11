@@ -56,9 +56,9 @@
       if (problems.length) toast(problems.join(' '));
     } catch (e) { fail(e); } finally { checking = false; }
   }
-  /** A draft kept on this PC opens in Compose; any other email in the reader. */
+  /** A draft (written here or on another device) opens in Compose; any other email in the reader. */
   async function openRow(m: Message) {
-    if (m.folder === 'drafts' && !m.remote && (await openDraft(m.id))) return;
+    if (m.folder === 'drafts' && (await openDraft(m.id))) return;
     await openMail(m.id);
   }
   function chip(k: string) { app.mail.chips = app.mail.chips.includes(k) ? app.mail.chips.filter((x) => x !== k) : [...app.mail.chips, k]; void loadMail(); }

@@ -67,10 +67,10 @@ test('an account that may only read its tasks asks to be signed in again, and ke
 
   // As an account added before 1.2, whose sign-in allows only reading tasks.
   const id = await app.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}');
+    const db = JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}');
     const a = db.accounts.find((x: { user: string }) => x.user === 'ana.sample@gmail.com');
     db.taskRead = [a.id];
-    localStorage.setItem('timestack-sample-v5', JSON.stringify(db));
+    localStorage.setItem('timestack-sample-v6', JSON.stringify(db));
     return a.id as string;
   });
   expect(id).toBeTruthy();
