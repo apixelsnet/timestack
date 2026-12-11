@@ -155,3 +155,11 @@ Code: `ui/src/lib/stackwhy.ts`; `toPeople` in `ui/src/views/Mail.svelte`; the `s
 - **Move to People** moves the email to People here and adds a rule, From contains the address, Stack: People, named "<sender> to People" (or turns the sender's own From rule to People), so the sender's next emails go there too. **Undo** puts the email and the rules back. Rules apply to new email, as before.
 Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
 Not verified: on the real exe (the action is kept in TimeStack, as pin and mute are).
+
+## Result (2026-12-11) — Block sender
+Code: `block` in `ui/src/views/Mail.svelte`; `spam` in `ACTIONS` (`ui/src/lib/mailrules.ts`) and in `apply` (`crates/timestack-mail/src/rules.rs`); `keep` counts it as handled (`crates/timestack/src/mail/sync.rs`).
+- **Block** in the reader's bar, for email from someone else that is not in Spam: the email, and the email from the same address in the list, move to Spam, as with Spam elsewhere (the server's Junk or Spam folder). A rule named **Block** *sender*, "Sender contains" the address, **Move to Spam**, takes the place of any rule of the person's own for that address and moves their next email there. The message **Blocked** *sender*. **Their email goes to Spam.** has **Undo**, which moves the emails back and restores the rules as they were.
+- **Move to Spam** is also an action for any rule. Email it moves brings no notification, as with Archive and Delete. Versions before this one do nothing for such a rule.
+
+Verified: Rust test (a blocked sender's email goes to Spam, address in any case); e2e on the sample (`ui/e2e/mail.spec.ts` › Block sends the sender to Spam with a rule, and Undo takes both back).
+Not verified: the real app with a real mailbox; a server with no Spam folder (the move then fails with the usual message, and the rule is not added).
