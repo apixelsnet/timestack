@@ -179,6 +179,18 @@ pub fn thread_text(s: &Store, id: &Id, settings: &Value) -> Result<String, Strin
     Ok(out)
 }
 
+/// Whether the person is only copied (Cc) on the email a reply answers: the latest one
+/// someone else wrote in its thread, as [`thread_text`] picks it.
+pub fn only_copied(s: &Store, id: &Id) -> Result<bool, String> {
+    let m = s.message(id).map_err(|e| e.to_string())?.ok_or_else(|| "That email is gone.".to_owned())?;
+    let accounts = s.accounts().map_err(|e| e.to_string())?;
+    let account = accounts.iter().find(|a| a.id == m.account);
+    let mine = |address: &str| account.is_some_and(|a| a.sends_from(address));
+    let thread = s.thread(&m.thread).map_err(|e| e.to_string())?;
+    let t = thread.iter().rev().find(|t| !mine(&t.from.address)).unwrap_or(&m);
+    Ok(!mine(&t.from.address) && !t.to.iter().any(|c| mine(&c.address)) && t.cc.iter().any(|c| mine(&c.address)))
+}
+
 /// When an email was sent, on this PC's clock with its weekday, so
 /// "tomorrow" in it reads against the right day (not UTC's).
 pub(crate) fn local_time(ms: i64) -> String {

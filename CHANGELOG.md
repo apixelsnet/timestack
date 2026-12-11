@@ -32,6 +32,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.
 
 ### Fixed
+- **Reply ideas on email you are only copied on** are notes from someone copied (a thanks, "Noted.", a question), no longer an answer, a decision or a promise to act for the people it was written to. With qwen3:8b such a reply came up in 49 to 52 of 60 tries; now in none.
 - The folder pane of Mail could not be opened in a window narrower than 1180 px.
 - serde_json is updated to 1.0.157 for two advisories: very deeply nested JSON from a server could overflow the stack (RUSTSEC-2026-0650), and a check of raw JSON values could be skipped (RUSTSEC-2026-0649).
 - Changing an Outlook event no longer cuts its notes to their first lines.

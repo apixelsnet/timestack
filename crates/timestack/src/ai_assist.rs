@@ -16,13 +16,15 @@ use timestack_core::mail::{Contact, Message};
 use timestack_core::{Account, DayPart, Habit, Id, Item, ItemKind};
 use timestack_store::{MailQuery, Store};
 
-use crate::ai::{allowed, automatic, client, local_time, said, settings, spaces_allowed_items, thread_text};
+use crate::ai::{allowed, automatic, client, local_time, only_copied, said, settings, spaces_allowed_items, thread_text};
 use crate::app::AppState;
 
 /// What a request needs besides its text, to check the answer against.
 pub enum Ctx {
     /// Nothing.
     None,
+    /// Reply ideas for an email the person is only copied on.
+    Copied,
     /// Numbered emails, in the order sent.
     Mail(Vec<Message>),
     /// Numbered unread emails and what TimeStack knows of each, for What needs me,
@@ -339,7 +341,8 @@ pub fn gather(s: &Store, st: &Value, kind: &str, id: Option<&Id>, note: &str) ->
             if s.message(id).map_err(err)?.is_some_and(|m| automatic(&m)) {
                 return Err("This is an automatic message, so there are no reply ideas.".to_owned());
             }
-            Ok((thread_text(s, id, st)?, Ctx::None))
+            let text = thread_text(s, id, st)?;
+            Ok((text, if only_copied(s, id)? { Ctx::Copied } else { Ctx::None }))
         }
         "slots" => {
             let thread = thread_text(s, id.ok_or("Pick an email first.")?, st)?;
@@ -577,6 +580,15 @@ pub async fn run(app: &AppHandle, kind: &str, id: Option<&Id>, note: &str) -> Re
     }
     let ai = client(app)?;
     match (kind, ctx) {
+        // Only copied: notes from someone copied, checked here for promises to act.
+        ("quick", Ctx::Copied) => {
+            let answer = ai.complete(timestack_ai::QUICK_COPIED, &text, 300).await.map_err(said)?;
+            let replies = timestack_ai::copied_replies(timestack_ai::quick_replies(&answer));
+            if replies.is_empty() {
+                return Err("The model gave no replies to pick from. Try again.".to_owned());
+            }
+            Ok(json!({ "replies": replies, "meeting": false }))
+        }
         ("quick", _) => {
             let answer = ai.complete(timestack_ai::QUICK, &text, 300).await.map_err(said)?;
             let replies = timestack_ai::quick_replies(&answer);
