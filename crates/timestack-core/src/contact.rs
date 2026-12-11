@@ -303,6 +303,55 @@ fn parts(v: &str) -> Vec<String> {
     out.into_iter().map(|p| unescape(&p)).collect()
 }
 
+/// Decodes a vCard 2.1 quoted-printable value (`=C3=BC`, `=0D=0A`), as
+/// Outlook writes names and notes with accents. The bytes are UTF-8 when the
+/// charset says so or when they are valid UTF-8, else Windows-1252.
+fn quoted_printable(v: &str, utf8: bool) -> String {
+    let b = v.as_bytes();
+    let mut bytes = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'='
+            && let Some(x) = v.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            bytes.push(x);
+            i += 3;
+        } else {
+            bytes.push(b[i]);
+            i += 1;
+        }
+    }
+    let text = match String::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(e) if utf8 => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+        Err(e) => e.as_bytes().iter().map(|&c| windows_1252(c)).collect(),
+    };
+    text.replace("\r\n", "\n")
+}
+
+/// A Windows-1252 byte as a character: Latin-1, except 0x80 to 0x9F.
+fn windows_1252(b: u8) -> char {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“',
+        '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+    ];
+    match b {
+        0x80..=0x9f => HIGH[usize::from(b - 0x80)],
+        _ => char::from(b),
+    }
+}
+
+/// Whether a property's parameters mark it as preferred: `PREF` (2.1),
+/// `TYPE=pref` or `type=INTERNET,pref` (3.0, as Apple writes it) or `PREF=1` (4.0).
+fn preferred(params: &[String]) -> bool {
+    params.iter().any(|p| match p.split_once('=') {
+        None => p == "PREF",
+        Some(("TYPE", v)) => v.split(',').any(|t| t == "PREF"),
+        Some(("PREF", v)) => v == "1",
+        _ => false,
+    })
+}
+
 /// The largest vCard file read, in bytes.
 pub const MAX_VCARD: usize = 8 * 1024 * 1024;
 /// The most people read from one file.
@@ -314,17 +363,28 @@ pub const MAX_PEOPLE: usize = 10_000;
 #[must_use]
 pub fn read_vcards(text: &str) -> Vec<Person> {
     let text = if text.len() > MAX_VCARD { &text[..text.floor_char_boundary(MAX_VCARD)] } else { text };
-    // Unfold: a line starting with a space or a tab continues the one before.
+    let text = text.trim_start_matches('\u{feff}');
+    // Unfold: a line starting with a space or a tab continues the one before,
+    // and so does any line after a quoted-printable one ending in `=` (vCard
+    // 2.1's soft line break, as Outlook writes long notes and addresses).
     let mut lines: Vec<String> = Vec::new();
+    let mut soft = false;
     for raw in text.split('\n') {
         let raw = raw.strip_suffix('\r').unwrap_or(raw);
-        if let Some(cont) = raw.strip_prefix(' ').or_else(|| raw.strip_prefix('\t'))
-            && let Some(last) = lines.last_mut()
-        {
-            last.push_str(cont);
-            continue;
+        if let Some(last) = lines.last_mut() {
+            if soft {
+                last.pop();
+                last.push_str(raw);
+                soft = is_quoted_printable(last) && last.ends_with('=');
+                continue;
+            }
+            if let Some(cont) = raw.strip_prefix(' ').or_else(|| raw.strip_prefix('\t')) {
+                last.push_str(cont);
+                continue;
+            }
         }
         lines.push(raw.to_owned());
+        soft = is_quoted_printable(raw) && raw.ends_with('=');
     }
     let mut out = Vec::new();
     let mut cur: Option<Person> = None;
@@ -336,7 +396,15 @@ pub fn read_vcards(text: &str) -> Vec<Person> {
         // Grouped properties: `item1.EMAIL`.
         let name = name.rsplit('.').next().unwrap_or(name).to_ascii_uppercase();
         let params: Vec<String> = head_parts.map(str::to_ascii_uppercase).collect();
-        let base64 = params.iter().any(|p| p == "ENCODING=B" || p == "ENCODING=BASE64");
+        let base64 = params.iter().any(|p| matches!(p.as_str(), "ENCODING=B" | "ENCODING=BASE64" | "BASE64" | "B"));
+        let decoded;
+        let value = if params.iter().any(|p| p == "ENCODING=QUOTED-PRINTABLE" || p == "QUOTED-PRINTABLE") {
+            decoded = quoted_printable(value, params.iter().any(|p| p == "CHARSET=UTF-8"));
+            decoded.as_str()
+        } else {
+            value
+        };
+        let first = preferred(&params);
         match name.as_str() {
             "BEGIN" if value.eq_ignore_ascii_case("VCARD") => {
                 cur = Some(Person::default());
@@ -371,7 +439,7 @@ pub fn read_vcards(text: &str) -> Vec<Person> {
                 if let Some(p) = cur.as_mut() {
                     let e = unescape(value).trim().trim_start_matches("mailto:").to_lowercase();
                     if is_address(&e) && !p.emails.contains(&e) && p.emails.len() < MAX_LIST {
-                        p.emails.push(e);
+                        if first { p.emails.insert(0, e) } else { p.emails.push(e) }
                     }
                 }
             }
@@ -379,7 +447,7 @@ pub fn read_vcards(text: &str) -> Vec<Person> {
                 if let Some(p) = cur.as_mut() {
                     let t = unescape(value).trim().trim_start_matches("tel:").to_owned();
                     if !t.is_empty() && p.phones.len() < MAX_LIST {
-                        p.phones.push(t);
+                        if first { p.phones.insert(0, t) } else { p.phones.push(t) }
                     }
                 }
             }
@@ -395,7 +463,10 @@ pub fn read_vcards(text: &str) -> Vec<Person> {
             }
             "BDAY" => {
                 if let Some(p) = cur.as_mut() {
-                    p.birthday = Birthday::parse(value.split('T').next().unwrap_or(value));
+                    // Apple writes a birthday without a year as the year 1604
+                    // (with X-APPLE-OMIT-YEAR=1604).
+                    p.birthday = Birthday::parse(value.split('T').next().unwrap_or(value))
+                        .map(|b| if b.year == Some(1604) { Birthday { year: None, ..b } } else { b });
                 }
             }
             "NOTE" => {
@@ -431,6 +502,11 @@ pub fn read_vcards(text: &str) -> Vec<Person> {
         }
     }
     out
+}
+
+/// Whether a line's parameters (before the `:`) say quoted-printable.
+fn is_quoted_printable(line: &str) -> bool {
+    line.split_once(':').is_some_and(|(head, _)| head.to_ascii_uppercase().contains("QUOTED-PRINTABLE"))
 }
 
 /// Folds a vCard line at 75 octets, on character boundaries.
@@ -527,6 +603,58 @@ mod tests {
         assert!(!is_address("a,b@c.com"), "separator");
         assert!(!is_address("a@b@c.com"), "two at signs");
         assert!(is_address("first.last+tag@sub.example.org"), "plain address");
+    }
+
+    #[test]
+    fn vcards_from_outlook_are_read() {
+        // Classic Outlook's Save as vCard: version 2.1, a byte order mark,
+        // quoted-printable with soft line breaks, a photo and Outlook's own lines.
+        let text = "\u{feff}BEGIN:VCARD\r\nVERSION:2.1\r\nN;LANGUAGE=de;CHARSET=utf-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=C3=BCrgen\r\nFN;CHARSET=utf-8;ENCODING=QUOTED-PRINTABLE:J=C3=BCrgen M=C3=BCller\r\nORG:Contoso GmbH;Vertrieb\r\nTITLE:Account Manager\r\nNOTE;ENCODING=QUOTED-PRINTABLE:First line=0D=0ASecond line that is long enough to be broken by Outlo=\r\nok across two lines\r\nTEL;WORK;VOICE:+49 30 1234567\r\nTEL;CELL;VOICE;PREF:+49 170 1234567\r\nADR;WORK;PREF:;;Hauptstr. 1;Berlin;;10115;Deutschland\r\nLABEL;WORK;PREF;ENCODING=QUOTED-PRINTABLE:Hauptstr. 1=0D=0A=\r\n10115 Berlin\r\nX-MS-OL-DEFAULT-POSTAL-ADDRESS:2\r\nURL;WORK:https://contoso.example\r\nBDAY:19850412\r\nEMAIL;INTERNET:juergen@contoso.example\r\nEMAIL;PREF;INTERNET:jm@contoso.example\r\nPHOTO;TYPE=JPEG;ENCODING=BASE64:\r\n /9j/4AAQSkZJRgABAQEAYABgAAD=\r\n\r\nX-MS-OL-DESIGN;CHARSET=utf-8:<card xmlns=\"http://schemas.microsoft.com/office/outlook/12/electronicbusinesscards\"/>\r\nREV:20261201T120000Z\r\nEND:VCARD\r\n";
+        let people = read_vcards(text);
+        assert_eq!(people.len(), 1, "one card, with the byte order mark");
+        let p = &people[0];
+        assert_eq!(p.name, "Jürgen Müller", "quoted-printable UTF-8");
+        assert_eq!(
+            p.notes, "First line\nSecond line that is long enough to be broken by Outlook across two lines",
+            "soft line break"
+        );
+        assert_eq!(p.emails, ["jm@contoso.example", "juergen@contoso.example"], "the preferred address first");
+        assert_eq!(p.phones, ["+49 170 1234567", "+49 30 1234567"], "the preferred number first");
+        assert_eq!(p.address, "Hauptstr. 1, Berlin, 10115, Deutschland", "address");
+        assert_eq!(p.birthday.map(|b| b.to_string()).as_deref(), Some("1985-04-12"), "basic date");
+        assert_eq!(p.company, "Contoso GmbH", "company");
+        assert_eq!(p.links, ["https://contoso.example"], "web page");
+        // Older Outlook: Windows-1252 bytes in quoted-printable, no charset.
+        let old = "BEGIN:VCARD\r\nVERSION:2.1\r\nN;ENCODING=QUOTED-PRINTABLE:Fran=E7ois;Ren=E9e\r\nEMAIL;INTERNET:renee@example.com\r\nNOTE;ENCODING=QUOTED-PRINTABLE:=93Hi=94 =80 5\r\nEND:VCARD\r\n";
+        let p = &read_vcards(old)[0];
+        assert_eq!(p.name, "Renée François", "Windows-1252");
+        assert_eq!(p.notes, "“Hi” € 5", "Windows-1252 punctuation");
+    }
+
+    #[test]
+    fn vcards_from_apple_contacts_are_read() {
+        // macOS and iOS Contacts: version 3.0, grouped items with labels,
+        // lower-case type lists, the preferred address not first, and a
+        // birthday without a year as 1604.
+        let text = "BEGIN:VCARD\r\nVERSION:3.0\r\nPRODID:-//Apple Inc.//macOS 15.1//EN\r\nN:Morgan;Alex;;;\r\nFN:Alex Morgan\r\nORG:Contoso;\r\nTITLE:Designer\r\nEMAIL;type=INTERNET;type=HOME:alex@example.com\r\nitem1.EMAIL;type=INTERNET;type=pref:alex@contoso.example\r\nitem1.X-ABLabel:_$!<Other>!$_\r\nTEL;type=CELL;type=VOICE;type=pref:+1 (425) 555-0101\r\nitem2.ADR;type=HOME;type=pref:;;1 Main St;Redmond;WA;98052;United States\r\nitem2.X-ABADR:us\r\nitem3.URL;type=pref:https://alex.example\r\nitem3.X-ABLabel:_$!<HomePage>!$_\r\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-04-12\r\nPHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQAAAQABAAD/\r\n 2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQ\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:3.0\r\nN:Lee;Sam;;;\r\nFN:Sam Lee\r\nEMAIL;type=INTERNET,pref:sam@example.com\r\nBDAY;value=date:1990-03-15\r\nEND:VCARD\r\n";
+        let people = read_vcards(text);
+        assert_eq!(people.len(), 2, "both cards");
+        let a = &people[0];
+        assert_eq!(a.name, "Alex Morgan", "name");
+        assert_eq!(a.emails, ["alex@contoso.example", "alex@example.com"], "type=pref first");
+        assert_eq!(a.phones, ["+1 (425) 555-0101"], "phone");
+        assert_eq!(a.address, "1 Main St, Redmond, WA, 98052, United States", "grouped address");
+        assert_eq!(a.links, ["https://alex.example"], "grouped web page");
+        assert_eq!(a.birthday.map(|b| b.to_string()).as_deref(), Some("--04-12"), "1604 means no year");
+        assert_eq!(a.company, "Contoso", "company");
+        assert_eq!(people[1].emails, ["sam@example.com"], "comma type list");
+        assert_eq!(people[1].birthday.map(|b| b.to_string()).as_deref(), Some("1990-03-15"), "date with value=date");
+        // vCard 4, as Google Contacts and Thunderbird write it.
+        let v4 = read_vcards(
+            "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Kim Park\r\nEMAIL;TYPE=work:kim@work.example\r\nEMAIL;PREF=1:kim@example.com\r\nBDAY:--0412\r\nEND:VCARD\r\n",
+        );
+        assert_eq!(v4[0].emails, ["kim@example.com", "kim@work.example"], "PREF=1 first");
+        assert_eq!(v4[0].birthday.map(|b| b.to_string()).as_deref(), Some("--04-12"), "no year");
     }
 
     #[test]

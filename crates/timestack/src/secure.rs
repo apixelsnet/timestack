@@ -49,7 +49,16 @@ fn unseal(app: &AppHandle, own: &OwnKey) -> Result<SignedSecretKey, String> {
         "This private key was sealed on another PC or before a reset. Import your key again in Settings › Mail › Encryption."
             .to_owned()
     })?);
-    pgp::secret_from_bytes(&bytes).map_err(err)
+    let mut key = pgp::secret_from_bytes(&bytes).map_err(err)?;
+    // Keys made by earlier versions stated no hashes, so GnuPG signed replies with
+    // SHA-1, which is refused: they are signed again once, and the public key
+    // given to others (and sent in Autocrypt) carries the preferences.
+    if pgp::add_preferences(&mut key).unwrap_or(false) {
+        let public = pgp::armor_public(&key.to_public_key()).map_err(err)?;
+        let updated = OwnKey { public, sealed: seal(app, &key)?, ..own.clone() };
+        with_store(app, |s| s.put_own_key(&updated))?;
+    }
+    Ok(key)
 }
 
 /// One of your keys, as the window shows it: never the private key.

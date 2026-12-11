@@ -21,3 +21,12 @@ Code: `crates/timestack-core/src/meeting.rs` (call hosts, `find`, `checked`, `se
 Verified: Rust tests (`meeting.rs`: hosts, user info refused, notes line; `reminders.rs`: leave time; `ics.rs`: URL round trip); browser e2e (`ui/e2e/contacts-tools.spec.ts`): a javascript: link refused, Jitsi link made, Join Jitsi Meet in the details and on Today, leave at 10:30, Join Zoom from a link in the place, the travel block in the week.
 Release exe (`ui/e2e-app/run.mjs`): Save keeps no javascript: meeting link, caps travel time at 600 minutes, and keeps an https link.
 Not verified: Meet and Teams links made by Google and Microsoft (no test accounts here), and the toast's Join button on Windows.
+
+## Result (2026-12-11) — links as invitations carry them
+Code: `find`, `unwrapped`, `percent_decoded` and `HOSTS` in `crates/timestack-core/src/meeting.rs`.
+- A call link wrapped by Outlook's Safe Links (`…safelinks.protection.outlook.com/?url=…`) or Google's redirect (`www.google.com/url?q=…`) is unwrapped, so Join opens the call itself. A redirect to a host that is not a call host is not a call.
+- A call link written without `https://` (`meet.google.com/abc-defg-hij`) is found and gets it.
+- Teams' newer hosts count: `teams.cloud.microsoft` and `teams.microsoft.us` (government).
+
+Verified: Rust test `invitations_as_services_write_them`, on the text of a Teams invitation from Outlook (the link in angle brackets), the new `teams.microsoft.com/meet/` links, Safe Links around a Teams link, Google Calendar's description with its redirect, and a Zoom invitation with its password.
+Not verified: links made by Google and Microsoft accounts (no test accounts here).

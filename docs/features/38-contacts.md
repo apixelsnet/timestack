@@ -43,3 +43,13 @@ Code: `upcoming` in `ui/src/components/PersonMail.svelte`.
 - A person's card, in Contacts and from an email, shows **Upcoming events** first when there are some: up to 3 events in the next 60 days they are a guest of or invited you to (docs/features/45-guests.md), each opening in Calendar.
 
 Verified: `ui/e2e/event-guests.spec.ts`.
+
+## Result (2026-12-11) — .vcf files from Outlook and Apple Contacts
+Code: `read_vcards`, `quoted_printable`, `windows_1252` and `preferred` in `crates/timestack-core/src/contact.rs`; `vcardText` in `ui/src/views/Contacts.svelte`.
+- vCard 2.1 from classic Outlook: quoted-printable names, notes and addresses (`=C3=BC`, soft line breaks ending in `=`), UTF-8 or, without a charset, Windows-1252; a byte order mark at the start; Outlook's own lines skipped.
+- vCard 3.0 from macOS and iOS Contacts: grouped items (`item1.EMAIL`), `type=pref` in any of its forms, and a birthday without a year, which Apple writes as the year 1604.
+- The address or number marked preferred (`PREF`, `type=pref`, `PREF=1`) comes first, so it is the one used by default.
+- The file is read as UTF-16 when it starts with its byte order mark, as UTF-8 when it is valid UTF-8, and as Windows-1252 otherwise. Before, an older Outlook file showed accented letters as �.
+
+Verified: Rust tests `vcards_from_outlook_are_read` and `vcards_from_apple_contacts_are_read`, on cards written as Outlook 2021 and macOS 15 Contacts write them (photo, labels, Outlook's design line), and on vCard 4 as Google Contacts writes it.
+Not verified: files exported from a real Outlook or iPhone on this PC (none here); importing them in the exe.
