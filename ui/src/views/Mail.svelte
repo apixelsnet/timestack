@@ -4,7 +4,7 @@
   import { untrack } from 'svelte';
   import { backend } from '../lib/backend';
   import { fmtT, keyOf, dowLong, dateText, whenText, timeText, parseKey, fmtDay, fmtDayKey } from '../lib/time';
-  import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, Message, OutboxItem, PersonSuggestion } from '../lib/types';
+  import type { AiAnswer, AiFound, AiMark, AiQuick, DraftIn, MailBody, MailRule, Message, OutboxItem, PersonSuggestion } from '../lib/types';
   import { parseSearch, withoutPiece, chipText, typingWord, SEARCH_HELP } from '../lib/searchwords';
   import MailFrame, { designed, quoteAt } from '../components/MailFrame.svelte';
   import { printDoc, emailPage } from '../lib/print';
@@ -450,6 +450,28 @@
     const date = new Date(m.date).toLocaleString(langNow(), { dateStyle: 'full', timeStyle: 'short' });
     printDoc(m.subject || tr('Email from {sender}', { sender: m.from.name || m.from.address }), emailPage(m, b, { from: tr('From'), to: tr('To'), cc: tr('Cc'), date: tr('Date') }, date), imagesShown(m));
   }
+  /**
+   * Block: the sender's email goes to Spam, this email and theirs in the list now, and their next
+   * ones by a rule (Settings › Mail › Rules), with Undo (docs/features/16-mail-organizing.md).
+   */
+  async function block(m: Message) {
+    const address = m.from.address.toLowerCase(), who = m.from.name || m.from.address, before = app.settings.mailRules;
+    const ids = [...new Set([m.id, ...app.mail.list.filter((x) => x.from.address.toLowerCase() === address && x.folder !== 'spam' && !mine(x)).map((x) => x.id)])];
+    // A rule of the person's own for this sender is replaced, not added to.
+    const rule: MailRule = { field: 'from', contains: address, then: 'spam', name: tr('Block {sender}', { sender: who }) };
+    try {
+      const moved = await backend.mailAction(ids, 'spam');
+      app.settings.mailRules = [...before.filter((r) => !(r.field === 'from' && r.contains.trim().toLowerCase() === address)), rule];
+      settingsChanged();
+      if (app.mail.sel && ids.includes(app.mail.sel)) { app.mail.sel = null; app.mail.body = null; }
+      await loadMail();
+      toast(tr('Blocked {sender}. Their email goes to Spam.', { sender: who }), { action: msg('Undo'), fn: () => {
+        app.settings.mailRules = before;
+        settingsChanged();
+        void backend.mailMoveBack(moved).then(loadMail).catch(fail);
+      } });
+    } catch (e) { fail(e); await loadMail(); }
+  }
   function keys(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p' && app.nav === 'mail' && !app.palette && !app.compose && !app.dialog) {
       e.preventDefault();
@@ -646,6 +668,7 @@
         <button class="btn ghost sm" title={tr('Print (Ctrl+P)')} aria-label={tr('Print')} disabled={!app.mail.body} onclick={() => printMail(m)}><Icon name="print" size={15} /></button>
         <span class="grow"></span>
         {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>{tr('Unsubscribe')}</button>{/if}
+        {#if !out && m.from.address && !mine(m) && m.folder !== 'spam'}<button class="btn ghost sm" title={tr('Move email from {sender} to Spam, now and from now on', { sender: m.from.address })} onclick={() => block(m)}>{tr('Block')}</button>{/if}
         {#if !out && m.from.address}<button class="btn ghost sm" title={personOf(m.from.address) ? tr('Open in Contacts') : tr('Add the sender to Contacts')} onclick={() => openPerson(m.from.name, m.from.address)}><Icon name="person" size={15} />{personOf(m.from.address) ? tr('Contact') : tr('Add to Contacts')}</button>{/if}
         {#if app.settings.aiOn && m.protection !== 'encrypted'}<button class="btn ghost sm" disabled={aiBusy} onclick={() => aiSummary(m)}><Icon name="spark" size={14} />{tr('Summarize')}</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiReply(m)}>{tr('Draft reply')}</button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiDates(m)}>{tr('Find dates')}</button>{/if}
         <button class="btn sm" title={tr('Reply (R)')} onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} />{tr('Reply')}</button>
