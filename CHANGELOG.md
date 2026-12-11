@@ -6,6 +6,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ### Added
 - **Print.** Print (Ctrl+P) in Mail prints the email you are reading, with its subject, people and date, and its images only when they show. In Calendar it prints the days you see: the day, the week, the month or the agenda's two weeks, with times, titles and places, and busy time as Busy. Windows' print dialog can also save a PDF.
+- **Attachment preview.** An image or PDF in an email opens in a preview in the window, with ← and → through the email's other images and PDFs and **Open in its app**. It is read from the email each time and never saved to disk. Other files open in their app, as before.
 - **Block sender.** **Block** in an email moves it and the other email from that sender in the list to Spam, and adds a rule, Block <sender>, that moves their next email there too, with Undo. Rules can now Move to Spam.
 - **Habits ask when a session ends.** Under a habit, Today asks "Did you do it?" once a planned session has ended, with **Done** and **Not today**, and a notification asks too, with **Done**. A day you forgot can be logged the next day with **Log yesterday**, or skipped.
 - **Logging a habit ticks its session in the calendar**, and ticking the session logs the habit.
@@ -34,6 +35,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.
 
 ### Fixed
+- **Reply ideas on email you are only copied on** are notes from someone copied (a thanks, "Noted.", a question), no longer an answer, a decision or a promise to act for the people it was written to. With qwen3:8b such a reply came up in 49 to 52 of 60 tries; now in none.
 - The folder pane of Mail could not be opened in a window narrower than 1180 px.
 - serde_json is updated to 1.0.157 for two advisories: very deeply nested JSON from a server could overflow the stack (RUSTSEC-2026-0650), and a check of raw JSON values could be skipped (RUSTSEC-2026-0649).
 - Changing an Outlook event no longer cuts its notes to their first lines.
