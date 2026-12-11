@@ -16,8 +16,9 @@ use ::pgp::composed::{
 use ::pgp::crypto::ecc_curve::ECCCurve;
 use ::pgp::crypto::hash::HashAlgorithm;
 use ::pgp::crypto::sym::SymmetricKeyAlgorithm;
+use ::pgp::packet::{Features, KeyFlags, UserId};
 use ::pgp::ser::Serialize as _;
-use ::pgp::types::{EcdhPublicParams, KeyDetails, Password, PublicParams, SigningKey, VerifyingKey};
+use ::pgp::types::{CompressionAlgorithm, EcdhPublicParams, KeyDetails, Password, PublicParams, SigningKey, VerifyingKey};
 use rand::thread_rng;
 use serde::Serialize;
 use timestack_core::mail::Protection;
@@ -186,6 +187,15 @@ fn sub_encrypts(s: &SignedPublicSubKey) -> bool {
         })
 }
 
+/// The ciphers a key made here asks senders to use.
+const SYMMETRIC: [SymmetricKeyAlgorithm; 2] = [SymmetricKeyAlgorithm::AES256, SymmetricKeyAlgorithm::AES128];
+/// The hashes a key made here asks signers to use. Without the list, other
+/// programs fall back to SHA-1 when they sign an email to you, and such a
+/// signature with Ed25519 is refused as too weak.
+const HASHES: [HashAlgorithm; 2] = [HashAlgorithm::Sha512, HashAlgorithm::Sha256];
+/// The compression a key made here takes.
+const COMPRESSION: [CompressionAlgorithm; 2] = [CompressionAlgorithm::ZLIB, CompressionAlgorithm::Uncompressed];
+
 /// Makes a new key for an address: Ed25519 to sign and certify, Curve25519
 /// to encrypt (the kind GnuPG 2.2 and later, Thunderbird and Proton read).
 ///
@@ -210,8 +220,54 @@ pub fn generate(name: &str, address: &str) -> Result<SignedSecretKey> {
         .can_sign(true)
         .can_encrypt(EncryptionCaps::None)
         .primary_user_id(uid)
+        .preferred_symmetric_algorithms(SYMMETRIC.into_iter().collect())
+        .preferred_hash_algorithms(HASHES.into_iter().collect())
+        .preferred_compression_algorithms(COMPRESSION.into_iter().collect())
         .subkeys(vec![enc.build().map_err(crypto)?]);
     params.build().map_err(crypto)?.generate(thread_rng()).map_err(crypto)
+}
+
+/// Whether a key says which hashes it takes, on one of its user IDs.
+#[must_use]
+pub fn states_hashes(key: &SignedSecretKey) -> bool {
+    key.details.users.iter().any(|u| u.signatures.iter().any(|s| !s.preferred_hash_algs().is_empty()))
+}
+
+/// Signs the user IDs of a key that states no preferences again, now with
+/// them: keys made by earlier versions of TimeStack had none, so GnuPG signed
+/// emails to them with SHA-1. The fingerprint stays the same. Returns
+/// whether the key changed.
+///
+/// # Errors
+/// When signing fails.
+pub fn add_preferences(key: &mut SignedSecretKey) -> Result<bool> {
+    if states_hashes(key) || key.details.users.is_empty() {
+        return Ok(false);
+    }
+    let old = key.details.users.iter().flat_map(|u| &u.signatures).find(|s| s.key_flags().certify() || s.key_flags().sign());
+    let mut flags = KeyFlags::default();
+    flags.set_certify(true);
+    flags.set_sign(old.is_none_or(|s| s.key_flags().sign()));
+    let mut features = Features::default();
+    features.set_seipd_v1(true);
+    let ids: Vec<UserId> = key.details.users.iter().map(|u| u.id.clone()).collect();
+    let (first, rest) = ids.split_first().ok_or_else(|| PgpError::Key("The key has no user ID.".into()))?;
+    let signed = ::pgp::composed::KeyDetails::new(
+        Some(first.clone()),
+        rest.to_vec(),
+        Vec::new(),
+        flags,
+        features,
+        SYMMETRIC.into_iter().collect(),
+        HASHES.into_iter().collect(),
+        COMPRESSION.into_iter().collect(),
+        Default::default(),
+    )
+    .sign(thread_rng(), &key.primary_key, key.primary_key.public_key(), &Password::empty())
+    .map_err(crypto)?;
+    key.details.users = signed.users;
+    key.verify_bindings().map_err(crypto)?;
+    Ok(true)
 }
 
 /// Reads an armored private key, unlocking it with `passphrase` when it is
@@ -775,6 +831,45 @@ mod tests {
         assert!(public_key("hello").is_err(), "not a key");
     }
 
+    /// A key as earlier versions of TimeStack made them: no preferences.
+    fn key_without_preferences(address: &str) -> SignedSecretKey {
+        let mut enc = SubkeyParamsBuilder::default();
+        enc.key_type(KeyType::ECDH(ECCCurve::Curve25519Legacy))
+            .can_sign(false)
+            .can_encrypt(EncryptionCaps::All)
+            .can_authenticate(false);
+        let mut params = SecretKeyParamsBuilder::default();
+        params
+            .key_type(KeyType::Ed25519Legacy)
+            .can_certify(true)
+            .can_sign(true)
+            .can_encrypt(EncryptionCaps::None)
+            .primary_user_id(format!("Old <{address}>"))
+            .subkeys(vec![enc.build().unwrap()]);
+        params.build().unwrap().generate(thread_rng()).unwrap()
+    }
+
+    #[test]
+    fn keys_state_their_preferences() {
+        let k = generate("Ana", "ana@example.com").unwrap();
+        assert!(states_hashes(&k), "new keys state hashes");
+        let sig = &k.details.users[0].signatures[0];
+        assert_eq!(sig.preferred_hash_algs(), HASHES, "SHA-512 and SHA-256");
+        let mut old = key_without_preferences("old@example.com");
+        assert!(!states_hashes(&old), "an old key states none");
+        let fp = fingerprint(&old.primary_key);
+        assert!(add_preferences(&mut old).unwrap(), "signed again");
+        assert!(states_hashes(&old), "now it does");
+        assert!(!add_preferences(&mut old).unwrap(), "only once");
+        assert_eq!(fingerprint(&old.primary_key), fp, "same key");
+        let back = public_key(&armor_public(&old.to_public_key()).unwrap()).unwrap();
+        assert_eq!(info(&back).addresses, ["old@example.com"], "the public key still reads");
+        assert!(old.details.users[0].signatures[0].key_flags().sign(), "still signs");
+        let sealed = encrypt(b"hi", &[back], Some(&old)).unwrap();
+        let (plain, sig) = decrypt(&sealed, std::slice::from_ref(&old), &[old.to_public_key()]).unwrap();
+        assert_eq!((plain.as_slice(), matches!(sig, Signature::Verified { .. })), (&b"hi"[..], true), "still works");
+    }
+
     #[test]
     fn autocrypt_headers_carry_keys() {
         let k = generate("Ana", "ana@example.com").unwrap();
@@ -783,6 +878,126 @@ mod tests {
         assert!(read_autocrypt(&raw, "ana@example.com").is_some(), "read back");
         assert!(read_autocrypt(&raw, "eve@example.com").is_none(), "only for the sender");
         assert!(read_autocrypt(RAW, "ana@example.com").is_none(), "none");
+    }
+
+    /// GnuPG, in a home of its own that is removed afterwards.
+    struct Gpg(std::path::PathBuf);
+
+    impl Gpg {
+        fn new() -> Option<Self> {
+            std::process::Command::new("gpg").arg("--version").output().ok()?.status.success().then_some(())?;
+            // Short: the agent's socket path has a length limit.
+            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.subsec_nanos();
+            let home = std::env::temp_dir().join(format!("tsg{}{nanos}", std::process::id()));
+            std::fs::create_dir_all(&home).ok()?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o700)).ok()?;
+            }
+            Some(Self(home))
+        }
+
+        /// Runs gpg with `input` on stdin; its stdout, and stderr with the status lines.
+        fn run(&self, args: &[&str], input: &[u8]) -> (Vec<u8>, String) {
+            use std::io::Write as _;
+            let mut child = std::process::Command::new("gpg")
+                .env("GNUPGHOME", &self.0)
+                .args([
+                    "--batch",
+                    "--yes",
+                    "--pinentry-mode",
+                    "loopback",
+                    "--passphrase",
+                    "",
+                    "--status-fd",
+                    "2",
+                    "--trust-model",
+                    "always",
+                ])
+                .args(args)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            child.stdin.take().unwrap().write_all(input).unwrap();
+            let out = child.wait_with_output().unwrap();
+            (out.stdout, String::from_utf8_lossy(&out.stderr).into_owned())
+        }
+    }
+
+    impl Drop for Gpg {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("gpgconf").env("GNUPGHOME", &self.0).args(["--kill", "all"]).output();
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn works_with_gnupg_both_ways() {
+        let Some(gpg) = Gpg::new() else {
+            eprintln!("gpg is not installed: the GnuPG check did not run");
+            return;
+        };
+        // GnuPG's own key, as its future-default makes it: Ed25519 to sign, Curve25519 to encrypt.
+        let (_, log) = gpg.run(&["--quick-gen-key", "Gia <gia@example.com>", "future-default", "default", "never"], b"");
+        assert!(log.contains("KEY_CREATED"), "gpg made a key: {log}");
+        let (gia_pub, _) = gpg.run(&["--armor", "--export", "gia@example.com"], b"");
+        let (gia_sec, _) = gpg.run(&["--armor", "--export-secret-keys", "gia@example.com"], b"");
+        let gia_pub = public_key(&String::from_utf8(gia_pub).unwrap()).unwrap();
+        assert_eq!(info(&gia_pub).addresses, ["gia@example.com"], "GnuPG's public key read");
+        let gia = secret_key(&String::from_utf8(gia_sec).unwrap(), "").unwrap();
+
+        // TimeStack's key, given to GnuPG.
+        let ana = generate("Ana", "ana@example.com").unwrap();
+        let (_, log) = gpg.run(&["--import"], armor_public(&ana.to_public_key()).unwrap().as_bytes());
+        assert!(log.contains("IMPORT_OK"), "GnuPG took TimeStack's key: {log}");
+
+        // TimeStack to GnuPG: encrypted to Gia, signed by Ana.
+        let sealed = encrypt(b"Meet at ten.", std::slice::from_ref(&gia_pub), Some(&ana)).unwrap();
+        let (plain, log) = gpg.run(&["--decrypt"], sealed.as_bytes());
+        assert_eq!(plain, b"Meet at ten.", "GnuPG opened it: {log}");
+        assert!(log.contains("GOODSIG"), "GnuPG checked Ana's signature: {log}");
+        let sig = sign_detached(b"Signed text", &ana).unwrap();
+        let sig_file = gpg.0.join("text.asc");
+        std::fs::write(&sig_file, sig).unwrap();
+        let (_, log) = gpg.run(&["--verify", sig_file.to_str().unwrap(), "-"], b"Signed text");
+        assert!(log.contains("GOODSIG"), "GnuPG checked a detached signature: {log}");
+
+        // GnuPG to TimeStack: encrypted to Ana, signed by Gia.
+        let (sealed, log) = gpg.run(
+            &["--armor", "--encrypt", "--sign", "--local-user", "gia@example.com", "--recipient", "ana@example.com"],
+            b"See you there.",
+        );
+        let (plain, sig) =
+            decrypt(&String::from_utf8(sealed).unwrap(), std::slice::from_ref(&ana), std::slice::from_ref(&gia_pub))
+                .unwrap_or_else(|e| panic!("{e}: {log}"));
+        assert_eq!(plain, b"See you there.", "TimeStack opened GnuPG's message");
+        assert!(matches!(sig, Signature::Verified { .. }), "Gia's signature checked: {sig:?}");
+        let (sig, _) = gpg.run(&["--armor", "--detach-sign", "--local-user", "gia@example.com"], b"Signed text");
+        let sig = String::from_utf8(sig).unwrap();
+        assert!(
+            matches!(verify_detached(b"Signed text", &sig, std::slice::from_ref(&gia_pub)), Signature::Verified { .. }),
+            "GnuPG's detached signature"
+        );
+        assert_eq!(verify_detached(b"Changed text", &sig, std::slice::from_ref(&gia_pub)), Signature::Bad, "changed text");
+        // A key made by an earlier version, once upgraded, gets SHA-256 or better from GnuPG.
+        let mut old = key_without_preferences("old@example.com");
+        add_preferences(&mut old).unwrap();
+        let (_, log) = gpg.run(&["--import"], armor_public(&old.to_public_key()).unwrap().as_bytes());
+        assert!(log.contains("IMPORT_OK"), "GnuPG took the upgraded key: {log}");
+        let (sealed, log) = gpg.run(
+            &["--armor", "--encrypt", "--sign", "--local-user", "gia@example.com", "--recipient", "old@example.com"],
+            b"Hello.",
+        );
+        let (_, sig) = decrypt(&String::from_utf8(sealed).unwrap(), std::slice::from_ref(&old), std::slice::from_ref(&gia_pub))
+            .unwrap_or_else(|e| panic!("{e}: {log}"));
+        assert!(matches!(sig, Signature::Verified { .. }), "signature to an upgraded key checked: {sig:?}");
+        // GnuPG's private key, imported into TimeStack, opens what GnuPG encrypted to itself.
+        let (sealed, _) = gpg.run(&["--armor", "--encrypt", "--recipient", "gia@example.com"], b"For Gia.");
+        let (plain, _) = decrypt(&String::from_utf8(sealed).unwrap(), std::slice::from_ref(&gia), &[]).unwrap();
+        assert_eq!(plain, b"For Gia.", "an imported GnuPG key decrypts");
     }
 
     #[test]

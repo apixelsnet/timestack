@@ -74,13 +74,21 @@
   async function star(p: Person) {
     try { await backend.personSave({ ...($state.snapshot(p) as Person), favorite: !p.favorite }); await loadPeople(); } catch (e) { fail(e); }
   }
+  /** A .vcf file's text: UTF-16 when it starts with its byte order mark, UTF-8 when it is valid UTF-8, else
+   *  Windows-1252, as older Outlook writes it (docs/features/38-contacts.md). */
+  function vcardText(buf: ArrayBuffer): string {
+    const b = new Uint8Array(buf);
+    if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
+    if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { return new TextDecoder('windows-1252').decode(buf); }
+  }
   async function importFile(e: Event) {
     const input = e.target as HTMLInputElement;
     const f = input.files?.[0];
     if (!f) return;
     if (f.size > 8 * 1048576) { toast(tr('The file is larger than 8 MB.')); return; }
     try {
-      const [added, updated] = await backend.peopleImport(await f.text());
+      const [added, updated] = await backend.peopleImport(vcardText(await f.arrayBuffer()));
       await loadPeople();
       toast(updated ? tr('Added {people}, filled in {n}.', { people: trn(added, '{n} person', '{n} people'), n: updated }) : tr('Added {people}.', { people: trn(added, '{n} person', '{n} people') }));
     } catch (x) { fail(x); }

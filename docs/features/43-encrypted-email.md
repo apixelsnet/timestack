@@ -54,3 +54,11 @@ Code: `ui/src/components/EncryptionKeys.svelte`; `KeyNewDialog`, `KeyImportDialo
 
 Verified: e2e (`ui/e2e/contacts-tools.spec.ts`: create, save a copy; `settings-pages.spec.ts`: a refused import, Cancel and Delete).
 Not verified: the exe; importing a real key from a file in this window.
+
+## Result (2026-12-11) — checked with GnuPG
+Code: `SYMMETRIC`, `HASHES`, `COMPRESSION`, `generate`, `states_hashes` and `add_preferences` in `crates/timestack-mail/src/pgp.rs`; `unseal` in `crates/timestack/src/secure.rs`.
+- Found with GnuPG: a key made here named no preferred hashes, so GnuPG signed every encrypted email to it with SHA-1, and TimeStack showed that signature as bad (Ed25519 with SHA-1 is refused as too weak). New keys now ask for SHA-512 or SHA-256, AES-256 or AES-128, and ZLIB or no compression.
+- A key made by an earlier version is signed again once, the first time it is used: its user IDs get the same preferences, with the same fingerprint. The public key shown in Settings and sent in Autocrypt is the new one; people who saved the old one get it with your next email.
+
+Verified: Rust test `works_with_gnupg_both_ways`, with GnuPG 2.4 in the build container and a key it made with `future-default` (Ed25519 and Curve25519): GnuPG decrypts TimeStack's encrypted and signed message and checks its signature and a detached one; TimeStack decrypts GnuPG's encrypted and signed message (compressed) and checks its signature and a detached one, and refuses changed text; a GnuPG private key imported here opens what GnuPG encrypted to it; a key made by an earlier version, once signed again, gets SHA-256 or better from GnuPG. `keys_state_their_preferences`: new keys state them, an old key is signed again once and still reads, encrypts and signs.
+Not verified: Thunderbird and Proton Mail (not installed here); the exe signing a stored key again.

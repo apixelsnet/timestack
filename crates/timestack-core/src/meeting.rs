@@ -5,8 +5,10 @@
 
 /// Hosts of call services whose links are offered as Join. A link counts
 /// when its host is one of these or ends with `.` and one of these.
-pub const HOSTS: [&str; 12] = [
+pub const HOSTS: [&str; 14] = [
     "teams.microsoft.com",
+    "teams.cloud.microsoft",
+    "teams.microsoft.us",
     "teams.live.com",
     "zoom.us",
     "zoomgov.com",
@@ -61,13 +63,62 @@ pub fn checked(link: &str) -> Option<String> {
         .then(|| l.to_owned())
 }
 
-/// The first call link in a text, such as an event's place or notes.
+/// The first call link in a text, such as an event's place or notes. A link
+/// wrapped by Outlook's Safe Links or Google's redirect is unwrapped, and a
+/// call link written without `https://` (`meet.google.com/abc-defg-hij`)
+/// gets it.
 #[must_use]
 pub fn find(text: &str) -> Option<String> {
     text.split(|c: char| c.is_whitespace() || "<>\"'()[]".contains(c))
         .map(|w| w.trim_end_matches(['.', ',', ';', ':', '!', '?']))
-        .find(|w| w.len() <= MAX_LINK && is_call(w))
-        .map(str::to_owned)
+        .filter(|w| w.len() <= MAX_LINK)
+        .find_map(|w| {
+            let link = unwrapped(w).unwrap_or_else(|| {
+                if w.starts_with("https://") || !HOSTS.iter().any(|h| w.starts_with(&format!("{h}/"))) {
+                    w.to_owned()
+                } else {
+                    format!("https://{w}")
+                }
+            });
+            is_call(&link).then_some(link)
+        })
+}
+
+/// The link inside a redirect that mail services put around links: Outlook's
+/// Safe Links (`…safelinks.protection.outlook.com/?url=…`) and Google's
+/// (`www.google.com/url?q=…`).
+fn unwrapped(link: &str) -> Option<String> {
+    let host = host_of(link)?;
+    let query = link.split_once('?')?.1.split('#').next()?;
+    let name = if is_host(&host, "safelinks.protection.outlook.com") {
+        "url"
+    } else if host == "www.google.com" && link.get(8 + host.len()..)?.starts_with("/url?") {
+        "q"
+    } else {
+        return None;
+    };
+    let value = query.split('&').find_map(|p| p.strip_prefix(name)?.strip_prefix('='))?;
+    let inner = percent_decoded(value)?;
+    (inner.starts_with("https://") && inner.len() <= MAX_LINK).then_some(inner)
+}
+
+/// `%XX` decoding; `None` when the result is not UTF-8.
+fn percent_decoded(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 /// The name of the service a link joins, for the Join button: "Zoom",
@@ -76,7 +127,7 @@ pub fn find(text: &str) -> Option<String> {
 pub fn service(link: &str) -> &'static str {
     let h = host_of(link).unwrap_or_default();
     let is = |known: &str| is_host(&h, known);
-    if is("teams.microsoft.com") || is("teams.live.com") {
+    if is("teams.microsoft.com") || is("teams.cloud.microsoft") || is("teams.microsoft.us") || is("teams.live.com") {
         "Teams"
     } else if is("zoom.us") || is("zoomgov.com") {
         "Zoom"
@@ -148,6 +199,52 @@ mod tests {
         assert_eq!(service("https://teams.microsoft.com/l/meetup-join/x"), "Teams", "Teams");
         assert_eq!(service("https://meet.jit.si/TimeStack-abc"), "Jitsi Meet", "Jitsi");
         assert_eq!(service("https://example.com/call"), "the meeting", "other");
+    }
+
+    #[test]
+    fn invitations_as_services_write_them() {
+        // Teams, from an Outlook invitation turned to text.
+        let teams = "Microsoft Teams meeting\nJoin on your computer, mobile app or room device\nClick here to join the meeting<https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjY0ZTk%40thread.v2/0?context=%7b%22Tid%22%3a%2272f9%22%7d>\nMeeting ID: 245 123 456 789";
+        assert_eq!(
+            find(teams).as_deref(),
+            Some(
+                "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjY0ZTk%40thread.v2/0?context=%7b%22Tid%22%3a%2272f9%22%7d"
+            ),
+            "Teams in angle brackets",
+        );
+        assert!(find("Join: https://teams.microsoft.com/meet/2345678901234?p=abcdEFGH").is_some(), "new Teams link");
+        assert_eq!(service("https://teams.cloud.microsoft/meet/1?p=x"), "Teams", "Teams on cloud.microsoft");
+        assert_eq!(service("https://gov.teams.microsoft.us/l/meetup-join/x"), "Teams", "Teams for government");
+        // Outlook's Safe Links around a Teams link.
+        let safe = "Join <https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fl%2Fmeetup-join%2F19%253ameeting_abc%2540thread.v2%2F0&data=05%7C02&sdata=xyz&reserved=0>";
+        assert_eq!(
+            find(safe).as_deref(),
+            Some("https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0"),
+            "Safe Links unwrapped",
+        );
+        // Google Calendar's description, with Google's redirect, and Meet without https://.
+        assert_eq!(
+            find("Join with Google Meet: https://www.google.com/url?q=https://meet.google.com/abc-defg-hij&sa=D&source=calendar")
+                .as_deref(),
+            Some("https://meet.google.com/abc-defg-hij"),
+            "Google redirect unwrapped",
+        );
+        assert_eq!(
+            find("Meet: meet.google.com/abc-defg-hij.").as_deref(),
+            Some("https://meet.google.com/abc-defg-hij"),
+            "no scheme"
+        );
+        assert!(find("https://www.google.com/url?q=https://evil.example/zoom.us&sa=D").is_none(), "a redirect to another host");
+        assert!(find("https://www.google.com/search?q=https://meet.google.com/x").is_none(), "only /url redirects");
+        assert!(find("evil.example/meet.google.com/x").is_none(), "a host in the path");
+        // Zoom with its password and a personal link name.
+        assert_eq!(
+            find("Join Zoom Meeting\nhttps://us06web.zoom.us/j/81234567890?pwd=AbC1dEf2.1\n\nMeeting ID: 812 3456 7890")
+                .as_deref(),
+            Some("https://us06web.zoom.us/j/81234567890?pwd=AbC1dEf2.1"),
+            "Zoom password kept",
+        );
+        assert_eq!(service("https://company.webex.com/company/j.php?MTID=m1234"), "Webex", "Webex");
     }
 
     #[test]
