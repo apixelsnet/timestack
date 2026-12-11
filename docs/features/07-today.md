@@ -29,7 +29,7 @@ Code: `ui/src/views/Today.svelte`. From the time set in Settings › Progress (1
 Verified: e2e at 23:30 on the sample.
 
 ## Result (2026-12-01) — email that still needs you
-Code: `crates/timestack/src/needs.rs` (`mail_needs`), `Store::answered`, `one_time_code` and `asks` in `crates/timestack-mail/src/stacks.rs`; `markRead` in `ui/src/views/Today.svelte`, `openMail` in `ui/src/lib/state.svelte.ts`.
+Code: `crates/timestack/src/needs.rs` (`mail_needs`), `Store::answered`, `one_time_code` and `asks` in `crates/timestack-mail/src/stacks.rs`; `markRead` in `ui/src/views/Today.svelte`, `openMail` in `ui/src/lib/mail-state.svelte.ts`.
 - Seen: an expired one-time code stayed on the card, also after **Read**. The card never looked at whether an email was read, nothing took the mark that it needs a reply away, and any question mark set it. With a search left on in Mail that did not find the email, **Read** did not show it.
 - The card now shows unread email only, up to three of the newest 200: a question without an answer from you after it, or something for the calendar that is not over. A bill stays after its day, as it can still be unpaid. One-time codes, and links to sign in or to confirm an address, are left out, also those already in the mailbox.
 - Decided: the subject decides when only a code has it ("Your verification code"). When people write it too ("Login code"), the text decides. A reply, a forward or a question in the subject is not a code. Such email stays in Mail and in its notifications.

@@ -1,4 +1,4 @@
-// Rust commands, in crates/timestack/src/commands.rs.
+// Rust commands, in crates/timestack/src/commands/.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { Backend } from './index';

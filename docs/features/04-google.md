@@ -32,7 +32,7 @@ Code: `built_in` in `crates/timestack/src/providers.rs`. A build server passes a
 Verified: a Rust test (unset, empty and blank values are not set; a client ID is).
 
 ## Result (2026-11-26) — sign-in returns before the first sync
-Code: `sign_in` in `crates/timestack/src/commands.rs`, `InFlight` and `sync_account` in `crates/timestack/src/sync.rs`, `DONE_PAGE`/`FAIL_PAGE` (`page!`) in `crates/timestack-calendar/src/oauth.rs`, the toast in `ui/src/components/Dialogs.svelte`.
+Code: `sign_in` in `crates/timestack/src/commands/accounts.rs`, `InFlight` and `sync_account` in `crates/timestack/src/sync.rs`, `DONE_PAGE`/`FAIL_PAGE` (`page!`) in `crates/timestack-calendar/src/oauth.rs`, the toast in `ui/src/components/Dialogs.svelte`.
 - With a real Google account the browser showed "You're signed in" but Add account stayed on "Waiting for the browser…": the command waited for the whole first sync, which reads up to 2000 recent messages one at a time. The command now returns once the account is saved; the first sync runs on its own and `data-changed` refreshes the window when it ends (Settings › Accounts shows "Not synced yet" meanwhile, and a problem under the account).
 - `sync_account` skips an account that is already syncing, so the 60-second loop (which finds a never-synced account due) does not read the same mailbox twice.
 - The browser page after the redirect uses the window's look: the lock screen's layout, a 56 px accent tile with a check (danger color with an exclamation mark when sign-in did not finish), the 28 px title, Fluent neutrals, light or dark from `prefers-color-scheme`. Any change to it goes in `page!` and this section.

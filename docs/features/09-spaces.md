@@ -49,7 +49,7 @@ Not verified: in the exe, that a Work reminder outside 9 to 6 now arrives on tim
 
 ## Result (2026-11-27) — mail in a space with no mailbox
 An empty account list means every account to the store (`MailQuery.accounts`, `mail_counts`), so a space whose mailboxes all belong to other spaces showed all mail.
-Code: `loadMail` in `ui/src/lib/state.svelte.ts` clears the list, counts, outbox and AI suggestions when `spaceMailIds()` is empty instead of asking the backend; `readAll` in `ui/src/views/Mail.svelte` does nothing then; the list says "No mailbox belongs to Studio."
+Code: `loadMail` in `ui/src/lib/mail-state.svelte.ts` clears the list, counts, outbox and AI suggestions when `spaceMailIds()` is empty instead of asking the backend; `readAll` in `ui/src/views/Mail.svelte` does nothing then; the list says "No mailbox belongs to Studio."
 Verified: in Chromium on the sample, Studio (no mailbox) shows no email and no Mail badge, Life shows only its mailbox's 5, All shows 8; `npm run check`.
 Not verified: in the exe with the reported Life and Project accounts.
 

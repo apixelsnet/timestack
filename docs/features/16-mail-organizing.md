@@ -26,7 +26,7 @@ Not verified: one-click unsubscribe against a real sender.
 A star (or read mark) set on an IMAP message while a sync is reading that folder can show the old state until the next sync, because the sync writes what it read from the server. The release exe test waits for it to settle (it does within seconds).
 
 ## Result (2026-11-27) — unsubscribe addresses checked
-Code: `unsubscribe` in `crates/timestack/src/mail.rs`.
+Code: `unsubscribe` in `crates/timestack/src/mail/actions.rs`.
 - The unsubscribe address comes from the sender: one with control characters is refused, and a `mailto:` must be a single address (no commas, semicolons, spaces or angle brackets).
 - One-click unsubscribe posts only to a server on the internet: an address of this PC or a private network (10.x, 172.16–31.x, 192.168.x, link-local, IPv6 unique-local) opens in the browser instead.
 
@@ -34,7 +34,7 @@ Verified: the remote build; e2e on the sample (Unsubscribe archives the newslett
 Not verified: a real newsletter with a private-network unsubscribe address.
 
 ## Result (2026-11-27) — selecting emails, Mark all as read
-Code: `picked`, `pick`, `bulk`, `readAll` and the `.bulk` bar in `ui/src/views/Mail.svelte`; `mail_read_all` in `crates/timestack/src/commands.rs`; "Selecting emails" in `ui/src/styles/app.css`.
+Code: `picked`, `pick`, `bulk`, `readAll` and the `.bulk` bar in `ui/src/views/Mail.svelte`; `mail_read_all` in `crates/timestack/src/commands/mailbox.rs`; "Selecting emails" in `ui/src/styles/app.css`.
 - Each row of the list has a check box over the sender's picture, shown on hover, on keyboard focus and while any email is picked; Shift-click picks a range. While emails are picked, the chips give way to a bar: N selected, Select all, Mark read, Mark unread, Star, Archive, Delete and Cancel. Esc clears the selection.
 - **Mark all as read** at the end of the chips (when the list has unread email) marks every unread email of the list, its filters and search included, beyond the 200 shown, through `mail_read_all`.
 - Every action on an email applies to all its copies (see docs/features/14).
@@ -63,7 +63,7 @@ Verified: Rust test `stacks_and_replies` (the digest's sender, `chat-noreply@goo
 Not verified: new mail sorted by the release build on this PC.
 
 ## Result (2026-11-30) — Mark all as read: only the list, in the background
-Code: `crates/timestack/src/mark.rs`; `mail_read_all` and `mail_mark` in `commands.rs`; `action`, `change_here`, `select_known`, `sync_gmail`, `sync_graph` in `crates/timestack/src/mail.rs`; `COPIES`, `message_ids`, `change_messages`, `write_change` in `crates/timestack-store/src/mail.rs`; `set_flags`, `batch_modify`, `patch_batch` in `crates/timestack-mail`; `listFilter`, `markAllRead` in `ui/src/lib/state.svelte.ts`; `needsOn`, `counted` in `ui/src/views/Mail.svelte`.
+Code: `crates/timestack/src/mark.rs`; `mail_read_all` and `mail_mark` in `commands.rs`; `action`, `change_here`, `select_known`, `sync_gmail`, `sync_graph` in `crates/timestack/src/mail/actions.rs`, `crates/timestack/src/mail/mod.rs`, `crates/timestack/src/mail/web.rs`; `COPIES`, `message_ids`, `change_messages`, `write_change` in `crates/timestack-store/src/mail.rs`; `set_flags`, `batch_modify`, `patch_batch` in `crates/timestack-mail`; `listFilter`, `markAllRead` in `ui/src/lib/mail-state.svelte.ts`; `needsOn`, `counted` in `ui/src/views/Mail.svelte`.
 - Reported: unread went from 200+ to 0, and marking was slow. Newsletters alone always marked only newsletters (tested on the sample and the real query). Why that count went to 0 is not known.
 - Cause of marking too much: Mark all as read made a query of its own, without the Starred, Attachments and Has a date chips or the "need you" filter. Reproduced on the sample: 1 email listed with Starred, 8 marked. The list and Mark all as read now use one filter (`listFilter`; `Store::list`). The button waits until the list on screen is the one asked for, and an empty account list marks nothing.
 - Causes of the wait: (1) each email took its own requests (two for IMAP). (2) The search for copies did not use `messages_by_mid`, so each email read its mailbox, all in one hold of the database. (3) Read and starred are also in `data`: "true" to "false" made the row one byte longer, and SQLite wrote the whole row again, attachments included. Read and starred now come only from their columns, and a change of only those writes only those.
@@ -77,7 +77,7 @@ Verified: Rust tests (the copies query by `EXPLAIN QUERY PLAN`; less than 200 KB
 Not verified: real accounts; a downgrade (an earlier version reads read and starred from `data`, so it can show old marks).
 
 ## Result (2026-11-30) — Undo of a move
-Code: `move_to`, `run_move`, `copied_to`, `find`, `quoted` and `message_id_query` in `crates/timestack-mail/src/imap.rs`; `move_to` in `graph.rs`; `move_message` in `crates/timestack-store/src/mail.rs`; `Moved`, `move_back`, `move_emails`, `move_imap`, `move_web`, `moved_here` and `Moving` in `crates/timestack/src/mail.rs`; `mail_move_back` in `commands.rs`; `mailDo` in `ui/src/lib/state.svelte.ts`; `unsubscribe` in `ui/src/views/Mail.svelte`.
+Code: `move_to`, `run_move`, `copied_to`, `find`, `quoted` and `message_id_query` in `crates/timestack-mail/src/imap.rs`; `move_to` in `graph.rs`; `move_message` in `crates/timestack-store/src/mail.rs`; `Moved`, `move_back`, `move_emails`, `move_imap`, `move_web`, `moved_here` and `Moving` in `crates/timestack/src/mail/actions.rs`, `crates/timestack/src/mail/sync.rs`; `mail_move_back` in `commands.rs`; `mailDo` in `ui/src/lib/mail-state.svelte.ts`; `unsubscribe` in `ui/src/views/Mail.svelte`.
 - Cause: an IMAP email gets another UID in another folder, and an Outlook email another ID, but the record kept the old one. IMAP answers OK to moving a UID that is not there, so Undo changed only this PC and the next sync took it back. Outlook refused it, and the window did not show the error. A sync between the move and Undo also replaced the record, so Undo found nothing and said nothing. Undo always used the inbox, whatever folder the email came from. Gmail IDs stay the same.
 - A move now returns the new place: COPYUID on IMAP, or, when the server does not say it, a search for the Message-ID in the target folder; the ID in Outlook's answer. `move_message` gives the record that place and the ID a sync would give it, so a sync knows it and it keeps its pin, mute and snooze. When a sync has read it there first, the two become one. While an email is being moved, a sync does not take it for gone (`Moving`). Rules that act on an email after moving it use its new ID.
 - Before a server has said a new UID, TimeStack checks that the email is in the folder. After that, a move without COPYUID means it was not there. Both are errors. A record whose folder does not match its place (an earlier move that did not say the new UID) is found by its Message-ID.
@@ -115,7 +115,7 @@ Verified: e2e (`ui/e2e/mail.spec.ts`: the dates of a trip, dates in the wrong or
 Not verified: the exe; real Gmail and Outlook accounts.
 
 ## Result (2026-12-01) — only the emails that show are changed
-Code: `needsOn`, `chosen`, `readAll` and `keys` in `ui/src/views/Mail.svelte`; `markAllRead`, `mailShown` and `mailDo` in `ui/src/lib/state.svelte.ts`.
+Code: `needsOn`, `chosen`, `readAll` and `keys` in `ui/src/views/Mail.svelte`; `markAllRead`, `mailShown` and `mailDo` in `ui/src/lib/mail-state.svelte.ts`.
 - Seen on this PC: after **What needs me**, **Mark all as read** marked the whole inbox. Reproduced on the sample: AI found 2 emails, and 8 were marked. **What needs me** only added marks to the emails; the list showed only those after a click on the count. It now turns that filter on when it finds any.
 - With the filter on, the button says how many it marks, such as **Mark 2 as read**. Its tooltip says which emails it takes.
 - The filter stays on when its last email goes, with "Nothing here needs you now." Before, it turned off and the rest of the inbox took its place. Its short list no longer loads the rest of the inbox in the background.
@@ -137,7 +137,7 @@ Not verified: both buttons in a screenshot of the exe.
 
 ## Result (2026-12-07) — folders of your own, Move to, dragging
 Asked by the owner (from the comparison with Bulwark): the folders of each account, as other mail apps show them.
-Code: `crates/timestack/src/folders.rs`; `sync_folders`, `sync_gmail`, `sync_graph`, `move_emails`, `move_web` and `action` (`move:<folder>`) in `crates/timestack/src/mail.rs`; `create`, `rename`, `delete`, `decode_name`, `encode_name` in `crates/timestack-mail/src/imap.rs`; `own_labels`, `create_label`, `rename_label`, `delete_label` and `GMessage::folder` in `gmail.rs`; `own_folders`, `create_folder`, `rename_folder`, `delete_folder` in `graph.rs`; `ui/src/components/MailPane.svelte`, `FolderDialog.svelte`, `MoveDialog.svelte`.
+Code: `crates/timestack/src/folders.rs`; `sync_folders`, `sync_gmail`, `sync_graph`, `move_emails`, `move_web` and `action` (`move:<folder>`) in `crates/timestack/src/mail/actions.rs`, `crates/timestack/src/mail/sync.rs`, `crates/timestack/src/mail/web.rs`; `create`, `rename`, `delete`, `decode_name`, `encode_name` in `crates/timestack-mail/src/imap.rs`; `own_labels`, `create_label`, `rename_label`, `delete_label` and `GMessage::folder` in `gmail.rs`; `own_folders`, `create_folder`, `rename_folder`, `delete_folder` in `graph.rs`; `ui/src/components/MailPane.svelte`, `FolderDialog.svelte`, `MoveDialog.svelte`.
 - Every account's own folders sync with its standard ones: IMAP folders that are none of Inbox, Sent, Drafts, Archive, Trash and Spam (Gmail's Starred and Important are left out: their emails are read where they are); Gmail labels of your own; Outlook folders at the top and in other folders (in Inbox, say), up to 500 and 8 deep, but not Outbox, Conversation History, Sync Issues, Scheduled, Search Folders or Clutter. Syncs read their last 90 days, as for the other folders. An email in one has `f:<place>` as its folder: the IMAP path, the label ID or the Outlook folder ID. The list is kept in `own-folders:<account>`; there is no change to the schema.
 - Gmail: an email out of the inbox with a label of yours is in that label's folder; with two labels, in the first. An email in the inbox stays in the inbox, as in Gmail.
 - The folder pane lists them under each account's standard folders, each in the one it is in, with **New folder** at the end; with one mailbox in the space, under the space's lists. Their **⋯** has **Add to Favorites**, **New folder in it**, **Rename** and **Delete**. Their counts are unread and total, as for the others.
@@ -150,7 +150,7 @@ Verified: `npm run check`; e2e on the sample (`ui/e2e/mail-pane.spec.ts`: folder
 Not verified: against real IMAP, Gmail and Outlook mailboxes (create, rename, delete, the sync of their folders, moves); how long the first sync of a mailbox with hundreds of folders takes; older email in folders of your own (Download older email reads the standard folders only).
 
 ## Result (2026-12-07) — why an email is in its stack
-Code: `ui/src/lib/stackwhy.ts`; `toPeople` in `ui/src/views/Mail.svelte`; the `stack:<name>` action in `crates/timestack/src/mail.rs` (`apply`); `Stack::named` in `crates/timestack-core/src/mail.rs`, now also used by `rules::apply`.
+Code: `ui/src/lib/stackwhy.ts`; `toPeople` in `ui/src/views/Mail.svelte`; the `stack:<name>` action in `crates/timestack/src/mail/` (`apply`); `Stack::named` in `crates/timestack-core/src/mail.rs`, now also used by `rules::apply`.
 - An inbox email not in People says why above its text, as the classifier in `crates/timestack-mail/src/stacks.rs` decides: "In Updates: sent by an automated sender.", "it reads like a notification", "it comes from a mailing list", "it is an invitation or a booking", "the subject mentions an order, a receipt or a delivery", or "your rule … puts it here." when a rule of yours does (the last that matches, as rules apply).
 - **Move to People** moves the email to People here and adds a rule, From contains the address, Stack: People, named "<sender> to People" (or turns the sender's own From rule to People), so the sender's next emails go there too. **Undo** puts the email and the rules back. Rules apply to new email, as before.
 Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
