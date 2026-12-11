@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 // Contacts, birthdays, follow-ups, templates, signatures, meeting links, travel time, world clocks and
 // encrypted email against the sample backend (docs/features/38-43).
 
-const db = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}'));
+const db = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}'));
 
 test('contacts: list, add, edit, check, delete with undo, import and export', async ({ app }) => {
   await app.locator('.rail .nav', { hasText: 'Contacts' }).click();

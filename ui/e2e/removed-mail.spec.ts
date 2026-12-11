@@ -13,7 +13,7 @@ async function change(app: Page, how: string) {
   await app.getByLabel('Download attachments').selectOption('all');
   await app.clock.runFor(1000);
   await app.evaluate((how) => {
-    const key = 'timestack-sample-v5';
+    const key = 'timestack-sample-v6';
     const db = JSON.parse(localStorage.getItem(key) ?? 'null') as Db | null;
     if (!db) throw new Error('no sample data kept');
     if (how === 'left over') {

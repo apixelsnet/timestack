@@ -161,7 +161,7 @@ export interface AiMark { id: string; need: 'reply' | 'act' | 'read' | 'skip'; w
 export interface AiPlanned { id: string; title: string; start: number; end: number }
 /** Requests of aiDo and what each returns. */
 export interface AiDoKinds { quick: AiQuick; slots: string; quickadd: AiEvent; triage: AiMark[]; askmail: AiAnswer; plan: AiPlanned[]; habit: AiHabit; prep: AiAnswer; review: string }
-export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null; encrypt?: boolean; sign?: boolean; followUp?: number | null }
+export interface DraftIn { account: string; from?: string; fromName?: string; to: string; cc: string; subject: string; html: string; inReplyTo: string; sendAt: number | null; files: { name: string; mime: string; data: number[] }[]; calendar: string | null; encrypt?: boolean; sign?: boolean; followUp?: number | null; /** A draft from the server this one takes the place of (opened here to finish). */ replaces?: string }
 
 /** An email waiting in the outbox: during the Undo time, scheduled, or failed and tried again each minute. */
 /** Unread and total emails of one account's list (`inbox`, `stack:<name>`, `starred`, or a folder). */

@@ -17,7 +17,7 @@ async function aiOn(app: Page) {
 async function longInbox(app: Page, count: number) {
   await aiOn(app);
   await app.evaluate((count) => {
-    const key = 'timestack-sample-v5';
+    const key = 'timestack-sample-v6';
     const db = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (!db) throw new Error('no sample data kept');
     const like = db.mail.find((m: { folder: string }) => m.folder === 'inbox');

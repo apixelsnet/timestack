@@ -10,7 +10,7 @@ async function manyUnread(app: Page, count: number): Promise<number> {
   await app.getByLabel('AI features').check();
   await app.clock.runFor(1000);
   await app.evaluate((count) => {
-    const key = 'timestack-sample-v5';
+    const key = 'timestack-sample-v6';
     const db = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (!db) throw new Error('no sample data kept');
     const like = db.mail.find((m: { folder: string }) => m.folder === 'inbox');
@@ -24,7 +24,7 @@ async function manyUnread(app: Page, count: number): Promise<number> {
   await app.reload();
   await expect(app.locator('.app')).toBeVisible();
   await nav(app, 'Mail');
-  return app.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').mail
+  return app.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}').mail
     .filter((m: { folder: string; unread: boolean; muted: boolean }) => m.folder === 'inbox' && m.unread && !m.muted).length);
 }
 

@@ -31,7 +31,7 @@ function nestFolders(all: OwnFolder[]): OwnFolder[] {
 const STORE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('store');
 
 // Raised when the sample mail or events change, so a browser that kept older sample data gets the new one.
-const KEY = 'timestack-sample-v5';
+const KEY = 'timestack-sample-v6';
 const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
@@ -652,17 +652,27 @@ export function sampleBackend(): Backend {
       const acc = db.accounts.find((a) => a.id === d.account);
       if (!acc) throw new Error('Pick the account to send from.');
       const key = did ?? `draft-${id()}`;
+      // Its first save takes the place of the draft from the server it was written from.
+      const { replaces, ...kept } = d;
+      if (!did && replaces) db.mail = db.mail.filter((m) => !(m.id === replaces && m.folder === 'drafts' && !m.draft));
       const text = d.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       const contacts = (v: string) => v.split(/[,;]/).map((a) => ({ name: (/^(.*)</.exec(a)?.[1] ?? '').trim(), address: (/<([^>]+)>/.exec(a)?.[1] ?? a).trim() })).filter((c) => c.address);
       const msg: SampleMail = { id: key, account: acc.id, folder: 'drafts', remote: '', thread: d.inReplyTo || key, messageId: key, from: { name: d.fromName || 'Ana', address: d.from?.trim().toLowerCase() || acc.user }, to: contacts(d.to), cc: contacts(d.cc),
         subject: d.subject || '(No subject)', snippet: text.slice(0, 160), date: Date.now(), unread: false, starred: false, pinned: false, muted: false, stack: 'people', snoozed: null, tasked: false,
-        attachments: [], unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text, draft: JSON.stringify({ ...d, files: [], sendAt: null }) };
+        attachments: [], unsubscribe: null, images: false, suggestion: null, needsReply: false, inReplyTo: d.inReplyTo, html: d.html, text, draft: JSON.stringify({ ...kept, files: [], sendAt: null }) };
       const i = db.mail.findIndex((m) => m.id === key);
       if (i >= 0) db.mail[i] = msg; else db.mail.push(msg);
       save();
       return key;
     },
-    mailDraftOpen: async (did) => db.mail.find((m) => m.id === did)?.draft ?? null,
+    mailDraftOpen: async (did) => {
+      const m = db.mail.find((x) => x.id === did);
+      if (!m || m.draft) return m?.draft ?? null;
+      if (m.folder !== 'drafts' || !m.remote) return null;
+      const typed = (list: { name: string; address: string }[]) => list.map((c) => (c.name ? `${c.name} <${c.address}>` : c.address)).join(', ');
+      const d: DraftIn = { account: m.account, from: '', to: typed(m.to), cc: typed(m.cc), subject: m.subject, html: m.html, inReplyTo: m.inReplyTo, sendAt: null, files: [], calendar: null, replaces: m.id };
+      return JSON.stringify(d);
+    },
     mailDraftDelete: async (did) => { db.mail = db.mail.filter((m) => !(m.id === did && m.draft)); save(); },
     mailOutbox: async () => db.outbox.slice().sort((a, b) => a.at - b.at).map((o) => {
       const d = JSON.parse(o.draft) as DraftIn;

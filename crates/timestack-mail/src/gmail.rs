@@ -125,6 +125,31 @@ struct HistoryPage {
     next_page_token: Option<String>,
 }
 
+/// A draft as Gmail names it, with the message it holds now.
+#[derive(Deserialize)]
+struct DraftRef {
+    id: String,
+    #[serde(default)]
+    message: Option<IdOnly>,
+}
+
+#[derive(Deserialize)]
+struct IdOnly {
+    id: String,
+}
+
+impl DraftRef {
+    fn ids(self) -> (String, String) {
+        (self.id, self.message.map(|m| m.id).unwrap_or_default())
+    }
+}
+
+#[derive(Deserialize)]
+struct DraftList {
+    #[serde(default)]
+    drafts: Vec<DraftRef>,
+}
+
 /// The most messages Gmail changes in one request.
 pub const BATCH: usize = 1000;
 
@@ -336,6 +361,50 @@ impl Client {
         ok(self.post(&format!("messages/{id}/trash")).send().await?).await
     }
 
+    /// Keeps a raw message as a draft: in place of the draft `existing`, when
+    /// given and still there, else as a new one. Returns the draft's ID and
+    /// that of its message, which a sync reads.
+    ///
+    /// # Errors
+    /// When Gmail refuses.
+    pub async fn save_draft(&self, existing: Option<&str>, raw: &[u8]) -> Result<(String, String)> {
+        let body = serde_json::json!({ "message": { "raw": b64::encode_url(raw) } });
+        if let Some(id) = existing {
+            let url = format!("{}drafts/{id}", self.base);
+            let put = self.http.put(url).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT);
+            match json::<DraftRef>(put.json(&body).send().await?).await {
+                Ok(d) => return Ok(d.ids()),
+                // Sent or deleted elsewhere: it is made again.
+                Err(MailError::Gone) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(json::<DraftRef>(self.post("drafts").json(&body).send().await?).await?.ids())
+    }
+
+    /// The IDs of the drafts whose message has this Message-ID.
+    ///
+    /// # Errors
+    /// When the token is refused.
+    pub async fn drafts_with(&self, message_id: &str) -> Result<Vec<String>> {
+        let query = format!("rfc822msgid:{}", message_id.trim_matches(['<', '>']));
+        let list: DraftList = json(self.get("drafts").query(&[("q", query.as_str())]).send().await?).await?;
+        Ok(list.drafts.into_iter().map(|d| d.id).collect())
+    }
+
+    /// Deletes a draft for good. One that is gone already counts as deleted.
+    ///
+    /// # Errors
+    /// When Gmail refuses.
+    pub async fn delete_draft(&self, id: &str) -> Result<()> {
+        let url = format!("{}drafts/{id}", self.base);
+        let sent = self.http.delete(url).bearer_auth(&self.token).header(reqwest::header::USER_AGENT, USER_AGENT).send();
+        match ok(sent.await?).await {
+            Err(MailError::Gone) => Ok(()),
+            other => other,
+        }
+    }
+
     /// Sends a raw message; Gmail keeps the sent copy.
     ///
     /// # Errors
@@ -433,5 +502,28 @@ mod tests {
         assert!(log.contains(r#""ids":["g1","g2"]"#) && log.contains(r#""removeLabelIds":["UNREAD"]"#), "batch body");
         assert!(log.contains(r#""addLabelIds":["STARRED"]"#), "modify body");
         assert!(log.contains(r#""raw":"cmF3""#), "send body is base64url");
+    }
+
+    #[tokio::test]
+    async fn drafts_are_replaced_made_again_found_and_deleted() {
+        let (base, seen) = serve(vec![
+            ("PUT /drafts/d1 ", 200, r#"{"id":"d1","message":{"id":"m1"}}"#.into()),
+            ("PUT /drafts/gone ", 404, "{}".into()),
+            ("POST /drafts ", 200, r#"{"id":"d2","message":{"id":"m2"}}"#.into()),
+            ("GET /drafts?q=rfc822msgid", 200, r#"{"drafts":[{"id":"d1","message":{"id":"m1"}}]}"#.into()),
+            ("DELETE /drafts/d1 ", 204, String::new()),
+            ("DELETE /drafts/old ", 404, "{}".into()),
+        ]);
+        let c = Client::new("t", &base).unwrap();
+        let ids = |d: &str, m: &str| (d.to_owned(), m.to_owned());
+        assert_eq!(c.save_draft(Some("d1"), b"raw").await.unwrap(), ids("d1", "m1"), "replaced in place");
+        assert_eq!(c.save_draft(Some("gone"), b"raw").await.unwrap(), ids("d2", "m2"), "made again when sent elsewhere");
+        assert_eq!(c.save_draft(None, b"raw").await.unwrap(), ids("d2", "m2"), "new");
+        assert_eq!(c.drafts_with("<abc@x.com>").await.unwrap(), ["d1"], "found by Message-ID");
+        c.delete_draft("d1").await.unwrap();
+        c.delete_draft("old").await.unwrap();
+        let log = seen.lock().unwrap().join("\n");
+        assert!(log.contains(r#""message":{"raw":"cmF3"}"#), "the raw message, base64url");
+        assert!(log.contains("q=rfc822msgid%3Aabc%40x.com"), "without angle brackets");
     }
 }

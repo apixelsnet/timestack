@@ -788,6 +788,49 @@ impl Conn {
         with_session!(self, s => Ok(s.append(folder, if seen { Some("(\\Seen)") } else { None }, None, raw).await?))
     }
 
+    /// Puts a draft in the Drafts folder `folder`, in place of its earlier
+    /// copies: those with the same Message-ID. The new copy is added first, so
+    /// a draft is never missing from the server between the two.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn save_draft(&mut self, folder: &str, raw: &[u8], message_id: &str) -> Result<()> {
+        with_session!(self, s => Ok(s.append(folder, Some("(\\Seen \\Draft)"), None, raw).await?))?;
+        let Some(query) = message_id_query(message_id) else { return Ok(()) };
+        self.select(folder).await?;
+        let mut copies = self.search(&query).await?;
+        // The newest has the highest UID.
+        copies.pop();
+        self.remove(&copies).await
+    }
+
+    /// Deletes the copies of a draft (by its Message-ID) from the folder
+    /// `folder`. Returns how many there were.
+    ///
+    /// # Errors
+    /// When the server refuses.
+    pub async fn remove_draft(&mut self, folder: &str, message_id: &str) -> Result<usize> {
+        let Some(query) = message_id_query(message_id) else { return Ok(0) };
+        self.select(folder).await?;
+        let copies = self.search(&query).await?;
+        self.remove(&copies).await?;
+        Ok(copies.len())
+    }
+
+    /// Deletes messages of the selected folder: only these, where the server
+    /// knows UID EXPUNGE (UIDPLUS); else they stay marked as deleted, which
+    /// most apps hide, rather than removing others marked so elsewhere.
+    async fn remove(&mut self, uids: &[u32]) -> Result<()> {
+        if uids.is_empty() {
+            return Ok(());
+        }
+        self.set_flags(uids, true, "\\Deleted").await?;
+        match self.run_move(&format!("UID EXPUNGE {}", uid_set(uids)), &mut None).await {
+            Err(MailError::Imap(_)) => Ok(()),
+            other => other,
+        }
+    }
+
     /// Ends the session.
     pub async fn logout(&mut self) {
         let _: Result<()> = with_session!(self, s => Ok(s.logout().await?));
@@ -1057,5 +1100,33 @@ mod tests {
             "a stalled connection fails at once after"
         );
         drop(far);
+    }
+
+    /// Drafts saved again and removed on a real IMAP server. Runs only with a
+    /// test server (GreenMail, sign-in off) in `TIMESTACK_TEST_IMAP`, such as
+    /// `imap+plain://127.0.0.1:3143`: `cargo test -p timestack-mail -- --ignored`.
+    #[tokio::test]
+    #[ignore = "needs a test IMAP server in TIMESTACK_TEST_IMAP"]
+    async fn a_draft_saved_again_keeps_one_copy_on_a_test_server() {
+        let Ok(url) = std::env::var("TIMESTACK_TEST_IMAP") else { return };
+        let server = Server::parse(&url).unwrap();
+        let user = format!("drafts-{}@e2e.test", std::process::id());
+        let mut c = connect(&server, &user, "x").await.unwrap();
+        let _ = c.create("Drafts").await;
+        let mid = format!("d{}@e2e.test", std::process::id());
+        let raw =
+            |body: &str| format!("From: {user}\r\nTo: b@e2e.test\r\nSubject: Plan\r\nMessage-ID: <{mid}>\r\n\r\n{body}\r\n");
+        c.save_draft("Drafts", raw("first").as_bytes(), &mid).await.unwrap();
+        c.save_draft("Drafts", raw("second").as_bytes(), &mid).await.unwrap();
+        c.select("Drafts").await.unwrap();
+        let left = c.search(&message_id_query(&mid).unwrap()).await.unwrap();
+        assert_eq!(left.len(), 1, "one copy");
+        let kept = c.fetch(&left).await.unwrap();
+        let text = String::from_utf8_lossy(kept[0].raw.as_deref().unwrap_or_default()).to_string();
+        assert!(text.contains("second"), "the newest: {text}");
+        assert!(kept[0].seen, "read, as a draft");
+        assert_eq!(c.remove_draft("Drafts", &mid).await.unwrap(), 1, "removed");
+        assert_eq!(c.remove_draft("Drafts", &mid).await.unwrap(), 0, "nothing left");
+        c.logout().await;
     }
 }

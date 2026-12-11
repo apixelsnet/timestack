@@ -504,3 +504,24 @@ test('an email being written is kept in Drafts, opens again from there, and goes
   await expect(app.locator('.toast:not([inert])')).toContainText('Draft discarded.');
   await expect(app.locator('.msg', { hasText: 'Weekend plans' })).toHaveCount(0);
 });
+
+test('a draft started on another device opens in Compose, and the draft saved from it takes its place', async ({ app }) => {
+  await nav(app, 'Mail');
+  await app.locator('.fold', { hasText: 'Drafts' }).first().click();
+  const elsewhere = app.locator('.msg', { hasText: 'Notes for the roadmap review' });
+  await expect(elsewhere).toHaveCount(1);
+  await elsewhere.click();
+  await expect(app.locator('#cSubj')).toHaveValue('Notes for the roadmap review');
+  await expect(app.locator('#cTo')).toHaveValue('Priya Shah <priya@contoso.com>');
+  await expect(app.locator('#cBody')).toContainText('My notes so far');
+  await app.locator('#cBody').click();
+  await app.keyboard.press('Control+End');
+  await app.keyboard.type(' Then the tray.');
+  await app.locator('.compose').getByRole('button', { name: 'Close' }).click();
+  await expect(app.locator('.toast:not([inert])')).toContainText('Saved to Drafts.');
+  // One draft: the one written here, in place of the one from the server.
+  await expect(elsewhere).toHaveCount(1);
+  await elsewhere.click();
+  await expect(app.locator('#cBody')).toContainText('Then the tray.');
+  await expect(app.locator('.compose')).toContainText('Saved to Drafts');
+});

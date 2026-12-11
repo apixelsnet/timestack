@@ -260,16 +260,17 @@ export async function sendOutboxNow(id: string) {
 }
 
 /**
- * Opens a draft kept on this PC in Compose; false for any other email. An email being written
- * closes first (it is kept in Drafts as it closes).
+ * Opens a draft in Compose: one written here, or one from the server (written on another device),
+ * which the draft saved from it then takes the place of. False for any other email. An email being
+ * written closes first (it is kept in Drafts as it closes).
  */
 export async function openDraft(id: string): Promise<boolean> {
   const d = await backend.mailDraftOpen(id).catch(() => null);
   if (!d) return false;
-  if (app.compose?.draftId === id) return true;
+  if (app.compose?.draftId === id || (app.compose?.replaces === id && !app.compose.draftId)) return true;
   if (app.compose) { app.compose = null; await settled(); }
   const draft = JSON.parse(d) as DraftIn;
-  app.compose = { ...draft, files: [], sendAt: null, title: msg('Draft'), reply: !!draft.inReplyTo, draftId: id };
+  app.compose = { ...draft, files: [], sendAt: null, title: msg('Draft'), reply: !!draft.inReplyTo, draftId: draft.replaces ? undefined : id };
   return true;
 }
 

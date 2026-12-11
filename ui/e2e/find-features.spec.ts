@@ -98,7 +98,7 @@ test('an email in Updates says why, and Move to People moves it and the senderâ€
   await why.getByRole('button', { name: 'Move to People' }).click();
   await expect(app.locator('.toast').last()).toContainText('Moved to People. New email from GitHub goes there too.');
   await expect(why).toBeHidden();
-  const rules = () => app.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').settings?.mailRules ?? []);
+  const rules = () => app.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}').settings?.mailRules ?? []);
   await expect.poll(rules).toEqual([{ field: 'from', contains: 'noreply@github.com', then: 'stack:people', name: 'GitHub to People' }]);
   await app.locator('.toast').last().getByRole('button', { name: 'Undo' }).click();
   await expect(why).toContainText('In Updates');

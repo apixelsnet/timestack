@@ -3,7 +3,7 @@ import { test, expect, nav } from './fixtures';
 // @mentions in a new email (docs/features/15-mail-writing.md).
 
 const outboxHtml = (app: import('@playwright/test').Page) =>
-  app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').outbox ?? []).map((o: { draft: string }) => JSON.parse(o.draft).html as string));
+  app.evaluate(() => (JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}').outbox ?? []).map((o: { draft: string }) => JSON.parse(o.draft).html as string));
 
 test('@ and a name mentions someone, adds them to To with Undo, and sends a mailto: link', async ({ app }) => {
   await nav(app, 'Mail');

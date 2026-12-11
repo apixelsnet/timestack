@@ -140,7 +140,7 @@ test('Ctrl+Shift+B folds the folder pane to icons and back, and it stays so', as
   await expect(row(app, 'Sent')).toBeVisible();
   await app.keyboard.press('Control+Shift+B');
   await expect(app.locator('.mnav.folded')).toBeVisible();
-  await expect.poll(() => app.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v5') ?? '{}').settings?.mailPaneNarrow)).toBe(true);
+  await expect.poll(() => app.evaluate(() => JSON.parse(localStorage.getItem('timestack-sample-v6') ?? '{}').settings?.mailPaneNarrow)).toBe(true);
   await app.reload();
   await nav(app, 'Mail');
   await expect(app.locator('.mnav.folded')).toBeVisible();

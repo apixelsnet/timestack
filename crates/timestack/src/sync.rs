@@ -132,6 +132,10 @@ pub async fn sync_account(app: &AppHandle, account: Account) -> Result<usize, St
     {
         tracing::warn!(account = %account.name, "tasks not synced: {e}");
     }
+    // Drafts written while the server could not be reached go up now.
+    if result.is_ok() && account.mail {
+        crate::mail::upload_pending_drafts(app, &account).await;
+    }
     let first = account.synced == 0;
     let error = result.as_ref().err().cloned();
     let status_changed = account.error != error;

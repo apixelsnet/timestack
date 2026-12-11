@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, nav, settings } from './fixtures';
 
-const KEY = 'timestack-sample-v5';
+const KEY = 'timestack-sample-v6';
 const ISSUE = 'https://github.com/apixelsnet/timestack/issues/new?template=6-translation.yml';
 
 /** Keeps the URLs the app asks to open, instead of opening them. */

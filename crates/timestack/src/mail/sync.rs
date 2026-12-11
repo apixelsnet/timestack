@@ -137,6 +137,10 @@ pub(super) fn keep(
         tracing::warn!(account = %account.id, "an email that is not in the email format was left out");
         return Ok(None);
     };
+    // The server's copy of a draft kept here: the draft is shown, not the copy.
+    if role == "drafts" && is_own_draft(app, &sent.remote, &p.message_id) {
+        return Ok(None);
+    }
     let (m, html) = message_from(account, role, sent.key, sent.remote, &p, sent.seen, sent.flagged);
     let news = read.is_news(m.date, now_ms());
     let (m, actions) = intake(app, account, m, &p, role, news);
@@ -255,6 +259,7 @@ pub(super) fn auto_reply(app: &AppHandle, account: &Account, m: &Message, p: &Pa
         encrypt: false,
         sign: false,
         follow_up: None,
+        replaces: None,
     };
     if queue(app, &draft).is_ok() {
         let _ = with_store(app, |st| st.set_meta(&key, Some("1")));

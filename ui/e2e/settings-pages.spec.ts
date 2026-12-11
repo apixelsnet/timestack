@@ -3,7 +3,7 @@
 import { test, expect, nav, settings, subpage } from './fixtures';
 import type { Page } from '@playwright/test';
 
-const KEY = 'timestack-sample-v5';
+const KEY = 'timestack-sample-v6';
 
 /** Changes the sample's settings and reloads. */
 async function withSettings(app: Page, more: Record<string, unknown>) {

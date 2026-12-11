@@ -299,7 +299,7 @@ test('the keys change the selected emails, not the open one', async ({ app }) =>
 test('Has a date finds emails beyond the first page', async ({ app }) => {
   await aiOn(app);
   await app.evaluate(() => {
-    const key = 'timestack-sample-v5';
+    const key = 'timestack-sample-v6';
     const db = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (!db) throw new Error('no sample data kept');
     const like = db.mail.find((m: { folder: string }) => m.folder === 'inbox');
