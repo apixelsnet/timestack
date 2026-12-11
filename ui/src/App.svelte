@@ -45,6 +45,7 @@
     folder: () => import('./components/FolderDialog.svelte'),
     search: () => import('./components/SearchDialog.svelte'),
     moveto: () => import('./components/MoveDialog.svelte'),
+    preview: () => import('./components/AttachmentPreview.svelte'),
     restore: () => import('./views/settings/RestoreDialog.svelte'),
     space: () => import('./views/settings/SpaceDialog.svelte'),
     aikey: () => import('./views/settings/AiKeyDialog.svelte'),

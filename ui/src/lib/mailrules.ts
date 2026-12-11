@@ -9,7 +9,7 @@ export const actionOf = (r: MailRule) => (isOn(r) ? r.then : r.then.slice(OFF.le
 export const setOn = (r: MailRule, on: boolean): MailRule => ({ ...r, then: on ? actionOf(r) : OFF + actionOf(r) });
 
 export const CATEGORIES: [string, string][] = [['updates', msg('Updates')], ['newsletters', msg('Newsletters')], ['receipts', msg('Receipts')], ['people', msg('People')], ['plans', msg('Plans')]];
-export const ACTIONS: [string, string][] = [['stack', msg('Move to a category')], ['archive', msg('Archive')], ['read', msg('Mark as read')], ['star', msg('Star')], ['mute', msg('Mute')], ['trash', msg('Delete')]];
+export const ACTIONS: [string, string][] = [['stack', msg('Move to a category')], ['archive', msg('Archive')], ['read', msg('Mark as read')], ['star', msg('Star')], ['mute', msg('Mute')], ['trash', msg('Delete')], ['spam', msg('Move to Spam')]];
 
 export function actionText(r: MailRule): string {
   const a = actionOf(r);

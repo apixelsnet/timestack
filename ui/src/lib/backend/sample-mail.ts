@@ -32,7 +32,7 @@ export function sampleMail(): SampleMail[] {
     mail({ account: 'mb-work', from: { name: 'Priya Shah', address: 'priya@contoso.com' }, subject: 'Invitation: Roadmap review', text: 'Priya invited you to Roadmap review.', date: at(0, 7, 55), stack: 'plans',
       suggestion: { kind: 'invite', title: 'Roadmap review', date: addKey(today, 6), start: 900, end: 960, location: 'Room 2', uid: 'rr-1', organizer: 'priya@contoso.com' } }),
     mail({ account: 'mb-life', from: { name: 'SkyHigh Air', address: 'bookings@skyhigh.example' }, subject: 'Your flight to Tokyo', text: 'Booking confirmed: SH 123 to Tokyo Haneda. Your e-ticket is attached.', date: at(1, 20), stack: 'plans',
-      attachments: [{ index: 0, name: 'e-ticket.pdf', mime: 'application/pdf', size: 84213 }],
+      attachments: [{ index: 0, name: 'e-ticket.pdf', mime: 'application/pdf', size: 84213 }, { index: 1, name: 'boarding-pass.png', mime: 'image/png', size: 40960 }],
       suggestion: { kind: 'reservation', title: 'Flight SH123 to Tokyo Haneda', date: addKey(today, 9), start: 630, end: 690, location: 'SFO', uid: '', organizer: '' } }),
     mail({ account: 'mb-life', from: { name: 'City Power', address: 'billing@citypower.example' }, subject: 'Your electricity bill', text: 'Amount due $41.20. Payment is due on the 3rd of next month.', date: at(2, 6), stack: 'receipts', unread: false,
       attachments: [{ index: 0, name: 'bill-november.pdf', mime: 'application/pdf', size: 30122 }],
