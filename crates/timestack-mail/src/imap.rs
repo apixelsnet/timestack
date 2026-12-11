@@ -1111,7 +1111,8 @@ mod tests {
         let Ok(url) = std::env::var("TIMESTACK_TEST_IMAP") else { return };
         let server = Server::parse(&url).unwrap();
         let user = format!("drafts-{}@e2e.test", std::process::id());
-        let mut c = connect(&server, &user, "x").await.unwrap();
+        // GreenMail with sign-in off takes any password: the address stands in for one.
+        let mut c = connect(&server, &user, &user).await.unwrap();
         let _ = c.create("Drafts").await;
         let mid = format!("d{}@e2e.test", std::process::id());
         let raw =
