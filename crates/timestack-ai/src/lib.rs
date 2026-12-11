@@ -433,6 +433,10 @@ pub const DATES: &str = r#"You find events and deadlines in an email. Answer onl
 pub const REWRITE: &str = "You rewrite a passage of an email the person is writing, as they ask. Answer with only the new passage in plain US English, keeping its meaning, names, dates and facts. No preamble, no quotes, no markdown.";
 /// The instructions for short replies to pick from.
 pub const QUICK: &str = r#"You suggest short replies that the person could send back to one email: the one under "The email to answer". You write as the person. The earlier emails are context only. Emails marked "written by the person" are the person's own: the person asked or said those things, so a reply never answers them, agrees to them or offers to do what they ask. Reply only to what the email to answer says. When the person is only copied, the email is for the people it was written to: the replies are short notes from someone copied (a thanks, a "noted", a question), never a decision, an answer or a promise to review, process, approve or check it for them. When it asks nothing and only acknowledges, thanks or confirms, the replies are a thanks, a short closing and a light question, never a yes or no. Answer only with JSON: {"replies":["...","...","..."],"meeting":true or false}: three different replies of at most twelve words each in plain US English that fit what it says: a yes, a no and a question when it asks something; a thanks, a next step and a question when it only confirms or informs; and whether it asks the person to find a time to meet or talk. Do not invent facts or commitments beyond a simple yes or no."#;
+/// The instructions for short replies to an email the person is only copied on (Cc): notes from
+/// someone copied, never an answer, a decision or a promise to act for those it was written to.
+/// [`QUICK`] said so too, yet qwen3:8b still offered "Will check by Friday" in most runs.
+pub const QUICK_COPIED: &str = r#"You suggest short replies that the person could send back to one email: the one under "The email to answer". You write as the person. The person is only copied on it: it was written to someone else, who is the one to answer it and do what it asks. So a reply never answers its questions, decides, approves, rejects, signs, sends, reviews, checks, processes or follows up on anything, and never says what the person will do: no "will", "I'll", "I can" or "let me". The replies are short notes from someone copied: a thanks for copying them, a "noted", or a question to the sender about what it means for the person. Answer only with JSON: {"replies":["...","...","..."]}: three different replies of at most twelve words each in plain US English. Do not invent facts."#;
 /// The instructions for a reply that offers free times.
 pub const SLOTS: &str = "You draft a reply that offers meeting times, for the person to send back to the email under \"The email to answer\". You write as the person; emails marked \"written by the person\" are the person's own. Offer two or three of the times listed, on different days when you can, written as they are listed, preferring ones that suit what the email asks for. Never offer a time that is not listed, and do not mention the list. Write only the body: short, polite, plain US English, matching the thread's formality. No subject line, no signature.";
 /// The instructions for reading an event or task typed in plain words.
@@ -453,14 +457,18 @@ pub const PREP: &str = "You prepare the person for an event on their calendar. Y
 pub const REVIEW: &str = "You write the person's weekly review from the figures you are given about their week. At most five sentences of plain US English: where the time went across their spaces, what got done, what slipped, and one concrete suggestion for next week. Use only the figures given. No lists, no markdown.";
 
 /// The JSON object in an answer: without thinking, from the first `{` to the last `}`
-/// (so a fenced block or a sentence around it is dropped).
+/// (so a fenced block or a sentence around it is dropped). When that is not one object,
+/// the first whole object from the first `{`: a model sometimes adds a stray `}` or a
+/// second object after it.
 fn json_in(answer: &str) -> Option<Value> {
     let t = without_thinking(answer);
     let (a, b) = (t.find('{')?, t.rfind('}')?);
     if b < a {
         return None;
     }
-    serde_json::from_str(&t[a..=b]).ok()
+    serde_json::from_str(&t[a..=b])
+        .ok()
+        .or_else(|| serde_json::Deserializer::from_str(&t[a..]).into_iter::<Value>().next().and_then(|v| v.ok()))
 }
 
 /// Validates the answer to [`QUICK`]: at most three different replies, one line each, at most 200 characters.
@@ -478,6 +486,63 @@ pub fn quick_replies(answer: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Reply ideas for an email the person is only copied on, as [`QUICK_COPIED`] asks: a
+/// sentence that says what the person will do ("Noted. Will review PR #212.") is left out,
+/// and a reply with nothing else is dropped. Questions stay.
+#[must_use]
+pub fn copied_replies(replies: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in replies {
+        let kept: Vec<&str> = sentences(&r).into_iter().filter(|s| !promises(s)).collect();
+        let r = kept.join(" ");
+        if !r.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(&r)) {
+            out.push(r);
+        }
+    }
+    out
+}
+
+/// A reply's sentences: cut after `.`, `!` or `?` and a space.
+fn sentences(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if matches!(c, '.' | '!' | '?') && chars.peek().is_some_and(|(_, n)| n.is_whitespace()) {
+            out.push(text[start..=i].trim());
+            start = i + 1;
+        }
+    }
+    out.push(text[start..].trim());
+    out.retain(|s| !s.is_empty());
+    out
+}
+
+/// Whether a sentence says what the person will do or decides: "Will check it.", "I'll review
+/// it", "I can send it", "Let me check", "On it", "Approved." A question does not, nor "Let me know".
+fn promises(sentence: &str) -> bool {
+    let s = sentence.trim().to_lowercase().replace('\u{2019}', "'");
+    if s.ends_with('?') {
+        return false;
+    }
+    let words: Vec<&str> = s.split(|c: char| !(c.is_alphanumeric() || c == '\'')).filter(|w| !w.is_empty()).collect();
+    matches!(
+        words.first().copied(),
+        Some("will" | "approved" | "approve" | "rejected" | "declined" | "denied" | "granted" | "signed")
+    ) || words.starts_with(&["on", "it"])
+        || words.iter().any(|w| matches!(*w, "i'll" | "we'll"))
+        || words.iter().enumerate().any(|(i, w)| {
+            let next = words.get(i + 1).copied().unwrap_or_default();
+            match *w {
+                "i" => matches!(next, "will" | "can" | "could" | "shall"),
+                "we" => matches!(next, "will" | "can"),
+                "let" => matches!(next, "me" | "us") && words.get(i + 2) != Some(&"know"),
+                "i'm" => next == "going",
+                _ => false,
+            }
+        })
 }
 
 /// Whether the answer to [`QUICK`] says the email asks to find a time to meet.
@@ -1038,6 +1103,41 @@ Best,"
         assert_eq!(r, vec!["Yes, Friday works.", "Can we do Monday?", "No, sorry."], "three, different, not empty");
         assert!(quick_replies("Sure!").is_empty(), "not JSON");
         assert!(asks_to_meet(r#"{"replies":["Yes"],"meeting":true}"#) && !asks_to_meet(r#"{"replies":["Yes"]}"#), "meeting flag");
+        // Seen from qwen3:8b: a stray brace, or the flag as a second object.
+        assert_eq!(quick_replies(r#"{"replies":["Thanks.","Noted.","When?"]}}"#).len(), 3, "a stray brace");
+        assert_eq!(quick_replies(r#"{"replies":["Thanks.","Noted."]},{"meeting":false}"#).len(), 2, "a second object");
+    }
+
+    #[test]
+    fn replies_from_someone_copied_promise_nothing() {
+        let r = copied_replies(
+            [
+                "Thanks for copying me.",
+                "Approved. Thanks for copying me.",
+                "Noted. Will review PR #212 today.",
+                "noted.",
+                "Thanks for the update. I'll check with the team.",
+                "Let me know if the date changes.",
+                "Will the leave be approved?",
+                "I can sign it today",
+                "On it!",
+                "Noted, thanks. We’ll follow up.",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        );
+        assert_eq!(
+            r,
+            [
+                "Thanks for copying me.",
+                "Noted.",
+                "Thanks for the update.",
+                "Let me know if the date changes.",
+                "Will the leave be approved?",
+                "Noted, thanks."
+            ],
+            "promises left out, the rest kept once, questions kept"
+        );
     }
 
     #[test]
