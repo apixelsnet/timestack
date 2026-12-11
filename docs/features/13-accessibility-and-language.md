@@ -4,7 +4,7 @@ Phase 1.
 
 ## Scope
 - Windows contrast themes, text size (100–200 %), reduce motion, stronger borders, underline links, screen reader labels on every control.
-- Language: Windows' language, or English (United States), German, French, Spanish, Portuguese (Brazil), Japanese or Arabic (right to left). Every language but English is a **Preview** until a native speaker reviews it.
+- Language: Windows' language, or English (United States), German, French, Spanish, Portuguese (Brazil), Italian, Dutch, Japanese, Korean, Chinese (Simplified) or Arabic (right to left). Every language but English is a **Preview** until a native speaker reviews it.
 - A notice that the translation was made with the help of AI, in the chosen language with the English beside it, and **Report a translation problem**, which opens a GitHub issue form with the language and the page filled in. Nothing is sent from the app.
 - Date order, 12- or 24-hour time and first day of the week stay settings of their own.
 
@@ -105,3 +105,17 @@ Code: `crates/timestack-win/src/languages.rs` (new; WinRT `GlobalizationPreferen
 Verified on this PC (Chromium, sample backend, which answers with the browser's languages): `npm run check`; `e2e/languages.spec.ts` adds a PC set to German starting in German with the notice once, choosing English, then Windows language again; remote build with `lang::resolve` tests (German, Portuguese of Portugal, British English, a language TimeStack lacks, a chosen language).
 
 Not verified: `GlobalizationPreferences.Languages` on a Windows PC set to another language.
+
+## Result (2026-12-11) — Italian, Dutch, Korean and Chinese (Simplified)
+
+Four more preview languages, translated with the help of AI like the others: `ui/src/locales/it.json`, `nl.json`, `ko.json` and `zh-CN.json`, every text of en-US, with the same `{places}`.
+
+- Window: `LANGUAGES` in `ui/src/lib/i18n.svelte.ts` lists Italiano, Nederlands, 한국어 and 中文（简体）. Italian and Dutch have one and other plural forms; Korean and Chinese only other (`Intl.PluralRules`).
+- Windows language: Italian of Switzerland and Dutch of Belgium read Italian and Dutch; zh-Hans and Singapore Chinese read Chinese (Simplified). Chinese written in Traditional characters (zh-Hant, zh-TW, zh-HK, zh-MO) does not get the Simplified text: TimeStack goes on to the next language chosen in Windows, else English (`TRADITIONAL` in `resolveLanguage`, `traditional_chinese` in `crates/timestack/src/lang.rs`).
+- Tray, notifications and sign-in page: `crates/timestack/build.rs` (`LANGUAGES`) and `lang.rs` (`CATALOGS`, `category`: Korean and Chinese have only other).
+- Style: Italian and Dutch speak to the reader informally (tu, je), as German and French do; Korean uses the polite 합니다 form; Chinese uses full-width punctuation.
+- The Translation problem form (`.github/ISSUE_TEMPLATE/6-translation.yml`) names the new languages.
+
+Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete, same places); `e2e/languages.spec.ts` adds plural forms in Italian, Dutch, Korean and Chinese, the Windows-language rules above, and Settings, the rail and the notice in Chinese and Korean; the full e2e suite; screenshots of Settings, Today and Mail in Chinese at 1100 px, with no text cut off. The Rust tests (`lang.rs`) run in the remote build.
+
+Not verified: a review by native speakers; Korean and Chinese text in the tray menu and notifications on Windows (the fonts are Windows' own, Malgun Gothic and Microsoft YaHei, which Segoe UI falls back to).

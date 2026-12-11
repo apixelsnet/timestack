@@ -9,7 +9,7 @@ use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const LANGUAGES: [&str; 6] = ["de", "fr", "es", "pt-BR", "ja", "ar"];
+const LANGUAGES: [&str; 10] = ["de", "fr", "es", "pt-BR", "it", "nl", "ja", "ko", "zh-CN", "ar"];
 
 fn main() -> Result<(), Box<dyn Error>> {
     tauri_build::build();

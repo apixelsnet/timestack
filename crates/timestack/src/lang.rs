@@ -15,12 +15,16 @@ use serde_json::Value;
 const ENGLISH: &str = "en-US";
 
 /// The translated texts the program uses, taken from each catalog by build.rs.
-const CATALOGS: [(&str, &str); 6] = [
+const CATALOGS: [(&str, &str); 10] = [
     ("de", include_str!(concat!(env!("OUT_DIR"), "/lang-de.json"))),
     ("fr", include_str!(concat!(env!("OUT_DIR"), "/lang-fr.json"))),
     ("es", include_str!(concat!(env!("OUT_DIR"), "/lang-es.json"))),
     ("pt-BR", include_str!(concat!(env!("OUT_DIR"), "/lang-pt-BR.json"))),
+    ("it", include_str!(concat!(env!("OUT_DIR"), "/lang-it.json"))),
+    ("nl", include_str!(concat!(env!("OUT_DIR"), "/lang-nl.json"))),
     ("ja", include_str!(concat!(env!("OUT_DIR"), "/lang-ja.json"))),
+    ("ko", include_str!(concat!(env!("OUT_DIR"), "/lang-ko.json"))),
+    ("zh-CN", include_str!(concat!(env!("OUT_DIR"), "/lang-zh-CN.json"))),
     ("ar", include_str!(concat!(env!("OUT_DIR"), "/lang-ar.json"))),
 ];
 
@@ -34,7 +38,8 @@ static SHOWN: RwLock<Option<Shown>> = RwLock::new(None);
 
 /// The language for a Language setting: a language TimeStack offers, or for
 /// `system` the first of Windows' languages it offers (Portuguese of Portugal
-/// reads the Brazilian text, English of anywhere US English), else US English.
+/// reads the Brazilian text, English of anywhere US English; Traditional
+/// Chinese does not read the Simplified text), else US English.
 /// The same rule as the window's (`resolveLanguage` in ui/src/lib/i18n.svelte.ts).
 pub fn resolve(setting: &str, preferred: &[String]) -> &'static str {
     let ids = || std::iter::once(ENGLISH).chain(CATALOGS.iter().map(|(id, _)| *id));
@@ -45,12 +50,23 @@ pub fn resolve(setting: &str, preferred: &[String]) -> &'static str {
         if let Some(id) = ids().find(|id| id.eq_ignore_ascii_case(want)) {
             return id;
         }
+        if traditional_chinese(want) {
+            continue;
+        }
         let base = want.split('-').next().unwrap_or_default();
         if let Some(id) = ids().find(|id| id.split('-').next().is_some_and(|b| b.eq_ignore_ascii_case(base))) {
             return id;
         }
     }
     ENGLISH
+}
+
+/// Whether a language tag is Chinese written in Traditional characters:
+/// zh-Hant, zh-TW, zh-HK, zh-MO and the tags under them.
+fn traditional_chinese(tag: &str) -> bool {
+    let mut parts = tag.split('-');
+    parts.next().is_some_and(|l| l.eq_ignore_ascii_case("zh"))
+        && parts.next().is_some_and(|p| ["hant", "tw", "hk", "mo"].iter().any(|t| p.eq_ignore_ascii_case(t)))
 }
 
 /// Follows the language the window shows; an unknown one is US English.
@@ -107,7 +123,7 @@ pub fn tn(n: i64, one: &str, other: &str, vars: &[(&str, &str)]) -> String {
 /// The plural category of `n` in a language, as Unicode CLDR names them.
 fn category(lang: &str, n: i64) -> &'static str {
     match lang {
-        "ja" => "other",
+        "ja" | "ko" | "zh-CN" => "other",
         "fr" | "pt-BR" => {
             if n == 0 || n == 1 {
                 "one"
@@ -154,6 +170,10 @@ mod tests {
         assert_eq!(category("fr", 0), "one");
         assert_eq!(category("pt-BR", 1), "one");
         assert_eq!(category("ja", 1), "other");
+        assert_eq!(category("ko", 1), "other");
+        assert_eq!(category("zh-CN", 1), "other");
+        assert_eq!(category("it", 1), "one");
+        assert_eq!(category("nl", 0), "other");
         assert_eq!(category("ar", 0), "zero");
         assert_eq!(category("ar", 2), "two");
         assert_eq!(category("ar", 5), "few");
@@ -167,8 +187,15 @@ mod tests {
         assert_eq!(resolve("system", &win(&["de-DE", "en-US"])), "de");
         assert_eq!(resolve("system", &win(&["pt-PT"])), "pt-BR");
         assert_eq!(resolve("system", &win(&["en-GB", "fr-FR"])), "en-US");
-        assert_eq!(resolve("system", &win(&["ko-KR", "ja-JP"])), "ja");
-        assert_eq!(resolve("system", &win(&["ko-KR"])), "en-US");
+        assert_eq!(resolve("system", &win(&["ko-KR", "ja-JP"])), "ko");
+        assert_eq!(resolve("system", &win(&["sv-SE", "ja-JP"])), "ja");
+        assert_eq!(resolve("system", &win(&["sv-SE"])), "en-US");
+        assert_eq!(resolve("system", &win(&["zh-Hans-CN"])), "zh-CN");
+        assert_eq!(resolve("system", &win(&["zh-SG"])), "zh-CN");
+        assert_eq!(resolve("system", &win(&["zh-TW", "ja-JP"])), "ja");
+        assert_eq!(resolve("system", &win(&["zh-Hant-HK"])), "en-US");
+        assert_eq!(resolve("system", &win(&["nl-BE"])), "nl");
+        assert_eq!(resolve("system", &win(&["it-CH"])), "it");
         assert_eq!(resolve("system", &[]), "en-US");
         assert_eq!(resolve("fr", &win(&["de-DE"])), "fr");
         assert_eq!(resolve("xx", &win(&["de-DE"])), "en-US");
@@ -188,6 +215,11 @@ mod tests {
         assert_eq!(t("Quit TimeStack"), "TimeStack beenden");
         assert_eq!(tn(1, "In {n} minute", "In {n} minutes", &[]), "In 1 Minute");
         assert_eq!(tn(5, "In {n} minute", "In {n} minutes", &[]), "In 5 Minuten");
+        set("ko");
+        assert_eq!(t("Quit TimeStack"), "TimeStack 끝내기");
+        assert_eq!(tn(5, "In {n} minute", "In {n} minutes", &[]), "5분 후");
+        set("nl");
+        assert_eq!(tn(1, "In {n} minute", "In {n} minutes", &[]), "Over 1 minuut");
         set("xx");
         assert_eq!(current(), "en-US");
         assert_eq!(t("Quit TimeStack"), "Quit TimeStack");
