@@ -36,6 +36,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - The folder pane of Mail could not be opened in a window narrower than 1180 px.
 - serde_json is updated to 1.0.157 for two advisories: very deeply nested JSON from a server could overflow the stack (RUSTSEC-2026-0650), and a check of raw JSON values could be skipped (RUSTSEC-2026-0649).
 - Changing an Outlook event no longer cuts its notes to their first lines.
+- lettre, which sends email over SMTP, is updated to 0.11.26 for five advisories (RUSTSEC-2026-0665 to RUSTSEC-2026-0669). TimeStack uses none of the affected parts: it sends only its own finished message, to checked addresses.
+- serde is updated to 1.0.230, as 1.0.229 was withdrawn by its authors.
 
 ## 1.1.0 (2026-12-02)
 
