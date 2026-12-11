@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **More languages (preview).** Settings › Language and time › **Language** now also offers Italian, Dutch, Korean and Chinese (Simplified), translated with the help of AI like the others, in the window, the tray, notifications and the sign-in page. With **Windows language**, Traditional Chinese (Taiwan, Hong Kong, Macao) is not shown the Simplified text: TimeStack takes the next language chosen in Windows, or English.
 - **Print.** Print (Ctrl+P) in Mail prints the email you are reading, with its subject, people and date, and its images only when they show. In Calendar it prints the days you see: the day, the week, the month or the agenda's two weeks, with times, titles and places, and busy time as Busy. Windows' print dialog can also save a PDF.
 - **Attachment preview.** An image or PDF in an email opens in a preview in the window, with ← and → through the email's other images and PDFs and **Open in its app**. It is read from the email each time and never saved to disk. Other files open in their app, as before.
 - **Block sender.** **Block** in an email moves it and the other email from that sender in the list to Spam, and adds a rule, Block <sender>, that moves their next email there too, with Undo. Rules can now Move to Spam.
