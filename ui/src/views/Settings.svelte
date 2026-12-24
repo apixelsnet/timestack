@@ -12,7 +12,7 @@
   import { KINDS } from '../lib/companion';
   import { aiSig, aiConn, accountTone, backupTone, attention } from '../lib/health';
   import { HELP } from '../lib/help';
-  import { app, showLanguage, emails, fileSize as mb, loadOlder, loadRemoved, removeAccount as removeIt, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, signInAgain, spaceName, tasksOf, loadMail, companionStage, companionColor } from '../lib/state.svelte';
+  import { app, showLanguage, matchWindows, emails, fileSize as mb, loadOlder, loadRemoved, removeAccount as removeIt, mailAccounts, OFFLINE, settingsChanged, settingsSaved, toast, fail, saveUi, reloadData, signInAgain, spaceName, tasksOf, loadMail, companionStage, companionColor } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
@@ -90,7 +90,7 @@
     try {
       // Confirm with Windows Hello first, so the lock is known to open again.
       if (await backend.lockVerify()) { app.settings.appLock = true; changed(); await settingsSaved(); toast(tr('App lock is on.')); }
-      else { box.checked = false; toast('Windows Hello did not confirm it is you; the lock stays off.'); }
+      else { box.checked = false; toast(tr('Windows Hello did not confirm it is you; the lock stays off.')); }
     } catch (e) { box.checked = false; fail(e); } finally { lockBusy = false; }
   }
 
@@ -404,7 +404,7 @@
     <div class="sgroup">
       <div class="srow"><div class="tx"><b>{tr('Theme')}</b><span>{tr('Follow Windows, or always light or dark.')}</span></div><div class="ctl"><div class="seg" role="group" aria-label={tr('Theme')}>{#each [['system', tr('Windows setting')], ['light', tr('Light')], ['dark', tr('Dark')]] as [v, l] (v)}<button type="button" aria-pressed={S.theme === v} onclick={() => { app.settings.theme = v as typeof S.theme; changed(); }}>{l}</button>{/each}</div></div></div>
       {#if S.theme !== 'light'}<div class="srow"><div class="tx"><b>{tr('Black background')}</b><span>{tr('Pure black instead of dark gray when the theme is dark. Saves power on OLED screens.')}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.black} onchange={changed} aria-label={tr('Black background')} /></div></div>{/if}
-      <div class="srow"><div class="tx"><b>{tr('Accent color')}</b><span>{tr('Highlights primary actions, selections, today’s date and progress.')}</span></div><div class="ctl"><div class="accents"><button type="button" class="def" aria-pressed={!S.accent} onclick={() => { app.settings.accent = ''; changed(); }}>{tr('Windows blue')}</button>{#each PALETTE.filter((c) => c !== '#0F6CBD' && c !== '#7A7574') as c (c)}<button type="button" class="sw" style="background:{c}" aria-label={tr('Accent {color}', { color: c })} aria-pressed={S.accent === c} onclick={() => { app.settings.accent = c; changed(); }}></button>{/each}</div></div></div>
+      <div class="srow"><div class="tx"><b>{tr('Accent color')}</b><span>{tr('Highlights primary actions, selections, today’s date and progress.')}</span></div><div class="ctl"><div class="accents"><button type="button" class="def" aria-pressed={!S.accent} onclick={() => { app.settings.accent = ''; changed(); }}>{tr('Windows blue')}</button><button type="button" class="def" aria-pressed={S.accent === 'windows'} title={tr('Uses the accent color chosen in Windows Settings › Personalization › Colors.')} onclick={() => { app.settings.accent = 'windows'; void matchWindows(); changed(); }}>{tr('Match Windows')}</button>{#each PALETTE.filter((c) => c !== '#0F6CBD' && c !== '#7A7574') as c (c)}<button type="button" class="sw" style="background:{c}" aria-label={tr('Accent {color}', { color: c })} aria-pressed={S.accent === c} onclick={() => { app.settings.accent = c; changed(); }}></button>{/each}</div></div></div>
       <div class="srow"><div class="tx"><b>{tr('Density')}</b><span>{tr('Compact fits more on screen.')}</span></div><div class="ctl"><div class="seg" role="group" aria-label={tr('Density')}>{#each [['comfortable', tr('Comfortable')], ['compact', tr('Compact')]] as [v, l] (v)}<button type="button" aria-pressed={S.density === v} onclick={() => { app.settings.density = v as typeof S.density; changed(); }}>{l}</button>{/each}</div></div></div>
     </div>
   {:else if app.section === 'progress'}
@@ -490,7 +490,7 @@
     </div>
     <div class="sgroup"><h3>{tr('Do not disturb')}</h3>
       <div class="srow"><div class="tx"><b>{tr('Do not disturb hours')}</b><span>{S.quiet ? tr('No notifications from {from} to {to}.', { from: t(S.quietFrom * 60), to: t(S.quietTo * 60) }) : tr('Turn on to pick the hours.')}</span></div><div class="ctl">
-        {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label={tr('Do not disturb from')}>{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:12.5px">{tr('to')}</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label={tr('Do not disturb until')}>{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
+        {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label={tr('Do not disturb from')}>{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:13px">{tr('to')}</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label={tr('Do not disturb until')}>{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
         <input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label={tr('Do not disturb hours')} /></div></div>
     </div>
     <div class="sgroup"><h3>{tr('Sound')}</h3>

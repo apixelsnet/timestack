@@ -4,6 +4,8 @@
 //! Feature doc: docs/features/02-agent-and-cli.md
 
 #[cfg(windows)]
+mod accent;
+#[cfg(windows)]
 mod console;
 #[cfg(windows)]
 mod credentials;
@@ -70,6 +72,28 @@ pub fn preferred_languages() -> Vec<String> {
     #[cfg(not(windows))]
     {
         Vec::new()
+    }
+}
+
+/// The accent color chosen in Windows, as `#RRGGBB`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Accent {
+    /// Its shade for a light theme.
+    pub light: String,
+    /// Its shade for a dark theme.
+    pub dark: String,
+}
+
+/// The accent color chosen in Windows. `None` on other systems.
+#[must_use]
+pub fn accent() -> Option<Accent> {
+    #[cfg(windows)]
+    {
+        accent::current()
+    }
+    #[cfg(not(windows))]
+    {
+        None
     }
 }
 

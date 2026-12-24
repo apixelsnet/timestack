@@ -12,7 +12,8 @@ use timestack_calendar::{caldav, feed, ics, map};
 use timestack_core::quickadd::{self, QuickAdd};
 use timestack_core::settings::AgentSettings;
 use timestack_core::{
-    Account, AccountKind, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Id, Item, Scope, Space, SpaceId,
+    Account, AccountKind, Calendar, CalendarId, Countdown, DoneTask, FocusRun, FocusSession, Habit, Id, Item, Scope, Space,
+    SpaceId,
 };
 use timestack_store::Store;
 
@@ -86,6 +87,8 @@ pub struct Bootstrap {
     countdowns: Vec<Countdown>,
     /// Focus sessions, for Today's wins and streaks (docs/features/37-progress.md).
     focus: Vec<FocusSession>,
+    /// The focus timer that is running or paused (docs/features/22-focus-timer.md).
+    focus_run: Option<FocusRun>,
     accounts: Vec<AccountView>,
     providers: serde_json::Value,
     db_bytes: i64,
@@ -118,6 +121,7 @@ fn bootstrap_now(state: &tauri::State<'_, AppState>) -> Res<Bootstrap> {
         habits: s.habits().map_err(msg)?,
         countdowns: s.countdowns().map_err(msg)?,
         focus: s.focus_sessions().map_err(msg)?,
+        focus_run: crate::focus::current(&s).map_err(msg)?,
         accounts: AccountView::all(s.accounts().map_err(msg)?, &s),
         providers: crate::providers::available(),
         db_bytes: s.size_bytes().unwrap_or(0),
@@ -149,6 +153,19 @@ pub fn language_shown(lang: &str) {
 #[tauri::command]
 pub fn windows_languages() -> Vec<String> {
     timestack_win::preferred_languages()
+}
+
+/// The accent color chosen in Windows, for Settings › Appearance › Accent
+/// color › Match Windows.
+#[derive(Debug, Serialize)]
+pub struct WindowsAccent {
+    light: String,
+    dark: String,
+}
+
+#[tauri::command]
+pub fn windows_accent() -> Option<WindowsAccent> {
+    timestack_win::accent().map(|a| WindowsAccent { light: a.light, dark: a.dark })
 }
 
 #[tauri::command]
@@ -291,14 +308,14 @@ pub async fn search_items(app: tauri::AppHandle, query: String) -> Res<Vec<Item>
 
 #[tauri::command]
 pub async fn parse_quick(app: tauri::AppHandle, text: String) -> Res<QuickAdd> {
-    with_state(app, move |state| Ok(quickadd::parse(&text, jiff::ZonedDateTime::now().date(), state.agent_settings().ev_len)))
+    with_state(app, move |state| Ok(quickadd::parse(&text, quick::context(&state.agent_settings(), crate::lang::current()))))
         .await
 }
 
 #[tauri::command]
 pub async fn quick_add(app: tauri::AppHandle, text: String, space: Option<SpaceId>) -> Res<Item> {
     with_state(app, move |state| {
-        let q = quickadd::parse(&text, jiff::ZonedDateTime::now().date(), state.agent_settings().ev_len);
+        let q = quickadd::parse(&text, quick::context(&state.agent_settings(), crate::lang::current()));
         let mut s = store(state)?;
         let spaces = s.spaces().map_err(msg)?;
         let item = quick::item_from(&q, Id::generate().map_err(msg)?, &spaces, space.as_ref());
@@ -393,6 +410,13 @@ pub async fn delete_habit(app: tauri::AppHandle, id: Id) -> Res<()> {
 #[tauri::command]
 pub async fn save_focus(app: tauri::AppHandle, session: FocusSession) -> Res<()> {
     with_state(app, move |state| store(state)?.put_focus(&session).map_err(msg)).await
+}
+
+/// Starts, pauses, lengthens or (with none) clears the focus timer
+/// (docs/features/22-focus-timer.md).
+#[tauri::command]
+pub async fn save_focus_run(app: tauri::AppHandle, run: Option<FocusRun>) -> Res<()> {
+    with_state(app, move |state| crate::focus::set(&mut *store(state)?, run.as_ref()).map_err(msg)).await
 }
 
 /// Every checked-off task, for records, milestones and the mosaic.

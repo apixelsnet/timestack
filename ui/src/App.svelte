@@ -16,7 +16,7 @@
   import type { Component } from 'svelte';
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
-  import { app, load, emails, olderNow, showOlder, openQuick, saveUi, settingsChanged, endFocus, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
+  import { app, load, emails, olderNow, showOlder, openQuick, saveUi, settingsChanged, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
@@ -240,6 +240,6 @@
         </div>
       {/key}
     {/if}
-    {#if app.focus.on && app.focus.left <= 0}{endFocus(true)}{/if}
+
   </div>
 {/if}

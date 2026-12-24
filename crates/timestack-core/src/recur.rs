@@ -51,7 +51,8 @@ fn weekday(code: &str) -> Option<Weekday> {
     })
 }
 
-const fn code(day: Weekday) -> &'static str {
+/// The two letters of a day in a rule, such as `MO`.
+pub(crate) const fn code(day: Weekday) -> &'static str {
     match day {
         Weekday::Monday => "MO",
         Weekday::Tuesday => "TU",

@@ -33,6 +33,69 @@ pub struct FocusSession {
     pub finished: bool,
 }
 
+/// A focus timer that is running or paused (docs/features/22-focus-timer.md).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusRun {
+    /// The ID of the session it becomes, so it is recorded once.
+    pub id: Id,
+    /// The day it started.
+    pub date: Date,
+    /// When it started, in minutes from midnight.
+    #[serde(default)]
+    pub start: Option<u16>,
+    /// Its length in seconds, with the time added while it ran.
+    pub total: u32,
+    /// When it ends (Unix ms), while it runs.
+    pub ends_at: i64,
+    /// The seconds left, while it is paused.
+    #[serde(default)]
+    pub paused_left: Option<u32>,
+    /// What it is for: a task's title, or empty for anything.
+    #[serde(default)]
+    pub label: String,
+    /// The space it counts toward, when one is known.
+    #[serde(default)]
+    pub space: Option<SpaceId>,
+}
+
+impl FocusRun {
+    /// The seconds left at `now` (Unix ms).
+    #[must_use]
+    pub fn left(&self, now: i64) -> u32 {
+        self.paused_left.unwrap_or_else(|| {
+            let ms = self.ends_at.saturating_sub(now).max(0);
+            u32::try_from(ms.saturating_add(999) / 1000).unwrap_or(u32::MAX).min(self.total)
+        })
+    }
+
+    /// Whether it has reached its end.
+    #[must_use]
+    pub fn ended(&self, now: i64) -> bool {
+        self.paused_left.is_none() && self.ends_at <= now
+    }
+
+    /// The same run, paused at `now`.
+    #[must_use]
+    pub fn paused(&self, now: i64) -> Self {
+        Self { paused_left: Some(self.left(now)), ..self.clone() }
+    }
+
+    /// The session of a run that reached its end.
+    #[must_use]
+    pub fn session(&self) -> FocusSession {
+        FocusSession {
+            id: self.id.clone(),
+            date: self.date,
+            start: self.start,
+            minutes: u16::try_from((self.total + 30) / 60).unwrap_or(u16::MAX),
+            label: self.label.clone(),
+            space: self.space.clone(),
+            finished: true,
+        }
+    }
+}
+
 /// A task that was checked off, as progress counts it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,6 +113,24 @@ mod tests {
     use jiff::civil::date;
 
     use super::*;
+
+    #[test]
+    fn a_run_ends_by_the_clock() {
+        let run: FocusRun = serde_json::from_str(
+            r#"{"id":"f1","date":"2026-11-24","start":640,"total":1500,"endsAt":1500000,"label":"Write report"}"#,
+        )
+        .unwrap();
+        assert_eq!((run.left(0), run.left(60_000), run.left(60_001)), (1500, 1440, 1440), "whole seconds left");
+        assert!(
+            !run.ended(1_499_999) && run.ended(1_500_000) && run.ended(9_999_999),
+            "over at its end, however late it is looked at"
+        );
+        let paused = run.paused(600_000);
+        assert_eq!((paused.left(0), paused.left(9_999_999)), (900, 900), "a pause keeps what is left");
+        assert!(!paused.ended(9_999_999), "a paused run does not end");
+        let s = run.session();
+        assert_eq!((s.id.as_str(), s.minutes, s.start, s.finished), ("f1", 25, Some(640), true), "the session it becomes");
+    }
 
     #[test]
     fn sessions_round_trip_and_read_short_records() {

@@ -22,3 +22,9 @@ Verified: e2e unit test and the sample week; the page in Chromium at 1100 px.
 ## Result (2026-11-26) — mosaic, records and milestones
 Code: `ui/src/views/Insights.svelte`, `ui/src/lib/progress.ts`. Below the weekly review: the Mosaic, Records and Milestones (each can be turned off in Settings › Progress); the focus streak counts rest days. Details in [37-progress.md](37-progress.md).
 Verified: e2e on the sample's history; screenshots in light and dark.
+
+## Result (2026-12-24) — weeks the calendar never read
+Code: `week` in `ui/src/views/Insights.svelte`; `overdue` in `ui/src/lib/insights.ts`.
+- Seen: Insights counted only the items the window had in memory, so an older week showed too little or nothing. It reads the items of the week shown when they are not there, and the page changes when they have come. Overdue tasks are those of any date.
+
+Verified: `ui/e2e/everyday-fixes.spec.ts` (a week in August), `ui/e2e/insights.spec.ts`.

@@ -177,9 +177,9 @@
 <style>
   .guests{display:flex; flex-direction:column; gap:8px; min-width:0}
   .glist{list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px}
-  .gchip{display:inline-flex; align-items:center; gap:6px; padding:2px 4px 2px 8px; border:1px solid var(--line); border-radius:4px; font-size:12.5px; max-width:100%}
+  .gchip{display:inline-flex; align-items:center; gap:6px; padding:2px 4px 2px 8px; border:1px solid var(--line); border-radius:4px; font-size:13px; max-width:100%}
   .gname{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-  .gans{color:var(--muted); font-size:11.5px; white-space:nowrap}
+  .gans{color:var(--muted); font-size:12px; white-space:nowrap}
   .gans[data-a=declined]{color:var(--danger)}
   .gx{border:0; background:none; color:var(--muted); cursor:pointer; width:20px; height:20px; border-radius:4px; font-size:14px; line-height:1}
   .gx:hover{background:var(--sunken); color:var(--fg)}

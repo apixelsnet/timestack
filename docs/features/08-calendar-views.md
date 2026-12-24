@@ -51,3 +51,14 @@ Code: `printDays` and `printKey` in `ui/src/views/Calendar.svelte`; `daysPage` a
 
 Verified: e2e on the sample (`ui/e2e/print.spec.ts` › Print in the calendar prints the days of the week, and of the month in Month).
 Not verified: the print preview of the real app (WebView2), and a printer.
+
+## Result (2026-12-24) — the whole day, and details beside it
+Code: `scrollDay`, `reveal` and `stackLines` in `ui/src/views/Calendar.svelte`; `.wk-top`, `.calrow` and `.detail` in `ui/src/styles/app.css`.
+- Seen: Day and Week began at 7:00, so an event before that was drawn at the top edge as if it were at 7:00. They have all 24 hours now. They open at 7:00, or at the hour of the first event when that is earlier, or with the time now a third of the way down when it would be out of sight. Another week keeps the hours on screen; **Today** and an item opened from elsewhere scroll to their time.
+- The days and their all-day items stay at the top while the hours scroll. More than four all-day items scroll in their own row.
+- The details stand beside the days when there is room (1060 px for the week and month, 700 px for the day) and over them when not. They start under the bar, so its buttons are never covered.
+- A stack shows whole lines only: its heading and every item, or the items alone, or the first ones and "+2 more".
+- A done task is struck through in Month and Agenda too, with a check mark.
+
+Verified: `ui/e2e/everyday-fixes.spec.ts` (an event at 1:30, the hours kept from week to week, the details beside the days, an event at 23:00 opened from the palette, no cut line in a stack) and `ui/e2e/calendar.spec.ts`; screenshots of Week, Month and the details at 1440 px.
+Not verified: in the exe, and a screen scaled above 100%.

@@ -3,16 +3,29 @@
   // meeting load, tasks, habits and a short review.
   // Feature docs: docs/features/27-insights.md; records, milestones and the mosaic: docs/features/37-progress.md
   import Icon from '../components/Icon.svelte';
-  import { app, spaceOf, weekStartKey, saveItem, restDays, progressIn, fmtUnit, spaceById, aiRun, fail } from '../lib/state.svelte';
+  import { app, spaceOf, weekStartKey, inRange, overdueTasks, moveToToday, restDays, progressIn, fmtUnit, spaceById, aiRun, fail } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { addKey, parseKey, fmtDur, dateText, dowLong, dowNarrow, fmtDay } from '../lib/time';
   import { tr, trn } from '../lib/i18n.svelte';
   import { weekInsights } from '../lib/insights';
+  import type { Item } from '../lib/types';
   import { records, milestones, tilesByDay, daySpace, GROUP_NAME, type Group, type Milestone, type Tile } from '../lib/progress';
 
+  // The week shown changes once its items are read: those near today are, an older week is asked for,
+  // so its figures are never the zeros of a week not read yet.
   let offset = $state(0);
-  const ws = $derived(addKey(weekStartKey(app.today), offset * 7));
-  const w = $derived(weekInsights({ items: app.items, spaces: app.spaces, habits: app.habits, focusLog: app.focusLog, spaceOf, weekStart: ws, today: app.today, now: app.now, rest: restDays() }));
+  const thisWeek = $derived(weekStartKey(app.today));
+  let week = $state<{ ws: string; items: Item[] | null }>({ ws: weekStartKey(app.today), items: null });
+  let weekSeq = 0;
+  $effect(() => {
+    const ws = addKey(thisWeek, offset * 7), end = addKey(ws, 6), mine = ++weekSeq;
+    // Read again after a change here or a sync.
+    void app.items;
+    if (inRange(ws, end)) { week = { ws, items: null }; return; }
+    backend.itemsBetween(ws, end).then((items) => { if (mine === weekSeq) week = { ws, items }; }).catch((e: unknown) => { if (mine === weekSeq) fail(e); });
+  });
+  const ws = $derived(week.ws);
+  const w = $derived(weekInsights({ items: week.items ?? app.items, overdue: overdueTasks(), spaces: app.spaces, habits: app.habits, focusLog: app.focusLog, spaceOf, weekStart: ws, today: app.today, now: app.now, rest: restDays() }));
   const label = (k: string) => dateText(parseKey(k), { month: 'short', day: 'numeric' });
   const hrs = (min: number) => (min ? fmtDur(min) : tr('{h} h', { h: 0 }));
   const maxSpace = $derived(Math.max(60, ...w.spaces.map((s) => s.planned)));
@@ -110,7 +123,7 @@
     <div class="card"><h3><Icon name="task" size={15} />{tr('Tasks')}</h3>
       <div class="big"><b data-k="tasks">{w.tasks.done}</b><span>{tr('done · {n} still open this week', { n: w.tasks.open })}</span></div>
       {#if w.tasks.overdue.length}
-        <ul class="od">{#each w.tasks.overdue.slice(0, 5) as t (t.id)}<li><span class="tt">{t.title}</span><small>{label(t.date)}</small><button class="btn sm ghost" onclick={() => saveItem({ ...t, date: app.today }, tr('Moved “{title}” to today.', { title: t.title }))}>{tr('Move to today')}</button></li>{/each}</ul>
+        <ul class="od">{#each w.tasks.overdue.slice(0, 5) as t (t.id)}<li><span class="tt">{t.title}</span><small>{label(t.date)}</small><button class="btn sm ghost" onclick={() => moveToToday([t])}>{tr('Move to today')}</button></li>{/each}</ul>
       {:else}<p class="empty">{tr('Nothing overdue.')}</p>{/if}
     </div>
 

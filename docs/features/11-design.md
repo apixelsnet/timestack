@@ -6,7 +6,7 @@ Phase 1.
 - Windows 11 look: Fluent neutrals, Segoe UI, Fluent-style icons, components, motion. The authority for every screen.
 
 ## Notes
-- Type scale: page title 28/600, pane title 20/600, section and card headers 14/600, body 14/400, captions 12.
+- Type scale, and no size outside it: page title 28/600, pane title 20/600, section and card headers 14/600, body 14/400, rows and controls in dense lists 13, captions 12, badges and the smallest labels 11. The time left on the focus timer is 40.
 - Corners: 4 px controls, 8 px cards. Spacing: side panes 16 px 10 px; content 24 px 32 px 32 px; setting rows at least 64 px tall, 12 px 16 px padding; pages fill the window, with side padding of `clamp(16px, 3vw, 48px)`.
 - Solid colors only: no gradients, no tinted surfaces. Accent `#005FB8` light, `#60CDFF` dark, or the user's choice. Black background swaps the dark panes for `#000000`. Space colors are the user's; text on them is chosen by contrast.
 - Motion: Fluent durations (83, 167, 250 ms) and curves (decelerate `cubic-bezier(0,0,0,1)` for arrivals, accelerate for exits, standard `cubic-bezier(.8,0,.2,1)` for moves). Only `transform` and `opacity` animate over time; none with Reduce motion. Helpers in `ui/src/lib/motion.ts`.
@@ -67,7 +67,7 @@ Every screen uses only the tokens and components named here, and every list or f
 
 **Right to left.** Write CSS with logical properties (`inset-inline-start`, `margin-inline-end`, `padding-inline-start`, `border-inline-start`, `text-align:start`), never `left`/`right`, so a right-to-left language mirrors the layout. An icon that points along the line (back, forward, reply, sent, open outside, a folded chevron) turns under `html[dir="rtl"]`; a clock, a check or a star does not. Text in another language inside a page carries its own `lang` and `dir`.
 
-**Translation notice** (`.notyet.langnote`): the info note of a setting, with the translated text, the English beside it in `--muted` at 12.5 px with `lang="en-US" dir="ltr"`, and the **Report a translation problem** link button.
+**Translation notice** (`.notyet.langnote`): the info note of a setting, with the translated text, the English beside it in `--muted` at 13 px with `lang="en-US" dir="ltr"`, and the **Report a translation problem** link button.
 
 ## Result (2026-11-25) — first build
 Code: `ui/src/styles/app.css` (the prototype's tokens and components, light and dark), `ui/src/lib/look.ts`, `ui/src/lib/icons.ts`, `crates/timestack/icons/` (app icon: three stacked bars on Windows blue).
@@ -190,7 +190,7 @@ Code: "Conversations and the reading view" in `ui/src/styles/app.css`; the reade
 - Every view shares one header for an open email: a 36 px avatar in the account's space color, the sender (or You, with the name and address it went from) in 600 weight, the address in `--faint`, a muted To line, and the date in `--faint`. A folded email is one line: 28 px avatar, the sender in a 140 px column, the start of the text muted with an ellipsis, the day.
 - **Stacked**: no boxes. Emails sit on the pane, divided by 1 px `--line` rules; the text is indented 48 px under the sender. Reply, Reply all and Forward are 32 px ghost icon buttons in the header. In the dark theme a simple email takes the window's own text and link colors on its background; a 32 px ghost **sun** button shows it on white, as sent.
 - **Cards**: each email on an 8 px-corner `--surface` card with a 1 px `--line` border, 8 px apart; the text on a white 4 px-corner sheet; Reply, Reply all and Forward as small standard buttons under it.
-- **Chat**: bubbles with 8 px corners, at most 70 % of the pane (640 px); the person's own on the right in `--accent` with `--on-accent` text, others on the left in `--sunken` with a 28 px avatar; a centered 12 px `--faint` day line between days. Under a bubble: sender and time in 11.5 px `--faint`, then Reply, Reply all, Forward and Open as email, shown on hover or keyboard focus (always under the open email). Open as email widens the bubble's column to the email on white.
+- **Chat**: bubbles with 8 px corners, at most 70 % of the pane (640 px); the person's own on the right in `--accent` with `--on-accent` text, others on the left in `--sunken` with a 28 px avatar; a centered 12 px `--faint` day line between days. Under a bubble: sender and time in 12 px `--faint`, then Reply, Reply all, Forward and Open as email, shown on hover or keyboard focus (always under the open email). Open as email widens the bubble's column to the email on white.
 - An email laid out by its sender (tables, its own backgrounds) is always on white, as sent, in every view and theme, with no sun button.
 - "N more emails" (`.convo-more`) is a dashed `--line-strong` 8 px row with accent 600 text (a plain ruled row in Stacked). Show quoted text (`.quotebtn`) is a 4 px-corner bordered 12 px button with a bold "•••".
 - Hover `--sunken`, pressed `--line`; the chat actions fade in 83 ms. Solid colors only.
@@ -237,14 +237,14 @@ Not verified: screenshots in light, dark and black.
 
 ## Result (2026-11-29) — the progress screen while the data opens
 Code: the `.prep` screen in `ui/src/App.svelte`; `.boot.prep`, `.prep-card`, `.prep-ic`, `.prep-bar`, `.prep-n` and `@keyframes prep-busy` in `ui/src/styles/app.css`.
-- Shown in place of the window's skeleton during a long upgrade on start (docs/features/03): centered on the surface, at most 440 px wide. A 40 px square with 8 px corners in the sunken color holds the `mail` icon in the accent color, then a 20 px semibold heading (**Getting your mail ready**, or **Freeing disk space**), a muted paragraph, a 4 px progress bar (accent on sunken, 2 px corners) and a 12.5 px line in tabular figures ("1,583 of 2,500 emails", "Building the indexes for lists and search", or "Almost done"). While the indexes are built and the file is compacted the bar is indeterminate: a 30 % segment slides across, and stands still when reduced motion is on.
+- Shown in place of the window's skeleton during a long upgrade on start (docs/features/03): centered on the surface, at most 440 px wide. A 40 px square with 8 px corners in the sunken color holds the `mail` icon in the accent color, then a 20 px semibold heading (**Getting your mail ready**, or **Freeing disk space**), a muted paragraph, a 4 px progress bar (accent on sunken, 2 px corners) and a 13 px line in tabular figures ("1,583 of 2,500 emails", "Building the indexes for lists and search", or "Almost done"). While the indexes are built and the file is compacted the bar is indeterminate: a 30 % segment slides across, and stands still when reduced motion is on.
 
 Verified: e2e on the sample (`ui/e2e/startup.spec.ts`); a screenshot in light at 1100 x 700.
 Not verified: screenshots in dark and black.
 
 ## Result (2026-11-30) — short events and free time labels
 Code: `.ev.tight`, `.ev.tall`, `.ev.stackcard.tight`, `.freeblk` and `.todaypage` in `ui/src/styles/app.css`; `ui/src/views/Calendar.svelte`.
-- Event cards are drawn as at least 30 minutes (21 px, 16 px in compact density). Under 38 px (`tight`): one 11.5 px line, 7 px side padding, and the times after the title only when both fit. From two lines of room (`tall`), the title wraps up to the lines that fit above the times, then an ellipsis. In week view, cards under 38 px and cards side by side show no icon, except tasks. A short stack shows only "Stack · N", over one offset layer instead of two.
+- Event cards are drawn as at least 30 minutes (21 px, 16 px in compact density). Under 38 px (`tight`): one 12 px line, 7 px side padding, and the times after the title only when both fit. From two lines of room (`tall`), the title wraps up to the lines that fit above the times, then an ellipsis. In week view, cards under 38 px and cards side by side show no icon, except tasks. A short stack shows only "Stack · N", over one offset layer instead of two.
 - Free time labels sit below the events, never over them, with 15 px lines (11 px lines and 10.5 px text where there is less than 22 px).
 - The Today page's class is `todaypage`; `today` marks only the current day in the calendar.
 
@@ -347,7 +347,7 @@ Not verified: dark and black; with a screen reader.
 Code: `ui/src/components/MailPane.svelte`; tokens and `.mnav`, `.fsec`, `.fhead`, `.frow`, `.fold` in `ui/src/styles/app.css`.
 - Folder colors are solid tokens, `--f-<tone>`, for the icon only, never a fill: inbox `--accent`; star #8F6A00 / #FCE100; snooze #00787A / #4CC9CC; sched #3A5FCD / #8FA8FF; draft #7A4FBF / #B9A2FF; sent #0F7B0F / #6CCB5F; arch #C24E0C / #FF9A5A; spam #C42B1C / #FF99A4 (light / dark and black); trash `--muted`; stacks and tools `--faint`. Each is at least 3:1 on the pane.
 - A row is 32 px, 13 px text, a 16 px icon; stacks are indented to the text. The chosen row is the Windows 11 selection: the gray of hover, 600 weight, and a 3 × 16 px accent pill with 2 px corners at its left edge, no inset line.
-- Counts are at the end in 11.5 px tabular figures: the unread number in the text color and 600, " / " and the total in `--faint`. On hover or focus the count gives way to **⋯** (`RowMenu`); an open menu stays above the rows under it.
+- Counts are at the end in 12 px tabular figures: the unread number in the text color and 600, " / " and the total in `--faint`. On hover or focus the count gives way to **⋯** (`RowMenu`); an open menu stays above the rows under it.
 - Section heads are 12/600 in `--muted` with a 12 px chevron that turns when folded, and the address under an account's name in 11 px `--faint`.
 - Below 1180 px the pane is a drawer opened by **Folders** in the title, closed by a choice or Esc. (Since the next result, the pane shows folded to icons there.)
 
@@ -356,7 +356,7 @@ Not verified: high contrast mode of Windows; a screen reader.
 
 ## Result (2026-12-07) — folders of your own, Move to, dropping on a folder
 Code: `.fold.own`, `.fold.newfolder`, `.frow.over`, `.movelist` in `ui/src/styles/app.css`; `MoveDialog.svelte`, `FolderDialog.svelte`.
-- A folder of your own has the gray `folder` icon (`--f-tool`) and is indented 16 px for each folder it is in. **New folder** ends each account's list in 12.5 px `--muted`.
+- A folder of your own has the gray `folder` icon (`--f-tool`) and is indented 16 px for each folder it is in. **New folder** ends each account's list in 13 px `--muted`.
 - A folder that emails are dragged over takes the hover gray and a 1 px inset accent line; nothing else moves.
 - **Move to** is a `FormDialog`: "N emails from <account>", radio rows in one `.opts` border, each with the folder's icon and indented as in the pane, scrolling within 320 px, with **Find a folder** from 9 folders on; **Move** is disabled until a folder is chosen. **New folder** and **Rename folder** are `FormDialog`s with one **Name** field; Delete is the `confirm` window, red **Delete folder**.
 
@@ -389,17 +389,17 @@ Verified: `ui/e2e/mail-mentions.spec.ts`.
 
 ## Result (2026-12-07) — shortcuts sheet, tips, folded folder pane
 Code: `ui/src/components/Shortcuts.svelte`, `Tip.svelte`, `WhatsNew.svelte`, `MailPane.svelte`; `.mnav.folded`, `.palette .qaex`, `.palette.cmd .ci .kbds` in `ui/src/styles/app.css`.
-- Keyboard shortcuts: a 640 px dialog, groups in columns of at least 260 px, 12/600 `--muted` heads, keys as `.kbd` with "+", "or", "to" between them in 11.5 px `--muted`.
-- A tip (`.pagetip`; `.tip` is the tooltip): one line, 12.5 px, `--surface` with a 1 px `--line` border and a 3 px `--accent` left edge, 4 px corners, the info icon in `--accent`, **×** at the end. It fades out when closed.
+- Keyboard shortcuts: a 640 px dialog, groups in columns of at least 260 px, 12/600 `--muted` heads, keys as `.kbd` with "+", "or", "to" between them in 12 px `--muted`.
+- A tip (`.pagetip`; `.tip` is the tooltip): one line, 13 px, `--surface` with a 1 px `--line` border and a 3 px `--accent` left edge, 4 px corners, the info icon in `--accent`, **×** at the end. It fades out when closed.
 - The folded folder pane is 52 px: 40 × 34 px icon buttons in the folder colors, the chosen one with the usual pill, a 7 px `--accent` dot for unread, 24 px `--line` rules between the inbox, the stacks, the lists and the tools, and a chevron at the top to unfold. Below 1180 px it replaces the hidden pane; **Folders** (or the chevron) still opens the whole pane as a drawer.
 - Why is this here: one line above the email, the stack's icon, the reason, and **Move to People** as a link.
-- What's new: a 520 px dialog, one row per highlight (14/600 title, 12.5 px `--muted` text, **Show me** at the right).
+- What's new: a 520 px dialog, one row per highlight (14/600 title, 13 px `--muted` text, **Show me** at the right).
 Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
 Not verified: high contrast mode of Windows.
 
 ## Result (2026-12-07) — guests and free/busy
 Code: `ui/src/components/GuestsField.svelte`; `.dguests` in `ui/src/styles/app.css`.
-- A guest is a chip with a 1 px `--line` border and 4 px corners: the name, then the answer in `--muted` 11.5 px (Declined in `--danger`), then a 20 px × button.
+- A guest is a chip with a 1 px `--line` border and 4 px corners: the name, then the answer in `--muted` 12 px (Declined in `--danger`), then a 20 px × button.
 - Free/busy rows: the name in a 104 px column, then a 16 px bar with a `--line` border; busy times solid `--line-strong`, the event's own time a 1.5 px `--accent` outline with no fill, a guest who does not share a dashed `--line-strong` bar saying "Not shared". The day's first and last hour and the date sit above in 11 px `--muted`.
 - Find a time offers up to three small buttons.
 
@@ -414,3 +414,16 @@ Not verified: high contrast mode of Windows; a wider font.
 ## Result (2026-12-11) — attachment preview
 Code: `.pview`, `.pv-h`, `.pv-b` in `ui/src/styles/app.css`; `ui/src/components/AttachmentPreview.svelte`.
 - A large window (up to 1100 × 1000 px, 88% of the window's height), centered: a header row (clip icon, the file name in 14 px semibold, its size and "1 of 2" in muted text, then ‹ ›, **Open in its app** and ✕) over the file on the sunken neutral, fitted inside without being enlarged. A PDF fills the area in the built-in viewer on white.
+
+## Result (2026-12-24) — accent, contrast and contrast themes
+Code: `ui/src/lib/look.ts`; `matchWindows` in `ui/src/lib/state.svelte.ts`; `crates/timestack-win/src/accent.rs`, command `windows_accent`; the end of `ui/src/styles/app.css`.
+- **Match Windows** (Settings › Appearance › **Accent color**) uses the accent color of Windows, in the shades Windows 11 itself uses: AccentDark1 on light, AccentLight2 on dark. It is read at the start and again when the window comes to the front.
+- `--faint` on light is `#6E6E6E` (4.6:1 or more on every pane; `#8A8A8A` was 3.5:1).
+- An accent of your own gets a hover color a step away from the text on it; it had none. Text on the accent (today's date, the Add button) uses `--on-accent`, not the text color of spaces.
+- A past event keeps a 3 px edge in the color of its space.
+- Contrast themes of Windows (`forced-colors`) take every fill away. What only a fill said is said with Highlight: the selected page, space, view and folder, switches and check boxes that are on, today, the time now, and the bars of Insights. Color choices keep their colors.
+
+- Seen: 15 font sizes, among them 10.5, 11.5, 12.5, 13.5 and 21 to 26. They are the six of the scale now, each moved to the nearest.
+
+Verified: `ui/e2e/everyday-fixes.spec.ts` (Match Windows kept after a reload; fills in forced colors); six pages compared before and after the font sizes at 1440 px.
+Not verified: the accent color read from Windows in the exe; the four contrast themes of Windows by eye.

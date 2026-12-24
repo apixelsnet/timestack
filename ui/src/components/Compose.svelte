@@ -639,7 +639,7 @@
 <svelte:window onkeydown={keys} />
 
 <form class="compose" autocomplete="off" bind:this={form} in:rise={{ y: 24, duration: MS.slow }} out:rise={{ y: 16, out: true }} oninput={changed} onchange={changed} onsubmit={(e) => { e.preventDefault(); void send(null); }}>
-  <div class="compose-h"><b>{tr(c.title)}</b><span class="grow"></span><span style="font-size:11.5px;color:var(--faint)">{sendHint[0]}<span class="kbd">{tr('Ctrl')}</span>+<span class="kbd">{tr('Enter')}</span>{sendHint[1]}</span><button type="button" class="btn ghost icon" aria-label={tr('Close')} title={tr('Close and keep in Drafts')} onclick={close}>✕</button></div>
+  <div class="compose-h"><b>{tr(c.title)}</b><span class="grow"></span><span style="font-size:12px;color:var(--faint)">{sendHint[0]}<span class="kbd">{tr('Ctrl')}</span>+<span class="kbd">{tr('Enter')}</span>{sendHint[1]}</span><button type="button" class="btn ghost icon" aria-label={tr('Close')} title={tr('Close and keep in Drafts')} onclick={close}>✕</button></div>
   <div class="cf"><label for="cFrom">{tr('From')}</label><select id="cFrom" value={fromValue} onchange={(e) => pickFrom(e.currentTarget.value)}>{#each mailAccounts() as a (a.id)}{#each addressesOf(a) as addr (addr)}<option value={`${a.id} ${addr}`}>{a.name} · {addr}</option>{/each}{/each}</select></div>
   <div class="cf ac"><label for="cTo">{tr('To')}</label><input id="cTo" bind:this={to} bind:value={c.to} placeholder={tr('Name or address')} role="combobox" aria-autocomplete="list" aria-expanded={sug?.field === 'to'} aria-controls="cSug" aria-activedescendant={sug?.field === 'to' ? `cSug${sug.i}` : undefined} oninput={() => suggestFor('to')} onkeydown={sugKeys} onblur={() => setTimeout(() => { if (sug?.field === 'to') sug = null; }, 150)} />
     {#if sug?.field === 'to'}{@render sugList()}{/if}</div>
@@ -731,15 +731,15 @@
   .sug b{font-size:13px; font-weight:600}
   .sug small{font-size:12px; color:var(--muted)}
   .tplwrap{position:relative}
-  .tplnone{display:block; padding:6px 10px; font-size:12.5px; color:var(--faint)}
+  .tplnone{display:block; padding:6px 10px; font-size:13px; color:var(--faint)}
   .tplsave{display:flex; gap:6px; padding:4px}
   .tplsave .sinput{flex:1; min-width:0}
-  .sigsel{border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--fg); font-size:12.5px; padding:2px 6px; max-width:160px}
+  .sigsel{border:1px solid var(--line); border-radius:4px; background:var(--surface); color:var(--fg); font-size:13px; padding:2px 6px; max-width:160px}
   .sendgrp{position:relative; display:inline-flex}
   .sendgrp > .btn:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm)}
   .sendgrp .more{border-radius:0 var(--r-sm) var(--r-sm) 0; border-inline-start-color:var(--accent-hover); padding:6px 6px}
   .remwrap{position:relative}
-  .mhead{padding:4px 10px 6px; font-size:11.5px; font-weight:600; color:var(--faint)}
+  .mhead{padding:4px 10px 6px; font-size:12px; font-weight:600; color:var(--faint)}
   .dstate{font-size:12px; color:var(--faint)}
   .lockbtn[aria-pressed="true"]{color:var(--accent); border-color:var(--accent)}
   .remwrap .btn[aria-pressed="true"]{color:var(--accent)}

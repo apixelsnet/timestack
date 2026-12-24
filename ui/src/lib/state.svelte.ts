@@ -6,10 +6,10 @@ import { defaultSettings, type Account, type Attachment, type AiDraft, type AiSo
 import { addKey, fmtDayKey, keyOf, nowMinutes, parseKey, startOfWeek, todayKey, useDayOrder } from './time';
 import { freeGaps } from './day';
 import { applyLook } from './look';
-import { langNow, msg, setLanguage, tr, useWindowsLanguages } from './i18n.svelte';
+import { langNow, msg, setLanguage, tr, trn, useWindowsLanguages } from './i18n.svelte';
 import { focusByDay } from './progress';
 import { SECTION_NAME } from './settings-index';
-import { loadProgress, progressNow, progressNews, startFocus, saveHabit } from './progress-state.svelte';
+import { focusDone, loadProgress, progressNow, progressNews, showFocus, startFocus, saveHabit } from './progress-state.svelte';
 import { mailGo, loadMail, loadRemoved, loadOlder, showOutbox, openMail, newMail } from './mail-state.svelte';
 export * from './progress-state.svelte';
 export * from './mail-state.svelte';
@@ -48,7 +48,11 @@ class AppState {
   accounts = $state<Account[]>([]);
   providers = $state({ google: false, microsoft: false });
   settings = $state<Settings>(defaultSettings());
+  /** The accent color of Windows, read when Accent color is Match Windows. */
+  windowsAccent = $state<{ light: string; dark: string } | null>(null);
   items = $state<Item[]>([]);
+  /** Every task not done, of any day; read after the items, for what is overdue (docs/features/21-tasks.md). */
+  openTasks = $state<Item[]>([]);
   cal = $state({
     view: 'week' as CalView,
     cursor: todayKey(),
@@ -58,6 +62,8 @@ class AppState {
     q: '',
     expanded: [] as string[],
     side: false,
+    /** Asks the calendar to print what it shows, from the command palette. */
+    print: false,
   });
   section = $state('general');
   setq = $state('');
@@ -107,6 +113,17 @@ class AppState {
 export const app = new AppState();
 useDayOrder(() => app.settings.dateFmt ?? 'us');
 
+/** Reads the accent color of Windows again, when Accent color is Match Windows. */
+export async function matchWindows() {
+  if (app.settings.accent !== 'windows') return;
+  const found = await backend.windowsAccent().catch(() => null);
+  if (found?.light === app.windowsAccent?.light && found?.dark === app.windowsAccent?.dark) return;
+  app.windowsAccent = found;
+  applyLook();
+}
+// It can be changed in Windows while the window is open.
+if (typeof window !== 'undefined') window.addEventListener('focus', () => { if (app.loaded) void matchWindows(); });
+
 let askedWindows = false;
 /** Shows the window in a language and tells the app, whose tray menu, notifications and sign-in page follow it.
  * "Windows language" (the default) reads the languages chosen in Windows, the same list the app uses. */
@@ -152,6 +169,9 @@ export function visibility(it: Item): 'full' | 'busy' | null {
   return null;
 }
 export const itemsOn = (k: string) => app.items.filter((it) => k >= it.date && k <= (it.endDate ?? it.date));
+/** Tasks of earlier days that are not done, the latest first; a repeating task has its own later times. */
+export const overdueTasks = () => app.openTasks.filter((it) => (it.endDate ?? it.date) < app.today && !it.repeat && it.notes !== 'Held by TimeStack')
+  .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
 export const isPast = (it: Item) => (it.endDate ?? it.date) < app.today || (it.date === app.today && it.end !== null && it.end <= app.now);
 
 // ------------------------------------------------------------ toast
@@ -171,6 +191,9 @@ export function fail(e: unknown) { toast(typeof e === 'string' ? e : e instanceo
 
 // ------------------------------------------------------------ loading
 export async function load() {
+  // A focus timer that ends while the data loads is shown once it has.
+  const ended: FocusSession[] = [];
+  backend.onFocusDone((f) => { if (app.loaded) focusDone(f); else ended.push(f); });
   try {
     const b = await backend.bootstrap();
     app.version = b.version;
@@ -195,8 +218,11 @@ export async function load() {
     if (app.settings.calView !== 'last') app.cal.view = app.settings.calView;
     applyLook();
     // The language's catalog loads with the first data, so the window opens in it.
-    await Promise.all([refresh(), showLanguage(app.settings.lang)]);
+    await Promise.all([refresh(), showLanguage(app.settings.lang), matchWindows()]);
     app.loaded = true;
+    showFocus(b.focusRun);
+    ended.forEach(focusDone);
+    void loadOpenTasks();
     const cmd = backend.startCommand();
     if (cmd) runCommand(cmd);
     backend.onCommand(runCommand);
@@ -343,7 +369,17 @@ export async function refresh() {
   const to = [addKey(monthStart, 42), addKey(app.today, 21), addKey(app.cal.cursor, 15)].sort().reverse()[0];
   range = { from, to };
   app.items = await backend.itemsBetween(from, to);
+  // Not in the way of what is on screen.
+  if (app.loaded) void loadOpenTasks();
 }
+let openSeq = 0;
+/** Reads the tasks not done; the last answer counts. */
+async function loadOpenTasks() {
+  const mine = ++openSeq;
+  try { const list = await backend.openTasks(); if (mine === openSeq) app.openTasks = list; } catch { /* the next read tries again */ }
+}
+/** Whether the items of these days are already read. */
+export const inRange = (from: string, to: string) => from >= range.from && to <= range.to;
 /** Reads items again only when the view moves outside the days already read. */
 export async function ensureRange() {
   const c = app.cal.cursor;
@@ -408,7 +444,8 @@ export async function deleteItem(it: Item, all = false) {
     else toast(tr('Deleted “{title}”.', { title: it.title }), { action: msg('Undo'), fn: () => { void saveItem(it); } });
   } catch (e) { fail(e); }
 }
-export async function toggleDone(it: Item) {
+/** Checks an item off, or takes that back. `undo`: says so, with Undo, for a list the task leaves. */
+export async function toggleDone(it: Item, undo = false) {
   const before = progressNow();
   const saved = await saveItem({ ...it, done: !it.done });
   // Ticking a habit's session logs the habit for its day, and unticking it takes that back.
@@ -417,9 +454,25 @@ export async function toggleDone(it: Item) {
     const done = it.done ? h.done.filter((d) => d !== it.date) : [...h.done, it.date];
     try { await saveHabit({ ...h, done }); } catch (e) { fail(e); }
   }
-  if (!saved || it.kind !== 'task' || !app.progressReady) return;
-  try { app.doneTasks = await backend.doneTasks(); } catch { return; }
-  if (!it.done) { const news = progressNews(before); if (news) toastMore(news); }
+  if (!saved || it.kind !== 'task') return;
+  let news: string | null = null;
+  if (app.progressReady) {
+    try { app.doneTasks = await backend.doneTasks(); if (!it.done) news = progressNews(before); } catch { /* counted at the next read */ }
+  }
+  if (undo && !it.done) toast([tr('Checked off “{title}”.', { title: it.title }), news].filter(Boolean).join(' '), { action: msg('Undo'), fn: () => { void toggleDone({ ...it, done: true }); } });
+  else if (news) toastMore(news);
+}
+/** Moves tasks to today. A time that has passed today is taken off, so the task is free to plan. */
+export async function moveToToday(tasks: Item[]) {
+  try {
+    for (const x of tasks) {
+      const gone = x.start !== null && x.start <= app.now;
+      await backend.saveItem($state.snapshot({ ...x, date: app.today, endDate: null, start: gone ? null : x.start, end: gone ? null : x.end }));
+    }
+    toast(tasks.length === 1 ? tr('Moved “{title}” to today.', { title: tasks[0].title }) : trn(tasks.length, 'Moved {n} task to today.', 'Moved {n} tasks to today.'),
+      { action: msg('Undo'), fn: () => { void Promise.all(tasks.map((x) => backend.saveItem($state.snapshot(x)))).catch(fail).then(refresh).catch(fail); } });
+  } catch (e) { fail(e); }
+  await refresh().catch(fail);
 }
 
 export function openItem(id: string) {
@@ -466,23 +519,23 @@ export async function planTask(task: Item, from: number) {
 
 // ------------------------------------------------------------ AI (docs/features/31-ai.md)
 const AI_KIND: Record<string, string> = {
-  summary: 'Summarize', reply: 'Draft reply', dates: 'Find dates', ask: 'Ask', brief: 'Brief', write: 'Write with AI', rewrite: 'Rewrite', opening: 'Suggest how to begin',
-  quick: 'Reply ideas', slots: 'Offer my free times', quickadd: 'Quick add with AI', triage: 'What needs me', askmail: 'Ask your mail', plan: 'Plan my day', habit: 'Plan a habit', prep: 'Prepare', review: 'Weekly review',
+  summary: msg('Summarize'), reply: msg('Draft reply'), dates: msg('Find dates'), ask: msg('Ask'), brief: msg('Brief'), write: msg('Write with AI'), rewrite: msg('Rewrite'), opening: msg('Suggest how to begin'),
+  quick: msg('Reply ideas'), slots: msg('Offer my free times'), quickadd: msg('Quick add with AI'), triage: msg('What needs me'), askmail: msg('Ask your mail'), plan: msg('Plan my day'), habit: msg('Plan a habit'), prep: msg('Prepare'), review: msg('Weekly review'),
 };
 /** Runs an AI request; the first time of each kind (with Show what will be sent on), shows what leaves the PC and asks. */
 export async function aiRun<T>(kind: string, id: string | null, run: () => Promise<T>, draft?: AiDraft, note?: string): Promise<T | null> {
   if (app.settings.aiPreview && !(app.settings.aiSeen ?? []).includes(kind)) {
     const text = await backend.aiPreview(kind, id, draft, note);
     const [ok, always] = await new Promise<[boolean, boolean]>((resolve) => {
-      app.aiPreview = { kind: AI_KIND[kind] ?? kind, text, resolve: (o, a = false) => resolve([o, a]) };
+      app.aiPreview = { kind: AI_KIND[kind] ? tr(AI_KIND[kind]) : kind, text, resolve: (o, a = false) => resolve([o, a]) };
     });
     app.aiPreview = null;
     if (!ok) return null;
     app.settings.aiSeen = [...(app.settings.aiSeen ?? []), kind];
     if (always) {
       app.settings.aiPreview = false;
-      toast('AI requests now send directly. Settings › AI › Show what will be sent turns this back on.', {
-        action: 'Settings', fn: () => { app.nav = 'settings'; app.section = 'ai'; saveUi(); },
+      toast(tr('AI requests now send directly. Settings › AI › Show what will be sent turns this back on.'), {
+        action: msg('Settings'), fn: () => { app.nav = 'settings'; app.section = 'ai'; saveUi(); },
       });
     }
     settingsChanged();

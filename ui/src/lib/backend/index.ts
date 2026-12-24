@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { FreeBusy, FolderCount, OwnFolder, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
+import type { FreeBusy, FolderCount, OwnFolder, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusRun, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -14,6 +14,8 @@ export interface Backend {
   /** The languages chosen in Windows, most preferred first (BCP-47 tags). */
   windowsLanguages(): Promise<string[]>;
   /** What the app is doing while it opens the data; every other call waits for ready. */
+  /** The accent color chosen in Windows, in its shades for light and dark; null where there is none. */
+  windowsAccent(): Promise<{ light: string; dark: string } | null>;
   startupStatus(): Promise<StartupStatus>;
   itemsBetween(from: string, to: string): Promise<Item[]>;
   openTasks(): Promise<Item[]>;
@@ -37,6 +39,10 @@ export interface Backend {
   deleteCountdown(id: string): Promise<void>;
   /** Progress (docs/features/37-progress.md). */
   saveFocus(session: FocusSession): Promise<void>;
+  /** Starts, pauses, lengthens or (null) clears the focus timer; the app ends it on time and records it. */
+  saveFocusRun(run: FocusRun | null): Promise<void>;
+  /** The focus timer reached its end and was recorded. */
+  onFocusDone(handler: (session: FocusSession) => void): void;
   doneTasks(): Promise<DoneTask[]>;
   openLink(url: string): Promise<void>;
   openUrl(url: string): Promise<void>;

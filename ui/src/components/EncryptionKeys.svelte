@@ -20,7 +20,7 @@
     app.dialog = {
       kind: 'confirm', title: tr('Delete this key?'), about: k.address, button: tr('Delete key'), working: tr('Deleting…'),
       text: tr('Email encrypted to this key can no longer be read here unless you import the key again. If you do not have a copy, cancel and choose Save a copy first.'),
-      run: async () => { await backend.pgpDelete(k.id); toast(`Deleted the key for ${k.address}.`); },
+      run: async () => { await backend.pgpDelete(k.id); toast(tr('Deleted the key for {address}.', { address: k.address })); },
     };
   }
   async function copyPublic(k: OwnKey) {

@@ -216,9 +216,11 @@ export interface AiHabit { pick: number[]; why: string }
 export interface Countdown { id: string; title: string; date: string; space: string }
 /** One run of the focus timer (docs/features/37-progress.md). `start` is null for minutes carried over from the old day totals. */
 export interface FocusSession { id: string; date: string; start: number | null; minutes: number; label: string; space: string | null; finished: boolean }
+/** The focus timer that is running, or paused with `pausedLeft` seconds left (docs/features/22-focus-timer.md). `endsAt` is in Unix ms, `total` in seconds. */
+export interface FocusRun { id: string; date: string; start: number | null; total: number; endsAt: number; pausedLeft: number | null; label: string; space: string | null }
 /** A checked-off task, as progress counts it. */
 export interface DoneTask { date: string; space: string | null; calendar: string }
-export interface QuickAdd { title: string; date: string; start: number | null; minutes: number; space: string | null; task: boolean }
+export interface QuickAdd { title: string; date: string; start: number | null; minutes: number; space: string | null; task: boolean; /** An RRULE value. */ repeat: string | null }
 
 export interface Bootstrap {
   version: string;
@@ -231,6 +233,8 @@ export interface Bootstrap {
   habits: Habit[];
   countdowns: Countdown[];
   focus: FocusSession[];
+  /** The focus timer that is running or paused. */
+  focusRun: FocusRun | null;
   accounts: Account[];
   providers: { google: boolean; microsoft: boolean };
   dbBytes: number;
@@ -261,6 +265,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   /** Pure black panes whenever the dark theme shows, for OLED screens. */
   black: boolean;
+  /** A color such as #C4314B, `windows` for the accent color of Windows, or empty for Windows blue. */
   accent: string;
   density: 'comfortable' | 'compact';
   weekStart: number;

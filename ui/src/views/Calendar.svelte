@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import Tip from '../components/Tip.svelte';
   import { i18n, tr, trn, msg } from '../lib/i18n.svelte';
@@ -10,7 +11,7 @@
   } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
   import { stacks, freeGaps, loadWord, type Placed, type Span } from '../lib/day';
-  import { dow, mon, monLong, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek } from '../lib/time';
+  import { dow, mon, monLong, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek, timeText } from '../lib/time';
   import { ANSWERS, type AiAnswer, type Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
@@ -19,7 +20,7 @@
   import { joinLink, joinLabel } from '../lib/mailtools';
   import { openPerson, personOf } from '../lib/state.svelte';
 
-  const H0 = 7, H1 = 24;
+  const H0 = 0, H1 = 24;
   const ROW = $derived(app.settings.density === 'compact' ? 36 : 46);
   const h12 = $derived(app.settings.h12);
   const t = (m: number) => fmtT(m, h12);
@@ -52,7 +53,7 @@
     app.cal.cursor = v === 'day' ? addKey(app.cal.cursor, delta) : v === 'week' ? addKey(app.cal.cursor, 7 * delta) : v === 'agenda' ? addKey(app.cal.cursor, 14 * delta) : keyOf(new Date(c.getFullYear(), c.getMonth() + delta, 1));
     void ensureRange();
   }
-  function goToday() { dir = app.today > app.cal.cursor ? 1 : app.today < app.cal.cursor ? -1 : 0; app.cal.cursor = app.today; void ensureRange(); }
+  function goToday() { dir = app.today > app.cal.cursor ? 1 : app.today < app.cal.cursor ? -1 : 0; app.cal.cursor = app.today; void ensureRange(); void reveal(app.now, app.now, true); }
   function openDay(k: string) { dir = 0; app.cal.cursor = k; app.cal.view = 'day'; saveUi(); void ensureRange(); }
 
   // A stack that opens fans its items out; one that closes settles back. Only right after the click.
@@ -124,7 +125,8 @@
     doc.querySelectorAll('div,li,ol,p,ul').forEach((e) => e.append('\n'));
     return (doc.body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim();
   }
-  const hourLabel = (hr: number) => (h12 ? `${((hr + 11) % 12) + 1} ${hr < 12 ? 'AM' : 'PM'}` : t(hr * 60));
+  // The hour alone, as the language writes it: 7 AM, 午前7時.
+  const hourLabel = (hr: number) => (h12 ? timeText(new Date(2000, 0, 1, hr), { hour: 'numeric', hour12: true }) : t(hr * 60));
   const tz2Offset = $derived.by(() => {
     if (!app.settings.tz2) return null;
     try {
@@ -133,6 +135,45 @@
       return Math.round((there.getTime() - now.getTime()) / 60000);
     } catch { return null; }
   });
+
+  // The whole day is there to scroll through (docs/features/08-calendar-views.md). It opens at 7:00, or at
+  // an earlier event, or with the time now a third of the way down when that would be out of sight.
+  let body = $state<HTMLElement>();
+  let topH = $state(0);
+  const grid = $derived(app.cal.view === 'week' || app.cal.view === 'day');
+  /** The part of the day on screen, in minutes. */
+  const seen = () => { const el = body; return el ? { from: (el.scrollTop / ROW) * 60, length: ((el.clientHeight - topH) / ROW) * 60 } : null; };
+  function scrollDay(from: number) { body?.scrollTo({ top: Math.max(0, px(from) - 8) }); }
+  let placed = false;
+  $effect(() => {
+    if (!grid) { placed = false; return; }
+    if (placed || !body || !topH) return;
+    placed = true;
+    untrack(() => {
+      const first = Math.min(420, ...days.flatMap((k) => shown(k).filter((x) => x.it.start !== null && x.it.date === k).map((x) => Math.floor((x.it.start ?? 0) / 60) * 60)));
+      const height = seen()?.length ?? 0;
+      scrollDay(days.includes(app.today) && app.now > first + height - 30 ? app.now - height / 3 : first);
+    });
+  });
+  /** Brings a time into view when none of it is on screen, or (`near`) unless it is well inside. */
+  async function reveal(from: number, to: number, near = false) {
+    await tick();
+    const s = seen();
+    if (!grid || !s || s.length <= 0) return;
+    const edge = near ? 30 : 0;
+    if (to <= s.from + edge || from >= s.from + s.length - edge) scrollDay(from - s.length / 3);
+  }
+  // An item opened from Today, the palette or a notification may be at any hour.
+  $effect(() => { const it = sel; if (it?.start != null) untrack(() => void reveal(it.start ?? 0, it.end ?? it.start ?? 0)); });
+  $effect(() => { if (app.cal.print) { app.cal.print = false; untrack(printDays); } });
+
+  /** The lines of a stack that fit whole: its heading and every item, the items alone, or the first ones and how many more. */
+  function stackLines(height: number, n: number): { head: boolean; items: number; more: number } {
+    const fit = Math.floor((height - 10) / 15);
+    if (fit >= n + 1) return { head: true, items: n, more: 0 };
+    if (fit >= n) return { head: false, items: n, more: 0 };
+    return fit < 2 ? { head: true, items: 0, more: 0 } : { head: false, items: fit - 1, more: n - fit + 1 };
+  }
 
   // detail
   const sel = $derived(app.cal.sel ? app.items.find((i) => i.id === app.cal.sel) ?? null : null);
@@ -268,10 +309,11 @@
     </div>
     <span class="grow"></span><span style="font-size:12px;color:var(--faint)">{tr('Dashed green is free time. Click it to plan something; double-click any time to add an event.')}</span>
   </div>
-  <div class="calbody">
+  <div class="calrow" class:one={app.cal.view === 'day'}>
+  <div class="calbody" bind:this={body} style="--top:{topH}px">
     <div class="pclip">{#key period}<div class="period {dir > 0 ? 'from-next' : dir < 0 ? 'from-prev' : 'from-none'}">
     {#if app.cal.view === 'week' || app.cal.view === 'day'}
-      <div class="wk" style="--n:{days.length};--row:{ROW}px">
+      <div class="wk wk-top" style="--n:{days.length}" bind:offsetHeight={topH}>
         <div class="wk-h"></div>
         {#each days as k (k)}
           {@const d = parseKey(k)}{@const L = load(k)}
@@ -281,6 +323,8 @@
         {#each days as k (k)}
           <div class="ad">{#each shown(k).filter((x) => x.it.start === null && x.mode === 'full') as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {x.it.kind === 'task' ? 'task' : ''} {x.it.done ? 'done' : ''}" onclick={() => (app.cal.sel = x.it.id)}><span class="t"><Icon name={x.it.kind === 'task' ? (x.it.done ? 'check' : 'task') : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}</div>
         {/each}
+      </div>
+      <div class="wk" style="--n:{days.length};--row:{ROW}px">
         <div class="gut" style="height:{(H1 - H0) * ROW}px">
           {#each Array.from({ length: H1 - H0 - 1 }, (_, i) => H0 + 1 + i) as hr (hr)}<span class="hr" style="top:{(hr - H0) * ROW}px">{hourLabel(hr)}{#if tz2Offset !== null}<br /><small style="color:var(--faint)">{t((((hr * 60 + tz2Offset) % 1440) + 1440) % 1440)}</small>{/if}</span>{/each}
         </div>
@@ -293,8 +337,8 @@
             {#each stacks(list, (x) => box(x.it)) as cl, ci (ci)}
               {@const cs = Math.min(...cl.map((p) => p.x.it.start ?? 0))}{@const ce = Math.max(...cl.map((p) => p.x.it.end ?? 0))}{@const ck = k + '|' + cs}
               {#if cl.length > 1 && cl.every((p) => p.x.mode === 'full') && !app.cal.expanded.includes(ck) && clash(cl)}
-                {@const sp = spaceOf(cl[0].x.it)}{@const all = cl.map((p) => box(p.x.it))}{@const b = { from: Math.min(...all.map((x) => x.from)), to: Math.max(...all.map((x) => x.to)) }}{@const ht = heightOf(b) - 1}
-                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" class:settle={settled === ck} class:tight={ht < TIGHT} title={cl.map((p) => `${t(p.x.it.start ?? 0)} ${p.x.it.title}`).join('\n')} style="--h:{ht}px;top:{px(b.from - H0 * 60) + 1}px;height:{ht}px;left:2px;width:calc(100% - 5px)" aria-label={trn(cl.length, 'Stack of {n} items. Open it', 'Stack of {n} items. Open it')} onclick={() => fan(ck, true)}><span class="n">{tr('Stack · {n}', { n: cl.length })}</span><span class="lst">{#each cl as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}</span></button>
+                {@const sp = spaceOf(cl[0].x.it)}{@const all = cl.map((p) => box(p.x.it))}{@const b = { from: Math.min(...all.map((x) => x.from)), to: Math.max(...all.map((x) => x.to)) }}{@const ht = heightOf(b) - 1}{@const ln = stackLines(ht, cl.length)}
+                <button class="ev stackcard sp-{sp} {k < app.today || (k === app.today && ce <= app.now) ? 'past' : ''}" class:settle={settled === ck} class:tight={ht < TIGHT} title={cl.map((p) => `${t(p.x.it.start ?? 0)} ${p.x.it.title}`).join('\n')} style="--h:{ht}px;top:{px(b.from - H0 * 60) + 1}px;height:{ht}px;left:2px;width:calc(100% - 5px)" aria-label={trn(cl.length, 'Stack of {n} items. Open it', 'Stack of {n} items. Open it')} onclick={() => fan(ck, true)}>{#if ln.head || ht < TIGHT}<span class="n">{tr('Stack · {n}', { n: cl.length })}</span>{/if}{#if ln.items}<span class="lst">{#each cl.slice(0, ln.items) as p (p.x.it.id)}<span>{t(p.x.it.start ?? 0)} {p.x.it.title}</span>{/each}{#if ln.more}<span>{tr('+{n} more', { n: ln.more })}</span>{/if}</span>{/if}</button>
               {:else}
                 {#each cl as p, pi (p.x.it.id)}
                   {@const it = p.x.it}{@const [ds, de] = dragTimes(it)}{@const b = box(it)}{@const top = px(b.from - H0 * 60) + 1}{@const ht = heightOf(b)}{@const w = 100 / p.lanes}
@@ -326,7 +370,7 @@
           {@const d = addDays(start, i)}{@const k = keyOf(d)}{@const list = shown(k).filter((x) => x.mode === 'full').sort((a, b) => (a.it.start ?? -1) - (b.it.start ?? -1))}
           <div class="mc {d.getMonth() !== cursor.getMonth() ? 'out' : ''} {k === app.today ? 'today' : ''}" role="button" tabindex="0" aria-label={trn(list.length, '{date}, {n} item', '{date}, {n} items', { date: fmtDay(d) })} onclick={(e) => { if (!(e.target as HTMLElement).closest('.ev')) openDay(k); }} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}>
             <span class="n">{d.getDate()}</span>
-            {#each list.slice(0, 3) as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {isPast(x.it) ? 'past' : ''}" onclick={() => { app.cal.sel = x.it.id; }}><span class="t"><Icon name={x.it.kind === 'task' ? 'task' : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}
+            {#each list.slice(0, 3) as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {x.it.kind === 'task' ? 'task' : ''} {x.it.done ? 'done' : ''} {isPast(x.it) ? 'past' : ''}" onclick={() => { app.cal.sel = x.it.id; }}><span class="t"><Icon name={x.it.done ? 'check' : x.it.kind === 'task' ? 'task' : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}
             {#if list.length > 3}<span class="more">{tr('+{n} more', { n: list.length - 3 })}</span>{/if}
           </div>
         {/each}
@@ -338,7 +382,7 @@
           {#if list.length}
             {@const d = parseKey(k)}
             <div class="ag-day"><h4>{dow(d.getDay())} {d.getDate()}<span>{mon(d.getMonth())}{k === app.today ? ' · ' + tr('today') : ''}</span></h4><div class="ag-list">
-              {#each list as x (x.it.id)}<button class="ag-it sp-{spaceOf(x.it)}" style={isPast(x.it) ? 'opacity:.55' : ''} onclick={() => (app.cal.sel = x.it.id)}><span class="w">{x.it.start !== null ? t(x.it.start) + '–' + t(x.it.end ?? 0) : tr('all day')}</span><span class="ic"><Icon name={x.it.kind === 'task' ? 'task' : x.it.icon} size={14} /></span><span class="ttl">{x.it.title}</span><span class="src">{calById(x.it.calendar)?.name ?? ''}</span></button>{/each}
+              {#each list as x (x.it.id)}<button class="ag-it sp-{spaceOf(x.it)}" class:done={x.it.done} class:past={isPast(x.it)} onclick={() => (app.cal.sel = x.it.id)}><span class="w">{x.it.start !== null ? t(x.it.start) + '–' + t(x.it.end ?? 0) : tr('all day')}</span><span class="ic"><Icon name={x.it.done ? 'check' : x.it.kind === 'task' ? 'task' : x.it.icon} size={14} /></span><span class="ttl">{x.it.title}</span><span class="src">{calById(x.it.calendar)?.name ?? ''}</span></button>{/each}
             </div></div>
           {/if}
         {/each}
@@ -346,10 +390,9 @@
     {/if}
     </div>{/key}</div>
   </div>
-</div>
 
 {#if sel}
-  {@const it = sel}{@const sp = spaceOf(it)}{@const c = calById(it.calendar) ?? (it.calendar === 'birthdays' ? { id: 'birthdays', name: 'Birthdays', source: 'local' as const, account: '', color: null, space: null, visible: true, readOnly: true, remote: '' } : undefined)}
+  {@const it = sel}{@const sp = spaceOf(it)}{@const c = calById(it.calendar) ?? (it.calendar === 'birthdays' ? { id: 'birthdays', name: tr('Birthdays'), source: 'local' as const, account: '', color: null, space: null, visible: true, readOnly: true, remote: '' } : undefined)}
   <aside class="detail" in:rise={{ x: 24, y: 0, duration: MS.slow }} out:rise={{ x: 16, y: 0, out: true }}>
     <div class="det-h"><button class="btn ghost sm" onclick={() => (app.cal.sel = null)}>✕ {tr('Close')}</button><span class="grow"></span><span class="kbd">{tr('Esc')}</span></div>
     {#if !inSpace(sp)}
@@ -391,3 +434,5 @@
     {/if}
   </aside>
 {/if}
+  </div>
+</div>

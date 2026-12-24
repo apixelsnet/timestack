@@ -226,16 +226,16 @@
   .prow[aria-current="true"]{background:var(--sunken); box-shadow:inset 3px 0 0 var(--accent)}
   .prow :global(svg){color:var(--faint); flex:none}
   .pt{flex:1; min-width:0; display:flex; flex-direction:column}
-  .pt b{font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .pt b{font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .pt small{font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   .cmain{flex:1; min-width:0; overflow:auto; background:var(--raised); padding:20px}
   .pcard{max-width:640px; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:18px; display:flex; flex-direction:column; gap:14px}
   .pcard h3{margin:0; font-size:20px; font-weight:600}
   .phead{display:flex; gap:12px; align-items:center}
   .phead .sub{font-size:13px; color:var(--muted)}
-  .av.big{width:48px; height:48px; font-size:16px}
+  .av.big{width:48px; height:48px; font-size:14px}
   .rows{display:flex; flex-direction:column; gap:8px}
-  .row{display:grid; grid-template-columns:110px 1fr; gap:10px; font-size:13.5px}
+  .row{display:grid; grid-template-columns:110px 1fr; gap:10px; font-size:14px}
   .row > span:first-child{color:var(--muted)}
   .pfoot{display:flex; gap:8px; align-items:center}
   .multi{display:flex; flex-direction:column; gap:6px; align-items:flex-start}

@@ -76,7 +76,7 @@
   .wnart{height:170px; border-radius:8px; background:var(--c); color:var(--on-color); display:flex; align-items:center; justify-content:center; gap:16px; flex-wrap:wrap}
   .wnbig{width:64px; height:64px; border-radius:14px; background:var(--surface); color:var(--c); display:grid; place-items:center}
   .wnkey{font-family:'Cascadia Mono', Consolas, monospace; font-size:14px; border:1px solid currentColor; border-radius:4px; padding:4px 10px}
-  .wnpanel h4{margin:6px 0 0; font-size:16px; font-weight:600}
+  .wnpanel h4{margin:6px 0 0; font-size:14px; font-weight:600}
   .wnpanel p{margin:0; font-size:13px; line-height:19px; color:var(--muted)}
   .wnshow{align-self:flex-start}
   .grow{flex:1}

@@ -2,7 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { Backend } from './index';
-import type { UpdateOffer } from '../types';
+import type { FocusSession, UpdateOffer } from '../types';
 
 declare global { interface Window { __TIMESTACK_CMD__?: string | null } }
 
@@ -16,6 +16,7 @@ export function tauriBackend(): Backend {
     startupStatus: () => invoke('startup_status'),
     itemsBetween: (from, to) => invoke('items_between', { from, to }),
     openTasks: () => invoke('open_tasks'),
+    windowsAccent: () => invoke('windows_accent'),
     saveItem: (item, scope) => invoke('save_item', { item, scope: scope ?? null }),
     deleteItem: (id, scope) => invoke('delete_item', { id, scope: scope ?? null }),
     searchItems: (query) => invoke('search_items', { query }),
@@ -33,6 +34,8 @@ export function tauriBackend(): Backend {
     saveCountdown: (countdown) => invoke('save_countdown', { countdown }),
     deleteCountdown: (id) => invoke('delete_countdown', { id }),
     saveFocus: (session) => invoke('save_focus', { session }),
+    saveFocusRun: (run) => invoke('save_focus_run', { run }),
+    onFocusDone: (handler) => { void listen<FocusSession>('focus-done', (e) => handler(e.payload)); },
     doneTasks: () => invoke('done_tasks'),
     openLink: (url) => invoke('open_link', { url }),
     openUrl: (url) => invoke('open_url', { url }),

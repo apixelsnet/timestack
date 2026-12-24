@@ -27,6 +27,32 @@ pub enum OnClose {
     Quit,
 }
 
+/// How dates are written (Settings › Language and time › Date format).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DateOrder {
+    /// The order of the language shown.
+    #[default]
+    Us,
+    /// Day before month.
+    Eu,
+    /// Year, month, day.
+    Iso,
+}
+
+impl DateOrder {
+    /// Whether 3/4 is April 3 in the language shown, such as `en-US`.
+    #[must_use]
+    pub fn day_first(self, lang: &str) -> bool {
+        match self {
+            Self::Eu => true,
+            Self::Iso => false,
+            // Of the languages offered, English (US), Japanese, Korean and Chinese put the month first.
+            Self::Us => !["en", "ja", "ko", "zh"].iter().any(|l| lang.starts_with(l)),
+        }
+    }
+}
+
 /// The settings the agent reads.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -41,6 +67,9 @@ pub struct AgentSettings {
     pub keep_ready: bool,
     /// Default length of a new event, in minutes.
     pub ev_len: u16,
+    /// How dates are written.
+    #[serde(rename = "dateFmt")]
+    pub date_order: DateOrder,
     /// A notification before each event.
     pub remind: bool,
     /// Minutes before the start.
@@ -76,6 +105,7 @@ impl Default for AgentSettings {
             on_close: OnClose::Tray,
             keep_ready: false,
             ev_len: 30,
+            date_order: DateOrder::Us,
             remind: true,
             lead: 10,
             digest: true,
@@ -113,6 +143,9 @@ impl AgentSettings {
         }
         if let Some(v) = get("evLen").and_then(|v| v.as_u64()).and_then(|v| u16::try_from(v).ok()) {
             out.ev_len = v;
+        }
+        if let Some(v) = get("dateFmt").and_then(|v| serde_json::from_value(v).ok()) {
+            out.date_order = v;
         }
         let flag = |k: &str, d: bool| get(k).and_then(|v| v.as_bool()).unwrap_or(d);
         out.remind = flag("remind", out.remind);
@@ -159,6 +192,9 @@ mod tests {
         assert_eq!(s.on_close, OnClose::Tray, "unknown value keeps the default");
         assert_eq!(s.ev_len, 45, "event length read");
         assert!(!s.app_lock, "the app lock is off unless turned on");
+        assert!(!s.date_order.day_first("en-US") && s.date_order.day_first("de"), "the order of the language");
+        let eu = AgentSettings::from_json(&serde_json::json!({"dateFmt": "eu"}));
+        assert!(eu.date_order.day_first("en-US"), "day before month, as chosen");
         let on = AgentSettings::from_json(&serde_json::json!({"appLock": true, "lockAfter": 5}));
         assert!(on.app_lock && on.lock_after == 5, "app lock read");
     }

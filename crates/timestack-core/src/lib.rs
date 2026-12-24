@@ -38,7 +38,7 @@ pub use item::{
     Answer, Calendar, CalendarId, Countdown, DayPart, Guest, Habit, Icon, Item, ItemKind, MeetingKind, Remote, Scope, Source,
     TaskLink, series_with,
 };
-pub use progress::{DoneTask, FocusSession};
+pub use progress::{DoneTask, FocusRun, FocusSession};
 pub use space::{HourRange, Preset, Schedule, Space, SpaceId};
 
 /// Milliseconds since the Unix epoch, for `updated` times and IDs.

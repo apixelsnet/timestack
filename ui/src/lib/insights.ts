@@ -15,6 +15,8 @@ export interface InsightsIn {
   habits: Habit[];
   /** Minutes of focus per day key. */
   focusLog: Record<string, number>;
+  /** Tasks not done, of any day, for what is overdue; without them, those among `items`. */
+  overdue?: Item[];
   spaceOf: (it: Item) => string;
   /** First day of the week (key). */
   weekStart: string;
@@ -82,7 +84,7 @@ export function weekInsights(x: InsightsIn): WeekInsights {
     tasks: {
       done: tasks.filter((it) => it.done && inWeek(it.date)).length,
       open: tasks.filter((it) => !it.done && inWeek(it.date)).length,
-      overdue: tasks.filter((it) => !it.done && it.date < x.today).sort((a, b) => a.date.localeCompare(b.date)),
+      overdue: x.overdue ?? tasks.filter((it) => !it.done && it.date < x.today).sort((a, b) => a.date.localeCompare(b.date)),
     },
     habits: x.habits.map((h) => ({ id: h.id, title: h.title, perWeek: h.perWeek, done: h.done.filter(inWeek).length })),
   };

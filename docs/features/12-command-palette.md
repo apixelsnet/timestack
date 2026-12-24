@@ -36,3 +36,10 @@ Code: `ui/src/components/Palette.svelte`.
 - Quick add has **Examples**: six (one read with AI, shown only with AI on), each with what it makes; choosing one puts it in the box to change before Enter.
 Verified: `npm run check`; e2e on the sample (`ui/e2e/find-features.spec.ts`, `ui/e2e/mail-pane.spec.ts`); the whole suite (208 pass); the full remote build.
 Not verified: the email search against a large real mailbox (it is the store's subject search, four results).
+
+## Result (2026-12-24) — words in any order, and typos
+Code: `ui/src/lib/match.ts`, `ui/src/components/Palette.svelte`.
+- Every word typed has to be there, in any order, without accents or case; what has a word starting that way comes first. Commands are also found by their English name in another language. When no command, saved search, folder or setting matches, words of four letters or more may have one mistake ("calender", "isnights").
+- New actions: **Go to Contacts**, **Go to Insights**, **Day view**, **Agenda view**, **Print the calendar**, **Sync now**, and **Lock now** when App lock is on.
+
+Verified: `ui/e2e/everyday-fixes.spec.ts`, `ui/e2e/find-features.spec.ts`, `ui/e2e/quickadd-palette.spec.ts`.

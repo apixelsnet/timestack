@@ -23,8 +23,14 @@ export function applyLook() {
     dark += `--sp-${sp.id}:color-mix(in srgb, ${sp.color} 65%, #ffffff);--onc-${sp.id}:#1B1B1B;`;
     cls += `.sp-${sp.id}{--c:var(--sp-${sp.id});--onc:var(--onc-${sp.id})}`;
   }
-  if (hex(s.accent)) {
-    light += `--accent:${s.accent};--accent-hover:${s.accent};--on-accent:${textOn(s.accent)};`;
+  // Under the pointer the accent goes a step away from the text on it, so that text only gets clearer.
+  const hover = (c: string) => `color-mix(in srgb, ${c} 88%, ${textOn(c) === '#FFFFFF' ? '#000000' : '#ffffff'})`;
+  const win = s.accent === 'windows' ? app.windowsAccent : null;
+  if (win && hex(win.light) && hex(win.dark)) {
+    light += `--accent:${win.light};--accent-hover:${hover(win.light)};--on-accent:${textOn(win.light)};`;
+    dark += `--accent:${win.dark};--accent-hover:${hover(win.dark)};--on-accent:${textOn(win.dark)};`;
+  } else if (hex(s.accent)) {
+    light += `--accent:${s.accent};--accent-hover:${hover(s.accent)};--on-accent:${textOn(s.accent)};`;
     dark += `--accent:color-mix(in srgb, ${s.accent} 60%, #ffffff);--accent-hover:color-mix(in srgb, ${s.accent} 50%, #ffffff);--on-accent:#000000;`;
   }
   let st = document.getElementById('lookStyle');

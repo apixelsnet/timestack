@@ -48,3 +48,12 @@ Code: `needs_sign_in`, `granted`, `wait`, `flush` and the `task-grant:`, `task-r
 
 Verified: Rust tests (`tells_whether_tasks_can_be_changed`: Google read-only and renewed, Microsoft with its address and in lower case, `Tasks.ReadWrite.Shared` not taken for it; `an_account_signs_in_again_only_when_its_kept_tasks_cannot_change`; `a_waiting_change_keeps_its_link_and_reads_as_before`; `meta_by_prefix_lists_only_those_keys`); e2e (`ui/e2e/tasks-import.spec.ts`: an account that may only read its tasks is asked on Today and in Settings, **Not now**, **Sign in again** from the menu keeps the one account and the question goes).
 Not verified: real Google and Microsoft sign-ins of an account added before 1.2; a waiting change reaching Google Tasks or To Do after signing in again.
+
+## Result (2026-12-24) — overdue tasks on Today
+Code: `ui/src/views/Today.svelte`; `loadOpenTasks`, `overdueTasks`, `moveToToday` in `ui/src/lib/state.svelte.ts`.
+- Seen: a task not done on its day was gone from Today, and only Insights still listed it. **Overdue** now stands above today's tasks, newest first: three, and **Show all**. Each has **Move to today**, and with more than one there is **Move all to today**. Moving and checking off can be undone.
+- A time that has already passed today is dropped when the task moves, as it could not be kept.
+- The open tasks of any date come from `open_tasks`, after the page is drawn; the page does not wait for them.
+
+Verified: `ui/e2e/everyday-fixes.spec.ts` (a task seven weeks old, one with a time, both ways of moving, Undo).
+Not verified: a task of Google Tasks or Microsoft To Do moved this way on a real account; it is the same change as in the event window.

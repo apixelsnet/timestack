@@ -2,7 +2,7 @@
 // mosaic. Pure, so every number can be checked against the data it
 // comes from.
 // Feature doc: docs/features/37-progress.md
-import type { DoneTask, FocusSession, Habit } from './types';
+import type { DoneTask, FocusRun, FocusSession, Habit } from './types';
 import { addKey, keyOf, parseKey, startOfWeek } from './time';
 import { msg, tr, trn } from './lang';
 
@@ -81,6 +81,8 @@ export function habitStreak(h: Habit, today: string, weekStart: number, rest: nu
   return h.perWeek >= 7 ? dailyStreak(h.done, today, rest, marks) : weeklyStreak(h.done, h.perWeek, today, weekStart, rest > 0, marks);
 }
 
+/** The seconds left of a focus timer at `now` (Unix ms): by the clock, so a slowed or closed window does not stretch it. */
+export const runLeft = (r: FocusRun, now: number) => r.pausedLeft ?? Math.min(r.total, Math.max(0, Math.ceil((r.endsAt - now) / 1000)));
 /** Focus minutes per day, from the sessions. */
 export function focusByDay(sessions: FocusSession[]): Record<string, number> {
   const out: Record<string, number> = {};
