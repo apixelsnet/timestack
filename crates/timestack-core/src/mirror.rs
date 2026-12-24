@@ -28,6 +28,7 @@ pub fn fingerprint(it: &Item, busy: bool) -> String {
 pub fn copy_of(it: &Item, busy: bool) -> Item {
     let mut c = it.clone();
     c.repeat = None;
+    c.done_on = Vec::new();
     c.series = None;
     c.remote = None;
     // A copy never asks a calendar to make a call, and travel time stays on this PC.

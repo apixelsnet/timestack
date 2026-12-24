@@ -2,28 +2,8 @@
 // older weeks in Insights, forgiving search in the palette, and the accent color of Windows
 // (docs/features/07, 08, 11, 12, 21 and 27).
 import type { Page } from '@playwright/test';
-import type { FocusSession, Item } from '../src/lib/types';
-import { test, expect, nav, settings, settled } from './fixtures';
+import { test, expect, nav, seed, settings, settled, SAMPLE as KEY, type Db } from './fixtures';
 
-const KEY = 'timestack-sample-v6';
-type Db = { items: Item[]; focus: FocusSession[] };
-
-/** Adds items to the sample data and loads the window again. `base` is a task or event to copy. */
-async function seed(app: Page, items: (Partial<Item> & { kind: 'task' | 'event' })[]) {
-  await settings(app, 'Storage');
-  await app.getByLabel('Download attachments').selectOption('all');
-  await app.clock.runFor(1000);
-  await app.evaluate(([key, list]) => {
-    const db = JSON.parse(localStorage.getItem(key as string) ?? 'null') as Db;
-    (list as Partial<Item>[]).forEach((x, i) => {
-      const base = db.items.find((it) => it.kind === x.kind && !it.done) as Item;
-      db.items.push({ ...base, id: `seed${i}`, start: null, end: null, done: false, repeat: null, remote: null, notes: '', location: '', fromEmail: false, ...x } as Item);
-    });
-    localStorage.setItem(key as string, JSON.stringify(db));
-  }, [KEY, items] as const);
-  await app.reload();
-  await expect(app.locator('.app')).toBeVisible();
-}
 const toast = (app: Page) => app.locator('.toast:not([inert])');
 
 test('Today shows tasks of earlier days, moves them to today and takes it back', async ({ app }) => {

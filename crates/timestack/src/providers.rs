@@ -494,6 +494,7 @@ pub async fn push(
     fresh.space.clone_from(&item.space);
     fresh.repeat.clone_from(&item.repeat);
     fresh.done = item.done;
+    fresh.done_on.clone_from(&item.done_on);
     with_store(app, |s| {
         if fresh.id != item.id {
             s.delete_item_quiet(&item.id)?;

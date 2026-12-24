@@ -6,6 +6,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ### Added
 - **Match Windows** in Settings › Appearance › **Accent color** uses the accent color of Windows and follows it when you change it there.
+- **Tasks**, a page of its own: every open task by when it is due (Overdue, Today, Tomorrow, Next 7 days, Later), a box to add one in plain words, and the tasks done in the last 30 days.
 - **Calendar keys:** D, W, M and A change the view, T goes to today, ← and → move through time.
 - **Drag over empty time** in Calendar to add an event of that length, and drag a task or an all-day item onto a time or another day.
 - **Right-click** an event, a task, an empty time, a day or an email for its actions, among them **Duplicate** and **Move to tomorrow**.
@@ -49,6 +50,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.
 
 ### Fixed
+- **Repeating tasks:** checking off one day marked every day done. Each day is now done on its own.
 - **Overdue tasks** no longer vanish from Today: they stand above today's tasks, with **Move to today** and **Move all to today**, both with Undo.
 - **The focus timer** keeps running when the window is closed to the tray, is recorded when it ends, and tells you with a notification. Quitting TimeStack pauses it.
 - **Events before 7:00** were drawn at 7:00 in Day and Week. The calendar has all 24 hours now and opens at 7:00, or at an earlier event. The days and all-day items stay in sight while you scroll.

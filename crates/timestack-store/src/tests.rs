@@ -126,6 +126,45 @@ fn repeating_items_expand_and_skip() {
 }
 
 #[test]
+fn one_time_of_a_repeating_task_is_done_alone() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut water = item("Water the plants", date(2026, 11, 23), None);
+    water.kind = ItemKind::Task;
+    water.repeat = Some("FREQ=DAILY".into());
+    let water = s.put_item(&water).unwrap();
+    let days = |s: &Store| -> Vec<bool> {
+        s.items_between(date(2026, 11, 23), date(2026, 11, 26)).unwrap().iter().map(|i| i.done).collect()
+    };
+    let tick = |s: &mut Store, day: Date, done: bool| {
+        let mut one = s.items_between(day, day).unwrap().remove(0);
+        one.done = done;
+        s.put_item(&one).unwrap();
+    };
+    tick(&mut s, date(2026, 11, 25), true);
+    tick(&mut s, date(2026, 11, 24), true);
+    assert_eq!(days(&s), [false, true, true, false], "the other days stay open");
+    assert_eq!(s.open_tasks().unwrap().len(), 1, "the task goes on");
+    assert_eq!(
+        s.done_tasks().unwrap().iter().map(|t| t.date).collect::<Vec<_>>(),
+        [date(2026, 11, 24), date(2026, 11, 25)],
+        "each day counts once"
+    );
+    let mut renamed = s.items_between(date(2026, 11, 26), date(2026, 11, 26)).unwrap().remove(0);
+    renamed.title = "Water all plants".into();
+    s.put_item(&renamed).unwrap();
+    assert_eq!(days(&s), [false, true, true, false], "a change of the title keeps the days done");
+    tick(&mut s, date(2026, 11, 24), false);
+    assert_eq!(days(&s), [false, false, true, false], "opened again alone");
+    // Before this version ticking one time marked them all: opening one opens them.
+    let mut all = s.item(&water.id).unwrap().unwrap();
+    all.done = true;
+    s.put_item(&all).unwrap();
+    assert_eq!(days(&s), [true; 4]);
+    tick(&mut s, date(2026, 11, 26), false);
+    assert_eq!(days(&s), [false, false, true, false], "the days ticked one by one stay done");
+}
+
+#[test]
 fn provider_calendars_are_replaced_quietly_and_accounts_cascade() {
     let mut s = Store::open_in_memory().unwrap();
     let acct = Account {

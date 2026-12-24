@@ -13,7 +13,8 @@
 
   // Feature doc: docs/features/20-event-editing-and-quick-add.md
   const start = app.editor as Item;
-  const isNew = !app.items.some((i) => i.id === start.id);
+  // One from Tasks can be on a day the calendar has not read.
+  const isNew = !app.items.some((i) => i.id === start.id) && !app.openTasks.some((i) => i.id === start.id || i.id === start.series) && !start.updated;
   const writable = app.calendars.filter((c) => !c.readOnly && c.source !== 'ics');
   // One time of an event that repeats at Google or Microsoft: this time alone, or every time.
   const repeatsOn = start.remote?.recurring ?? false;

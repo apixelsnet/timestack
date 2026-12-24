@@ -12,6 +12,7 @@
   import UpdateDialog from './components/UpdateDialog.svelte';
   import AiPreview from './components/AiPreview.svelte';
   import Insights from './views/Insights.svelte';
+  import Tasks from './views/Tasks.svelte';
   import Lazy from './components/Lazy.svelte';
   import type { Component } from 'svelte';
   import Welcome from './components/Welcome.svelte';
@@ -60,7 +61,7 @@
   };
   import type { Nav, StartupStatus } from './lib/types';
 
-  const NAVS: [Nav, string, string][] = [['today', msg('Today'), 'sun'], ['calendar', msg('Calendar'), 'cal'], ['mail', msg('Mail'), 'inbox'], ['contacts', msg('Contacts'), 'people'], ['insights', msg('Insights'), 'chart']];
+  const NAVS: [Nav, string, string][] = [['today', msg('Today'), 'sun'], ['calendar', msg('Calendar'), 'cal'], ['tasks', msg('Tasks'), 'tasks'], ['mail', msg('Mail'), 'inbox'], ['contacts', msg('Contacts'), 'people'], ['insights', msg('Insights'), 'chart']];
 
   // Mail is read again for another space, or when the mailboxes in it change. Only those: without
   // untrack, all that loadMail reads (the folder, the search text, each sync's account status) would count.
@@ -221,6 +222,7 @@
     <main class="stage">
       {#if app.nav === 'today'}<section class="view" aria-label={tr('Today')}><Today /></section>{/if}
       {#if app.nav === 'calendar'}<section class="view" aria-label={tr('Calendar')}><CalendarView /></section>{/if}
+      {#if app.nav === 'tasks'}<section class="view" aria-label={tr('Tasks')}><Tasks /></section>{/if}
       {#if app.nav === 'mail'}<section class="view v-mail" class:reading={!!app.mail.sel} aria-label={tr('Mail')}><Mail /></section>{/if}
       {#if app.nav === 'contacts'}<section class="view" aria-label={tr('Contacts')}><Contacts /></section>{/if}
       {#if app.nav === 'insights'}<section class="view" aria-label={tr('Insights')}><Insights /></section>{/if}

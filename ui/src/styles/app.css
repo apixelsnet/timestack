@@ -664,6 +664,8 @@ button{cursor:pointer}
 .snav button{position:relative}
 .snav button::before{height:16px; margin-top:-8px}
 .nav[aria-current="page"]::before,.snav button[aria-current="true"]::before{transform:scaleY(1); opacity:1}
+/* The smallest window (520 px) has room for every page in the rail. */
+@media (max-height:600px){ .rail{gap:1px; padding:4px 0} .nav{padding:4px 0 3px; gap:1px} }
 svg[data-icon="bell"]{transform-origin:50% 12%}
 svg[data-icon="chart"] .bar{transform-box:fill-box; transform-origin:50% 100%}
 @media (prefers-reduced-motion: no-preference){

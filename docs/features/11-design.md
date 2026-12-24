@@ -436,3 +436,8 @@ Code: `ui/src/components/ContextMenu.svelte`, `ui/src/components/RowMenu.svelte`
 - Seen: the line that says why an email is in its stack had no style. It is 12 px, muted, in line with the email.
 
 Verified: `ui/e2e/everyday-use.spec.ts`; screenshots in light and dark.
+
+## Result (2026-12-24) — the Tasks page
+Code: `ui/src/views/Tasks.svelte`; `tasks` in `ui/src/lib/icons.ts`.
+- One column, 860 px at most: a card for each group with its name in 14 px semibold and the count in 12 px muted (both in the danger color for Overdue), lines of 14 px over 12 px muted, and a 20 px box in the color of the space inside a target of 32 × 36 px.
+- In a window under 600 px high the rail closes up, so all six pages, Add and Settings fit in 520 px.

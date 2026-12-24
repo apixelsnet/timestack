@@ -156,7 +156,7 @@ function expand(items: Item[], from: string, to: string): Item[] {
   const out: Item[] = [];
   for (const it of items) {
     if (!it.repeat) { if (it.date <= to && (it.endDate ?? it.date) >= from) out.push(it); continue; }
-    for (const day of ruleDays(it.repeat, it.date, from, to, it.skip)) out.push({ ...it, id: `${it.id}@${day}`, series: it.id, date: day });
+    for (const day of ruleDays(it.repeat, it.date, from, to, it.skip)) out.push({ ...it, id: `${it.id}@${day}`, series: it.id, date: day, done: it.done || !!it.doneOn?.includes(day), doneOn: [] });
   }
   return out;
 }
@@ -339,6 +339,12 @@ export function sampleBackend(): Backend {
       if (it.meetingNew === 'meet' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'google') { it.meeting = 'https://meet.google.com/abc-defg-hij'; it.meetingNew = null; }
       if (it.meetingNew === 'teams' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'microsoft') { it.meeting = 'https://teams.microsoft.com/l/meetup-join/sample'; it.meetingNew = null; }
       const master = it.series ? db.items.find((x) => x.id === it.series) : undefined;
+      // One time of it: only its own day is checked off or opened again, as in the Rust store.
+      if (master) {
+        const day = it.id.split('@')[1], on = master.doneOn ?? [], same = it.done === (master.done || on.includes(day));
+        it.doneOn = same ? on : it.done ? [...on, day].sort() : on.filter((d) => d !== day);
+        it.done = same && master.done;
+      }
       if (master) it = { ...it, id: master.id, series: null, date: master.date, endDate: master.endDate, skip: master.skip, repeat: it.repeat ?? master.repeat };
       // Every time of a series at Google or Microsoft: the change goes to each, moved by the same days.
       const series = it.remote?.recurring ? it.remote.series : '';
@@ -387,7 +393,7 @@ export function sampleBackend(): Backend {
     saveFocus: async (f) => { putFocus(f); },
     saveFocusRun: async (run) => { db.focusRun = run; await ok(); watchFocus(); },
     onFocusDone: (handler) => { focusEnded = handler; },
-    doneTasks: async () => [...db.doneLog, ...db.items.filter((i) => i.kind === 'task' && i.done).map((i) => ({ date: i.date, space: i.space, calendar: i.calendar }))].sort((a, b) => a.date.localeCompare(b.date)),
+    doneTasks: async () => [...db.doneLog, ...db.items.filter((i) => i.kind === 'task').flatMap((i) => [...(i.done ? [i.date] : []), ...(i.doneOn ?? [])].map((date) => ({ date, space: i.space, calendar: i.calendar })))].sort((a, b) => a.date.localeCompare(b.date)),
     openLink: async (url) => { window.open(url, '_blank', 'noopener'); },
     openUrl: async (url) => { window.open(url, '_blank', 'noopener'); },
     openDataFolder: async () => {},

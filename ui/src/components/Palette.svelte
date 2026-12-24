@@ -78,7 +78,7 @@
       [msg('What’s new'), msg('Help'), 'spark', () => { app.dialog = { kind: 'whatsnew' }; }],
       [msg('Report a translation problem'), msg('Help'), 'globe', () => { void backend.openUrl(reportUrl(app.nav === 'settings' ? `Settings › ${SECTION_NAME[app.section] ?? app.section}` : app.nav.charAt(0).toUpperCase() + app.nav.slice(1))).catch(fail); }],
       [msg('Start a {n}-minute focus'), msg('Focus timer'), 'focus', () => { app.nav = 'today'; startFocus(app.settings.focusMin, ''); }, undefined, { n: app.settings.focusMin }],
-      [msg('Go to Today'), msg('Go to'), 'sun', nav('today')], [msg('Go to Calendar'), msg('Go to'), 'cal', nav('calendar')], [msg('Go to Mail'), msg('Go to'), 'inbox', nav('mail')],
+      [msg('Go to Today'), msg('Go to'), 'sun', nav('today')], [msg('Go to Calendar'), msg('Go to'), 'cal', nav('calendar')], [msg('Go to Tasks'), msg('Go to'), 'tasks', nav('tasks')], [msg('Go to Mail'), msg('Go to'), 'inbox', nav('mail')],
       [msg('Go to Contacts'), msg('Go to'), 'people', nav('contacts')], [msg('Go to Insights'), msg('Go to'), 'chart', nav('insights')], [msg('Open Settings'), msg('Go to'), 'gear', nav('settings')],
       [isDark() ? msg('Switch to light theme') : msg('Switch to dark theme'), msg('Appearance'), 'palette', () => { app.settings.theme = isDark() ? 'light' : 'dark'; settingsChanged(); }],
       [msg('Day view'), msg('Calendar'), 'cal', calendar('day')], [msg('Week view'), msg('Calendar'), 'cal', calendar('week')],

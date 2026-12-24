@@ -164,6 +164,8 @@ fn expand(series: &Item, from: Date, to: Date) -> Vec<Item> {
             let mut it = series.clone();
             it.id = Id::from_string(format!("{}@{day}", series.id));
             it.series = Some(series.id.clone());
+            it.done = series.done || series.done_on.contains(&day);
+            it.done_on = Vec::new();
             it.date = day;
             it.end_date = series.end_date.map(|_| day.saturating_add(jiff::Span::new().days(i64::from(span))));
             it
@@ -438,23 +440,34 @@ impl Store {
         self.put_record(Kind::Focus, session.id.as_str(), session)
     }
 
-    /// Every task that was checked off: its day, space and calendar.
+    /// Every task that was checked off: its day, space and calendar. Each
+    /// time of a repeating task counts.
     ///
     /// # Errors
     /// When SQLite fails.
     pub fn done_tasks(&self) -> Result<Vec<DoneTask>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT date, space, calendar FROM items
-             WHERE deleted=0 AND kind='task' AND json_extract(data,'$.done')=1 ORDER BY date",
+            "SELECT date, space, calendar, COALESCE(json_extract(data,'$.done'),0)=1, json_extract(data,'$.doneOn') FROM items
+             WHERE deleted=0 AND kind='task' AND (json_extract(data,'$.done')=1 OR json_array_length(data,'$.doneOn')>0)",
         )?;
-        let rows =
-            stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?)))?;
+        let rows = stmt.query_map([], |r| {
+            let place = (r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?);
+            Ok((r.get::<_, String>(0)?, place, r.get::<_, bool>(3)?, r.get::<_, Option<String>>(4)?))
+        })?;
         let mut out = Vec::new();
         for row in rows {
-            let (date, space, calendar) = row?;
-            let Ok(date) = date.parse::<Date>() else { continue };
-            out.push(DoneTask { date, space: space.map(SpaceId::new), calendar: CalendarId::new(calendar) });
+            let (date, (space, calendar), done, days) = row?;
+            let mut dates: Vec<Date> = days.and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
+            if done && let Ok(date) = date.parse::<Date>() {
+                dates.push(date);
+            }
+            out.extend(dates.into_iter().map(|date| DoneTask {
+                date,
+                space: space.clone().map(SpaceId::new),
+                calendar: CalendarId::new(calendar.clone()),
+            }));
         }
+        out.sort_by_key(|t| t.date);
         Ok(out)
     }
 
@@ -758,10 +771,24 @@ impl Store {
     /// When SQLite fails.
     pub fn put_item(&mut self, item: &Item) -> Result<Item> {
         let mut item = item.clone();
-        // One time of a repeating item is saved as the item that repeats.
+        // One time of a repeating item is saved as the item that repeats;
+        // only its own day is checked off or opened again.
         if let Some(series) = item.series.take()
             && let Some(master) = self.item(&series)?
         {
+            let day = item.id.as_str().rsplit_once('@').and_then(|(_, d)| d.parse::<Date>().ok());
+            let done = std::mem::replace(&mut item.done, master.done);
+            item.done_on = master.done_on;
+            if let Some(day) = day
+                && done != (master.done || item.done_on.contains(&day))
+            {
+                item.done = false;
+                item.done_on.retain(|d| *d != day);
+                if done {
+                    item.done_on.push(day);
+                    item.done_on.sort_unstable();
+                }
+            }
             item.id = series;
             item.date = master.date;
             item.end_date = master.end_date;
@@ -814,9 +841,12 @@ impl Store {
             let mut it = it.clone();
             it.calendar = calendar.clone();
             if let Some((updated, stored)) = held.remove(it.id.as_str()) {
-                // Travel time is kept on this PC only: a provider's copy has none.
-                if it.travel.is_none() {
-                    it.travel = serde_json::from_str::<Item>(&stored).ok().and_then(|old| old.travel);
+                // Travel time and the days done are kept on this PC only: a provider's copy has none.
+                if let Ok(old) = serde_json::from_str::<Item>(&stored) {
+                    it.travel = it.travel.or(old.travel);
+                    if it.repeat.is_some() {
+                        it.done_on = old.done_on;
+                    }
                 }
                 // Compared with the stored row's own time, so only a real
                 // change counts.

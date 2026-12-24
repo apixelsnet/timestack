@@ -227,6 +227,10 @@ pub struct Item {
     /// Days of a repeating item that were removed.
     #[serde(default)]
     pub skip: Vec<Date>,
+    /// Days of a repeating item that are done. One time of it says so with
+    /// `done`, and has none of these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub done_on: Vec<Date>,
     /// For one time of a repeating item: the item that repeats.
     #[serde(default)]
     pub series: Option<Id>,
@@ -422,6 +426,7 @@ impl Item {
             updated: 0,
             repeat: None,
             skip: Vec::new(),
+            done_on: Vec::new(),
             series: None,
             remote: None,
             meeting: String::new(),
