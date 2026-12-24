@@ -111,7 +111,7 @@ test('a tip shows once per page, closes, and Show tips turns them off', async ({
   await tip.getByRole('button', { name: 'Close the tip' }).click();
   await expect(tip).toHaveCount(0);
   await nav(app, 'Calendar');
-  await expect(tip).toContainText('Double-click an empty time');
+  await expect(tip).toContainText('Drag over empty time');
   await settings(app, 'General');
   await app.getByRole('button', { name: 'Show again' }).click();
   await app.getByRole('switch', { name: 'Show tips' }).uncheck();

@@ -62,3 +62,14 @@ Code: `scrollDay`, `reveal` and `stackLines` in `ui/src/views/Calendar.svelte`; 
 
 Verified: `ui/e2e/everyday-fixes.spec.ts` (an event at 1:30, the hours kept from week to week, the details beside the days, an event at 23:00 opened from the palette, no cut line in a stack) and `ui/e2e/calendar.spec.ts`; screenshots of Week, Month and the details at 1440 px.
 Not verified: in the exe, and a screen scaled above 100%.
+
+## Result (2026-12-24) — keys, dragging over time, menus, and one bar for several days
+Code: `keys`, `press`, `stretch`, `release`, `liftDown`, `liftMove`, `liftUp`, `emptyMenu`, `dayMenu` in `ui/src/views/Calendar.svelte`; `weekBars` in `ui/src/lib/day.ts`; `ui/src/lib/item-menu.ts`; `ui/src/components/ContextMenu.svelte`; `.landing`, `.mbar`, `.barroom` in `ui/src/styles/app.css`.
+- Keys: **D**, **W**, **M**, **A** for the view, **T** for today, **←** and **→** for the day, week or month before and after. Not while typing or with a window open.
+- Dragging over empty time makes an event of that length, in steps of 15 minutes; Escape leaves it. Double-click still adds one of the usual length.
+- A task or all-day item is dragged from the top onto a time or another day. It gets the length of its estimate, or the usual length of an event. Repeating items and those of several days stay where they are.
+- Right-click (or Shift+F10) on an item: **Mark done**, **Open**, **Edit**, **Duplicate**, **Move to today**, **Move to tomorrow**, **Count down**, **Delete**, each where it applies. On an empty time: a new event, task or focus block there. On a day of Month: **Open day** and a new event or task.
+- In Month, an event of several days is one bar over its days, cut where the week ends. Month opens at its top, with the week of today in sight; it kept the place Week was scrolled to.
+
+Verified: `ui/e2e/everyday-use.spec.ts`; screenshots at 1440 px in the light theme.
+Not verified: in the exe, by touch, and with a screen reader.

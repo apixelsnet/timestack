@@ -6,6 +6,10 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ### Added
 - **Match Windows** in Settings › Appearance › **Accent color** uses the accent color of Windows and follows it when you change it there.
+- **Calendar keys:** D, W, M and A change the view, T goes to today, ← and → move through time.
+- **Drag over empty time** in Calendar to add an event of that length, and drag a task or an all-day item onto a time or another day.
+- **Right-click** an event, a task, an empty time, a day or an email for its actions, among them **Duplicate** and **Move to tomorrow**.
+- **Ctrl+Z** takes back your last change, also after its message is gone.
 - **More languages (preview).** Settings › Language and time › **Language** now also offers Italian, Dutch, Korean and Chinese (Simplified), translated with the help of AI like the others, in the window, the tray, notifications and the sign-in page. With **Windows language**, Traditional Chinese (Taiwan, Hong Kong, Macao) is not shown the Simplified text: TimeStack takes the next language chosen in Windows, or English.
 - **The Microsoft Store version on Windows 10.** The Store package now installs on Windows 10, version 2004 or later, as well as Windows 11. The Widgets card stays Windows 11 only, so Settings mentions it only there. About now says **Windows 10 and 11, 64-bit**.
 - **Print.** Print (Ctrl+P) in Mail prints the email you are reading, with its subject, people and date, and its images only when they show. In Calendar it prints the days you see: the day, the week, the month or the agenda's two weeks, with times, titles and places, and busy time as Busy. Windows' print dialog can also save a PDF.
@@ -36,6 +40,9 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Downloads you can check.** Each release on GitHub has `SHA256SUMS.txt` with the SHA-256 of its files, and a build attestation that `gh attestation verify` checks. See SECURITY.md › Checking a download.
 
 ### Changed
+- An event of several days is one bar over its days in Month.
+- The buttons over an email stay on one row. The less used ones (Pin, Mute, Print, Make a task, Add to Contacts, Block sender) are behind **⋯**.
+- A message with a button stays longer, shows the time left, and waits while you point at it.
 - **Quick add reads repeats without AI**: `gym every monday 7-8am`, `every weekday`, `every 2 weeks`, and also `tonight`, `noon`, `next week` and `in 3 days`.
 - **The command palette** finds words in any order and forgives a typo. New in it: Go to Contacts, Go to Insights, Day view, Agenda view, Print the calendar, Sync now and Lock now.
 - A past event keeps an edge in the color of its space, and a done task is struck through in Month and Agenda too.
@@ -45,6 +52,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Overdue tasks** no longer vanish from Today: they stand above today's tasks, with **Move to today** and **Move all to today**, both with Undo.
 - **The focus timer** keeps running when the window is closed to the tray, is recorded when it ends, and tells you with a notification. Quitting TimeStack pauses it.
 - **Events before 7:00** were drawn at 7:00 in Day and Week. The calendar has all 24 hours now and opens at 7:00, or at an earlier event. The days and all-day items stay in sight while you scroll.
+- Enter in the title of an event you were editing saved it and opened the editor again.
 - **Event details** in Calendar no longer cover the bar with New event and Search, and stand beside the days when there is room.
 - **Stacks** in Calendar cut their last line in half. They show whole lines, with "+2 more" when there is no room.
 - **Insights** showed too little for weeks you had not opened in Calendar.

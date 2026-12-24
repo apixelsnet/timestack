@@ -1,4 +1,4 @@
-import { test, expect, nav } from './fixtures';
+import { test, expect, nav, more } from './fixtures';
 
 async function turnOn(app: import('@playwright/test').Page) {
   await nav(app, 'Settings');
@@ -43,7 +43,7 @@ test('summarize shows what is sent first, then the summary; draft reply and date
   await expect(app.locator('#cSubj')).toHaveValue('Re: Lunch on Friday?');
   await expect(app.locator('#cBody')).toContainText('Friday works for me; [choose] a time.');
   await app.getByRole('button', { name: 'Discard' }).click();
-  await app.getByRole('button', { name: 'Find dates' }).click();
+  await more(app, 'Find dates');
   await app.getByRole('dialog').getByRole('button', { name: 'Send' }).click();
   await app.locator('.aifound').getByRole('button', { name: 'Add to calendar' }).click();
   await expect(app.locator('.toast:not([inert])').last()).toContainText('Added “Lunch on Friday?” to your calendar.');

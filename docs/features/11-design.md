@@ -427,3 +427,12 @@ Code: `ui/src/lib/look.ts`; `matchWindows` in `ui/src/lib/state.svelte.ts`; `cra
 
 Verified: `ui/e2e/everyday-fixes.spec.ts` (Match Windows kept after a reload; fills in forced colors); six pages compared before and after the font sizes at 1440 px.
 Not verified: the accent color read from Windows in the exe; the four contrast themes of Windows by eye.
+
+## Result (2026-12-24) — right-click menus, messages that wait, one row of buttons
+Code: `ui/src/components/ContextMenu.svelte`, `ui/src/components/RowMenu.svelte`; `openMenu`, `toast`, `holdToast` in `ui/src/lib/state.svelte.ts`; `.menu.ctx`, `.toast .left`, `.mread-bar`, `.stackwhy` in `ui/src/styles/app.css`.
+- A right-click menu is the menu of **⋯** at the pointer, kept inside the window: a 14 px icon, the action, its key in faint text at the end, a line between groups, Delete and Block last in the danger color. The arrows, Home and End move in it; Escape closes it and gives the focus back.
+- A message with a button stays 7 seconds, others 4.5. A 2 px bar at its foot shows the time left. It waits while the pointer or the focus is on it.
+- The bar over an email is one row at any width. The words of its first buttons give way to their icons (`@container`, 700 px, or 900 px with **Unsubscribe** or AI); each keeps its name and tip.
+- Seen: the line that says why an email is in its stack had no style. It is 12 px, muted, in line with the email.
+
+Verified: `ui/e2e/everyday-use.spec.ts`; screenshots in light and dark.

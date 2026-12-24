@@ -16,6 +16,11 @@ export { expect };
 export async function nav(page: Page, name: 'Today' | 'Calendar' | 'Mail' | 'Insights' | 'Settings') {
   await page.locator('.rail .nav', { hasText: name }).click();
 }
+/** Runs one of the less used actions of the open email, behind its ⋯. */
+export async function more(page: Page, name: string | RegExp) {
+  await page.locator('.mread-bar').getByRole('button', { name: /^More for/ }).click();
+  await page.locator('.mread-bar').getByRole('menuitem', { name }).click();
+}
 /** Waits until no finite animation runs (a section's entrance, a dialog opening), for tests that measure positions. */
 export async function settled(page: Page) {
   await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity));

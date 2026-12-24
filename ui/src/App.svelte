@@ -16,7 +16,8 @@
   import type { Component } from 'svelte';
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
-  import { app, load, emails, olderNow, showOlder, openQuick, saveUi, settingsChanged, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
+  import ContextMenu from './components/ContextMenu.svelte';
+  import { app, holdToast, answerToast, undoLast, load, emails, olderNow, showOlder, openQuick, saveUi, settingsChanged, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
   import { applyLook } from './lib/look';
@@ -141,6 +142,7 @@
     if (combo === 'Ctrl+/' && !app.palette) { e.preventDefault(); app.dialog = app.dialog?.kind === 'shortcuts' ? null : { kind: 'shortcuts' }; return; }
     if (typing(e.target) || app.palette || app.editor || app.dialog || app.compose) return;
     if (e.key === '?' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); app.dialog = { kind: 'shortcuts' }; return; }
+    if (combo === 'Ctrl+Z') { e.preventDefault(); undoLast(); return; }
     // The folder pane folded to icons, and back.
     if (combo === 'Ctrl+Shift+B' && app.nav === 'mail') { e.preventDefault(); app.settings.mailPaneNarrow = !app.settings.mailPaneNarrow; settingsChanged(); return; }
     if (app.nav === 'mail' && /^[a-z#]$/.test(e.key) && e.key !== app.settings.keys.quick.toLowerCase()) return;
@@ -226,17 +228,19 @@
     </main>
     {#if !app.settings.welcomed}<Welcome />{/if}
     {#if app.palette}<Palette />{/if}
-    {#if app.editor}<EventEditor />{/if}
+    <!-- Keyed as the dialogs below: one opened while the last still closes shows its own item. -->
+    {#if app.editor}{#key app.editor}<EventEditor />{/key}{/if}
     <!-- Keyed, so a dialog opened while the last one is still closing starts fresh instead of bringing the old one back. -->
     {#if app.dialog}{#key app.dialog}{#if app.dialog.kind === 'older'}<OlderMail />{:else if app.dialog.kind === 'plan'}<HabitPlan />{:else if FORMS[app.dialog.kind]}<Lazy load={FORMS[app.dialog.kind]} />{:else}<Dialogs />{/if}{/key}{/if}
     {#if app.update}<UpdateDialog />{/if}
     {#if app.aiPreview}<AiPreview />{/if}
     {#if app.compose}<Compose />{/if}
+    {#if app.menu}{#key app.menu}<ContextMenu />{/key}{/if}
     {#if app.toast}
       {#key app.toast.n}
-        <div class="toast" role="status" in:toastIn|global out:toastOut|global>
+        <div class="toast" class:held={app.toast.held} role="status" in:toastIn|global out:toastOut|global onpointerenter={() => holdToast(true)} onpointerleave={() => holdToast(false)} onfocusin={() => holdToast(true)} onfocusout={() => holdToast(false)}>
           <span>{app.toast.msg}</span>
-          {#if app.toast.action}<button onclick={() => { const f = app.toast?.fn; app.toast = null; f?.(); }}>{tr(app.toast.action)}</button>{/if}
+          {#if app.toast.action}<button onclick={answerToast}>{tr(app.toast.action)}</button><i class="left" aria-hidden="true" style="animation-duration:{app.toast.ms}ms"></i>{/if}
         </div>
       {/key}
     {/if}

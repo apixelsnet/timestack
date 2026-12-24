@@ -316,7 +316,7 @@ export async function mailDo(ids: string[], action: string, message?: string) {
     const undo = moved.length ? () => backend.mailMoveBack(moved) : opposite ? () => backend.mailAction(ids, opposite) : null;
     const cleared = plainInbox && app.mail.list.length === 0 && celebrating();
     if (plainInbox && app.mail.list.length === 0) cheer();
-    if (message) toast(cleared ? `${message} ${tr('Inbox empty.')}` : message, undo ? { action: msg('Undo'), fn: () => { void undo().catch(fail).then(loadMail).catch(fail); } } : {});
+    if (message) toast(cleared ? `${message} ${tr('Inbox empty.')}` : message, undo ? { action: msg('Undo'), fn: () => { void undo().catch(fail).then(loadMail).catch(fail); }, stays: true } : {});
   } catch (e) { fail(e); await loadMail(); }
 }
 
