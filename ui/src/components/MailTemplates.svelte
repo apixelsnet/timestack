@@ -21,7 +21,7 @@
 <PageBar text={tr('Write common messages once, then add them to a new email from Templates.')} add="New template" onadd={() => open(null)} />
 {#snippet row(t: Template)}
   <div class="srow"><div class="tx"><b>{t.name}</b><span>{t.subject || t.body.split('\n')[0]}</span></div><div class="ctl">
-    <RowMenu about={t.name} actions={[{ text: tr('Edit'), run: () => open(t.id) }, { text: 'Delete', danger: true, run: () => remove(t) }]} /></div></div>
+    <RowMenu about={t.name} actions={[{ text: tr('Edit'), run: () => open(t.id) }, { text: tr('Delete'), danger: true, run: () => remove(t) }]} /></div></div>
 {/snippet}
 {#if list.length}
   <SearchList items={list} key={(t) => t.id} texts={(t) => [t.name, t.subject]} count={(n) => trn(n, '{n} template', '{n} templates')} label={tr('Search templates')} none="" grouped {row} />

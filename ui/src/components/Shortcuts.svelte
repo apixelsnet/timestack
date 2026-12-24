@@ -17,7 +17,11 @@
       [k.quick, msg('Quick add an event or task')],
       [k.global, msg('Quick add from any app, while TimeStack runs in the tray')],
       ['1 to 9', msg('Switch space')], ['0', msg('All spaces')],
-      ['? or Ctrl+/', msg('These shortcuts')], ['Esc', msg('Close a dialog or the details pane')],
+      ['Ctrl+Z', msg('Undo the last change')], ['Shift+F10', msg('The menu of a right-click')], ['? or Ctrl+/', msg('These shortcuts')], ['Esc', msg('Close a dialog or the details pane')],
+    ] },
+    { id: 'calendar', title: msg('Calendar'), rows: [
+      ['D', msg('Day view')], ['W', msg('Week view')], ['M', msg('Month view')], ['A', msg('Agenda view')],
+      ['T', msg('Go to today')], ['← or →', msg('Back or on, by what shows')], ['Ctrl+P', msg('Print the calendar')],
     ] },
     { id: 'mail', title: msg('Mail'), rows: [
       ['J or ↓', msg('Next email')], ['K or ↑', msg('Previous email')], ['C', msg('New email')],
@@ -29,7 +33,7 @@
     { id: 'palette', title: msg('Command palette'), rows: [['↑ or ↓', msg('Move')], ['Enter', msg('Run the command, or add it with quick add')]] },
   ];
   // The page you are on first.
-  const first = app.compose ? 'compose' : app.nav === 'mail' ? 'mail' : 'all';
+  const first = app.compose ? 'compose' : app.nav === 'mail' || app.nav === 'calendar' ? app.nav : 'all';
   const shown = [...groups.filter((g) => g.id === first), ...groups.filter((g) => g.id !== first)];
   const SEP = /^(\+| or | to )$/;
   function change() { close(); app.section = 'keys'; app.setq = ''; app.nav = 'settings'; saveUi(); }

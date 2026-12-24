@@ -15,7 +15,9 @@ export * from './progress-state.svelte';
 export * from './mail-state.svelte';
 
 export type CalView = 'day' | 'week' | 'month' | 'agenda';
-export interface Toast { msg: string; action?: string; fn?: () => void; n: number }
+export interface Toast { msg: string; action?: string; fn?: () => void; n: number; ms: number; held?: boolean }
+/** One line of a right-click menu; `line` draws a rule above it. */
+export interface MenuAction { text: string; run: () => void; icon?: string; key?: string; danger?: boolean; off?: boolean; line?: boolean }
 export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' | 'shortcuts' | 'whatsnew' | 'langnotice' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | { kind: 'preview'; id: string; list: Attachment[]; index: number } | { kind: 'search'; id: string | null; name?: string; query?: string } | null;
 
 const UI_KEY = 'timestack-ui';
@@ -74,6 +76,8 @@ class AppState {
   editor = $state<Item | null>(null);
   dialog = $state<Dialog>(null);
   toast = $state<Toast | null>(null);
+  /** The right-click menu that is open: where, what it is about, and what had the focus. */
+  menu = $state.raw<{ x: number; y: number; about: string; actions: MenuAction[]; from: HTMLElement | null } | null>(null);
   update = $state<import('./types').UpdateOffer | null>(null);
   /** The last AI Check connection: for which provider, address and model, and what it said (docs/features/31-ai.md). */
   aiConn = $state<{ sig: string; ok: boolean; said: string; at: number } | null>(null);
@@ -176,10 +180,50 @@ export const isPast = (it: Item) => (it.endDate ?? it.date) < app.today || (it.d
 
 // ------------------------------------------------------------ toast
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function toast(msg: string, opt: { action?: string; fn?: () => void } = {}, ms = 4500) {
+/**
+ * A short message at the bottom. One with a button shows longer, and waits while the pointer or the focus is on it.
+ * `stays`: Ctrl+Z still takes the change back after the message has gone; without it, only while it shows.
+ */
+export function toast(msg: string, opt: { action?: string; fn?: () => void; stays?: boolean } = {}, ms = opt.fn ? 7000 : 4500) {
+  if (lastUndo && !lastUndo.stays) lastUndo = null;
+  if (opt.fn && (opt.action === 'Undo' || opt.action === tr('Undo'))) lastUndo = { fn: opt.fn, stays: !!opt.stays };
+  app.toast = { msg, action: opt.action, fn: opt.fn, n: Date.now(), ms };
+  runToast(ms);
+}
+let toastEnds = 0, lastUndo: { fn: () => void; stays: boolean } | null = null;
+function runToast(ms: number) {
   clearTimeout(toastTimer);
-  app.toast = { msg, ...opt, n: Date.now() };
-  toastTimer = setTimeout(() => { app.toast = null; }, ms);
+  toastEnds = Date.now() + ms;
+  toastTimer = setTimeout(() => { app.toast = null; if (lastUndo && !lastUndo.stays) lastUndo = null; }, ms);
+}
+/** Stops the time of the message while someone is at it, and lets it run on afterwards. */
+export function holdToast(on: boolean) {
+  const t = app.toast;
+  if (!t?.fn || !!t.held === on) return;
+  t.held = on;
+  if (on) { clearTimeout(toastTimer); toastEnds -= Date.now(); } else runToast(Math.max(toastEnds, 1000));
+}
+/** The button of the message. */
+export function answerToast() {
+  const f = app.toast?.fn;
+  clearTimeout(toastTimer);
+  app.toast = null;
+  if (f && lastUndo?.fn === f) lastUndo = null;
+  f?.();
+}
+/** Ctrl+Z: takes back the last change that can be (docs/features/20-event-editing-and-quick-add.md). */
+export function undoLast() {
+  const u = lastUndo;
+  lastUndo = null;
+  toast(u ? tr('Undone.') : tr('Nothing to undo.'));
+  u?.fn();
+}
+/** Opens the right-click menu at the pointer, or at the item for the Menu key and Shift+F10. */
+export function openMenu(e: MouseEvent, about: string, actions: MenuAction[]) {
+  e.preventDefault();
+  e.stopPropagation();
+  const from = (e.target as HTMLElement).closest<HTMLElement>('button,[tabindex]');
+  app.menu = { x: e.clientX, y: e.clientY, about, actions, from };
 }
 /** A progress message: joins the one just shown (such as the day being done and a record) instead of replacing it. */
 export function toastMore(msg: string) {
@@ -425,13 +469,44 @@ export async function newItem(x: Partial<Item>): Promise<Item> {
   return { id, kind: 'event', title: '', calendar: 'local', space, date: app.today, endDate: null, start: null, end: null, icon: 'meet', location: '', notes: '',
     tags: [], done: false, estimate: null, fromEmail: false, updated: 0, repeat: null, skip: [], series: null, remote: null, ...x };
 }
-export async function saveItem(it: Item, message?: string, scope?: Scope) {
+/** One time of an event that repeats at Google or Microsoft: it can be changed alone or with every time. */
+export const timeOfSeries = (it: Item) => !!it.remote?.recurring && ['google', 'microsoft'].includes(calById(it.calendar)?.source ?? '');
+/** Whether it can be changed here: not in a subscribed calendar, nor a series only its own calendar can change. */
+export const canEdit = (it: Item) => { const c = calById(it.calendar); return !!c && !c.readOnly && (!it.remote?.recurring || timeOfSeries(it)); };
+/** Saves items as they were. What their calendar says of them now stays, so it takes the change. */
+async function putBack(items: Item[]) {
+  try {
+    for (const x of items) {
+      const now = app.items.find((i) => i.id === x.id) ?? app.openTasks.find((i) => i.id === x.id);
+      await backend.saveItem($state.snapshot({ ...x, remote: now ? now.remote : x.remote }) as Item);
+    }
+  } catch (e) { fail(e); }
+  await refresh().catch(fail);
+}
+/**
+ * Saves an item. With a message, also an empty one that is not shown, Ctrl+Z takes it back.
+ * `moved`: it as it was, for a change made in place, whose message offers Undo and not Show.
+ */
+export async function saveItem(it: Item, message?: string, scope?: Scope, moved?: Item) {
+  const was = $state.snapshot(moved ?? app.items.find((x) => x.id === it.id)) as Item | undefined;
   try {
     const saved = await backend.saveItem($state.snapshot(it) as Item, scope);
     await refresh();
-    if (message) toast(message, { action: msg('Show'), fn: () => openItem(saved.id) });
+    lastUndo = null;
+    if (message !== undefined) {
+      // Times of a series are not put back one by one.
+      const undo = scope || it.series || it.repeat || was?.repeat || it.remote?.recurring ? null
+        : () => { void (was ? putBack([was]) : backend.deleteItem(saved.id).then(refresh).catch(fail)); };
+      if (moved && undo) toast(message, { action: msg('Undo'), fn: undo, stays: true });
+      else { if (message) toast(message, { action: msg('Show'), fn: () => openItem(saved.id) }); lastUndo = undo && { fn: undo, stays: true }; }
+    }
     return saved;
   } catch (e) { fail(e); return null; }
+}
+/** Deletes an item; one of a series asks for this time or every time first. */
+export function askDelete(it: Item) {
+  if (it.series || it.remote?.recurring) app.dialog = { kind: 'delete', item: it };
+  else void deleteItem(it);
 }
 export async function deleteItem(it: Item, all = false) {
   // One time of an event that repeats at Google or Microsoft, or every time.
@@ -440,8 +515,8 @@ export async function deleteItem(it: Item, all = false) {
     await backend.deleteItem(all && it.series ? it.series : it.id, remote ? (all ? 'all' : 'one') : undefined);
     if (app.cal.sel === it.id) app.cal.sel = null;
     await refresh();
-    if (it.series || remote) toast(all ? tr('Deleted every “{title}”.', { title: it.title }) : tr('Removed “{title}” on {date}.', { title: it.title, date: fmtDayKey(it.date) }));
-    else toast(tr('Deleted “{title}”.', { title: it.title }), { action: msg('Undo'), fn: () => { void saveItem(it); } });
+    if (it.series || remote) { lastUndo = null; toast(all ? tr('Deleted every “{title}”.', { title: it.title }) : tr('Removed “{title}” on {date}.', { title: it.title, date: fmtDayKey(it.date) })); }
+    else toast(tr('Deleted “{title}”.', { title: it.title }), { action: msg('Undo'), fn: () => { void saveItem(it); }, stays: true });
   } catch (e) { fail(e); }
 }
 /** Checks an item off, or takes that back. `undo`: says so, with Undo, for a list the task leaves. */
@@ -454,12 +529,13 @@ export async function toggleDone(it: Item, undo = false) {
     const done = it.done ? h.done.filter((d) => d !== it.date) : [...h.done, it.date];
     try { await saveHabit({ ...h, done }); } catch (e) { fail(e); }
   }
+  if (saved) lastUndo = { fn: () => { void toggleDone({ ...it, done: !it.done }); }, stays: true };
   if (!saved || it.kind !== 'task') return;
   let news: string | null = null;
   if (app.progressReady) {
     try { app.doneTasks = await backend.doneTasks(); if (!it.done) news = progressNews(before); } catch { /* counted at the next read */ }
   }
-  if (undo && !it.done) toast([tr('Checked off “{title}”.', { title: it.title }), news].filter(Boolean).join(' '), { action: msg('Undo'), fn: () => { void toggleDone({ ...it, done: true }); } });
+  if (undo && !it.done) toast([tr('Checked off “{title}”.', { title: it.title }), news].filter(Boolean).join(' '), { action: msg('Undo'), fn: () => { void toggleDone({ ...it, done: !it.done }); }, stays: true });
   else if (news) toastMore(news);
 }
 /** Moves tasks to today. A time that has passed today is taken off, so the task is free to plan. */
@@ -470,7 +546,7 @@ export async function moveToToday(tasks: Item[]) {
       await backend.saveItem($state.snapshot({ ...x, date: app.today, endDate: null, start: gone ? null : x.start, end: gone ? null : x.end }));
     }
     toast(tasks.length === 1 ? tr('Moved “{title}” to today.', { title: tasks[0].title }) : trn(tasks.length, 'Moved {n} task to today.', 'Moved {n} tasks to today.'),
-      { action: msg('Undo'), fn: () => { void Promise.all(tasks.map((x) => backend.saveItem($state.snapshot(x)))).catch(fail).then(refresh).catch(fail); } });
+      { action: msg('Undo'), fn: () => { void putBack(tasks); }, stays: true });
   } catch (e) { fail(e); }
   await refresh().catch(fail);
 }
@@ -495,6 +571,7 @@ export async function quickAdd(text: string) {
     const it = await backend.quickAdd(text, space);
     await refresh();
     toast(tr('Added “{title}” on {date}.', { title: it.title, date: fmtDayKey(it.date) }), { action: msg('Show'), fn: () => openItem(it.id) });
+    lastUndo = { fn: () => { void backend.deleteItem(it.id).then(refresh).catch(fail); }, stays: true };
   } catch (e) { fail(e); }
 }
 

@@ -1,6 +1,6 @@
 // Printing an email and the days of the calendar (docs/features/14-mail-accounts-and-reading.md,
 // docs/features/08-calendar-views.md). The system print dialog is replaced by a recorder of the page.
-import { test, expect, nav } from './fixtures';
+import { test, expect, nav, more } from './fixtures';
 import type { Page } from '@playwright/test';
 
 type Printed = { title: string; text: string; csp: string };
@@ -30,7 +30,7 @@ test('an email prints with its subject, people and date, and no remote images un
   await recordPrints(app);
   await nav(app, 'Mail');
   await app.locator('.msg', { hasText: 'Lunch on Friday?' }).click();
-  await app.locator('.mread-bar').getByRole('button', { name: 'Print' }).click();
+  await more(app, /^Print/);
   await expect.poll(async () => (await printed(app)).length).toBe(1);
   const [page] = await printed(app);
   expect(page.title).toBe('Lunch on Friday?');

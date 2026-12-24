@@ -43,3 +43,9 @@ Code: `ui/src/lib/match.ts`, `ui/src/components/Palette.svelte`.
 - New actions: **Go to Contacts**, **Go to Insights**, **Day view**, **Agenda view**, **Print the calendar**, **Sync now**, and **Lock now** when App lock is on.
 
 Verified: `ui/e2e/everyday-fixes.spec.ts`, `ui/e2e/find-features.spec.ts`, `ui/e2e/quickadd-palette.spec.ts`.
+
+## Result (2026-12-24) — shortcuts of the calendar
+Code: `ui/src/components/Shortcuts.svelte`.
+- The list of shortcuts has **Calendar**, first when it is opened there, and **Ctrl+Z** and **Shift+F10** under Everywhere.
+
+Verified: `ui/e2e/everyday-use.spec.ts`.

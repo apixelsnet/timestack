@@ -72,7 +72,7 @@
     const invited = guestsChanged && !out.organizer ? ' ' + (added ? tr('{server} will email the invitations.', { server }) : tr('{server} will tell the people taken off.', { server })) : '';
     const said = isNew ? tr('Added “{title}”.', { title: out.title }) : timeOfSeries && scope === 'all' ? tr('Changed every “{title}”.', { title: out.title }) : invited ? tr('Saved “{title}”.', { title: out.title }) : undefined;
     app.editor = null;
-    await saveItem(out, said ? said + invited : undefined, timeOfSeries ? scope : undefined);
+    await saveItem(out, said ? said + invited : '', timeOfSeries ? scope : undefined);
     if (!isNew) app.cal.sel = out.id;
   }
   async function remove() { app.editor = null; if (start.series || timeOfSeries) app.dialog = { kind: 'delete', item: start }; else await deleteItem(start); }
@@ -84,7 +84,7 @@
     <div class="modal-h"><div><h3 id="edT">{heading}</h3><p>{start.series ? tr('This event repeats: changes apply to every time.') : timeOfSeries ? (startCal ? tr('This event repeats in {calendar}.', { calendar: startCal.name }) : tr('This event repeats in its calendar.')) : savedTo ? tr('Saved to {calendar}.', { calendar: savedTo }) : tr('Saved to this PC.')}</p></div></div>
     <div class="modal-b">
       <div class="form">
-        <label for="ed-title">{tr('Title')}</label><input id="ed-title" class="sinput" bind:this={title} bind:value={it.title} onkeydown={(e) => { if (e.key === 'Enter') void save(); }} />
+        <label for="ed-title">{tr('Title')}</label><input id="ed-title" class="sinput" bind:this={title} bind:value={it.title} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save(); } }} />
         <span class="lbl">{tr('Type')}</span>
         <div class="seg" role="group" aria-label={tr('Type')}>{#each [['event', tr('Event')], ['task', tr('Task')], ['focus', tr('Focus')]] as [k, l] (k)}<button type="button" aria-pressed={it.kind === k} onclick={() => (it.kind = k as Item['kind'])}>{l}</button>{/each}</div>
         <label for="ed-date">{tr('Date')}</label>

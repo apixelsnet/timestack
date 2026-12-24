@@ -38,6 +38,23 @@ export function stacks<T>(list: T[], span: (x: T) => Span): Placed<T>[][] {
   return out;
 }
 
+export interface Bar<T> { x: T; /** The first and last of the days it covers. */ from: number; to: number; lane: number; /** It goes on before or after these days. */ before: boolean; after: boolean }
+
+/** What takes several days, as bars over a row of days: each in the first lane that is free on all of them. */
+export function weekBars<T>(days: string[], list: T[], span: (x: T) => { first: string; last: string }): Bar<T>[] {
+  const end = days.length - 1, taken: number[][] = [], out: Bar<T>[] = [];
+  const inside = list.map((x) => ({ x, ...span(x) })).filter((s) => s.last > s.first && s.first <= days[end] && s.last >= days[0])
+    .sort((a, b) => a.first.localeCompare(b.first) || b.last.localeCompare(a.last));
+  for (const s of inside) {
+    const from = Math.max(0, days.indexOf(s.first)), at = days.indexOf(s.last), to = at < 0 ? end : at;
+    let lane = taken.findIndex((until) => until.every((d) => d < from || d > to));
+    if (lane < 0) { lane = taken.length; taken.push([]); }
+    for (let d = from; d <= to; d++) taken[lane].push(d);
+    out.push({ x: s.x, from, to, lane, before: s.first < days[0], after: s.last > days[end] });
+  }
+  return out;
+}
+
 export function loadWord(minutes: number): { word: string; p: number } {
   const word = minutes === 0 ? tr('Free') : minutes <= 180 ? tr('Light') : minutes <= 360 ? tr('Busy') : tr('Packed');
   return { word, p: Math.min(minutes / 540, 1) };

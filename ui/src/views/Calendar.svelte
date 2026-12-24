@@ -6,17 +6,19 @@
   import Help from '../components/Help.svelte';
   import { HELP } from '../lib/help';
   import {
-    app, spaceOf, spaceName, calById, visibility, itemsOn, isPast, LENSES, ensureRange, saveUi, newItem, saveItem, deleteItem,
-    toggleDone, inSpace, saveCountdown, toast, fail, aiRun, openSource, busySpans,
+    app, spaceOf, spaceName, calById, visibility, itemsOn, isPast, LENSES, ensureRange, saveUi, newItem, saveItem, askDelete,
+    toggleDone, inSpace, toast, fail, aiRun, openSource, busySpans, canEdit, timeOfSeries, openMenu,
   } from '../lib/state.svelte';
+  import { countdownFor, editItem, itemMenu } from '../lib/item-menu';
   import { backend } from '../lib/backend';
-  import { stacks, freeGaps, loadWord, type Placed, type Span } from '../lib/day';
+  import { stacks, freeGaps, loadWord, weekBars, type Placed, type Span } from '../lib/day';
   import { dow, mon, monLong, addDays, addKey, fmtDay, fmtDayKey, fmtDur, fmtT, keyOf, parseKey, startOfWeek, timeText } from '../lib/time';
   import { ANSWERS, type AiAnswer, type Item } from '../lib/types';
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
   import { printDoc, daysPage, type PrintDay } from '../lib/print';
   import { rise, MS } from '../lib/motion';
+  import { typing } from '../lib/focus';
   import { joinLink, joinLabel } from '../lib/mailtools';
   import { openPerson, personOf } from '../lib/state.svelte';
 
@@ -155,6 +157,12 @@
       scrollDay(days.includes(app.today) && app.now > first + height - 30 ? app.now - height / 3 : first);
     });
   });
+  // Month and Agenda start at their top, not where the day was scrolled to; Month shows the week of today.
+  $effect(() => {
+    if (app.cal.view !== 'month' && app.cal.view !== 'agenda') return;
+    body?.scrollTo({ top: 0 });
+    if (app.cal.view === 'month') body?.querySelector('.mc.today')?.scrollIntoView({ block: 'nearest' });
+  });
   /** Brings a time into view when none of it is on screen, or (`near`) unless it is well inside. */
   async function reveal(from: number, to: number, near = false) {
     await tick();
@@ -175,6 +183,25 @@
     return fit < 2 ? { head: true, items: 0, more: 0 } : { head: false, items: fit - 1, more: n - fit + 1 };
   }
 
+  // Month: six weeks. What takes several days is one bar over them; a day shows three lines, bars first.
+  const LINES = 3;
+  const weeks = $derived.by(() => {
+    if (app.cal.view !== 'month') return [];
+    const start = startOfWeek(new Date(cursor.getFullYear(), cursor.getMonth(), 1), app.settings.weekStart);
+    return [0, 1, 2, 3, 4, 5].map((w) => {
+      const keys = [0, 1, 2, 3, 4, 5, 6].map((i) => keyOf(addDays(start, w * 7 + i)));
+      const lists = keys.map((k) => shown(k).filter((x) => x.mode === 'full').map((x) => x.it).sort((a, b) => (a.start ?? -1) - (b.start ?? -1)));
+      const long = (it: Item) => !!it.endDate && it.endDate > it.date;
+      const bars = weekBars(keys, [...new Map(lists.flat().filter(long).map((it) => [it.id, it])).values()], (it) => ({ first: it.date, last: it.endDate ?? it.date }));
+      const cells = keys.map((k, i) => {
+        const over = bars.filter((b) => b.from <= i && b.to >= i), rows = Math.max(0, ...over.filter((b) => b.lane < LINES).map((b) => b.lane + 1));
+        const own = lists[i].filter((it) => !long(it)), fits = own.slice(0, LINES - rows);
+        return { k, n: lists[i].length, rows, fits, more: own.length - fits.length + over.filter((b) => b.lane >= LINES).length };
+      });
+      return { cells, bars: bars.filter((b) => b.lane < LINES) };
+    });
+  });
+
   // detail
   const sel = $derived(app.cal.sel ? app.items.find((i) => i.id === app.cal.sel) ?? null : null);
 
@@ -183,10 +210,93 @@
     const l = len ?? app.settings.evLen;
     app.editor = await newItem({ date: k, start, end: Math.min(start + l, 1440) });
   }
+  /** The time at a height of the window in a day's column, to the quarter of an hour before it. */
+  const timeAt = (col: Element, y: number) => Math.max(0, Math.min(1425, Math.floor((H0 * 60 + ((y - col.getBoundingClientRect().top) / ROW) * 60) / 15) * 15));
+  const onItem = (e: Event) => !!(e.target as HTMLElement).closest('.ev,.freeblk,.collapse-btn');
   function onColDbl(e: MouseEvent, k: string) {
-    if ((e.target as HTMLElement).closest('.ev,.freeblk')) return;
-    const y = e.offsetY; const m = Math.floor((H0 * 60 + (y / ROW) * 60) / 15) * 15;
-    void newAt(k, Math.min(m, 1425));
+    if (!onItem(e)) void newAt(k, timeAt(e.currentTarget as Element, e.clientY));
+  }
+  function emptyMenu(e: MouseEvent, k: string) {
+    if (onItem(e)) return;
+    const start = timeAt(e.currentTarget as Element, e.clientY), at = `${fmtDayKey(k)}, ${t(start)}`;
+    const make = (kind: Item['kind']) => async () => { app.editor = await newItem({ kind, date: k, start, end: Math.min(start + app.settings.evLen, 1440), icon: kind === 'event' ? 'meet' : kind }); };
+    openMenu(e, at, [
+      { text: tr('New event at {time}', { time: t(start) }), icon: 'cal', run: () => void make('event')() },
+      { text: tr('New task at {time}', { time: t(start) }), icon: 'task', run: () => void make('task')() },
+      { text: tr('New focus block at {time}', { time: t(start) }), icon: 'focus', run: () => void make('focus')() },
+    ]);
+  }
+
+  function dayMenu(e: MouseEvent, k: string) {
+    if (onItem(e)) return;
+    const make = (kind: Item['kind']) => async () => { app.editor = await newItem({ kind, date: k, icon: kind === 'event' ? 'meet' : kind }); };
+    openMenu(e, fmtDayKey(k), [
+      { text: tr('Open day'), icon: 'eye', run: () => openDay(k) },
+      { text: tr('New event'), icon: 'cal', line: true, run: () => void make('event')() },
+      { text: tr('New task'), icon: 'task', run: () => void make('task')() },
+    ]);
+  }
+
+  // Drag over empty time to make an event of that length (docs/features/20-event-editing-and-quick-add.md).
+  let make = $state<{ k: string; from: number; a: number; b: number; y: number; on: boolean } | null>(null);
+  function press(e: PointerEvent, k: string) {
+    if (e.button !== 0 || e.pointerType === 'touch' || onItem(e)) return;
+    const col = e.currentTarget as HTMLElement, from = timeAt(col, e.clientY);
+    make = { k, from, a: from, b: from + 15, y: e.clientY, on: false };
+    col.setPointerCapture(e.pointerId);
+  }
+  function stretch(e: PointerEvent) {
+    if (!make) return;
+    if (Math.abs(e.clientY - make.y) > 4) make.on = true;
+    const at = timeAt(e.currentTarget as Element, e.clientY);
+    make.a = Math.min(make.from, at); make.b = Math.max(make.from, at) + 15;
+  }
+  function release() {
+    const m = make; make = null;
+    if (m?.on) void newAt(m.k, m.a, m.b - m.a);
+  }
+
+  // Drag an item without a time onto one, or onto another day.
+  let lift = $state<{ it: Item; x: number; y: number; on: boolean; k: string | null; at: number | null } | null>(null);
+  const lengthOf = (it: Item) => Math.max(15, it.estimate ?? app.settings.evLen);
+  function liftDown(e: PointerEvent, it: Item) {
+    dragged = false;
+    if (e.button !== 0 || !canEdit(it) || it.endDate || it.series || it.repeat || it.remote?.recurring) return;
+    lift = { it, x: e.clientX, y: e.clientY, on: false, k: null, at: null };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function liftMove(e: PointerEvent) {
+    if (!lift) return;
+    if (Math.abs(e.clientX - lift.x) > 4 || Math.abs(e.clientY - lift.y) > 4) lift.on = true;
+    const over = document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest<HTMLElement>('.dcol,.ad')).find(Boolean);
+    lift.k = over?.dataset.day ?? null;
+    lift.at = over?.classList.contains('dcol') ? Math.min(timeAt(over, e.clientY), 1440 - lengthOf(lift.it)) : null;
+  }
+  async function liftUp() {
+    const l = lift; lift = null;
+    if (!l?.on) return;
+    dragged = true;
+    if (!l.k || (l.at === null && l.k === l.it.date)) return;
+    const next = { ...l.it, date: l.k, start: l.at, end: l.at === null ? null : l.at + lengthOf(l.it) };
+    await saveItem(next, l.at === null ? tr('Moved “{title}” to {date}.', { title: l.it.title, date: fmtDayKey(l.k) })
+      : tr('Moved “{title}” to {date}, {time}.', { title: l.it.title, date: fmtDayKey(l.k), time: t(l.at) }), undefined, l.it);
+  }
+
+  // D, W, M and A change the view; T goes to today; the arrows go back and on (docs/features/12-command-palette.md).
+
+  function keys(e: KeyboardEvent) {
+    printKey(e);
+    if (app.nav !== 'calendar' || app.palette || app.compose || app.dialog || app.editor || app.menu || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !app.settings.welcomed) return;
+    if (e.key === 'Escape' && (make || lift || drag)) { make = null; lift = null; drag = null; return; }
+    if (e.key.toUpperCase() === app.settings.keys.quick) return;
+    const view = ({ d: 'day', w: 'week', m: 'month', a: 'agenda' } as Record<string, CalView>)[e.key.toLowerCase()];
+    const on = document.dir === 'rtl' ? -1 : 1;
+    if (view) setView(view);
+    else if (e.key.toLowerCase() === 't') goToday();
+    else if (e.key === 'ArrowLeft') go(-on);
+    else if (e.key === 'ArrowRight') go(on);
+    else return;
+    e.preventDefault();
   }
 
   // drag to move (docs/features/20-event-editing-and-quick-add.md)
@@ -197,11 +307,9 @@
   function pick(e: MouseEvent, it: Item) {
     if (!dragged || e.detail === 0) app.cal.sel = it.id;
   }
-  /** One time of an event that repeats at Google or Microsoft: it can be changed alone or with every time. */
-  const timeOfSeries = (it: Item) => !!it.remote?.recurring && ['google', 'microsoft'].includes(calById(it.calendar)?.source ?? '');
   function down(e: PointerEvent, it: Item) {
     dragged = false;
-    if (e.button !== 0 || calById(it.calendar)?.readOnly || (it.remote?.recurring && !timeOfSeries(it))) return;
+    if (e.button !== 0 || !canEdit(it)) return;
     const el = e.currentTarget as HTMLElement, col = el.parentElement;
     const resize = e.clientY > el.getBoundingClientRect().bottom - 7;
     drag = { id: it.id, x: e.clientX, y: e.clientY, dx: 0, dy: 0, w: col?.offsetWidth ?? 100, moved: false, resize };
@@ -218,7 +326,7 @@
     if (!d?.moved) return;
     dragged = true;
     const dMin = Math.round(((d.dy / ROW) * 60) / 15) * 15, dDay = app.cal.view === 'day' ? 0 : Math.round(d.dx / d.w);
-    const before = { date: it.date, start: it.start, end: it.end };
+    const before = { date: it.date, start: it.start, end: it.end }, was = $state.snapshot(it) as Item;
     let next: Pick<Item, 'date' | 'start' | 'end'>, message: string;
     if (d.resize) {
       if (!dMin) return;
@@ -233,7 +341,7 @@
       message = tr('Moved “{title}” to {date}, {time}.', { title: it.title, date: fmtDayKey(next.date), time: t(start) });
     }
     Object.assign(it, next);
-    if (!(await saveItem({ ...it, ...next }, message))) Object.assign(it, before);
+    if (!(await saveItem({ ...it, ...next }, message, undefined, was))) Object.assign(it, before);
   }
   /** While an event is dragged, the times it will get, shown on the card as it moves. */
   function dragTimes(it: Item): [number, number] {
@@ -253,12 +361,6 @@
     prepBusy = true;
     try { const a = await aiRun('prep', it.id, () => backend.aiDo('prep', it.id, '')); if (a) prep = { id: it.id, a }; } catch (e) { fail(e); } finally { prepBusy = false; }
   }
-  async function countdownFor(it: Item) {
-    try {
-      await saveCountdown({ id: await backend.newId(), title: it.title, date: it.date, space: spaceOf(it) || (app.spaces[0]?.id ?? '') });
-      toast(tr('Counting down to “{title}” on Today.', { title: it.title }));
-    } catch (e) { fail(e); }
-  }
   async function toggleCal(id: string) {
     const c = calById(id); if (!c) return;
     c.visible = !c.visible;
@@ -266,7 +368,7 @@
   }
 </script>
 
-<svelte:window onkeydown={printKey} />
+<svelte:window onkeydown={keys} />
 
 <aside class="calside" class:open={app.cal.side}>
   <div>
@@ -290,7 +392,7 @@
 </aside>
 
 <div class="calmain">
-  <Tip id="calendar" style="margin:10px 16px 0" text={tr('Double-click an empty time to add an event there. Drag an event to move it.')} />
+  <Tip id="calendar" style="margin:10px 16px 0" text={tr('Drag over empty time to add an event there. Drag an event or a task to move it, and right-click for more.')} />
   <div class="bar">
     <button class="btn icon side-toggle" aria-label={tr('Calendars and filters')} onclick={() => (app.cal.side = !app.cal.side)}><Icon name="sliders" size={14} /></button>
     <h2>{label[0]} <span>{label[1]}</span></h2>
@@ -307,7 +409,7 @@
     <div role="group" aria-label={tr('Show')} style="display:flex;gap:6px;flex-wrap:wrap">
       {#each TYPES as [k, l] (k)}<button class="chip" aria-pressed={app.cal.types.includes(k)} onclick={() => (app.cal.types = app.cal.types.includes(k) ? app.cal.types.filter((x) => x !== k) : [...app.cal.types, k])}>{tr(l)}</button>{/each}
     </div>
-    <span class="grow"></span><span style="font-size:12px;color:var(--faint)">{tr('Dashed green is free time. Click it to plan something; double-click any time to add an event.')}</span>
+    <span class="grow"></span><span style="font-size:12px;color:var(--faint)">{tr('Dashed green is free time. Click it to plan something, or drag over any time to add an event.')}</span>
   </div>
   <div class="calrow" class:one={app.cal.view === 'day'}>
   <div class="calbody" bind:this={body} style="--top:{topH}px">
@@ -321,7 +423,7 @@
         {/each}
         <div class="ad-label">{tr('all day')}</div>
         {#each days as k (k)}
-          <div class="ad">{#each shown(k).filter((x) => x.it.start === null && x.mode === 'full') as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {x.it.kind === 'task' ? 'task' : ''} {x.it.done ? 'done' : ''}" onclick={() => (app.cal.sel = x.it.id)}><span class="t"><Icon name={x.it.kind === 'task' ? (x.it.done ? 'check' : 'task') : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}</div>
+          <div class="ad" class:over={lift?.on && lift.k === k && lift.at === null} data-day={k}>{#each shown(k).filter((x) => x.it.start === null && x.mode === 'full') as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {x.it.kind === 'task' ? 'task' : ''} {x.it.done ? 'done' : ''}" class:lifted={lift?.on && lift.it.id === x.it.id} onpointerdown={(e) => liftDown(e, x.it)} onpointermove={liftMove} onpointerup={liftUp} onpointercancel={() => (lift = null)} oncontextmenu={(e) => openMenu(e, x.it.title, itemMenu(x.it))} onclick={(e) => pick(e, x.it)}><span class="t"><Icon name={x.it.kind === 'task' ? (x.it.done ? 'check' : 'task') : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}</div>
         {/each}
       </div>
       <div class="wk" style="--n:{days.length};--row:{ROW}px">
@@ -330,7 +432,10 @@
         </div>
         {#each days as k (k)}
           {@const list = shown(k).filter((x) => x.it.start !== null)}
-          <div class="dcol {k === app.today ? 'today' : ''}" role="grid" tabindex="-1" style="height:{(H1 - H0) * ROW}px" ondblclick={(e) => onColDbl(e, k)} onpointermove={move}>
+          <div class="dcol {k === app.today ? 'today' : ''}" role="grid" tabindex="-1" data-day={k} style="height:{(H1 - H0) * ROW}px" ondblclick={(e) => onColDbl(e, k)} oncontextmenu={(e) => emptyMenu(e, k)}
+            onpointerdown={(e) => press(e, k)} onpointermove={(e) => { move(e); stretch(e); }} onpointerup={release} onpointercancel={() => (make = null)}>
+            {#if make?.on && make.k === k}<div class="landing" style="top:{px(make.a - H0 * 60) + 1}px;height:{px(make.b - make.a) - 2}px">{t(make.a)}–{t(make.b)}</div>{/if}
+            {#if lift?.on && lift.k === k && lift.at !== null}<div class="landing sp-{spaceOf(lift.it)}" style="top:{px(lift.at - H0 * 60) + 1}px;height:{px(lengthOf(lift.it)) - 2}px">{t(lift.at)} {lift.it.title}</div>{/if}
             {#each freeFor(k, list) as g (g.from)}
               <button class="freeblk" class:tight={px(g.to - g.at) < 22} style="top:{px(g.at - H0 * 60) + 2}px;height:{px(g.to - g.at) - 5}px" title={tr('Plan something here')} onclick={() => newAt(k, g.from)}>{tr('Free {length}', { length: fmtDur(g.to - g.from) })}</button>
             {/each}
@@ -351,7 +456,7 @@
                     <button class="ev sp-{spaceOf(it)} {it.kind === 'focus' ? 'focus' : ''} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''} {app.cal.sel === it.id ? 'sel' : ''} {drag?.id === it.id && drag.moved ? 'dragging' : ''}" class:fan={fanned === ck} class:tight={ht < TIGHT} class:tall={linesFor(ht) > 1} title={tip(it)}
                       style="--i:{pi};--h:{ht}px;--lines:{linesFor(ht)};top:{top}px;height:{ht}px;left:calc({p.lane * w}% + 2px);width:calc({w}% - 5px);{dragStyle(it.id, ht)}"
                       aria-label={tr('{title}, {from} to {to}', { title: it.title, from: t(it.start ?? 0), to: t(it.end ?? 0) })}
-                      onpointerdown={(e) => down(e, it)} onpointermove={move} onpointerup={() => up(it)} onclick={(e) => pick(e, it)}>
+                      onpointerdown={(e) => down(e, it)} onpointermove={move} onpointerup={() => up(it)} oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))} onclick={(e) => pick(e, it)}>
                       <span class="t">{#if it.kind === 'task' || app.cal.view === 'day' || (ht >= TIGHT && p.lanes === 1)}<Icon name={it.kind === 'task' ? (it.done ? 'check' : 'task') : it.icon} size={12} />{/if}<span>{it.title}</span></span><span class="w">{t(ds)}–{t(de)}</span><span class="grip" aria-hidden="true"></span></button>
                   {/if}
                 {/each}
@@ -363,16 +468,23 @@
         {/each}
       </div>
     {:else if app.cal.view === 'month'}
-      {@const start = startOfWeek(new Date(cursor.getFullYear(), cursor.getMonth(), 1), app.settings.weekStart)}
       <div class="mo">
         {#each weekHeads as h (h)}<div class="mh">{h}</div>{/each}
-        {#each Array.from({ length: 42 }, (_, i) => i) as i (i)}
-          {@const d = addDays(start, i)}{@const k = keyOf(d)}{@const list = shown(k).filter((x) => x.mode === 'full').sort((a, b) => (a.it.start ?? -1) - (b.it.start ?? -1))}
-          <div class="mc {d.getMonth() !== cursor.getMonth() ? 'out' : ''} {k === app.today ? 'today' : ''}" role="button" tabindex="0" aria-label={trn(list.length, '{date}, {n} item', '{date}, {n} items', { date: fmtDay(d) })} onclick={(e) => { if (!(e.target as HTMLElement).closest('.ev')) openDay(k); }} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}>
+        {#each weeks as w, wi (wi)}
+        {#each w.cells as c, i (c.k)}
+          {@const k = c.k}{@const d = parseKey(k)}
+          <div class="mc {d.getMonth() !== cursor.getMonth() ? 'out' : ''} {k === app.today ? 'today' : ''}" style="grid-area:{wi + 2}/{i + 1}" role="button" tabindex="0" aria-label={trn(c.n, '{date}, {n} item', '{date}, {n} items', { date: fmtDay(d) })} oncontextmenu={(e) => dayMenu(e, k)} onclick={(e) => { if (!(e.target as HTMLElement).closest('.ev')) openDay(k); }} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}>
             <span class="n">{d.getDate()}</span>
-            {#each list.slice(0, 3) as x (x.it.id)}<button class="ev pill-ev sp-{spaceOf(x.it)} {x.it.kind === 'task' ? 'task' : ''} {x.it.done ? 'done' : ''} {isPast(x.it) ? 'past' : ''}" onclick={() => { app.cal.sel = x.it.id; }}><span class="t"><Icon name={x.it.done ? 'check' : x.it.kind === 'task' ? 'task' : x.it.icon} size={12} /><span>{x.it.title}</span></span></button>{/each}
-            {#if list.length > 3}<span class="more">{tr('+{n} more', { n: list.length - 3 })}</span>{/if}
+            {#if c.rows}<span class="barroom" style="--rows:{c.rows}"></span>{/if}
+            {#each c.fits as it (it.id)}<button class="ev pill-ev sp-{spaceOf(it)} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''}" oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))} onclick={() => { app.cal.sel = it.id; }}><span class="t"><Icon name={it.done ? 'check' : it.kind === 'task' ? 'task' : it.icon} size={12} /><span>{it.title}</span></span></button>{/each}
+            {#if c.more}<span class="more">{tr('+{n} more', { n: c.more })}</span>{/if}
           </div>
+        {/each}
+        {#each w.bars as b (b.x.id)}
+          {@const it = b.x}
+          <button class="ev pill-ev mbar sp-{spaceOf(it)} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''}" class:before={b.before} class:after={b.after} style="grid-area:{wi + 2}/{b.from + 1}/auto/{b.to + 2};--lane:{b.lane}"
+            title={`${it.title}\n${fmtDayKey(it.date)} – ${fmtDayKey(it.endDate ?? it.date)}`} oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))} onclick={() => { app.cal.sel = it.id; }}><span class="t"><Icon name={it.done ? 'check' : it.kind === 'task' ? 'task' : it.icon} size={12} /><span>{it.title}</span></span></button>
+        {/each}
         {/each}
       </div>
     {:else}
@@ -382,7 +494,7 @@
           {#if list.length}
             {@const d = parseKey(k)}
             <div class="ag-day"><h4>{dow(d.getDay())} {d.getDate()}<span>{mon(d.getMonth())}{k === app.today ? ' · ' + tr('today') : ''}</span></h4><div class="ag-list">
-              {#each list as x (x.it.id)}<button class="ag-it sp-{spaceOf(x.it)}" class:done={x.it.done} class:past={isPast(x.it)} onclick={() => (app.cal.sel = x.it.id)}><span class="w">{x.it.start !== null ? t(x.it.start) + '–' + t(x.it.end ?? 0) : tr('all day')}</span><span class="ic"><Icon name={x.it.done ? 'check' : x.it.kind === 'task' ? 'task' : x.it.icon} size={14} /></span><span class="ttl">{x.it.title}</span><span class="src">{calById(x.it.calendar)?.name ?? ''}</span></button>{/each}
+              {#each list as x (x.it.id)}<button class="ag-it sp-{spaceOf(x.it)}" class:done={x.it.done} class:past={isPast(x.it)} oncontextmenu={(e) => openMenu(e, x.it.title, itemMenu(x.it))} onclick={() => (app.cal.sel = x.it.id)}><span class="w">{x.it.start !== null ? t(x.it.start) + '–' + t(x.it.end ?? 0) : tr('all day')}</span><span class="ic"><Icon name={x.it.done ? 'check' : x.it.kind === 'task' ? 'task' : x.it.icon} size={14} /></span><span class="ttl">{x.it.title}</span><span class="src">{calById(x.it.calendar)?.name ?? ''}</span></button>{/each}
             </div></div>
           {/if}
         {/each}
@@ -415,10 +527,10 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           {#if it.kind === 'task'}<button class="btn primary" onclick={() => toggleDone(it)}>{it.done ? tr('Mark not done') : tr('Mark done')}</button>{/if}
           {#if joinLink(it)}{@const j = joinLink(it) ?? ''}<button class="btn primary" title={j} onclick={() => backend.openUrl(j).catch(fail)}><Icon name="call" size={14} />{joinLabel(j)}</button>{/if}
-          {#if !c?.readOnly && (!it.remote?.recurring || timeOfSeries(it))}<button class="btn" onclick={() => (app.editor = { ...it, tags: [...it.tags], skip: [...it.skip] })}>{tr('Edit')}</button>{/if}
+          {#if canEdit(it)}<button class="btn" onclick={() => editItem(it)}>{tr('Edit')}</button>{/if}
           <button class="btn" onclick={() => countdownFor(it)}>{tr('Count down')}</button>
           {#if app.settings.aiOn && it.kind !== 'task'}<button class="btn" disabled={prepBusy} onclick={() => prepare(it)}><Icon name="spark" size={14} />{prepBusy ? tr('Preparing…') : tr('Prepare')}</button>{/if}
-          {#if !c?.readOnly && (!it.remote?.recurring || timeOfSeries(it))}<button class="btn ghost" style="color:var(--danger)" onclick={() => { if (it.series || it.remote?.recurring) app.dialog = { kind: 'delete', item: it }; else void deleteItem(it); }}>{tr('Delete')}</button>{/if}
+          {#if canEdit(it)}<button class="btn ghost" style="color:var(--danger)" onclick={() => askDelete(it)}>{tr('Delete')}</button>{/if}
         </div>
         {#if prep && prep.id === it.id}
           <div class="banner aibox" role="status" style="--c:var(--accent)"><span class="ic"><Icon name="spark" size={18} /></span><div class="tx">

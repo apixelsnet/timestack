@@ -163,3 +163,13 @@ Code: `block` in `ui/src/views/Mail.svelte`; `spam` in `ACTIONS` (`ui/src/lib/ma
 
 Verified: Rust test (a blocked sender's email goes to Spam, address in any case); e2e on the sample (`ui/e2e/mail.spec.ts` › Block sends the sender to Spam with a rule, and Undo takes both back).
 Not verified: the real app with a real mailbox; a server with no Spam folder (the move then fails with the usual message, and the rule is not added).
+
+## Result (2026-12-24) — right-click in the list, and ⋯ over an email
+Code: `lessUsed`, `moreOf`, `rowMenu` in `ui/src/views/Mail.svelte`.
+- Right-click on an email in the list: Reply, Reply all, Forward, Archive, Delete, Move to, Star, Mark read or unread, Pin, Mute, Make a task and Block sender. On one of several picked emails it acts on all of them. A draft has Open and Delete.
+- The bar over an email keeps Archive, Delete, Move to, Snooze, Star, Unsubscribe, Reply, Reply all and Forward. **⋯** has the rest: Reply all and Forward again (a narrow bar has no room for them), Mark unread, Pin, Mute, Make a task, Find dates (AI), Print, Add to Contacts and **Block sender** (it was **Block** in the bar).
+
+- Seen: in a window of 760 to 820 px, the smallest there is, choosing an email showed nothing, as only the list fits. The email now takes the place of the list, with a button back to it.
+
+Verified: `ui/e2e/everyday-use.spec.ts`, `ui/e2e/mail.spec.ts`, `ui/e2e/print.spec.ts`, `ui/e2e/ai.spec.ts`.
+Not verified: with a real mailbox.

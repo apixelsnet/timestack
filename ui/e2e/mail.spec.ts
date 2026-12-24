@@ -1,4 +1,4 @@
-import { test, expect, nav, settings, subpage } from './fixtures';
+import { test, expect, nav, settings, subpage, more } from './fixtures';
 
 test('inbox, stacks, counts and reading', async ({ app }) => {
   await nav(app, 'Mail');
@@ -121,9 +121,9 @@ test('archive with undo, star, pin and mute', async ({ app }) => {
   await app.locator('.msg', { hasText: 'Q4 numbers' }).click();
   await app.locator('.mread-bar').getByRole('button', { name: /Star/ }).click();
   await expect(app.locator('.msg', { hasText: 'Q4 numbers' })).toContainText('Starred');
-  await app.getByRole('button', { name: 'Pin', exact: true }).click();
+  await more(app, 'Pin to the top of the list');
   await expect(app.locator('.msg').first()).toContainText('Q4 numbers');
-  await app.getByRole('button', { name: 'Mute', exact: true }).click();
+  await more(app, 'Mute this conversation');
   await expect(app.locator('.msg', { hasText: 'Q4 numbers' })).toContainText('Muted');
 });
 
@@ -150,7 +150,7 @@ test('attachments, suggestions and email to task', async ({ app }) => {
   await app.getByRole('button', { name: 'Add to calendar' }).click();
   await expect(app.locator('.toast:not([inert])')).toContainText('Added “Flight SH123 to Tokyo Haneda” to your calendar');
   await app.locator('.msg', { hasText: 'Q4 numbers' }).click();
-  await app.locator('.mread-bar').getByRole('button', { name: 'Task' }).click();
+  await more(app, 'Make a task from this email');
   await expect(app.locator('.toast:not([inert])')).toContainText('Added “Reply: Q4 numbers” to today’s tasks');
   await nav(app, 'Today');
   await expect(app.locator('.task', { hasText: 'Reply: Q4 numbers' })).toBeVisible();
@@ -454,21 +454,24 @@ test('Block sends the sender to Spam with a rule, and Undo takes both back', asy
   await nav(app, 'Mail');
   const news = app.locator('.msg', { hasText: 'This week in Rust' });
   await news.click();
-  await app.locator('.mread-bar').getByRole('button', { name: 'Block', exact: true }).click();
+  await more(app, 'Block sender');
   await expect(app.locator('.toast:not([inert])')).toContainText('Blocked The Weekly Rust. Their email goes to Spam.');
   await expect(news).toHaveCount(0);
   await app.locator('.fold', { hasText: 'Spam' }).first().click();
   await expect(news).toHaveCount(1);
   // Spam has no Block: the sender is blocked already.
   await news.click();
-  await expect(app.locator('.mread-bar').getByRole('button', { name: 'Block', exact: true })).toHaveCount(0);
+  await app.locator('.mread-bar').getByRole('button', { name: /^More for/ }).click();
+  await expect(app.locator('.mread-bar').getByRole('menuitem', { name: /^Print/ })).toBeVisible();
+  await expect(app.locator('.mread-bar').getByRole('menuitem', { name: 'Block sender' })).toHaveCount(0);
+  await app.keyboard.press('Escape');
   await subpage(app, 'Mail', 'Rules');
   await expect(app.locator('.srow', { hasText: 'Block The Weekly Rust' })).toContainText('Move to Spam');
   await nav(app, 'Mail');
   await app.locator('.fold', { hasText: 'All inboxes' }).click();
   // Undo: the email is back in the inbox and the rule is gone.
   await app.locator('.msg', { hasText: 'Your electricity bill' }).click();
-  await app.locator('.mread-bar').getByRole('button', { name: 'Block', exact: true }).click();
+  await more(app, 'Block sender');
   await app.locator('.toast:not([inert])').getByRole('button', { name: 'Undo' }).click();
   await expect(app.locator('.msg', { hasText: 'Your electricity bill' })).toHaveCount(1);
   await subpage(app, 'Mail', 'Rules');

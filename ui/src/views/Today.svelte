@@ -8,8 +8,9 @@
   import {
     app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, pauseFocus, addFocus, endFocus, overdueTasks, moveToToday, settingsChanged,
     habitWeek, habitStreaks, logHabit, skipAsk, habitIn, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
-    celebrating, saveUi, refresh, toast, toastMore, signInAgain, tasksOf, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
+    celebrating, saveUi, refresh, openMenu, toast, toastMore, signInAgain, tasksOf, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
+  import { itemMenu } from '../lib/item-menu';
   import { dateText, timeText, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
   import type { Account, AiPlanned, Countdown, Habit, Item, Message } from '../lib/types';
   import { backend } from '../lib/backend';
@@ -319,7 +320,7 @@
             {:else}
               {@const it = r.it}{@const sp = spaceOf(it)}{@const past = (it.end ?? 0) <= app.now}
               <div class="tl-time">{t(it.start ?? 0)}</div><div class="tl-rail sp-{sp}"><i></i></div>
-                <button class="tl-card sp-{sp}" onclick={() => openItem(it.id)}><span class="ic"><Icon name={past ? 'check' : it.icon} size={16} /></span><span class="meta"><span class="tt">{it.title}</span><br /><span class="ww">{t(it.start ?? 0)}–{t(it.end ?? 0)} · {spaceName(sp)}{it.location ? ' · ' + it.location : ''}</span></span>{#if r.close !== undefined}{@const c = r.close}<span class="pill" role="button" tabindex="0" style="--c:var(--sp-{sp})" onclick={(e) => { e.stopPropagation(); open = open.filter((x) => x !== c); }} onkeydown={() => {}}>{tr('Close stack')}</span>{/if}</button>
+                <button class="tl-card sp-{sp}" oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))} onclick={() => openItem(it.id)}><span class="ic"><Icon name={past ? 'check' : it.icon} size={16} /></span><span class="meta"><span class="tt">{it.title}</span><br /><span class="ww">{t(it.start ?? 0)}–{t(it.end ?? 0)} · {spaceName(sp)}{it.location ? ' · ' + it.location : ''}</span></span>{#if r.close !== undefined}{@const c = r.close}<span class="pill" role="button" tabindex="0" style="--c:var(--sp-{sp})" onclick={(e) => { e.stopPropagation(); open = open.filter((x) => x !== c); }} onkeydown={() => {}}>{tr('Close stack')}</span>{/if}</button>
             {/if}
             </div>
           {/each}
@@ -359,13 +360,13 @@
         <div class="late" role="group" aria-label={tr('Overdue')}>
           <div class="lateh"><b>{tr('Overdue')}</b><small>{overdue.length.toLocaleString(i18n.lang)}</small><span class="grow"></span>{#if overdue.filter(canChange).length > 1}<button class="btn ghost sm" disabled={moved} onclick={() => bringBack(overdue.filter(canChange))}>{tr('Move all to today')}</button>{/if}</div>
           {#each allOverdue ? overdue : overdue.slice(0, FEW) as x (x.id)}
-            <div class="laterow" animate:flip out:fade={{ out: true }}><button class="task sp-{spaceOf(x)}" aria-pressed="false" onclick={() => toggleDone(x, true)}><span class="box"></span><span class="tt">{x.title}</span><small>{fmtDayKey(x.date)}</small></button>{#if canChange(x)}<button class="btn ghost sm" disabled={moved} aria-label={tr('Move to today: {title}', { title: x.title })} onclick={() => bringBack([x])}>{tr('Move to today')}</button>{/if}</div>
+            <div class="laterow" animate:flip out:fade={{ out: true }}><button class="task sp-{spaceOf(x)}" aria-pressed="false" oncontextmenu={(e) => openMenu(e, x.title, itemMenu(x))} onclick={() => toggleDone(x, true)}><span class="box"></span><span class="tt">{x.title}</span><small>{fmtDayKey(x.date)}</small></button>{#if canChange(x)}<button class="btn ghost sm" disabled={moved} aria-label={tr('Move to today: {title}', { title: x.title })} onclick={() => bringBack([x])}>{tr('Move to today')}</button>{/if}</div>
           {/each}
           {#if overdue.length > FEW}<button class="btn ghost sm more" aria-expanded={allOverdue} onclick={() => (allOverdue = !allOverdue)}>{allOverdue ? tr('Show fewer') : tr('Show all {n}', { n: overdue.length })}</button>{/if}
         </div>
       {/if}
       {#each tasks as x (x.id)}
-        <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} onclick={() => toggleDone(x)}><span class="box">{#if x.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</span><span class="tt">{x.title}</span><small>{x.start !== null ? t(x.start) : x.fromEmail ? tr('from email') : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
+        <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} oncontextmenu={(e) => openMenu(e, x.title, itemMenu(x))} onclick={() => toggleDone(x)}><span class="box">{#if x.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</span><span class="tt">{x.title}</span><small>{x.start !== null ? t(x.start) : x.fromEmail ? tr('from email') : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
       {:else}<p class="empty" style="padding:12px">{tr('Nothing due in this space today. Press {key} and type “task …”.', { key: app.settings.keys.quick })}</p>{/each}
       {#if plan}
         <div class="aiplan" role="region" aria-label={tr('Suggested plan')} in:rise={{ y: -6 }}>

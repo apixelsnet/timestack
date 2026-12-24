@@ -85,3 +85,13 @@ Code: `crates/timestack-core/src/quickadd.rs`, `ui/src/lib/quick.ts`; the cases 
 
 Verified: `reads_every_case` and `ends_inside_the_day` in Rust; `ui/e2e/quick-words.spec.ts`, `ui/e2e/everyday-fixes.spec.ts`.
 Not verified: words in languages other than English, which the reader does not know.
+
+## Result (2026-12-24) — Ctrl+Z
+Code: `undoLast`, `saveItem`, `quickAdd`, `toggleDone` in `ui/src/lib/state.svelte.ts`; `itemMenu` in `ui/src/lib/item-menu.ts`.
+- **Ctrl+Z** takes back the last change: an item added, changed, moved, ticked or deleted, and email archived, moved or blocked, also after its message is gone. One step, kept until the next change. Repeating items and times of a series are not put back this way.
+- A drag, a resize and **Move to tomorrow** have **Undo** in their message.
+- The tasks and the day of Today have the right-click menu of the calendar.
+- Seen: Enter in the title of an event opened with **Edit** saved it, then pressed **Edit** again as the focus went back to it. An editor opened while the last one was closing kept the last one's event.
+
+Verified: `ui/e2e/everyday-use.spec.ts`.
+Not verified: in the exe.
