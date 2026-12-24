@@ -350,7 +350,7 @@
 
   <div class="col">
     <div class="card">
-      <h3><Icon name="task" size={15} />{tr('Tasks for today')}<span class="grow"></span>{#if app.settings.aiOn && openTasks.some((x) => x.start === null)}<button class="btn ghost sm" disabled={planning} onclick={planDay}><Icon name="spark" size={13} />{planning ? tr('Planning…') : tr('Plan my day')}</button>{/if}<small style="font-weight:600;color:var(--faint)">{tr('{done} of {total}', { done: tasks.filter((x) => x.done).length, total: tasks.length })}</small></h3>
+      <h3><Icon name="task" size={15} />{tr('Tasks for today')}<span class="grow"></span><button class="btn ghost sm" onclick={() => (app.nav = 'tasks')}>{tr('All tasks')}</button>{#if app.settings.aiOn && openTasks.some((x) => x.start === null)}<button class="btn ghost sm" disabled={planning} onclick={planDay}><Icon name="spark" size={13} />{planning ? tr('Planning…') : tr('Plan my day')}</button>{/if}<small style="font-weight:600;color:var(--faint)">{tr('{done} of {total}', { done: tasks.filter((x) => x.done).length, total: tasks.length })}</small></h3>
       {#each renewAsk as a (a.id)}
         <div class="hask top" role="status" in:rise><span>{tr('Sign in to {account} again so the changes you make to tasks reach {service}. Until then, they wait on this PC.', { account: a.user || a.name, service: tasksOf(a) })}</span>
           <button class="btn primary sm" disabled={renewing.includes(a.id)} aria-label={tr('Sign in again: {name}', { name: a.user || a.name })} onclick={() => renewNow(a)}>{renewing.includes(a.id) ? tr('Signing in…') : tr('Sign in again')}</button>

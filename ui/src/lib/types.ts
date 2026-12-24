@@ -3,7 +3,7 @@ import { msg } from './lang';
 
 /** A status mark's state: works (green), waiting or needs a look (yellow), does not work (red), not known (gray), something new (accent). */
 export type Tone = 'ok' | 'wait' | 'bad' | 'off' | 'new';
-export type Nav = 'today' | 'calendar' | 'mail' | 'contacts' | 'insights' | 'settings';
+export type Nav = 'today' | 'calendar' | 'tasks' | 'mail' | 'contacts' | 'insights' | 'settings';
 export type ItemKind = 'event' | 'task' | 'focus';
 export type IconName = 'meet' | 'call' | 'fit' | 'food' | 'travel' | 'focus' | 'build' | 'game' | 'health' | 'home' | 'star' | 'task';
 export const ICONS: IconName[] = ['meet', 'call', 'fit', 'food', 'travel', 'focus', 'build', 'game', 'health', 'home', 'star', 'task'];
@@ -40,6 +40,8 @@ export interface Item {
   updated: number;
   repeat: string | null;
   skip: string[];
+  /** Days of a repeating item that are done; one time of it has `done` instead. */
+  doneOn?: string[];
   series: string | null;
   remote: Remote | null;
   /** The habit it is a session of. */

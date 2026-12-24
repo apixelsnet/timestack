@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
+import type { FocusSession, Item } from '../src/lib/types';
 
 /** Tuesday, November 24, 2026, 10:40 local time: the sample data's "now". */
 export const NOW = new Date(2026, 10, 24, 10, 40);
@@ -34,4 +35,24 @@ export async function subpage(page: Page, section: string, name: string) {
 export async function settings(page: Page, section: string) {
   await nav(page, 'Settings');
   await page.locator('.snav button', { hasText: section }).first().click();
+}
+/** Where the sample backend keeps its data. */
+export const SAMPLE = 'timestack-sample-v6';
+export type Db = { items: Item[]; focus: FocusSession[] };
+
+/** Adds items to the sample data and loads the window again. `base` is a task or event to copy. */
+export async function seed(app: Page, items: (Partial<Item> & { kind: 'task' | 'event' })[]) {
+  await settings(app, 'Storage');
+  await app.getByLabel('Download attachments').selectOption('all');
+  await app.clock.runFor(1000);
+  await app.evaluate(([key, list]) => {
+    const db = JSON.parse(localStorage.getItem(key as string) ?? 'null') as Db;
+    (list as Partial<Item>[]).forEach((x, i) => {
+      const base = db.items.find((it) => it.kind === x.kind && !it.done) as Item;
+      db.items.push({ ...base, id: `seed${i}`, start: null, end: null, done: false, repeat: null, remote: null, notes: '', location: '', fromEmail: false, ...x } as Item);
+    });
+    localStorage.setItem(key as string, JSON.stringify(db));
+  }, [SAMPLE, items] as const);
+  await app.reload();
+  await expect(app.locator('.app')).toBeVisible();
 }

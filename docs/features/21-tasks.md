@@ -57,3 +57,16 @@ Code: `ui/src/views/Today.svelte`; `loadOpenTasks`, `overdueTasks`, `moveToToday
 
 Verified: `ui/e2e/everyday-fixes.spec.ts` (a task seven weeks old, one with a time, both ways of moving, Undo).
 Not verified: a task of Google Tasks or Microsoft To Do moved this way on a real account; it is the same change as in the event window.
+
+## Result (2026-12-24) — the Tasks page, and one day of a repeating task
+Code: `ui/src/views/Tasks.svelte`, `ui/src/lib/tasks.ts`; `Item.done_on` in `crates/timestack-core/src/item.rs`; `put_item`, `expand`, `done_tasks` in `crates/timestack-store/src/lib.rs`.
+- **Tasks** in the rail, between Calendar and Mail: every open task of the space shown, in the groups **Overdue**, **Today**, **Tomorrow**, **Next 7 days** and **Later**. A line has its box, title, space, day, time, estimate and how it repeats. The box checks it off, with Undo; the title opens the editor; right-click has the menu of the calendar. **Overdue** has **Move to today** and **Move all to today**.
+- **Add a task** reads plain words as quick add does, always as a task.
+- **Show done tasks** lists those done in the last 30 days, to open again. They are read when asked for.
+- A repeating task is listed once, on its next day that is not done.
+- Seen: checking off one day of a repeating task marked every day done, and its reminders stopped. The days done are now kept in `doneOn` of the task (a list of dates; left out when empty). A task marked done as a whole before this version stays so until one of its days is opened again. Progress counts each day.
+- **All tasks** on Today opens the page, **Go to Tasks** is in the command palette, and Settings › General › **Open on** offers it.
+- No request more at the start: the page uses the open tasks Today already reads after the page is drawn.
+
+Verified: Rust test (`one_time_of_a_repeating_task_is_done_alone`); `ui/e2e/tasks.spec.ts`; screenshots in light and dark at 1440 px and in the smallest window.
+Not verified: in the exe; a copy of TimeStack before this version on the same backup, which does not know `doneOn` and shows those days open.

@@ -55,6 +55,8 @@ class AppState {
   items = $state<Item[]>([]);
   /** Every task not done, of any day; read after the items, for what is overdue (docs/features/21-tasks.md). */
   openTasks = $state<Item[]>([]);
+  /** The open tasks were read once: until then, none is not "nothing to do". */
+  openRead = $state(false);
   cal = $state({
     view: 'week' as CalView,
     cursor: todayKey(),
@@ -420,7 +422,7 @@ let openSeq = 0;
 /** Reads the tasks not done; the last answer counts. */
 async function loadOpenTasks() {
   const mine = ++openSeq;
-  try { const list = await backend.openTasks(); if (mine === openSeq) app.openTasks = list; } catch { /* the next read tries again */ }
+  try { const list = await backend.openTasks(); if (mine === openSeq) { app.openTasks = list; app.openRead = true; } } catch { /* the next read tries again */ }
 }
 /** Whether the items of these days are already read. */
 export const inRange = (from: string, to: string) => from >= range.from && to <= range.to;
