@@ -89,11 +89,11 @@
         <div class="seg" role="group" aria-label={tr('Type')}>{#each [['event', tr('Event')], ['task', tr('Task')], ['focus', tr('Focus')]] as [k, l] (k)}<button type="button" aria-pressed={it.kind === k} onclick={() => (it.kind = k as Item['kind'])}>{l}</button>{/each}</div>
         <label for="ed-date">{tr('Date')}</label>
         <div class="line"><input id="ed-date" type="date" class="sinput" bind:value={it.date} /><label style="display:flex;gap:6px;align-items:center;font-weight:400;color:var(--fg)"><input type="checkbox" bind:checked={allDay} />{tr('All day')}</label>
-          {#if allDay}<span style="font-size:12.5px;color:var(--muted)">{tr('until')}</span><input type="date" class="sinput" aria-label={tr('Last day')} value={it.endDate ?? ''} onchange={(e) => (it.endDate = (e.target as HTMLInputElement).value || null)} />{/if}</div>
+          {#if allDay}<span style="font-size:13px;color:var(--muted)">{tr('until')}</span><input type="date" class="sinput" aria-label={tr('Last day')} value={it.endDate ?? ''} onchange={(e) => (it.endDate = (e.target as HTMLInputElement).value || null)} />{/if}</div>
         {#if !allDay}
           <label for="ed-from">{tr('Time')}</label>
           <div class="line"><select id="ed-from" class="ssel" value={it.start ?? 540} onchange={(e) => { const s = Number((e.target as HTMLSelectElement).value); const len = (it.end ?? 0) - (it.start ?? 0) || app.settings.evLen; it.start = s; it.end = Math.min(s + len, 1440); }}>{#each steps.slice(0, 96) as m (m)}<option value={m}>{t(m)}</option>{/each}</select>
-            <span style="font-size:12.5px;color:var(--muted)">{tr('to')}</span>
+            <span style="font-size:13px;color:var(--muted)">{tr('to')}</span>
             <select class="ssel" aria-label={tr('End')} value={it.end ?? 570} onchange={(e) => (it.end = Number((e.target as HTMLSelectElement).value))}>{#each steps.slice(1) as m (m)}<option value={m}>{t(m)}</option>{/each}</select></div>
         {/if}
         {#if timeOfSeries}

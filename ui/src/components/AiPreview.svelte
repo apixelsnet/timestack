@@ -24,5 +24,5 @@
 
 <style>
   .always{display:flex; gap:6px; align-items:center; font-size:13px; color:var(--fg)}
-  .sent{margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; font:12.5px/1.45 var(--font-ui); background:var(--sunken); border-radius:4px; padding:10px}
+  .sent{margin:0; max-height:320px; overflow:auto; white-space:pre-wrap; font:13px/1.45 var(--font-ui); background:var(--sunken); border-radius:4px; padding:10px}
 </style>

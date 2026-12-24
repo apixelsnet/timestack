@@ -211,8 +211,8 @@
   .wchoices{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
   .wchoice{display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:start; padding:12px 14px; border:1px solid var(--line-strong); border-radius:4px; background:var(--surface)}
   .wchoice:hover{background:var(--sunken)}
-  .wchoice b{font-size:13.5px}
-  .wchoice span,.whint{color:var(--muted); font-size:12.5px}
+  .wchoice b{font-size:14px}
+  .wchoice span,.whint{color:var(--muted); font-size:13px}
   .whint{margin:0}
   .wconnected{display:flex; flex-direction:column; gap:6px}
   .wconnected h5{margin:0}
@@ -221,7 +221,7 @@
   .wacct span{color:var(--muted)}
   .wrows{gap:8px}
   .wcard{display:flex; flex-direction:column; gap:10px; padding:14px 16px; border:1px solid var(--line); border-radius:8px}
-  .wcard > span{color:var(--muted); font-size:12.5px; margin-top:-6px}
+  .wcard > span{color:var(--muted); font-size:13px; margin-top:-6px}
   .wtips{display:flex; flex-direction:column; gap:12px}
   .wtips > div{display:flex; gap:12px; align-items:flex-start; font-size:13px}
   .wtips .kbd{flex:none}

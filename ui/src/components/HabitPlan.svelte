@@ -137,7 +137,7 @@
 
 <style>
   .hplan{display:flex; flex-direction:column; gap:8px; font-size:13px}
-  .hplan .sintro{margin:0; font-size:12.5px}
+  .hplan .sintro{margin:0; font-size:13px}
   .hrow{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
   .hrow input[type=checkbox]{accent-color:var(--accent); width:16px; height:16px; margin:0}
   .hday{width:32px; color:var(--muted)}

@@ -74,5 +74,5 @@
 </div>
 
 <style>
-  .pair{display:flex; gap:6px; align-items:center; font-size:12.5px; color:var(--muted)}
+  .pair{display:flex; gap:6px; align-items:center; font-size:13px; color:var(--muted)}
 </style>

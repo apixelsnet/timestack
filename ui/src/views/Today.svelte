@@ -436,6 +436,6 @@
   .clocks{display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; padding:4px 2px}
   .clock{display:flex; flex-direction:column; gap:1px; padding:8px 10px; border:1px solid var(--line); border-radius:8px}
   .clock b{font-size:20px; font-weight:600; font-variant-numeric:tabular-nums}
-  .clock span{font-size:12.5px; color:var(--fg)}
-  .clock small{font-size:11.5px; color:var(--faint)}
+  .clock span{font-size:13px; color:var(--fg)}
+  .clock small{font-size:12px; color:var(--faint)}
 </style>

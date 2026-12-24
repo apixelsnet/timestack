@@ -20,7 +20,7 @@
 {/if}
 
 <style>
-  .pagetip{display:flex; align-items:center; gap:8px; padding:6px 6px 6px 10px; border:1px solid var(--line); border-inline-start:3px solid var(--accent); border-radius:4px; background:var(--surface); font-size:12.5px; color:var(--fg)}
+  .pagetip{display:flex; align-items:center; gap:8px; padding:6px 6px 6px 10px; border:1px solid var(--line); border-inline-start:3px solid var(--accent); border-radius:4px; background:var(--surface); font-size:13px; color:var(--fg)}
   .pagetip :global(svg){color:var(--accent); flex:none}
   .pagetip span{flex:1; min-width:0}
 </style>

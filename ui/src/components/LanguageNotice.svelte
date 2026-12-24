@@ -27,5 +27,5 @@
 
 <style>
   .lnb p{margin:0 0 8px}
-  .lnb .en{color:var(--muted); font-size:12.5px}
+  .lnb .en{color:var(--muted); font-size:13px}
 </style>

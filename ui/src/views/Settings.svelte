@@ -490,7 +490,7 @@
     </div>
     <div class="sgroup"><h3>{tr('Do not disturb')}</h3>
       <div class="srow"><div class="tx"><b>{tr('Do not disturb hours')}</b><span>{S.quiet ? tr('No notifications from {from} to {to}.', { from: t(S.quietFrom * 60), to: t(S.quietTo * 60) }) : tr('Turn on to pick the hours.')}</span></div><div class="ctl">
-        {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label={tr('Do not disturb from')}>{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:12.5px">{tr('to')}</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label={tr('Do not disturb until')}>{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
+        {#if S.quiet}<select class="ssel" bind:value={app.settings.quietFrom} onchange={changed} aria-label={tr('Do not disturb from')}>{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select><span style="color:var(--muted);font-size:13px">{tr('to')}</span><select class="ssel" bind:value={app.settings.quietTo} onchange={changed} aria-label={tr('Do not disturb until')}>{#each Array.from({ length: 24 }, (_, i) => i) as h (h)}<option value={h}>{t(h * 60)}</option>{/each}</select>{/if}
         <input type="checkbox" class="switch" role="switch" bind:checked={app.settings.quiet} onchange={changed} aria-label={tr('Do not disturb hours')} /></div></div>
     </div>
     <div class="sgroup"><h3>{tr('Sound')}</h3>

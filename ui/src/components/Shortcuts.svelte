@@ -56,5 +56,5 @@
   dl div{display:grid; grid-template-columns:minmax(104px, auto) minmax(0, 1fr); gap:10px; align-items:baseline; font-size:13px}
   dt{display:flex; gap:3px; align-items:center; flex-wrap:wrap}
   dd{margin:0}
-  .kbsep{color:var(--muted); font-size:11.5px}
+  .kbsep{color:var(--muted); font-size:12px}
 </style>
