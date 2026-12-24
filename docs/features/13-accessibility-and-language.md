@@ -119,3 +119,10 @@ Four more preview languages, translated with the help of AI like the others: `ui
 Verified on this PC (Chromium, sample backend): `npm run check` (every catalog complete, same places); `e2e/languages.spec.ts` adds plural forms in Italian, Dutch, Korean and Chinese, the Windows-language rules above, and Settings, the rail and the notice in Chinese and Korean; the full e2e suite; screenshots of Settings, Today and Mail in Chinese at 1100 px, with no text cut off. The Rust tests (`lang.rs`) run in the remote build.
 
 Not verified: a review by native speakers; Korean and Chinese text in the tray menu and notifications on Windows (the fonts are Windows' own, Malgun Gothic and Microsoft YaHei, which Segoe UI falls back to).
+
+## Result (2026-12-24) — catalogs without the English texts
+Code: `catalogs` in `ui/vite.config.ts`; `catalogOf` in `ui/src/lib/i18n.svelte.ts`.
+- The exe held every English text once in each of the ten catalogs, and `en-US.json`, which nothing read. The build now makes `en-US.json` the list of its texts and each other catalog the list of its translations in that order; `setLanguage` loads the two side by side and joins them. The files in `ui/src/locales` stay as they are, so translating does not change.
+- The window's files are 239 KB smaller in the exe, compressed as Tauri embeds them (816 KB before, 577 KB now), which keeps it under the 15 MB of `build/ci.sh`. English loads no catalog, as before; another language loads two files in place of one.
+
+Verified: `ui/e2e/languages.spec.ts` on the development server and on the built files.
