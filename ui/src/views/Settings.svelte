@@ -17,7 +17,7 @@
   import { resetSample } from '../lib/backend/sample';
   import { applyLook } from '../lib/look';
   import { setReplies } from '../lib/replies';
-  import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, SUBPAGES, pageName, PROVIDERS, PALETTE, REPO, STORE, SUPPORT } from '../lib/settings-index';
+  import { SECTION_GROUPS, SECTION_NAME, SET_INDEX, SUBPAGES, pageName, PROVIDERS, PALETTE, PRIVACY, REPO, STORE, SUPPORT } from '../lib/settings-index';
   import { fmtT, nowMinutes, zoneName, zones, dayIn } from '../lib/time';
   import { LEADS, DIGESTS, MAIL_EVERY, remindValue, setRemind, digestValue, setDigest } from '../lib/notify';
   import { comboOf, isModifier } from '../lib/keys';
@@ -678,6 +678,7 @@
     </div>
     <div class="sgroup"><h3>{tr('Details')}</h3>
       <div class="srow"><div class="tx"><b>{tr('License')}</b><span>{tr('Free and open source under the Apache License 2.0.')}</span></div><div class="ctl"><button class="btn" onclick={() => open(REPO + '/blob/main/LICENSE')}>{tr('License')}</button></div></div>
+      <div class="srow"><div class="tx"><b>{tr('Privacy policy')}</b><span>{tr('What TimeStack reads, keeps and sends, and how to delete it.')}</span></div><div class="ctl"><button class="btn" onclick={() => open(PRIVACY)}><Icon name="ext" size={14} />{tr('Privacy policy')}</button></div></div>
       <div class="srow"><div class="tx"><b>{tr('Your data')}</b><span>{tr('Kept on this PC. No telemetry.')}</span></div><div class="ctl"><button class="btn" onclick={() => backend.openDataFolder().catch(fail)}>{tr('Open folder')}</button></div></div>
       <div class="srow"><div class="tx"><b>{tr('Built with')}</b><span>{tr('Rust, Tauri 2, WebView2 and Svelte.')}</span></div><div class="ctl"></div></div>
       <div class="srow"><div class="tx"><b>{tr('Reset settings')}</b><span>{tr('Put every setting back the way it started. Spaces and events stay.')}</span></div><div class="ctl"><button type="button" class="btn" onclick={resetAll}>{tr('Reset')}</button></div></div>

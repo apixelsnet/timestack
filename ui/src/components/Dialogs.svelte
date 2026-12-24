@@ -3,6 +3,7 @@
   import { keepFocus } from '../lib/focus';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
+  import { PRIVACY } from '../lib/settings-index';
   import { HELP } from '../lib/help';
   import { PARTS } from '../lib/habits';
   import Help from './Help.svelte';
@@ -191,7 +192,7 @@
       </div></div>
     {:else}
       <div class="modal-h"><div><h3 id="dlgT">{pick === 'imap' ? tr('Add a mailbox') : pick === 'caldav' ? tr('Add a CalDAV account') : pick === 'ics' ? tr('Subscribe to a calendar link') : pick === 'file' ? tr('Import a calendar file') : tr('Add an account')}</h3>
-        <p>{pick === 'caldav' || pick === 'imap' ? tr('The password is kept safe on this PC.') : pick === null ? tr('Google and Microsoft open their sign-in page in your browser. Passwords and tokens are kept safe on this PC.') : pick === 'ics' ? tr('Holidays, sports, school terms: anything with a .ics or webcal link.') : pick === 'file' ? tr('An .ics file exported from another calendar.') : tr('Sign-in opens in your browser; passwords and tokens are kept safe on this PC.')}</p></div></div>
+        <p>{pick === 'caldav' || pick === 'imap' ? tr('The password is kept safe on this PC.') : pick === null ? tr('Google and Microsoft open their sign-in page in your browser. Passwords and tokens are kept safe on this PC.') : pick === 'ics' ? tr('Holidays, sports, school terms: anything with a .ics or webcal link.') : pick === 'file' ? tr('An .ics file exported from another calendar.') : tr('Sign-in opens in your browser; passwords and tokens are kept safe on this PC.')}{#if pick !== 'ics' && pick !== 'file'}{' '}<button type="button" class="linkbtn" onclick={() => backend.openLink(PRIVACY).catch(fail)}>{tr('Privacy policy')}</button>{/if}</p></div></div>
       <div class="modal-b">
         {#if pick === null}
           {#each CHOICES as [k, name, sub] (k)}<button class="srow" style="text-align:left;cursor:pointer" onclick={() => go(k)}><div class="tx"><b>{tr(name)}</b><span>{tr(sub)}</span></div><div class="ctl">›</div></button>{/each}

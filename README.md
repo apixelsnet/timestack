@@ -13,6 +13,7 @@
     <a href="https://apps.microsoft.com/detail/9N7JBBP5X65G"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft"></a>
   </p>
   <p>
+    <a href="https://timestack.apixels.net/">Website</a> ·
     <a href="../../releases">Download from GitHub</a> ·
     <a href="docs/SETUP.md">Setup guide</a> ·
     <a href="../../issues">Report a problem</a> ·
@@ -139,7 +140,7 @@ The **[setup guide](docs/SETUP.md)** walks through every step: installing, addin
 ## Frequently asked questions
 
 **Does TimeStack send my data anywhere?**
-Only to the accounts you add (Google, Microsoft, your mail server and so on), to GitHub once a day to look for updates, and to the AI provider you choose, if you choose one. There is no telemetry. [PRIVACY.md](PRIVACY.md) lists every connection.
+Only to the accounts you add (Google, Microsoft, your mail server and so on), to GitHub once a day to look for updates, and to the AI provider you choose, if you choose one. There is no telemetry. The [privacy policy](https://timestack.apixels.net/privacy/) says what is read, kept and sent, and how to delete it; [PRIVACY.md](PRIVACY.md) lists every connection.
 
 **Why does Windows show "Windows protected your PC"?**
 This applies only to the GitHub version, which does not yet have a Windows code-signing certificate. Choose **More info**, then **Run anyway**. Every update is signed with the project's own key, and TimeStack installs an update only when that signature is valid.

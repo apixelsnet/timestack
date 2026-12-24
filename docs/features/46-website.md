@@ -20,3 +20,11 @@ Code: `site/index.html`, `site/privacy/index.html`, `site/style.css`, `build/sit
 
 Verified: both pages in Chromium in light and dark, 1280 and 390 px wide: the space switch, the links between them, nothing wider than the window, no failed request and none to another server.
 Not verified: a custom domain; Google's review.
+
+## Result (2026-12-24) — the site on its domain, and the policy in the app
+Code: `PRIVACY` in `ui/src/lib/settings-index.ts`; `Settings.svelte` (About › Details), `Dialogs.svelte` (Add account); `LINKS`, `is_ours` in `crates/timestack/src/commands/mod.rs`.
+- The site is at <https://timestack.apixels.net/>, over HTTPS only; the address at GitHub leads there. The domain is set in the repository's settings (Pages), not in a file.
+- **Privacy policy** in Settings › About, and beside the words about passwords in the window that adds an account, opens the policy in the browser. Google asks for it in the app, near the sign-in. The program opens only the project's own pages, now with the website among them.
+
+Verified: both pages, their pictures and the redirects at the new address; `ui/e2e/privacy-policy.spec.ts`; Rust test `links_open_only_the_projects_own_pages`.
+Not verified: Google's review.
