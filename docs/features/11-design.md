@@ -414,3 +414,14 @@ Not verified: high contrast mode of Windows; a wider font.
 ## Result (2026-12-11) — attachment preview
 Code: `.pview`, `.pv-h`, `.pv-b` in `ui/src/styles/app.css`; `ui/src/components/AttachmentPreview.svelte`.
 - A large window (up to 1100 × 1000 px, 88% of the window's height), centered: a header row (clip icon, the file name in 14 px semibold, its size and "1 of 2" in muted text, then ‹ ›, **Open in its app** and ✕) over the file on the sunken neutral, fitted inside without being enlarged. A PDF fills the area in the built-in viewer on white.
+
+## Result (2026-12-24) — accent, contrast and contrast themes
+Code: `ui/src/lib/look.ts`; `matchWindows` in `ui/src/lib/state.svelte.ts`; `crates/timestack-win/src/accent.rs`, command `windows_accent`; the end of `ui/src/styles/app.css`.
+- **Match Windows** (Settings › Appearance › **Accent color**) uses the accent color of Windows, in the shades Windows 11 itself uses: AccentDark1 on light, AccentLight2 on dark. It is read at the start and again when the window comes to the front.
+- `--faint` on light is `#6E6E6E` (4.6:1 or more on every pane; `#8A8A8A` was 3.5:1).
+- An accent of your own gets a hover color a step away from the text on it; it had none. Text on the accent (today's date, the Add button) uses `--on-accent`, not the text color of spaces.
+- A past event keeps a 3 px edge in the color of its space.
+- Contrast themes of Windows (`forced-colors`) take every fill away. What only a fill said is said with Highlight: the selected page, space, view and folder, switches and check boxes that are on, today, the time now, and the bars of Insights. Color choices keep their colors.
+
+Verified: `ui/e2e/everyday-fixes.spec.ts` (Match Windows kept after a reload; fills in forced colors).
+Not verified: the accent color read from Windows in the exe; the four contrast themes of Windows by eye.

@@ -6,7 +6,9 @@ test('week view shows events, stacks, free time and load', async ({ app }) => {
   await app.locator('.seg button', { hasText: 'Week' }).click();
   await expect(app.locator('.bar h2')).toContainText('November');
   await expect(app.locator('.dh')).toHaveCount(7);
-  await expect(app.locator('.stackcard').first()).toContainText('Stack');
+  // An hour has room for its two items, not for a heading over them.
+  await expect(app.locator('.stackcard').first()).toHaveAttribute('aria-label', 'Stack of 2 items. Open it');
+  await expect(app.locator('.stackcard').first()).toContainText('11:15 Vendor call');
   await expect(app.locator('.freeblk').first()).toContainText('Free');
   await app.locator('.stackcard').first().click();
   await expect(app.locator('.collapse-btn')).toBeVisible();

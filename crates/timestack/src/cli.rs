@@ -71,9 +71,10 @@ fn add(words: &[String]) -> Result<()> {
         bail!("say what and when, such as: timestack add Lunch with Sam fri 12:30");
     }
     let mut store = open()?;
-    let settings = AgentSettings::from_json(&store.settings()?);
-    let today = jiff::ZonedDateTime::now().date();
-    let q = quickadd::parse(&text, today, settings.ev_len);
+    let raw = store.settings()?;
+    let shown = raw.get("lang").and_then(serde_json::Value::as_str).unwrap_or("system");
+    let shown = crate::lang::resolve(shown, &timestack_win::preferred_languages());
+    let q = quickadd::parse(&text, quick::context(&AgentSettings::from_json(&raw), shown));
     let spaces = store.spaces()?;
     let item = quick::item_from(&q, Id::generate()?, &spaces, None);
     let item = store.put_item(&item)?;

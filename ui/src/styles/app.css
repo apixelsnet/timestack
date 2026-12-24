@@ -1,14 +1,12 @@
 /* TimeStack window styles. Tokens and components: docs/features/11-design.md */
 
-/* Layout: a desktop window (title bar with space switcher · icon rail · one view: Today, Calendar or Mail). Plan = contents rail + 780px reading column.
-   Direction: "your day as a stack" — warm sunrise for progress moments, saturated space colors, free time drawn as open space, past items fade. */
+/* A desktop window: the title bar with the space switcher, the icon rail, and one view. */
 :root{
   --bg:#F3F3F3; --surface:#FFFFFF; --sunken:#F5F5F5; --raised:#FAFAFA; --line:#E5E5E5; --line-strong:#D1D1D1;
-  --fg:#1B1B1B; --muted:#5C5C5C; --faint:#8A8A8A;
+  --fg:#1B1B1B; --muted:#5C5C5C; --faint:#6E6E6E;
   --ink:#1B1B1B; --on-ink:#FFFFFF; --focus:#1B1B1B;
   --accent:#005FB8; --accent-hover:#0A6CC6; --on-accent:#FFFFFF; --on-color:#FFFFFF;
   --life:#C4314B; --work:#0F6CBD; --studio:#CA5010; --shared:#038387; --free:#107C10;
-  --sun1:#005FB8; --sun2:#005FB8; --sun3:#005FB8;
   --danger:#C42B1C; --warn:#9D5D00;
   --hatch:rgba(0,0,0,.06);
   /* Folder colors (docs/features/11-design.md › folder pane): solid, at least 3:1 on the pane in every theme. */
@@ -27,7 +25,6 @@
   --ink:#FFFFFF; --on-ink:#1B1B1B; --focus:#FFFFFF;
   --accent:#60CDFF; --accent-hover:#7AD5FF; --on-accent:#000000; --on-color:#1B1B1B;
   --life:#F1707B; --work:#62ABF5; --studio:#F7894A; --shared:#4BC6CC; --free:#6CCB5F;
-  --sun1:#60CDFF; --sun2:#60CDFF; --sun3:#60CDFF;
   --danger:#FF99A4; --warn:#FCE100; --hatch:rgba(255,255,255,.06);
   --f-star:#FCE100; --f-snooze:#4CC9CC; --f-sched:#8FA8FF; --f-draft:#B9A2FF; --f-sent:#6CCB5F; --f-arch:#FF9A5A; --f-spam:#FF99A4;
   --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow:0 2px 4px rgba(0,0,0,.25), 0 8px 16px rgba(0,0,0,.3); --scroll:#6E6E6E; color-scheme:dark; } }
@@ -37,7 +34,6 @@
   --ink:#FFFFFF; --on-ink:#1B1B1B; --focus:#FFFFFF;
   --accent:#60CDFF; --accent-hover:#7AD5FF; --on-accent:#000000; --on-color:#1B1B1B;
   --life:#F1707B; --work:#62ABF5; --studio:#F7894A; --shared:#4BC6CC; --free:#6CCB5F;
-  --sun1:#60CDFF; --sun2:#60CDFF; --sun3:#60CDFF;
   --danger:#FF99A4; --warn:#FCE100; --hatch:rgba(255,255,255,.06);
   --f-star:#FCE100; --f-snooze:#4CC9CC; --f-sched:#8FA8FF; --f-draft:#B9A2FF; --f-sent:#6CCB5F; --f-arch:#FF9A5A; --f-spam:#FF99A4;
   --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow:0 2px 4px rgba(0,0,0,.25), 0 8px 16px rgba(0,0,0,.3); --scroll:#6E6E6E; color-scheme:dark; }
@@ -80,7 +76,7 @@ button{cursor:pointer}
 .chip[aria-pressed="true"]{border-color:var(--line-strong); color:var(--fg); background:var(--sunken)}
 .pill{display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:999px; background:color-mix(in srgb, var(--c,var(--faint)) 13%, var(--surface)); color:color-mix(in srgb, var(--c,var(--faint)) 72%, var(--fg)); white-space:nowrap}
 
-/* ---------- prototype frame ---------- */
+/* ---------- window frame ---------- */
 .app{position:relative; max-width:1500px; margin:0 auto; height:min(900px, calc(100dvh - 118px)); min-height:660px; display:grid; grid-template-columns:72px minmax(0,1fr); grid-template-rows:44px minmax(0,1fr);
   background:var(--surface); border:1px solid var(--line); border-radius:8px; overflow:hidden; box-shadow:var(--shadow)}
 .titlebar{grid-column:1 / -1; display:flex; align-items:center; gap:12px; padding-inline-start:14px; border-bottom:1px solid var(--line); background:var(--raised); min-width:0}
@@ -114,7 +110,7 @@ button{cursor:pointer}
 .nav .badge.wide{padding:0 2px; letter-spacing:-.3px}
 .nav .badge{position:relative; flex:none; pointer-events:auto; min-width:17px; height:17px; border-radius:4px; background:var(--life); color:var(--on-color); font-size:10px; display:grid; place-items:center; padding:0 4px}
 .nav.add{margin-top:auto; color:var(--fg)}
-.nav.add .plus{width:34px; height:34px; border-radius:4px; display:grid; place-items:center; color:var(--on-color); background:var(--accent)}
+.nav.add .plus{width:34px; height:34px; border-radius:4px; display:grid; place-items:center; color:var(--on-accent); background:var(--accent)}
 .stage{min-width:0; min-height:0; position:relative; overflow:hidden}
 .view{position:absolute; inset:0; display:flex; min-width:0; min-height:0}
 
@@ -176,6 +172,15 @@ button{cursor:pointer}
 .task .tt{flex:1; font-weight:600; font-size:13.5px}
 .task.done .tt{color:var(--faint); text-decoration:line-through}
 .task small{font-size:11.5px; color:var(--faint)}
+/* Tasks of earlier days, above today's (docs/features/21-tasks.md). */
+.late{margin-bottom:8px; padding-bottom:8px; border-bottom:1px solid var(--line)}
+.lateh{display:flex; align-items:center; gap:6px; min-height:28px; padding:0 4px; font-size:12px; color:var(--danger)}
+.lateh b{font-weight:600}
+.lateh small{font-size:12px}
+.laterow{display:flex; align-items:center; gap:4px}
+.laterow .task{flex:1; min-width:0}
+.laterow .btn{flex:none}
+.late .more{margin-top:2px}
 .fe{display:flex; flex-direction:column; gap:4px; padding:10px 0; border-top:1px solid var(--line)}
 .fe:first-of-type{border-top:0; padding-top:0}
 .fe .row1{display:flex; gap:8px; align-items:baseline; font-size:12.5px}
@@ -217,22 +222,27 @@ button{cursor:pointer}
 .search{display:flex; align-items:center; gap:6px; border:1px solid var(--line-strong); border-radius:var(--r-sm); padding:5px 9px; min-width:140px; background:var(--surface); color:var(--faint)}
 .search input{border:0; outline:0; background:transparent; width:100%; font-size:13px; color:var(--fg)}
 .bar2{display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:7px 14px; border-bottom:1px solid var(--line)}
-.calbody{flex:1; overflow:auto; min-height:0; position:relative}
+/* The details pane stands beside the days when there is room for both, else over them; never over the bar. */
+.calrow{flex:1; min-height:0; min-width:0; display:flex; position:relative; container-type:inline-size}
+.calbody{flex:1; overflow:auto; min-height:0; min-width:0; position:relative}
 .side-toggle{display:none}
 @media (max-width:860px){ .calside{display:none} .calside.open{display:flex; position:absolute; z-index:6; inset:0 auto 0 0; box-shadow:var(--shadow)} .side-toggle{display:inline-flex} }
 
 .wk{display:grid; grid-template-columns:52px repeat(var(--n),minmax(0,1fr)); min-width:calc(52px + var(--n) * 96px)}
-.wk-h{position:sticky; top:0; z-index:4; background:var(--surface); border-bottom:1px solid var(--line)}
+/* The days and their all-day items stay in sight while the hours scroll. */
+.wk-top{position:sticky; top:0; z-index:4; background:var(--surface)}
+.wk-h{background:var(--surface); border-bottom:1px solid var(--line)}
 .dh{padding:8px 8px 7px; border-inline-start:1px solid var(--line); cursor:pointer; display:flex; flex-direction:column; gap:4px}
 .dh:hover{background:var(--sunken)}
 .dh .d{display:flex; align-items:baseline; gap:6px}
 .dh .d span{color:var(--muted); font-size:12px; font-weight:600; }
 .dh .d b{font-family:var(--font-display); font-size:20px; font-weight:600; letter-spacing:-.4px}
-.dh.today .d b{background:var(--accent); color:var(--on-color); border-radius:4px; padding:0 7px}
+.dh.today .d b{background:var(--accent); color:var(--on-accent); border-radius:4px; padding:0 7px}
 .load{display:flex; align-items:center; gap:6px; font-size:10.5px; color:var(--faint); font-weight:600}
 .load i{display:block; height:4px; width:42px; border-radius:4px; background:var(--sunken); overflow:hidden}
 .load i::after{content:""; display:block; height:100%; width:var(--p); background:color-mix(in srgb, var(--fg) 45%, transparent); border-radius:4px}
-.ad{border-inline-start:1px solid var(--line); border-bottom:1px solid var(--line); padding:4px; display:flex; flex-direction:column; gap:3px; min-height:30px}
+.ad{border-inline-start:1px solid var(--line); border-bottom:1px solid var(--line); padding:4px; display:flex; flex-direction:column; gap:3px; min-height:30px; max-height:104px; overflow-y:auto; scrollbar-width:thin}
+.ad .ev{flex:none}
 .ad-label{font-size:10.5px; color:var(--faint); padding:8px 6px 0 0; text-align:end; border-bottom:1px solid var(--line)}
 .gut{position:relative}
 .hr{position:absolute; inset-inline-end:8px; transform:translateY(-50%); font-size:11px; color:var(--faint); font-weight:600}
@@ -271,7 +281,7 @@ button{cursor:pointer}
 .mc:hover{background:var(--sunken)}
 .mc .n{font-family:var(--font-display); font-size:14px; font-weight:600; padding:1px 6px; align-self:flex-start; border-radius:4px}
 .mc.out .n{color:var(--faint); font-weight:500}
-.mc.today .n{background:var(--accent); color:var(--on-color)}
+.mc.today .n{background:var(--accent); color:var(--on-accent)}
 .mc .more{font-size:11px; color:var(--muted); padding-inline-start:4px; font-weight:600}
 .ag{padding:8px clamp(16px, 3vw, 48px) 24px}
 .ag-day{display:grid; grid-template-columns:86px minmax(0,1fr); gap:12px; padding:12px 0; border-bottom:1px solid var(--line)}
@@ -284,9 +294,13 @@ button{cursor:pointer}
 .ag-it .ic{width:26px; height:26px; border-radius:8px; display:grid; place-items:center; background:color-mix(in srgb, var(--c,var(--muted)) 16%, var(--surface)); color:color-mix(in srgb, var(--c,var(--muted)) 85%, var(--fg))}
 .ag-it .ttl{font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .ag-it .src{font-size:11.5px; color:var(--faint)}
+.ag-it.past .ttl{color:var(--muted)}
+.ag-it.done .ttl{color:var(--faint); text-decoration:line-through}
 @media (max-width:560px){ .ag-it{grid-template-columns:78px 28px minmax(0,1fr)} .ag-it .src{display:none} }
 .empty{padding:40px 20px; color:var(--muted); text-align:center}
 .detail{position:absolute; top:0; inset-inline-end:0; bottom:0; width:min(340px,100%); background:var(--surface); border-inline-start:1px solid var(--line); box-shadow:var(--shadow); z-index:7; overflow:auto}
+@container (min-width:1060px){ .detail{position:relative; flex:none; box-shadow:none} }
+@container (min-width:700px){ .calrow.one .detail{position:relative; flex:none; box-shadow:none} }
 .det-h{display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line)}
 .det{padding:16px; display:flex; flex-direction:column; gap:14px}
 .det h4{margin:0; font-family:var(--font-display); font-size:21px; letter-spacing:-.4px; font-weight:600; line-height:1.2; text-wrap:balance}
@@ -528,7 +542,7 @@ button{cursor:pointer}
 .ev.focus{background:var(--surface); color:var(--fg); border:2px solid var(--c,var(--work))}
 .ev.task{background:var(--surface); color:var(--fg); border:1px dashed var(--c,var(--work))}
 .ev.stackcard{background:var(--c,var(--work)); color:var(--on-color); box-shadow:3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--c,var(--work)), 6px 6px 0 -2px var(--surface), 6px 6px 0 -1px var(--c,var(--work))}
-.ev.past{opacity:1; filter:none; background:var(--sunken); border:1px solid var(--line); color:var(--muted); box-shadow:none}
+.ev.past{opacity:1; filter:none; background:var(--sunken); border:1px solid var(--line); border-inline-start:3px solid var(--c,var(--work)); padding-inline-start:5px; color:var(--muted); box-shadow:none}
 .ev.sel{box-shadow:0 0 0 2px var(--surface), 0 0 0 4px var(--accent)}
 /* A short event shows its title on one line; its times follow only when both fit (else they wrap out of sight). */
 .ev.tight{flex-direction:row; flex-wrap:wrap; align-content:flex-start; gap:40px 6px; padding:0 7px; font-size:11.5px; line-height:min(calc(var(--h) - 4px),18px)}
@@ -536,6 +550,9 @@ button{cursor:pointer}
 .ev.tight .w{white-space:nowrap}
 .ev.stackcard.tight{box-shadow:3px 3px 0 -1px var(--surface), 3px 3px 0 0 var(--c,var(--work))}
 .ev.stackcard.tight .lst{display:none}
+.ev.stackcard:not(.tight) :is(.n,.lst span){line-height:15px}
+.ev.stackcard .lst{margin-top:0}
+.dcol .ev{scroll-margin:calc(var(--top,0px) + 8px) 0 8px}
 .ev.tall .t{align-items:flex-start}
 .ev.tall .t svg{margin-top:2px}
 .ev.tall .t span{white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--lines); line-clamp:var(--lines)}
@@ -1139,3 +1156,19 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 html[dir="rtl"] svg:is([data-icon="back"],[data-icon="forward"],[data-icon="reply"],[data-icon="replyall"],[data-icon="sent"],[data-icon="ext"]){scale:-1 1}
 html[dir="rtl"] .fhead[aria-expanded="false"] > svg{transform:rotate(90deg)}
 html[dir="rtl"] .mnav.folded .railbtn svg{transform:rotate(90deg)}
+
+/* Contrast themes (Windows Settings › Accessibility): Windows takes every fill away, so what only a fill
+   says (selected, on, today, now, how much) is said with the theme's own Highlight colors. */
+@media (forced-colors: active){
+  :is(.nav[aria-current="page"],.snav button[aria-current="true"],.fold[aria-pressed="true"])::before,.spc[aria-pressed="true"]::after,
+  .nav.add .plus,.dh.today .d b,.mc.today .n,.now,.now::before,.switch:checked,.cal input:checked+.box,.hbox[aria-pressed="true"],.nav .badge,
+  .fbar i,.pa .bars i,.bars i,.cols .c i,.load i::after{forced-color-adjust:none; background:Highlight; color:HighlightText; border-color:Highlight}
+  .switch:checked::after{forced-color-adjust:none; background:HighlightText}
+  :is(.seg button,.chip,.lens)[aria-pressed="true"]{forced-color-adjust:none; background:Highlight; color:HighlightText}
+  .msg[aria-current="true"],.ci[aria-selected="true"]{outline:2px solid Highlight; outline-offset:-2px}
+  /* The colors to choose from stay the colors they are. */
+  .accents .sw,.picker .sw,.spc .dot{forced-color-adjust:none}
+  :is(.accents .sw,.accents .def,.picker .sw)[aria-pressed="true"]{outline:2px solid Highlight; outline-offset:2px}
+  .ev.sel{outline:2px solid Highlight}
+  .ev.past{border-inline-start-width:1px}
+}

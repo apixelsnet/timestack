@@ -44,7 +44,7 @@
   const savedTo = $derived(app.calendars.find((c) => c.id === it.calendar)?.name);
 
   const steps = Array.from({ length: 97 }, (_, i) => i * 15);
-  const t = (m: number) => (m === 1440 ? 'midnight' : fmtT(m, app.settings.h12));
+  const t = (m: number) => (m === 1440 ? tr('midnight') : fmtT(m, app.settings.h12));
   const conflicts = $derived(allDay || it.kind === 'task' ? [] : app.items.filter((o) => o.id !== it.id && o.date === it.date && o.start !== null && o.end !== null && (o.start ?? 0) < (it.end ?? 0) && (o.end ?? 0) > (it.start ?? 0)));
 
   async function save() {

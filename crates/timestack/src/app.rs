@@ -199,6 +199,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::ready,
             commands::language_shown,
             commands::windows_languages,
+            commands::windows_accent,
             commands::items_between,
             commands::open_tasks,
             commands::save_item,
@@ -217,6 +218,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::save_habit,
             commands::delete_habit,
             commands::save_focus,
+            commands::save_focus_run,
             commands::done_tasks,
             commands::save_countdown,
             commands::delete_countdown,
@@ -332,6 +334,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
     app.run(|app, event| match event {
         // Closing the last window keeps TimeStack in the tray; Quit passes a code.
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::Exit => crate::focus::pause(app),
         // While the data is still opening, the window just closes; TimeStack stays in the tray.
         RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { api, .. }, .. }
             if app.try_state::<AppState>().is_some() =>
@@ -447,6 +450,7 @@ fn start_services(app: &AppHandle, settings: &AgentSettings, start_uri: Option<&
     crate::sync::start(app.clone());
     crate::reminders::start(app.clone());
     crate::notices::start(app.clone());
+    crate::focus::start(app.clone());
     crate::mail::start(app.clone());
     crate::erase::start(app.clone());
     crate::update::start(app.clone());

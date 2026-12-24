@@ -2,12 +2,15 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   // Feature doc: docs/features/12-command-palette.md
-  import { app, mailGo, quickAdd, openQuick, openItem, startFocus, settingsChanged, spaceName, spaceOf, saveUi, aiRun, newItem, saveItem, fail, toast, newMail, openPerson, openMail, loadMail, spaceMailIds } from '../lib/state.svelte';
+  import { app, mailGo, quickAdd, openQuick, openItem, startFocus, settingsChanged, spaceName, spaceOf, saveUi, aiRun, newItem, saveItem, fail, toast, newMail, openPerson, openMail, loadMail, spaceMailIds, ensureRange, reloadData, settingsSaved } from '../lib/state.svelte';
   import { STACKS, SPACE_LISTS, TOOL_LISTS } from './MailPane.svelte';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
   import { SET_INDEX, SECTION_NAME } from '../lib/settings-index';
   import { reportUrl, tr, msg } from '../lib/i18n.svelte';
+  import { find } from '../lib/match';
+  import { describeRule } from '../lib/recur';
+  import type { CalView } from '../lib/state.svelte';
   import { fmtDayKey, fmtT } from '../lib/time';
   import type { Item, Message, PersonSuggestion, QuickAdd } from '../lib/types';
 
@@ -24,7 +27,7 @@
     { text: 'focus write RFC tomorrow 9:00 2h #work', about: msg('Two hours of focus time tomorrow') },
     { text: 'task call the bank fri #life', about: msg('A task due on Friday') },
     { text: 'Tokyo dec 3 all day', about: msg('An all-day event') },
-    { text: 'gym 7pm', about: msg('Today at 7 PM, in the space quick add uses') },
+    { text: 'gym every monday 7-8am', about: msg('Every Monday from 7 to 8 AM') },
     { text: 'lunch with Sam every other Friday at Café Luna', about: msg('Read with AI: repeats and places'), ai: true },
   ];
   let preview = $state<QuickAdd | null>(null);
@@ -56,8 +59,17 @@
   type Cmd = { g: string; t: string; sub: string; icon: string; sp?: string; k?: string; id?: string; run: () => void };
   /** An action: its English text (its id), its group, icon, what it does, its shortcut, and the places of its text. */
   type Act = [string, string, string, () => void, string?, Record<string, string | number>?];
+  async function syncAll() {
+    toast(tr('Syncing every account now…'));
+    try {
+      const problems = await backend.syncNow();
+      await reloadData();
+      toast(problems.join(' ') || tr('Everything is up to date.'));
+    } catch (e) { fail(e); }
+  }
+  const calendar = (view: CalView) => () => { app.nav = 'calendar'; app.cal.view = view; saveUi(); void ensureRange(); };
   const cmds = $derived.by((): Cmd[] => {
-    const s = q.trim().toLowerCase(), has = (x: string) => !s || x.toLowerCase().includes(s), out: Cmd[] = [];
+    const s = q.trim(), out: Cmd[] = [];
     const keys = app.settings.keys;
     const acts: Act[] = [
       [msg('New event or task'), msg('Quick add'), 'task', () => openQuick(''), keys.quick],
@@ -66,10 +78,14 @@
       [msg('What’s new'), msg('Help'), 'spark', () => { app.dialog = { kind: 'whatsnew' }; }],
       [msg('Report a translation problem'), msg('Help'), 'globe', () => { void backend.openUrl(reportUrl(app.nav === 'settings' ? `Settings › ${SECTION_NAME[app.section] ?? app.section}` : app.nav.charAt(0).toUpperCase() + app.nav.slice(1))).catch(fail); }],
       [msg('Start a {n}-minute focus'), msg('Focus timer'), 'focus', () => { app.nav = 'today'; startFocus(app.settings.focusMin, ''); }, undefined, { n: app.settings.focusMin }],
-      [msg('Go to Today'), msg('Go to'), 'sun', nav('today')], [msg('Go to Calendar'), msg('Go to'), 'cal', nav('calendar')], [msg('Go to Mail'), msg('Go to'), 'inbox', nav('mail')], [msg('Open Settings'), msg('Go to'), 'gear', nav('settings')],
+      [msg('Go to Today'), msg('Go to'), 'sun', nav('today')], [msg('Go to Calendar'), msg('Go to'), 'cal', nav('calendar')], [msg('Go to Mail'), msg('Go to'), 'inbox', nav('mail')],
+      [msg('Go to Contacts'), msg('Go to'), 'people', nav('contacts')], [msg('Go to Insights'), msg('Go to'), 'chart', nav('insights')], [msg('Open Settings'), msg('Go to'), 'gear', nav('settings')],
       [isDark() ? msg('Switch to light theme') : msg('Switch to dark theme'), msg('Appearance'), 'palette', () => { app.settings.theme = isDark() ? 'light' : 'dark'; settingsChanged(); }],
-      [msg('Week view'), msg('Calendar'), 'cal', () => { app.nav = 'calendar'; app.cal.view = 'week'; saveUi(); }],
-      [msg('Month view'), msg('Calendar'), 'cal', () => { app.nav = 'calendar'; app.cal.view = 'month'; saveUi(); }],
+      [msg('Day view'), msg('Calendar'), 'cal', calendar('day')], [msg('Week view'), msg('Calendar'), 'cal', calendar('week')],
+      [msg('Month view'), msg('Calendar'), 'cal', calendar('month')], [msg('Agenda view'), msg('Calendar'), 'cal', calendar('agenda')],
+      [msg('Print the calendar'), msg('Calendar'), 'print', () => { app.nav = 'calendar'; app.cal.print = true; }],
+      ...(app.accounts.length ? [[msg('Sync now'), msg('Accounts'), 'repeat', () => void syncAll()] as Act] : []),
+      ...(app.settings.appLock ? [[msg('Lock now'), msg('App lock'), 'lock', () => { void settingsSaved().then(() => backend.lockNow()).catch(fail); }] as Act] : []),
       ...app.spaces.map((sp): Act => [msg('Switch to {space}'), msg('Space'), 'layers', () => { app.space = sp.id; saveUi(); }, undefined, { space: sp.name }]),
       [msg('Show all spaces'), msg('Space'), 'layers', () => { app.space = 'all'; saveUi(); }, '0'],
       [msg('Fold the folder pane'), msg('Mail'), 'folder', () => { app.nav = 'mail'; app.settings.mailPaneNarrow = !app.settings.mailPaneNarrow; settingsChanged(); }, 'Ctrl+Shift+B'],
@@ -80,22 +96,32 @@
       const last = recent.map((r) => acts.find((a) => idOf(a) === r)).filter((a) => !!a).slice(0, 3);
       last.forEach((a) => out.push({ ...act(a), g: tr('Recent') }));
       acts.filter((a) => !last.includes(a)).slice(0, 9 - last.length).forEach((a) => out.push(act(a)));
-    } else acts.map(act).filter((c) => has(`${c.t} ${c.sub}`)).slice(0, 6).forEach((c) => out.push(c));
+    }
+    // Mail folders: the inbox, its stacks, the lists of the space, and folders of your own.
+    const lists: [string, string, string, string | null][] = !s ? [] : [['inbox', app.space === 'all' ? tr('All inboxes') : tr('{space} inbox', { space: spaceName(app.space) }), 'inbox', null],
+      ...STACKS.map(([id, label, icon]): [string, string, string, null] => [`stack:${id}`, tr(label), icon, null]),
+      ...[...SPACE_LISTS, ...TOOL_LISTS].map((l): [string, string, string, null] => [l.id, tr(l.label), l.icon, null]),
+      ...app.mail.own.filter((o) => spaceMailIds().includes(o.account)).map((o): [string, string, string, string] => [o.id, o.name, 'folder', o.account])];
+    // Every word typed, in any order, in the language showing or in English; with a mistake only when nothing matches.
+    const search = (loose: boolean) => ({
+      acts: s ? find(s, acts, (a) => `${tr(a[0], a[5])} ${tr(a[1])} ${a[0]} ${a[1]}`, loose) : [],
+      saved: find(s, app.settings.savedSearches ?? [], (x) => `${x.name} ${x.query}`, loose),
+      lists: find(s, lists, (l) => l[1], loose),
+      settings: s ? find(s, SET_INDEX, ([l, sec]) => `${l} ${SECTION_NAME[sec]} ${tr(l.split(',')[0])} ${tr(SECTION_NAME[sec])}`, loose) : [],
+    });
+    let hits = search(false);
+    if (s && !hits.acts.length && !hits.saved.length && !hits.lists.length && !hits.settings.length) hits = search(true);
+    hits.acts.slice(0, 6).forEach((a) => out.push(act(a)));
     // Saved searches (docs/features/10-filters-and-lenses.md).
-    (app.settings.savedSearches ?? []).filter((x) => has(`${x.name} ${x.query}`)).slice(0, s ? 5 : 3)
+    hits.saved.slice(0, s ? 5 : 3)
       .forEach((x) => out.push({ g: tr('Saved searches'), t: x.name, sub: x.query, icon: 'search', run: () => { app.nav = 'mail'; app.mail.q = ''; mailGo(`search:${x.id}`); } }));
     if (s) {
-      // Mail folders: the inbox, its stacks, the lists of the space, and folders of your own.
-      const lists: [string, string, string, string | null][] = [['inbox', app.space === 'all' ? tr('All inboxes') : tr('{space} inbox', { space: spaceName(app.space) }), 'inbox', null],
-        ...STACKS.map(([id, label, icon]): [string, string, string, null] => [`stack:${id}`, tr(label), icon, null]),
-        ...[...SPACE_LISTS, ...TOOL_LISTS].map((l): [string, string, string, null] => [l.id, tr(l.label), l.icon, null]),
-        ...app.mail.own.filter((o) => spaceMailIds().includes(o.account)).map((o): [string, string, string, string] => [o.id, o.name, 'folder', o.account])];
-      lists.filter(([, label]) => label.toLowerCase().includes(s)).slice(0, 5).forEach(([id, label, icon, acct]) => out.push({ g: tr('Mail folders'), t: label,
+      hits.lists.slice(0, 5).forEach(([id, label, icon, acct]) => out.push({ g: tr('Mail folders'), t: label,
         sub: acct ? (app.accounts.find((a) => a.id === acct)?.name ?? tr('Mail')) : tr('Mail'), icon, run: toMail(id, acct) }));
       people.slice(0, 4).forEach((p) => out.push({ g: tr('People'), t: p.name || p.address, sub: p.name ? p.address : tr('Contact'), icon: 'person', run: () => void openPerson(p.name, p.address) }));
       emailsFound.slice(0, 4).forEach((m) => out.push({ g: tr('Emails'), t: m.subject || tr('(No subject)'), sub: m.from.name || m.from.address, icon: 'mail', run: () => void showEmail(m) }));
       found.slice(0, 6).forEach((it) => out.push({ g: it.kind === 'task' ? tr('Tasks') : tr('Events'), t: it.title, sub: fmtDayKey(it.date) + (it.start !== null ? ' · ' + t(it.start) : ''), icon: it.kind === 'task' ? 'task' : it.icon, sp: spaceOf(it), run: () => openItem(it.id) }));
-      SET_INDEX.filter(([l, sec]) => `${l} ${SECTION_NAME[sec]}`.toLowerCase().includes(s)).slice(0, 6).forEach(([l, sec]) => out.push({ g: tr('Settings'), t: l.split(',')[0], sub: tr(SECTION_NAME[sec]), icon: 'gear', run: () => { app.section = sec; app.setq = ''; app.nav = 'settings'; } }));
+      hits.settings.slice(0, 6).forEach(([l, sec]) => out.push({ g: tr('Settings'), t: tr(l.split(',')[0]), sub: tr(SECTION_NAME[sec]), icon: 'gear', run: () => { app.section = sec; app.setq = ''; app.nav = 'settings'; } }));
     }
     return out;
   });
@@ -121,15 +147,22 @@
     if (c?.id) remember(c.id);
     if (c) c.run(); else if (text) openQuick(text);
   }
-  // Quick add with AI (docs/features/31-ai.md): words the plain reader leaves alone (repeats,
-  // places, parts of the day) go to the AI on Enter; Ctrl+Enter sends anything.
-  const NEEDS_AI = /\b(every|each|daily|weekly|monthly|yearly|annually|biweekly|fortnightly|other week|until|morning|afternoon|evening|tonight|noon|midnight|weekend|next week|in \d+ (days|weeks))\b/i;
-  const viaAi = $derived(app.settings.aiOn && (NEEDS_AI.test(q) || /\bat [A-Z]/.test(q)));
+  // Quick add with AI (docs/features/31-ai.md): words the plain reader left in the title that say
+  // when, how it repeats or where go to the AI on Enter; Ctrl+Enter sends anything.
+  const WHEN = /\b(every|each|until|except|in \d+ (minutes|hours)|(first|second|third|fourth|last) (sun|mon|tue|wed|thu|fri|sat)\w*)\b/i, PLACE = /\bat \p{Lu}/u;
+  const needsAi = (p: QuickAdd | null) => !!p && (WHEN.test(p.title) || PLACE.test(p.title));
+  const viaAi = $derived(app.settings.aiOn && needsAi(preview));
+  /** Adds what is typed; read once more, as Enter can come before the preview. */
+  async function add(text: string, ai: boolean) {
+    if (app.settings.aiOn && (ai || needsAi(await backend.parseQuick(text).catch(() => null)))) { void aiQuick(text); return; }
+    close();
+    void quickAdd(text);
+  }
   async function aiQuick(text: string) {
     const space = quickSpace;
     close();
     try {
-      const ev = await aiRun('quickadd', null, () => { toast(`Reading “${text}” with AI…`); return backend.aiDo('quickadd', null, text); }, undefined, text);
+      const ev = await aiRun('quickadd', null, () => { toast(tr('Reading “{text}” with AI…', { text })); return backend.aiDo('quickadd', null, text); }, undefined, text);
       if (!ev) return;
       const end = ev.end ?? (ev.start !== null ? Math.min(ev.start + app.settings.evLen, 1440) : null);
       const it = await newItem({ title: ev.title, date: ev.date, endDate: ev.endDate, start: ev.start, end, location: ev.location, repeat: ev.repeat, kind: ev.task ? 'task' : 'event', space, ...(ev.task ? { icon: 'task' as const } : {}) });
@@ -140,10 +173,7 @@
     if (app.palette === 'quick') {
       if (e.key === 'Enter' && q.trim()) {
         e.preventDefault();
-        const v = q.trim();
-        if (app.settings.aiOn && (viaAi || e.ctrlKey)) { void aiQuick(v); return; }
-        close();
-        void quickAdd(v);
+        void add(q.trim(), e.ctrlKey);
       }
       return;
     }
@@ -172,14 +202,14 @@
     </div>
   {:else}
     <div class="palette" role="dialog" in:dialog|global aria-modal="true" aria-label={tr('Quick add')}>
-      <div class="in"><span class="plus"><Icon name="spark" size={16} /></span><label class="sr" for="pin">Quick add</label>
+      <div class="in"><span class="plus"><Icon name="spark" size={16} /></span><label class="sr" for="pin">{tr('Quick add')}</label>
         <input id="pin" bind:this={input} bind:value={q} onkeydown={key} placeholder="Lunch with Ana fri 12:30 #life" autocomplete="off" /></div>
       <div class="pv">
         {#if !preview}<span>{tr('Type what and when, in plain words.')}</span>
         {:else if viaAi}<span class="pill {quickSpace ? 'sp-' + quickSpace : ''}">{quickSpace ? spaceName(quickSpace) : tr('No space')}</span><Icon name="spark" size={14} /><span>{tr('AI reads this when you press Enter: the day, time, place and how it repeats.')}</span><span class="grow"></span><span class="kbd">Enter</span>
         {:else}
           <span class="pill {quickSpace ? 'sp-' + quickSpace : ''}">{quickSpace ? spaceName(quickSpace) : tr('No space')}</span><b>{preview.task ? tr('Task: {title}', { title: preview.title }) : preview.title || tr('New event')}</b>
-          <span>{fmtDayKey(preview.date)} · {preview.start !== null ? `${t(preview.start)}–${t(Math.min(preview.start + preview.minutes, 1440))}` : preview.task ? tr('any time') : tr('all day')}</span><span class="grow"></span><span class="kbd">Enter</span>
+          <span>{fmtDayKey(preview.date)} · {preview.start !== null ? `${t(preview.start)}–${t(Math.min(preview.start + preview.minutes, 1440))}` : preview.task ? tr('any time') : tr('all day')}</span>{#if preview.repeat}<span class="rep"><Icon name="repeat" size={13} />{describeRule(preview.repeat)}</span>{/if}<span class="grow"></span><span class="kbd">Enter</span>
         {/if}
       </div>
       {#if examples}

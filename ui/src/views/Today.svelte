@@ -6,7 +6,7 @@
   import Ring from '../components/Ring.svelte';
   import Companion from '../components/Companion.svelte';
   import {
-    app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, endFocus, settingsChanged,
+    app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, pauseFocus, addFocus, endFocus, overdueTasks, moveToToday, settingsChanged,
     habitWeek, habitStreaks, logHabit, skipAsk, habitIn, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
     celebrating, saveUi, refresh, toast, toastMore, signInAgain, tasksOf, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
@@ -110,6 +110,17 @@
 
   const rowKey = (r: Row) => (r.kind === 'now' ? 'now' : r.kind === 'free' ? `free|${r.to}` : r.kind === 'stack' ? `stack|${r.from}` : r.it.id);
   const rowClass = (r: Row) => (r.kind === 'now' ? 'nowrow' : r.kind === 'free' ? '' : r.kind === 'stack' ? (r.to <= app.now ? 'past' : '') : (r.it.end ?? 0) <= app.now ? 'past' : '');
+
+  // Tasks of earlier days, at the top of the card: the latest three, or all (docs/features/21-tasks.md).
+  const FEW = 3;
+  const overdue = $derived(overdueTasks().filter(visible));
+  let allOverdue = $state(false);
+  let moved = $state(false);
+  async function bringBack(list: Item[]) {
+    moved = true;
+    try { await moveToToday(list); } finally { moved = false; }
+  }
+  const canChange = (it: Item) => !calById(it.calendar)?.readOnly;
 
   // focus card
   const openTasks = $derived(tasks.filter((x) => !x.done));
@@ -271,9 +282,9 @@
         <h3><Icon name="focus" size={15} />{tr('Focus')}{app.focus.label ? ' · ' + app.focus.label : ''}</h3>
         <div class="fbig"><b>{fmtClock(app.focus.left)}</b><div class="fbar"><i style="transform:scaleX({1 - app.focus.left / app.focus.total})"></i></div></div>
         <div class="facts">
-          <button class="btn" onclick={() => (app.focus.paused = !app.focus.paused)}>{app.focus.paused ? tr('Resume') : tr('Pause')}</button>
-          <button class="btn" onclick={() => { app.focus.left += 300; app.focus.total += 300; }}>{tr('+5 minutes')}</button>
-          <button class="btn ghost" onclick={() => endFocus(false)}>{tr('Stop')}</button>
+          <button class="btn" onclick={pauseFocus}>{app.focus.paused ? tr('Resume') : tr('Pause')}</button>
+          <button class="btn" onclick={() => addFocus(5)}>{tr('+5 minutes')}</button>
+          <button class="btn ghost" onclick={endFocus}>{tr('Stop')}</button>
         </div>
       {:else}
         <h3><Icon name="focus" size={15} />{tr('Focus timer')}<span class="grow"></span>{#if app.focusLog[app.today]}<small class="cmuted">{tr('{length} today', { length: fmtDur(app.focusLog[app.today]) })}</small>{/if}</h3>
@@ -344,6 +355,15 @@
           <button class="btn primary sm" disabled={renewing.includes(a.id)} aria-label={tr('Sign in again: {name}', { name: a.user || a.name })} onclick={() => renewNow(a)}>{renewing.includes(a.id) ? tr('Signing in…') : tr('Sign in again')}</button>
           <button class="btn ghost sm" aria-label={tr('Not now: {name}', { name: a.user || a.name })} onclick={renewLater}>{tr('Not now')}</button></div>
       {/each}
+      {#if overdue.length}
+        <div class="late" role="group" aria-label={tr('Overdue')}>
+          <div class="lateh"><b>{tr('Overdue')}</b><small>{overdue.length.toLocaleString(i18n.lang)}</small><span class="grow"></span>{#if overdue.filter(canChange).length > 1}<button class="btn ghost sm" disabled={moved} onclick={() => bringBack(overdue.filter(canChange))}>{tr('Move all to today')}</button>{/if}</div>
+          {#each allOverdue ? overdue : overdue.slice(0, FEW) as x (x.id)}
+            <div class="laterow" animate:flip out:fade={{ out: true }}><button class="task sp-{spaceOf(x)}" aria-pressed="false" onclick={() => toggleDone(x, true)}><span class="box"></span><span class="tt">{x.title}</span><small>{fmtDayKey(x.date)}</small></button>{#if canChange(x)}<button class="btn ghost sm" disabled={moved} aria-label={tr('Move to today: {title}', { title: x.title })} onclick={() => bringBack([x])}>{tr('Move to today')}</button>{/if}</div>
+          {/each}
+          {#if overdue.length > FEW}<button class="btn ghost sm more" aria-expanded={allOverdue} onclick={() => (allOverdue = !allOverdue)}>{allOverdue ? tr('Show fewer') : tr('Show all {n}', { n: overdue.length })}</button>{/if}
+        </div>
+      {/if}
       {#each tasks as x (x.id)}
         <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} onclick={() => toggleDone(x)}><span class="box">{#if x.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</span><span class="tt">{x.title}</span><small>{x.start !== null ? t(x.start) : x.fromEmail ? tr('from email') : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
       {:else}<p class="empty" style="padding:12px">{tr('Nothing due in this space today. Press {key} and type “task …”.', { key: app.settings.keys.quick })}</p>{/each}

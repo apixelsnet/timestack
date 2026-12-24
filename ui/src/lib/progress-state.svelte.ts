@@ -1,10 +1,10 @@
 // Progress, the focus timer, habits and countdowns: the state and actions behind them.
 // Feature doc: docs/features/22-focus-timer.md, 23-habits.md, 37-progress.md
 import { backend } from './backend';
-import type { Countdown, FocusSession, Habit, Item } from './types';
+import type { Countdown, FocusRun, FocusSession, Habit, Item } from './types';
 import { addKey, daysBetween, fmtDayKey, fmtDur } from './time';
 import { langNow, msg, tr, trn } from './i18n.svelte';
-import { dailyStreak, habitStreak as habitRun, milestones, records, type ProgressIn, type Unit } from './progress';
+import { dailyStreak, habitStreak as habitRun, milestones, records, runLeft, type ProgressIn, type Unit } from './progress';
 import { sproutStage, type Pose } from './companion';
 import type { HabitIn, Slot } from './habits';
 import { app, calById, spaceOf, weekStartKey, toast, fail, saveUi, refresh, settingsChanged, newItem, busySpans } from './state.svelte';
@@ -85,35 +85,67 @@ export function progressNews(before: Snap | null): string | null {
   return beat ? tr('New record: {name}, {value}.', { name: langNow().startsWith('en') ? beat.name.charAt(0).toLowerCase() + beat.name.slice(1) : beat.name, value: fmtUnit(beat.value, beat.unit) }) : null;
 }
 // ------------------------------------------------------------ focus timer (docs/features/22-focus-timer.md)
+// The app keeps the timer and ends it on time (crates/timestack/src/focus.rs); the window shows how much is left.
 let focusTimer: ReturnType<typeof setInterval> | undefined;
-let focusStart = 0;
-export function startFocus(min: number, label: string) {
-  focusStart = app.now;
-  Object.assign(app.focus, { on: true, paused: false, total: min * 60, left: min * 60, label });
+let focusRun: FocusRun | null = null;
+/** Shows the timer that is running or paused, or none. */
+export function showFocus(run: FocusRun | null) {
   clearInterval(focusTimer);
-  focusTimer = setInterval(() => {
-    if (app.focus.paused) return;
-    app.focus.left -= 1;
-    if (app.focus.left <= 0) endFocus(true);
-  }, 1000);
+  focusRun = run;
+  if (!run) { app.focus.on = false; return; }
+  Object.assign(app.focus, { on: true, paused: run.pausedLeft !== null, total: run.total, left: runLeft(run, Date.now()), label: run.label });
+  if (run.pausedLeft === null) focusTimer = setInterval(() => { app.focus.left = runLeft(run, Date.now()); }, 500);
+}
+async function keepRun(run: FocusRun | null): Promise<boolean> {
+  const was = focusRun;
+  showFocus(run);
+  try { await backend.saveFocusRun(run); return true; } catch (e) { showFocus(was); fail(e); return false; }
+}
+export async function startFocus(min: number, label: string) {
+  // One timer at a time: the minutes of the one before are kept.
+  if (focusRun) await endFocus();
+  // The space: the task's, when the timer is for one, or the space that is showing.
+  const task = label ? app.items.find((it) => it.kind === 'task' && it.title === label && it.date === app.today) : undefined;
+  const space = (task ? spaceOf(task) : '') || (app.space !== 'all' ? app.space : '') || null;
+  try {
+    const run: FocusRun = { id: await backend.newId(), date: app.today, start: app.now, total: min * 60, endsAt: Date.now() + min * 60_000, pausedLeft: null, label, space };
+    if (!(await keepRun(run))) return;
+  } catch (e) { fail(e); return; }
   toast(label ? trn(min, 'Focus for {n} minute: {label}.', 'Focus for {n} minutes: {label}.', { label }) : trn(min, 'Focus for {n} minute.', 'Focus for {n} minutes.'));
 }
-export async function endFocus(finished: boolean) {
-  clearInterval(focusTimer);
-  const mins = Math.round((app.focus.total - Math.max(app.focus.left, 0)) / 60);
-  app.focus.on = false;
-  const msg = finished ? trn(Math.round(app.focus.total / 60), 'Focus done: {n} minute. Take a short break.', 'Focus done: {n} minutes. Take a short break.') : trn(mins, 'Focus stopped after {n} minute. It counts toward today.', 'Focus stopped after {n} minutes. It counts toward today.');
+export function pauseFocus() {
+  if (!focusRun) return;
+  const left = runLeft(focusRun, Date.now());
+  void keepRun(focusRun.pausedLeft === null ? { ...focusRun, pausedLeft: left } : { ...focusRun, pausedLeft: null, endsAt: Date.now() + left * 1000 });
+}
+export function addFocus(min: number) {
+  if (!focusRun) return;
+  const secs = min * 60, { total, endsAt, pausedLeft } = focusRun;
+  void keepRun({ ...focusRun, total: total + secs, endsAt: endsAt + secs * 1000, pausedLeft: pausedLeft === null ? null : pausedLeft + secs });
+}
+/** Stops the timer before its end; its minutes count. */
+export async function endFocus() {
+  const run = focusRun;
+  if (!run) return;
+  const mins = Math.round((run.total - runLeft(run, Date.now())) / 60);
+  if (!(await keepRun(null))) return;
+  const msg = trn(mins, 'Focus stopped after {n} minute. It counts toward today.', 'Focus stopped after {n} minutes. It counts toward today.');
   if (mins <= 0) { toast(msg); return; }
-  // The space: the task's, when the timer was for one, or the space that is showing.
-  const task = app.focus.label ? app.items.find((it) => it.kind === 'task' && it.title === app.focus.label && it.date === app.today) : undefined;
-  const space = (task ? spaceOf(task) : '') || (app.space !== 'all' ? app.space : '') || null;
   const before = progressNow();
-  try {
-    const f: FocusSession = { id: await backend.newId(), date: app.today, start: focusStart, minutes: mins, label: app.focus.label, space, finished };
-    await backend.saveFocus(f);
-    app.focusSessions.push(f);
-  } catch (e) { fail(e); return; }
-  if (finished) cheer();
+  const f: FocusSession = { id: run.id, date: run.date, start: run.start, minutes: mins, label: run.label, space: run.space, finished: false };
+  try { await backend.saveFocus(f); } catch (e) { fail(e); return; }
+  app.focusSessions.push(f);
+  const news = progressNews(before);
+  toast(news ? `${msg} ${news}` : msg);
+}
+/** The timer reached its end and the app recorded it. */
+export function focusDone(f: FocusSession) {
+  if (focusRun?.id === f.id) showFocus(null);
+  if (app.focusSessions.some((s) => s.id === f.id)) return;
+  const before = progressNow();
+  app.focusSessions.push(f);
+  cheer();
+  const msg = trn(f.minutes, 'Focus done: {n} minute. Take a short break.', 'Focus done: {n} minutes. Take a short break.');
   const news = progressNews(before);
   toast(news ? `${msg} ${news}` : msg);
 }

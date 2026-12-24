@@ -76,3 +76,12 @@ Code: `writable`, `pick` and `save` in `ui/src/components/EventEditor.svelte`; `
 
 Verified: `ui/e2e/event-guests.spec.ts`.
 Not verified: a new event saved to a real Google or Microsoft calendar.
+
+## Result (2026-12-24) — quick add reads repeats and more dates
+Code: `crates/timestack-core/src/quickadd.rs`, `ui/src/lib/quick.ts`; the cases both have to pass in `crates/timestack-core/src/quickadd-cases.json`.
+- The reader is written twice (the app and `timestack add` in Rust, the sample in TypeScript) and the two differed. Both now read one list of cases in their tests.
+- Repeats (`every monday`, `every weekday`, `daily`, `every 2 weeks`), spans (`7-8am`, `from 14:00 to 15:30`), `noon`, `midnight`, `tonight`, `next week`, `in 3 days` and dates in numbers are read without AI. The order of a date such as 3/12 follows **Date format**. The line under the box shows the repeat.
+- With AI on, Enter sends the words to AI only when the reader left some that say when or where ("every other Friday at Café Luna").
+
+Verified: `reads_every_case` and `ends_inside_the_day` in Rust; `ui/e2e/quick-words.spec.ts`, `ui/e2e/everyday-fixes.spec.ts`.
+Not verified: words in languages other than English, which the reader does not know.

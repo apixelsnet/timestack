@@ -1,11 +1,12 @@
 // Sample data for `npm run dev` and browser tests: made-up spaces, events,
 // tasks, habits and countdowns around today, kept in localStorage.
 import type { Backend } from './index';
-import type { OwnFolder, NoticeKind, OlderStatus, RemovedMail, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
+import type { OwnFolder, NoticeKind, OlderStatus, RemovedMail, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusRun, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
+import { langNow } from '../lang';
 import { addKey, keyOf, parseKey, startOfWeek, todayKey } from '../time';
-import { parseQuick } from '../quick';
+import { dayFirst, parseQuick } from '../quick';
 import { parseSearch, standardFolder, type SearchWord } from '../searchwords';
 import { checkedLink } from '../mailtools';
 
@@ -38,7 +39,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { removed?: RemovedMail[]; /** Folders of your own; seeded when missing. */ folders?: OwnFolder[]; taskSync?: string[]; /** Accounts signed in before tasks could be changed: only reading them. */ taskRead?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
+interface Db { focusRun?: FocusRun | null; removed?: RemovedMail[]; /** Folders of your own; seeded when missing. */ folders?: OwnFolder[]; taskSync?: string[]; /** Accounts signed in before tasks could be changed: only reading them. */ taskRead?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -295,7 +296,22 @@ export function sampleBackend(): Backend {
   /** An account as the window sees it: signed in again for tasks when its tasks are kept in step but it only reads them. */
   const view = (a: Account): Account => ((db.taskSync ?? []).includes(a.id) && (db.taskRead ?? []).includes(a.id) ? { ...a, renew: 'tasks' } : a);
   const ok = async () => { save(); };
-  const settingsLen = () => Number(db.settings.evLen ?? 30);
+  const readQuick = (text: string) => parseQuick(text, todayKey(), Number(db.settings.evLen ?? 30), dayFirst(db.settings.dateFmt as string | undefined, langNow()));
+  function putFocus(f: FocusSession) { const i = db.focus.findIndex((x) => x.id === f.id); if (i >= 0) db.focus[i] = f; else db.focus.push(f); save(); }
+  /** Ends the focus timer on time and records it, as the app does (crates/timestack/src/focus.rs). */
+  let focusTimer: ReturnType<typeof setTimeout> | undefined, focusEnded: (session: FocusSession) => void = () => {};
+  function watchFocus() {
+    clearTimeout(focusTimer);
+    const r = db.focusRun;
+    if (!r || r.pausedLeft !== null) return;
+    focusTimer = setTimeout(() => {
+      const f: FocusSession = { id: r.id, date: r.date, start: r.start, minutes: Math.round(r.total / 60), label: r.label, space: r.space, finished: true };
+      db.focusRun = null;
+      putFocus(f);
+      focusEnded(f);
+    }, Math.max(0, r.endsAt - Date.now()));
+  }
+  watchFocus();
   /** Deletes the email of removed accounts that was asked for, in a moment. */
   function eraseRemoved() {
     setTimeout(() => { db.removed = (db.removed ?? []).filter((r) => !r.deleting); save(); removedChanged(); }, 3000);
@@ -304,11 +320,12 @@ export function sampleBackend(): Backend {
   return {
     kind: 'sample',
     bootstrap: async (): Promise<Bootstrap> => ({ version: '0.1.0', dataDir: '%LOCALAPPDATA%\\TimeStack', device: 'sample', today: todayKey(),
-      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, accounts: db.accounts.map(view), providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false, store: STORE, widgets: STORE && !WIN10 }),
+      settings: db.settings, spaces: db.spaces, calendars: db.calendars, habits: db.habits, countdowns: db.countdowns, focus: db.focus, focusRun: db.focusRun ?? null, accounts: db.accounts.map(view), providers: { google: true, microsoft: true }, dbBytes: JSON.stringify(db).length, encrypted: true, portable: false, store: STORE, widgets: STORE && !WIN10 }),
     ready: async () => {},
     languageShown: async () => {},
     windowsLanguages: async () => [...navigator.languages],
     startupStatus: async () => startupSim(),
+    windowsAccent: async () => ({ light: '#5B2A86', dark: '#C9A6E8' }),
     itemsBetween: async (from, to) => [...expand(db.items, from, to), ...birthdays(db.people, from, to)].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)),
     openTasks: async () => db.items.filter((i) => i.kind === 'task' && !i.done),
     saveItem: async (item, scope) => {
@@ -347,13 +364,13 @@ export function sampleBackend(): Backend {
       db.items = db.items.filter((x) => x.id !== iid); save();
     },
     searchItems: async (q) => { const t = q.toLowerCase().split(/\s+/).filter(Boolean); return db.items.filter((i) => t.every((w) => `${i.title} ${i.location} ${i.notes}`.toLowerCase().includes(w))).slice(0, 50); },
-    parseQuick: async (text) => parseQuick(text, todayKey(), settingsLen()),
+    parseQuick: async (text) => readQuick(text),
     quickAdd: async (text, space) => {
-      const q = parseQuick(text, todayKey(), settingsLen());
+      const q = readQuick(text);
       const named = q.space ? db.spaces.find((s) => s.id === q.space || s.name.toLowerCase() === q.space) : undefined;
       const it: Item = { id: id(), kind: q.task ? 'task' : 'event', title: q.title || 'New event', calendar: 'local', space: named?.id ?? space, date: q.date, endDate: null,
         start: q.start, end: q.start === null ? null : Math.min(q.start + q.minutes, 1440), icon: q.task ? 'task' : 'meet', location: '', notes: '', tags: [], done: false,
-        estimate: q.task && q.minutes ? q.minutes : null, fromEmail: false, updated: Date.now(), repeat: null, skip: [], series: null, remote: null };
+        estimate: q.task && q.minutes ? q.minutes : null, fromEmail: false, updated: Date.now(), repeat: q.repeat, skip: [], series: null, remote: null };
       db.items.push(it); save(); return it;
     },
     newId: async () => id(),
@@ -367,7 +384,9 @@ export function sampleBackend(): Backend {
     deleteHabit: async (hid) => { db.habits = db.habits.filter((h) => h.id !== hid); await ok(); },
     saveCountdown: async (c) => { const i = db.countdowns.findIndex((x) => x.id === c.id); if (i >= 0) db.countdowns[i] = c; else db.countdowns.push(c); await ok(); },
     deleteCountdown: async (cid) => { db.countdowns = db.countdowns.filter((c) => c.id !== cid); await ok(); },
-    saveFocus: async (f) => { const i = db.focus.findIndex((x) => x.id === f.id); if (i >= 0) db.focus[i] = f; else db.focus.push(f); await ok(); },
+    saveFocus: async (f) => { putFocus(f); },
+    saveFocusRun: async (run) => { db.focusRun = run; await ok(); watchFocus(); },
+    onFocusDone: (handler) => { focusEnded = handler; },
     doneTasks: async () => [...db.doneLog, ...db.items.filter((i) => i.kind === 'task' && i.done).map((i) => ({ date: i.date, space: i.space, calendar: i.calendar }))].sort((a, b) => a.date.localeCompare(b.date)),
     openLink: async (url) => { window.open(url, '_blank', 'noopener'); },
     openUrl: async (url) => { window.open(url, '_blank', 'noopener'); },

@@ -5,6 +5,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 ## Unreleased
 
 ### Added
+- **Match Windows** in Settings › Appearance › **Accent color** uses the accent color of Windows and follows it when you change it there.
 - **More languages (preview).** Settings › Language and time › **Language** now also offers Italian, Dutch, Korean and Chinese (Simplified), translated with the help of AI like the others, in the window, the tray, notifications and the sign-in page. With **Windows language**, Traditional Chinese (Taiwan, Hong Kong, Macao) is not shown the Simplified text: TimeStack takes the next language chosen in Windows, or English.
 - **The Microsoft Store version on Windows 10.** The Store package now installs on Windows 10, version 2004 or later, as well as Windows 11. The Widgets card stays Windows 11 only, so Settings mentions it only there. About now says **Windows 10 and 11, 64-bit**.
 - **Print.** Print (Ctrl+P) in Mail prints the email you are reading, with its subject, people and date, and its images only when they show. In Calendar it prints the days you see: the day, the week, the month or the agenda's two weeks, with times, titles and places, and busy time as Busy. Windows' print dialog can also save a PDF.
@@ -35,9 +36,21 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Downloads you can check.** Each release on GitHub has `SHA256SUMS.txt` with the SHA-256 of its files, and a build attestation that `gh attestation verify` checks. See SECURITY.md › Checking a download.
 
 ### Changed
+- **Quick add reads repeats without AI**: `gym every monday 7-8am`, `every weekday`, `every 2 weeks`, and also `tonight`, `noon`, `next week` and `in 3 days`.
+- **The command palette** finds words in any order and forgives a typo. New in it: Go to Contacts, Go to Insights, Day view, Agenda view, Print the calendar, Sync now and Lock now.
+- A past event keeps an edge in the color of its space, and a done task is struck through in Month and Agenda too.
 - A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.
 
 ### Fixed
+- **Overdue tasks** no longer vanish from Today: they stand above today's tasks, with **Move to today** and **Move all to today**, both with Undo.
+- **The focus timer** keeps running when the window is closed to the tray, is recorded when it ends, and tells you with a notification. Quitting TimeStack pauses it.
+- **Events before 7:00** were drawn at 7:00 in Day and Week. The calendar has all 24 hours now and opens at 7:00, or at an earlier event. The days and all-day items stay in sight while you scroll.
+- **Event details** in Calendar no longer cover the bar with New event and Search, and stand beside the days when there is room.
+- **Stacks** in Calendar cut their last line in half. They show whole lines, with "+2 more" when there is no room.
+- **Insights** showed too little for weeks you had not opened in Calendar.
+- **Quick add** in the window and `timestack add` read some words differently, and a date such as 3/12 did not follow **Date format**. They read the same now.
+- Small gray text is darker in the light theme, and messages that were always in English are translated.
+- **Contrast themes** of Windows show what is selected, switched on and today.
 - **Signed email from GnuPG to a key made in TimeStack** showed its signature as bad: the key asked for no hash, so GnuPG signed with SHA-1. New keys ask for SHA-512 or SHA-256, and a key you made before is updated the first time it is used; people who saved your old public key get the new one with your next email.
 - **.vcf files from Outlook and Apple Contacts** read better: names and notes with accents from Outlook (also in older files), the address and number marked preferred first, and birthdays without a year from Apple.
 - **Join** finds the call in links wrapped by Outlook's Safe Links or Google's redirect, in Meet links written without https://, and in Teams links on its newer addresses.
