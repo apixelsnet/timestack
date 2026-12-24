@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TimeStack: calendar and email for Windows, sorted into spaces</title>
+<meta name="description" content="TimeStack is a calendar and email app for Windows. Connect Google, Outlook, iCloud and other accounts, and see one calendar and one inbox for each part of your life. Your data stays on your PC.">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="img/icon.png" alt="" width="32" height="32">TimeStack</a>
+  <nav aria-label="Main">
+    <a href="#features">Features</a>
+    <a href="#google">Google access</a>
+    <a href="privacy/">Privacy policy</a>
+    <a href="https://github.com/apixelsnet/timestack">GitHub</a>
+  </nav>
+</header>
+<main id="main">
+  <div class="wrap hero">
+    <h1>All your calendars and mail, sorted into spaces</h1>
+    <p>TimeStack is a calendar and email app for Windows. Connect your Google, Outlook, iCloud and other accounts, and see one calendar and one inbox for each part of your life. Your data is kept on your PC.</p>
+    <div class="get">
+      <a class="btn main" href="https://apps.microsoft.com/detail/9N7JBBP5X65G">Get it from the Microsoft Store</a>
+      <a class="btn" href="https://github.com/apixelsnet/timestack/releases">Download free from GitHub</a>
+    </div>
+    <p class="small">For Windows 10 (version 2004 or later) and Windows 11.</p>
+  </div>
+
+  <div class="wrap">
+    <div class="demo">
+      <fieldset class="spaces">
+        <legend>Choose a space</legend>
+        <label><input type="radio" name="space" id="s-all" checked>All</label>
+        <label class="life"><input type="radio" name="space" id="s-life"><i></i>Life</label>
+        <label class="work"><input type="radio" name="space" id="s-work"><i></i>Work</label>
+        <label class="studio"><input type="radio" name="space" id="s-studio"><i></i>Studio</label>
+      </fieldset>
+      <div class="week">
+        <div class="day"><h3>Monday</h3><ol>
+          <li class="ev work" style="--at:4;--len:1" data-short><span class="name">Standup</span><span class="busy">Busy</span></li>
+          <li class="ev work" style="--at:11;--len:2"><span class="name">Design review</span><span class="busy">Busy</span><time>13:00–14:00</time></li>
+          <li class="ev life" style="--at:22;--len:2"><span class="name">Gym</span><span class="busy">Busy</span><time>18:30–19:30</time></li>
+        </ol></div>
+        <div class="day"><h3>Tuesday</h3><ol>
+          <li class="ev life" style="--at:1;--len:2"><span class="name">Dentist</span><span class="busy">Busy</span><time>08:00–09:00</time></li>
+          <li class="ev work" style="--at:5;--len:4"><span class="name">Write the report</span><span class="busy">Busy</span><time>10:00–12:00</time></li>
+          <li class="ev studio" style="--at:15;--len:4"><span class="name">Mixing session</span><span class="busy">Busy</span><time>15:00–17:00</time></li>
+        </ol></div>
+        <div class="day"><h3>Wednesday</h3><ol>
+          <li class="ev work" style="--at:4;--len:1" data-short><span class="name">Standup</span><span class="busy">Busy</span></li>
+          <li class="ev life" style="--at:10;--len:2"><span class="name">Lunch with Sam</span><span class="busy">Busy</span><time>12:30–13:30</time></li>
+          <li class="ev work" style="--at:15;--len:2"><span class="name">Sprint planning</span><span class="busy">Busy</span><time>15:00–16:00</time></li>
+          <li class="ev studio" style="--at:21;--len:2"><span class="name">Piano lesson</span><span class="busy">Busy</span><time>18:00–19:00</time></li>
+        </ol></div>
+        <div class="day"><h3>Thursday</h3><ol>
+          <li class="ev work" style="--at:7;--len:2"><span class="name">1:1 with Priya</span><span class="busy">Busy</span><time>11:00–12:00</time></li>
+          <li class="ev work" style="--at:13;--len:2"><span class="name">Budget call</span><span class="busy">Busy</span><time>14:00–15:00</time></li>
+          <li class="ev life" style="--at:22;--len:2"><span class="name">Gym</span><span class="busy">Busy</span><time>18:30–19:30</time></li>
+        </ol></div>
+        <div class="day"><h3>Friday</h3><ol>
+          <li class="ev work" style="--at:4;--len:1" data-short><span class="name">Standup</span><span class="busy">Busy</span></li>
+          <li class="ev studio" style="--at:11;--len:4"><span class="name">Record vocals</span><span class="busy">Busy</span><time>13:00–15:00</time></li>
+          <li class="ev life" style="--at:22;--len:3"><span class="name">Dinner with Kim</span><span class="busy">Busy</span><time>18:30–20:00</time></li>
+        </ol></div>
+      </div>
+    </div>
+    <p class="cap">Choose a space. The others can stay in view as gray busy time, so you see what is taken without the details.</p>
+  </div>
+
+  <section class="wrap" id="features">
+    <h2>What TimeStack does</h2>
+    <div class="feats">
+      <div><h3>Calendar</h3><p>Every calendar in one day, week or month, with your free time drawn in. Drag to move an event, and changes go to the calendar it came from.</p></div>
+      <div><h3>Mail</h3><p>Gmail, Outlook and any IMAP mailbox in one inbox, sorted into People, Plans, Updates, Newsletters and Receipts.</p></div>
+      <div><h3>Tasks and quick add</h3><p>Type “Lunch with Sam fri 12:30” and TimeStack reads the day and the time. Bring in tasks from Google Tasks, Microsoft To Do or Todoist.</p></div>
+      <div><h3>Contacts</h3><p>An address book on your PC, with birthdays on your calendar and suggestions as you type an address.</p></div>
+      <div><h3>Focus and habits</h3><p>A focus timer, and habits that are planned into the time you have free.</p></div>
+      <div><h3>Reminders and insights</h3><p>Windows notifications with Join and Snooze, and a weekly look at where your hours went.</p></div>
+    </div>
+    <div class="shots">
+      <figure class="wide"><img src="img/today.png" width="1440" height="900" alt="The Today page: a progress ring, a running focus timer, the day’s events, tasks, habits and email that needs an answer"><figcaption>Today: what is next, what is left, and who is waiting for an answer.</figcaption></figure>
+      <figure><img src="img/calendar.png" width="1440" height="900" loading="lazy" alt="The week view, with events in the color of their space and free time as dashed green labels"><figcaption>Calendar, colored by space.</figcaption></figure>
+      <figure><img src="img/mail.png" width="1440" height="900" loading="lazy" alt="Mail in the dark theme, with folders, a list of emails and one open email"><figcaption>Mail, in the dark theme.</figcaption></figure>
+    </div>
+    <p class="cap">Pictures show version 1.2 with sample data.</p>
+  </section>
+
+  <div class="band"><section class="wrap" id="private">
+    <h2>Your data stays on your PC</h2>
+    <p>There is no TimeStack account and no TimeStack server. The app talks directly to the accounts you add.</p>
+    <ul class="facts">
+      <li>Calendars, email and contacts are kept in an encrypted database on your PC.</li>
+      <li>Sign-ins and passwords are kept in Windows Credential Manager.</li>
+      <li>No ads, no tracking and no usage statistics.</li>
+    </ul>
+    <p class="after">The <a href="privacy/">privacy policy</a> says what is stored, where it goes and how to delete it.</p>
+  </section></div>
+
+  <section class="wrap" id="google">
+    <h2>What TimeStack asks Google for, and why</h2>
+    <p>Signing in with Google is optional. If you do, Google shows you these permissions, and each one is for something you can see and use in the app.</p>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Permission</th><th scope="col">What it is for</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Your email address</th><td>To name the account in TimeStack.</td></tr>
+        <tr><th scope="row">Google Calendar</th><td>To show your calendars and events, and to add, change or delete an event when you do. From version 1.2, also to show when the guests you invite are free.</td></tr>
+        <tr><th scope="row">Gmail: read, organize and send</th><td>To show and search your email, and to mark, star, label, archive, delete, write and send it when you do.</td></tr>
+        <tr><th scope="row">Gmail settings</th><td>To turn automatic replies on and off.</td></tr>
+        <tr><th scope="row">Google Tasks</th><td>To bring your tasks into TimeStack when you choose Import tasks. From version 1.2, changes to those tasks also go back to Google.</td></tr>
+        <tr><th scope="row">Google Contacts</th><td>To keep Contacts in step with your Google contacts. From version 1.2, and asked for only if you turn on Sync contacts.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="after">TimeStack’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. <a href="privacy/#google">How TimeStack handles Google data</a></p>
+  </section>
+</main>
+<footer class="foot"><div class="wrap">
+  <nav aria-label="More">
+    <a href="privacy/">Privacy policy</a>
+    <a href="https://github.com/apixelsnet/timestack/blob/main/docs/SETUP.md">Setup guide</a>
+    <a href="https://github.com/apixelsnet/timestack/blob/main/SECURITY.md">Security</a>
+    <a href="https://github.com/apixelsnet/timestack/issues">Report a problem</a>
+    <a href="https://github.com/apixelsnet/timestack">Source code</a>
+  </nav>
+  <p>TimeStack is an independent project. It is not affiliated with, endorsed by or sponsored by Google, Microsoft, Apple or any other provider it connects to. Their names belong to their owners.</p>
+</div></footer>
+</body>
+</html>
