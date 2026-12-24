@@ -8,6 +8,7 @@ import { freeGaps } from './day';
 import { applyLook } from './look';
 import { langNow, msg, setLanguage, tr, trn, useWindowsLanguages } from './i18n.svelte';
 import { focusByDay } from './progress';
+import { TREND_WEEKS } from './insights';
 import { SECTION_NAME } from './settings-index';
 import { breakDone, focusDone, loadProgress, progressNow, progressNews, showFocus, startFocus, saveHabit } from './progress-state.svelte';
 import { mailGo, loadMail, loadRemoved, loadOlder, showOutbox, openMail, newMail } from './mail-state.svelte';
@@ -93,6 +94,8 @@ class AppState {
   doneTasks = $state<DoneTask[]>([]);
   /** Done tasks are read and the milestones seen so far are known. */
   progressReady = $state(false);
+  /** How many weeks Trends shows in Insights. */
+  trendWeeks = $state<(typeof TREND_WEEKS)[number]>(8);
   /** The day Today's day close was put away. */
   dayClosed = $state('');
   /** Days of habits not to ask about on Today ("habit id@date"). */
@@ -305,12 +308,13 @@ function restoreUi() {
     // Not one that only another version has, which would show an empty page.
     if (typeof s.section === 'string' && SECTION_NAME[s.section]) app.section = s.section;
     if (s.focusLog && typeof s.focusLog === 'object') oldFocusLog = s.focusLog;
+    if ((TREND_WEEKS as readonly unknown[]).includes(s.trendWeeks)) app.trendWeeks = s.trendWeeks;
     if (typeof s.dayClosed === 'string') app.dayClosed = s.dayClosed;
     if (Array.isArray(s.habitSkips)) app.habitSkips = s.habitSkips.filter((k: unknown) => typeof k === 'string').slice(-50);
   } catch { /* first start */ }
 }
 export function saveUi() {
-  try { localStorage.setItem(UI_KEY, JSON.stringify({ space: app.space, view: app.cal.view, section: app.section, dayClosed: app.dayClosed, habitSkips: app.habitSkips })); } catch { /* ignore */ }
+  try { localStorage.setItem(UI_KEY, JSON.stringify({ space: app.space, view: app.cal.view, section: app.section, trendWeeks: app.trendWeeks, dayClosed: app.dayClosed, habitSkips: app.habitSkips })); } catch { /* ignore */ }
 }
 
 /** Focus minutes per day that earlier versions kept in the window's storage. */

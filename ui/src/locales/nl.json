@@ -10,6 +10,14 @@
   "(No subject)": "(Geen onderwerp)",
   "(signs in as {login})": "(meldt zich aan als {login})",
   "{account} is up to date.": "{account} is bijgewerkt.",
+  "{amount} less a week in the last {n} weeks": {
+    "one": "{amount} minder per week in de laatste {n} week",
+    "other": "{amount} minder per week in de laatste {n} weken"
+  },
+  "{amount} more a week in the last {n} weeks": {
+    "one": "{amount} meer per week in de laatste {n} week",
+    "other": "{amount} meer per week in de laatste {n} weken"
+  },
   "{bad} of {n} accounts have a problem.": {
     "one": "Probleem met {bad} van {n} account.",
     "other": "Problemen met {bad} van {n} accounts."
@@ -359,11 +367,16 @@
   "A task due on Friday": "Een taak die vrijdag af moet",
   "A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.": "Een tegel voor elke 25 minuten focus, elke voltooide taak en elke vastgelegde gewoonte, in de kleur van de ruimte.",
   "A web address for a calendar, ending in .ics or starting with webcal://. Websites offer it under names such as Subscribe, iCal or Add to calendar; Google Calendar calls it Secret address in iCal format.": "Een webadres van een agenda, eindigend op .ics of beginnend met webcal://. Websites bieden het aan onder namen als Abonneren, iCal of Aan agenda toevoegen; Google Agenda noemt het Geheim adres in iCal-indeling.",
+  "a week on average": "gemiddeld per week",
   "A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.": "Bij TimeStack uit de Microsoft Store hoort een widgetkaart (Win+W). Deze kopie komt van GitHub; het systeemvakpictogram toont in plaats daarvan wat er hierna komt.",
   "About": "Over",
   "about {size}": "ongeveer {size}",
   "about {size} on this PC, going by the size of the email already here. The search index takes more.": "ongeveer {size} op deze pc, op basis van de grootte van de e-mail die hier al staat. De zoekindex neemt meer in beslag.",
   "About 1 GB was downloaded today. It goes on tomorrow.": "Vandaag is ongeveer 1 GB gedownload. Morgen gaat het verder.",
+  "About the same in the last {n} weeks": {
+    "one": "Ongeveer gelijk in de laatste {n} week",
+    "other": "Ongeveer gelijk in de laatste {n} weken"
+  },
   "about the same. Your provider can charge for it on a limited connection.": "ongeveer hetzelfde. Op een verbinding met een limiet kan je provider kosten rekenen.",
   "Accent {color}": "Accentkleur {color}",
   "Accent color": "Accentkleur",
@@ -530,6 +543,7 @@
   "Automatic sync is off for {account}. Use Sync now to sync it.": "Automatisch synchroniseren staat uit voor {account}. Gebruik Nu synchroniseren om het te synchroniseren.",
   "Automatic sync is on for {account}.": "Automatisch synchroniseren staat aan voor {account}.",
   "Automatic updates": "Automatische updates",
+  "Average": "Gemiddelde",
   "Away for {trip} ({from} to {to})?": "Weg voor {trip} ({from} tot {to})?",
   "Away from": "Afwezig vanaf",
   "Away until": "Afwezig tot",
@@ -1047,6 +1061,7 @@
     "one": "gewoonte vastgelegd",
     "other": "gewoonten vastgelegd"
   },
+  "Habits logged": "Gewoonten genoteerd",
   "Half a year of days, each in the color of the space that had the most tiles": "Een half jaar aan dagen, elk in de kleur van de ruimte met de meeste tegels",
   "Handles your AI requests. Ollama and LM Studio run on this PC.": "Verwerkt je AI-verzoeken. Ollama en LM Studio draaien op deze pc.",
   "Happening now": "Nu bezig",
@@ -1863,6 +1878,8 @@
   "Show all": "Alles weergeven",
   "Show all {n}": "Alle {n} weergeven",
   "Show all spaces": "Alle ruimten weergeven",
+  "Show as a table": "Als tabel tonen",
+  "Show as charts": "Als grafieken tonen",
   "Show done tasks": "Voltooide taken tonen",
   "Show fewer": "Minder weergeven",
   "Show folder names": "Mapnamen weergeven",
@@ -2048,6 +2065,7 @@
   "The address people send email to, such as name@example.com.": "Het adres waarnaar mensen e-mail sturen, zoals name@example.com.",
   "The address the provider gives for its OpenAI-compatible API. It usually ends in /v1.": "Het adres dat de provider opgeeft voor de OpenAI-compatibele API. Het eindigt meestal op /v1.",
   "the API key": "de API-sleutel",
+  "The average leaves out this week, which is not over. Choose a week to see it above.": "Deze week telt niet mee in het gemiddelde, want die is nog niet voorbij. Kies een week om die hierboven te zien.",
   "The backup could not be restored.": "De back-up kon niet worden hersteld.",
   "The base address of the OpenAI-compatible API.": "Het basisadres van de OpenAI-compatibele API.",
   "The calendar’s server": "De server van de agenda",
@@ -2151,6 +2169,7 @@
   "Time": "Tijd",
   "Time between events": "Tijd tussen afspraken",
   "Time format": "Tijdnotatie",
+  "Time in events": "Tijd in afspraken",
   "Time to leave: {n} minutes ago": {
     "one": "Tijd om te vertrekken: {n} minuut geleden",
     "other": "Tijd om te vertrekken: {n} minuten geleden"
@@ -2208,6 +2227,7 @@
   "Trash": "Prullenbak",
   "Travel": "Reizen",
   "Travel time": "Reistijd",
+  "Trends": "Trends",
   "Trusted senders": "Vertrouwde afzenders",
   "Try it": "Probeer het",
   "Try:": "Probeer:",
@@ -2293,6 +2313,7 @@
   "Week view": "Weekweergave",
   "Weekly habits": "Wekelijkse gewoonten",
   "Weekly review": "Weekoverzicht",
+  "Weeks to show": "Weken om te tonen",
   "Welcome to TimeStack": "Welkom bij TimeStack",
   "What “{kind}” sends": "Wat “{kind}” verzendt",
   "What is in the backup replaces what has the same name here.": "Wat in de back-up staat, vervangt wat hier dezelfde naam heeft.",

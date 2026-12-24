@@ -10,6 +10,14 @@
   "(No subject)": "(No subject)",
   "(signs in as {login})": "(signs in as {login})",
   "{account} is up to date.": "{account} is up to date.",
+  "{amount} less a week in the last {n} weeks": {
+    "one": "{amount} less a week in the last {n} week",
+    "other": "{amount} less a week in the last {n} weeks"
+  },
+  "{amount} more a week in the last {n} weeks": {
+    "one": "{amount} more a week in the last {n} week",
+    "other": "{amount} more a week in the last {n} weeks"
+  },
   "{bad} of {n} accounts have a problem.": {
     "one": "{bad} of {n} account has a problem.",
     "other": "{bad} of {n} accounts have a problem."
@@ -359,11 +367,16 @@
   "A task due on Friday": "A task due on Friday",
   "A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.": "A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.",
   "A web address for a calendar, ending in .ics or starting with webcal://. Websites offer it under names such as Subscribe, iCal or Add to calendar; Google Calendar calls it Secret address in iCal format.": "A web address for a calendar, ending in .ics or starting with webcal://. Websites offer it under names such as Subscribe, iCal or Add to calendar; Google Calendar calls it Secret address in iCal format.",
+  "a week on average": "a week on average",
   "A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.": "A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.",
   "About": "About",
   "about {size}": "about {size}",
   "about {size} on this PC, going by the size of the email already here. The search index takes more.": "about {size} on this PC, going by the size of the email already here. The search index takes more.",
   "About 1 GB was downloaded today. It goes on tomorrow.": "About 1 GB was downloaded today. It goes on tomorrow.",
+  "About the same in the last {n} weeks": {
+    "one": "About the same in the last {n} week",
+    "other": "About the same in the last {n} weeks"
+  },
   "about the same. Your provider can charge for it on a limited connection.": "about the same. Your provider can charge for it on a limited connection.",
   "Accent {color}": "Accent {color}",
   "Accent color": "Accent color",
@@ -530,6 +543,7 @@
   "Automatic sync is off for {account}. Use Sync now to sync it.": "Automatic sync is off for {account}. Use Sync now to sync it.",
   "Automatic sync is on for {account}.": "Automatic sync is on for {account}.",
   "Automatic updates": "Automatic updates",
+  "Average": "Average",
   "Away for {trip} ({from} to {to})?": "Away for {trip} ({from} to {to})?",
   "Away from": "Away from",
   "Away until": "Away until",
@@ -1047,6 +1061,7 @@
     "one": "habit logged",
     "other": "habits logged"
   },
+  "Habits logged": "Habits logged",
   "Half a year of days, each in the color of the space that had the most tiles": "Half a year of days, each in the color of the space that had the most tiles",
   "Handles your AI requests. Ollama and LM Studio run on this PC.": "Handles your AI requests. Ollama and LM Studio run on this PC.",
   "Happening now": "Happening now",
@@ -1863,6 +1878,8 @@
   "Show all": "Show all",
   "Show all {n}": "Show all {n}",
   "Show all spaces": "Show all spaces",
+  "Show as a table": "Show as a table",
+  "Show as charts": "Show as charts",
   "Show done tasks": "Show done tasks",
   "Show fewer": "Show fewer",
   "Show folder names": "Show folder names",
@@ -2048,6 +2065,7 @@
   "The address people send email to, such as name@example.com.": "The address people send email to, such as name@example.com.",
   "The address the provider gives for its OpenAI-compatible API. It usually ends in /v1.": "The address the provider gives for its OpenAI-compatible API. It usually ends in /v1.",
   "the API key": "the API key",
+  "The average leaves out this week, which is not over. Choose a week to see it above.": "The average leaves out this week, which is not over. Choose a week to see it above.",
   "The backup could not be restored.": "The backup could not be restored.",
   "The base address of the OpenAI-compatible API.": "The base address of the OpenAI-compatible API.",
   "The calendar’s server": "The calendar’s server",
@@ -2151,6 +2169,7 @@
   "Time": "Time",
   "Time between events": "Time between events",
   "Time format": "Time format",
+  "Time in events": "Time in events",
   "Time to leave: {n} minutes ago": {
     "one": "Time to leave: {n} minute ago",
     "other": "Time to leave: {n} minutes ago"
@@ -2208,6 +2227,7 @@
   "Trash": "Trash",
   "Travel": "Travel",
   "Travel time": "Travel time",
+  "Trends": "Trends",
   "Trusted senders": "Trusted senders",
   "Try it": "Try it",
   "Try:": "Try:",
@@ -2293,6 +2313,7 @@
   "Week view": "Week view",
   "Weekly habits": "Weekly habits",
   "Weekly review": "Weekly review",
+  "Weeks to show": "Weeks to show",
   "Welcome to TimeStack": "Welcome to TimeStack",
   "What “{kind}” sends": "What “{kind}” sends",
   "What is in the backup replaces what has the same name here.": "What is in the backup replaces what has the same name here.",

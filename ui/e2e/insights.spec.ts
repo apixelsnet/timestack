@@ -1,5 +1,5 @@
-import { test, expect, nav } from './fixtures';
-import { weekInsights } from '../src/lib/insights';
+import { test, expect, nav, seed, settled } from './fixtures';
+import { trends, weekInsights } from '../src/lib/insights';
 import type { Item } from '../src/lib/types';
 import { fmtDur } from '../src/lib/time';
 
@@ -68,4 +68,67 @@ test('jump list tasks open the right place', async ({ app }) => {
   await run('focus');
   await expect(app.locator('.focuspill')).toBeVisible();
   await expect(app.locator('.rail .nav[aria-current=page]')).toContainText('Today');
+});
+
+test('trends put the weeks side by side, and compare the later half with the one before', () => {
+  const hour = (date: string, n: number, p: Partial<Item> = {}) => item({ date, start: 540, end: 540 + 60 * n, ...p });
+  const t = trends({
+    items: [
+      hour('2026-10-26', 1), hour('2026-11-02', 2), hour('2026-11-09', 4, { icon: 'meet' }), hour('2026-11-16', 6), hour('2026-11-18', 1, { space: 'life' }), hour('2026-11-25', 9),
+      hour('2026-10-25', 8), // the week before the span
+      item({ kind: 'task', date: '2026-11-17', start: null, end: null, done: true }),
+    ],
+    habits: [{ id: 'h', title: 'Run', space: 'life', perWeek: 3, minutes: 30, done: ['2026-11-03', '2026-11-10', '2026-11-11', '2026-11-24'] }],
+    spaces: [{ id: 'work', name: 'Work' } as never, { id: 'life', name: 'Life' } as never, { id: 'empty', name: 'Empty' } as never],
+    focusLog: { '2026-10-27': 25, '2026-11-17': 50, '2026-11-24': 90 },
+    spaceOf: (it) => it.space ?? '', today: '2026-11-24', now: 640,
+  }, 4, '2026-11-23');
+  expect(t.weeks).toEqual(['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23']);
+  // This week is shown and not averaged: (60 + 120 + 240 + 420) / 4, and (240 + 420 - 60 - 120) / 2.
+  expect(t.time).toEqual({ values: [60, 120, 240, 420, 540], average: 210, change: 240 });
+  expect(t.meetings.values).toEqual([0, 0, 240, 0, 0]);
+  expect(t.focus).toEqual({ values: [25, 0, 0, 50, 90], average: 18.75, change: 12.5 });
+  expect([t.tasks.values, t.habits.values]).toEqual([[0, 0, 0, 1, 0], [0, 1, 2, 0, 1]]);
+  expect(t.spaces.map((s) => [s.id, s.line.values])).toEqual([['work', [60, 120, 240, 360, 540]], ['life', [0, 0, 0, 60, 0]]]);
+  expect(t.later).toBe(2);
+});
+
+test('Trends shows a week under the pointer in every chart, opens it, and has a table', async ({ app }) => {
+  await seed(app, [
+    { kind: 'event', title: 'Old review', date: '2026-10-08', start: 600, end: 780, space: 'work', icon: 'meet' },
+    { kind: 'task', title: 'Old task', date: '2026-10-09', space: 'work', done: true },
+  ]);
+  await nav(app, 'Insights');
+  const card = app.locator('.card.trend'), chart = (id: string) => card.locator(`[data-trend=${id}]`);
+  await expect(chart('time').locator('.col')).toHaveCount(9);
+  await expect(chart('meetings').locator('figcaption')).toContainText('a week on average');
+  await settled(app);
+  await chart('time').locator('[data-week="2026-10-05"]').hover();
+  await expect(chart('time').locator('figcaption')).toHaveText(/Time in events\s*3 h\s*Week of Oct 5/);
+  await expect(chart('meetings').locator('figcaption b')).toHaveText('3 h');
+  await expect(chart('tasks').locator('figcaption b')).toHaveText('1');
+  await chart('time').locator('[data-week="2026-10-05"]').click();
+  await expect(app.locator('.ins .sub')).toHaveText('Week of Oct 5 to Oct 11');
+  await expect(app.locator('.ins [data-k=meetings]')).toHaveText('3 h');
+  await expect(chart('time').locator('.col.on')).toHaveAttribute('data-week', '2026-10-05');
+
+  await card.getByRole('button', { name: '12 weeks' }).click();
+  await expect(chart('time').locator('.col')).toHaveCount(13);
+  await card.getByRole('button', { name: 'Show as a table' }).click();
+  await expect(card.locator('tbody tr')).toHaveCount(13);
+  await expect(card.getByRole('row', { name: /^Week of Oct 5/ })).toContainText('3 h');
+  await expect(card.locator('tfoot')).toContainText('Average');
+  await card.getByRole('button', { name: 'This week' }).focus();
+  await app.keyboard.press('Enter');
+  await expect(app.locator('.ins .sub')).toHaveText('Week of Nov 23 to Nov 29');
+  await app.reload();
+  await nav(app, 'Insights');
+  await expect(card.getByRole('button', { name: '12 weeks' }), 'the span is kept').toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Trends fits a narrow window', async ({ app }) => {
+  await app.setViewportSize({ width: 560, height: 700 });
+  await nav(app, 'Insights');
+  await app.locator('.card.trend .col').first().waitFor();
+  expect(await app.evaluate(() => { const e = document.querySelector('.ins')!; return e.scrollWidth <= e.clientWidth; })).toBe(true);
 });

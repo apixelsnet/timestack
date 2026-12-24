@@ -313,12 +313,14 @@ async fn sync_google_calendars(app: &AppHandle, account: &Account) -> Result<usi
         let read_only = !matches!(gc.access_role.as_str(), "owner" | "writer");
         let cal = ensure_calendar(app, calendar(account, &gc.id, gc.summary.clone(), color, read_only))?;
         let key = format!("sync:{}", cal.id);
-        // Events synced before guests were read are read again in full once, so no
-        // event is changed later with its guests missing (docs/features/45-guests.md).
-        let guests_key = format!("guests-read:{}", cal.id);
-        let guests_read = with_store(app, |s| s.meta(&guests_key))?.is_some();
+        // Events synced before guests were read, or for fewer days back, are read
+        // again in full once, so no event is changed later with its guests missing
+        // (docs/features/45-guests.md) and no earlier week looks empty.
+        let full_key = format!("guests-read:{}", cal.id);
+        let full = crate::sync::DAYS_BACK.to_string();
+        let read_in_full = with_store(app, |s| s.meta(&full_key))?.as_ref() == Some(&full);
         let last: Option<(i64, String)> = with_store(app, |s| s.meta(&key))?
-            .filter(|_| guests_read)
+            .filter(|_| read_in_full)
             .and_then(|v| v.split_once('|').map(|(a, b)| (a.parse().unwrap_or(0), b.to_owned())));
         let started = jiff::Timestamp::now().to_string();
         match last.clone().filter(|(at, _)| now_ms() - at < 86_400_000) {
@@ -342,7 +344,7 @@ async fn sync_google_calendars(app: &AppHandle, account: &Account) -> Result<usi
                 total += with_store(app, |s| s.replace_calendar_items(&cal.id, &items))?;
                 with_store(app, |s| {
                     s.set_meta(&key, Some(&format!("{}|{started}", now_ms())))?;
-                    s.set_meta(&guests_key, Some("1"))
+                    s.set_meta(&full_key, Some(&full))
                 })?;
                 continue;
             }
@@ -376,10 +378,12 @@ async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<
         let color = mc.hex_color.as_deref().and_then(|c| c.to_uppercase().parse::<Color>().ok());
         let cal = ensure_calendar(app, calendar(account, &mc.id, mc.name.clone(), color, !mc.can_edit))?;
         let key = format!("delta:{}", cal.id);
-        // Read in full once since guests are read (see the Google sync above).
-        let guests_key = format!("guests-read:{}", cal.id);
-        let guests_read = with_store(app, |s| s.meta(&guests_key))?.is_some();
-        let link = with_store(app, |s| s.meta(&key))?.filter(|_| guests_read);
+        // Read in full once since guests are read, and for its days back (see the
+        // Google sync above): a delta link keeps the days it was made for.
+        let full_key = format!("guests-read:{}", cal.id);
+        let full = crate::sync::DAYS_BACK.to_string();
+        let read_in_full = with_store(app, |s| s.meta(&full_key))?.as_ref() == Some(&full);
+        let link = with_store(app, |s| s.meta(&key))?.filter(|_| read_in_full);
         let delta = match client.delta(&mc.id, &start, &end, link.as_deref()).await {
             Err(timestack_calendar::CalendarError::Status(410)) => None,
             other => Some(other.map_err(|e| e.to_string())?),
@@ -398,7 +402,7 @@ async fn sync_microsoft_calendars(app: &AppHandle, account: &Account) -> Result<
                     .map(|it| without_me(it, account))
                     .collect();
                 s.replace_calendar_items(&cal.id, &items)?;
-                s.set_meta(&guests_key, Some("1"))?;
+                s.set_meta(&full_key, Some(&full))?;
             } else {
                 for ev in &delta.changed {
                     match graph::to_item(ev, &cal.id, &tz).map(|it| without_me(it, account)) {

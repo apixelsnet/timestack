@@ -50,6 +50,49 @@ export const timed = (it: Item) => it.start !== null && it.kind !== 'task' && it
 /** Whether a timed item is a meeting. */
 export const isMeeting = (it: Item) => timed(it) && it.kind === 'event' && it.icon === 'meet';
 
+/** The spans Trends can show, in weeks. */
+export const TREND_WEEKS = [4, 8, 12] as const;
+
+/** One measure over the weeks of Trends. */
+export interface TrendLine {
+  /** One for each week, oldest first. */
+  values: number[];
+  /** Of the weeks that are over. */
+  average: number;
+  /** How much more (or less) a week it was in the later half of the weeks that are over than in the half before. */
+  change: number;
+}
+export interface Trends {
+  /** First days of the weeks, oldest first; the last is this week, which is not over. */
+  weeks: string[];
+  /** How many weeks the later half has, which `change` is about. */
+  later: number;
+  time: TrendLine; focus: TrendLine; meetings: TrendLine; tasks: TrendLine; habits: TrendLine;
+  /** The time of each space that has any, for the parts of a week's column. */
+  spaces: { id: string; name: string; line: TrendLine }[];
+}
+
+
+/** The `n` weeks before this one and this one, each as `weekInsights` counts it, side by side. */
+export function trends(x: Omit<InsightsIn, 'weekStart'>, n: number, thisWeek: string): Trends {
+  const weeks = Array.from({ length: n + 1 }, (_, i) => addKey(thisWeek, 7 * (i - n))), later = Math.floor(n / 2);
+  const all = weeks.map((weekStart) => weekInsights({ ...x, weekStart }));
+  const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
+  const line = (of: (w: WeekInsights) => number): TrendLine => {
+    const values = all.map(of), over = values.slice(0, n);
+    return { values, average: mean(over), change: mean(over.slice(n - later)) - mean(over.slice(0, n - later)) };
+  };
+  return {
+    weeks, later,
+    time: line((w) => w.spaces.reduce((a, s) => a + s.planned, 0)),
+    focus: line((w) => w.focusTotal),
+    meetings: line((w) => w.meetings.minutes),
+    tasks: line((w) => w.tasks.done),
+    habits: line((w) => w.habits.reduce((a, h) => a + h.done, 0)),
+    spaces: x.spaces.map((s, i) => ({ id: s.id, name: s.name, line: line((w) => w.spaces[i].planned) })).filter((s) => s.line.values.some(Boolean)),
+  };
+}
+
 export function weekInsights(x: InsightsIn): WeekInsights {
   const days = Array.from({ length: 7 }, (_, i) => addKey(x.weekStart, i));
   const end = days[6];

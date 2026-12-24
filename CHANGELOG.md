@@ -13,6 +13,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **This and later.** Change or delete one time of a repeating event, that one and the later ones, or all. How it repeats can be changed too.
 - **Breaks.** When the focus timer ends, take a break of 5, 10 or 15 minutes with one click; its end offers the next focus.
 - **On the taskbar icon:** the number of unread emails, and the progress of the focus timer. Both can be turned off in Settings › General.
+- **Trends** in Insights: time in events, focus, meetings, tasks done and habits over the last 4, 8 or 12 weeks, as charts or a table, with the average and how the later weeks compare.
 - **Right-click** an event, a task, an empty time, a day or an email for its actions, among them **Duplicate** and **Move to tomorrow**.
 - **Ctrl+Z** takes back your last change, also after its message is gone.
 - **More languages (preview).** Settings › Language and time › **Language** now also offers Italian, Dutch, Korean and Chinese (Simplified), translated with the help of AI like the others, in the window, the tray, notifications and the sign-in page. With **Windows language**, Traditional Chinese (Taiwan, Hong Kong, Macao) is not shown the Simplified text: TimeStack takes the next language chosen in Windows, or English.
@@ -46,6 +47,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ### Changed
 - **Motion:** the mark of a choice slides over from the one before, a task you check off is struck through and then moves below the open ones, and a day opens out of its cell in Month. Nothing moves with **Reduce motion**.
+- Calendars that sync are kept for 13 weeks back, not 60 days. Google and Outlook calendars are read in full once for it.
 - An event of several days is one bar over its days in Month.
 - The buttons over an email stay on one row. The less used ones (Pin, Mute, Print, Make a task, Add to Contacts, Block sender) are behind **⋯**.
 - A message with a button stays longer, shows the time left, and waits while you point at it.

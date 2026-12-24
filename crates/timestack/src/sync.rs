@@ -17,8 +17,11 @@ use timestack_store::Store;
 
 use crate::app::AppState;
 
-/// Days kept before today and after it for calendars that sync.
-const DAYS_BACK: i64 = 60;
+/// Days kept before today and after it for calendars that sync. The days
+/// back are the 12 weeks before this one that Trends can show
+/// (docs/features/27-insights.md); a change of them reads every calendar in
+/// full once.
+pub const DAYS_BACK: i64 = 12 * 7 + 7;
 const DAYS_AHEAD: i64 = 400;
 
 /// Runs a closure on the database.
