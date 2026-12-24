@@ -134,9 +134,23 @@ pub struct Person {
     /// (docs/features/43-encrypted-email.md).
     #[serde(default)]
     pub key: String,
+    /// The account whose address book the person is in, when they are kept in
+    /// step with one ([`crate::contact_sync`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<PersonLink>,
     /// Last change, Unix milliseconds.
     #[serde(default)]
     pub updated: i64,
+}
+
+/// Where a person is kept besides this PC.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonLink {
+    /// The account.
+    pub account: Id,
+    /// The person's ID or address there; empty until they are added there.
+    #[serde(default)]
+    pub id: String,
 }
 
 /// Why a person cannot be saved.
@@ -157,6 +171,12 @@ pub enum PersonError {
     /// Not an OpenPGP public key.
     #[error("The key is not an OpenPGP public key.")]
     Key,
+}
+
+/// Whether `l` is a link kept for a person: https, in one piece.
+#[must_use]
+pub fn is_link(l: &str) -> bool {
+    l.starts_with("https://") && l.len() <= 2048 && !l.chars().any(char::is_whitespace)
 }
 
 fn one_line(s: &str) -> String {
@@ -207,7 +227,7 @@ impl Person {
             if l.is_empty() {
                 continue;
             }
-            if !l.starts_with("https://") || l.len() > 2048 || l.chars().any(char::is_whitespace) {
+            if !is_link(&l) {
                 return Err(PersonError::Link(l));
             }
             links.push(l);
@@ -240,6 +260,77 @@ impl Person {
         Ok(self)
     }
 
+    /// A person read from an account, cleaned up to be stored: what
+    /// [`Self::checked`] would refuse is left out or cut instead. `None` when
+    /// nothing is left to show them by.
+    #[must_use]
+    pub fn cleaned(mut self) -> Option<Self> {
+        let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
+        let line = |s: &str, n: usize| cut(&one_line(s), n);
+        let mut emails: Vec<String> = Vec::new();
+        for e in &self.emails {
+            let e = one_line(e).to_lowercase();
+            if is_address(&e) && !emails.contains(&e) && emails.len() < MAX_LIST {
+                emails.push(e);
+            }
+        }
+        self.emails = emails;
+        let list = |all: &[String], keep: fn(&str) -> bool, n: usize| {
+            let mut out: Vec<String> = Vec::new();
+            for t in all {
+                let t = line(t, n);
+                if !t.is_empty() && keep(&t) && !out.contains(&t) && out.len() < MAX_LIST {
+                    out.push(t);
+                }
+            }
+            out
+        };
+        self.phones = list(&self.phones, |_| true, MAX_LINE);
+        self.links = list(&self.links, is_link, 2048);
+        self.company = line(&self.company, MAX_LINE);
+        self.title = line(&self.title, MAX_LINE);
+        self.address = cut(self.address.replace("\r\n", "\n").trim(), MAX_TEXT);
+        self.notes = cut(self.notes.replace("\r\n", "\n").trim(), MAX_TEXT);
+        self.name = line(&self.name, MAX_TEXT);
+        if self.name.is_empty() {
+            self.name = [self.emails.first(), Some(&self.company), self.phones.first()]
+                .into_iter()
+                .flatten()
+                .find(|s| !s.is_empty())
+                .cloned()?;
+        }
+        Some(self)
+    }
+
+    /// Takes what this person lacks from another record of them: addresses,
+    /// numbers and pages are put together, empty fields are filled in.
+    pub fn fill_in(&mut self, other: &Self) {
+        for e in &other.emails {
+            if !self.has_address(e) {
+                self.emails.push(e.clone());
+            }
+        }
+        for (mine, theirs) in [(&mut self.phones, &other.phones), (&mut self.links, &other.links)] {
+            for t in theirs {
+                if !mine.contains(t) {
+                    mine.push(t.clone());
+                }
+            }
+        }
+        for (mine, theirs) in [
+            (&mut self.company, &other.company),
+            (&mut self.title, &other.title),
+            (&mut self.address, &other.address),
+            (&mut self.notes, &other.notes),
+            (&mut self.key, &other.key),
+        ] {
+            if mine.is_empty() {
+                mine.clone_from(theirs);
+            }
+        }
+        self.birthday = self.birthday.or(other.birthday);
+    }
+
     /// Whether `address` is one of the person's.
     #[must_use]
     pub fn has_address(&self, address: &str) -> bool {
@@ -260,7 +351,7 @@ impl Person {
 
 // ------------------------------------------------------------ vCard
 
-fn unescape(v: &str) -> String {
+pub(crate) fn unescape(v: &str) -> String {
     let mut out = String::new();
     let mut chars = v.chars();
     while let Some(c) = chars.next() {
@@ -277,12 +368,12 @@ fn unescape(v: &str) -> String {
     out
 }
 
-fn escape(v: &str) -> String {
+pub(crate) fn escape(v: &str) -> String {
     v.replace('\\', "\\\\").replace('\n', "\\n").replace('\r', "").replace(',', "\\,").replace(';', "\\;")
 }
 
 /// Splits a structured value at unescaped `;`.
-fn parts(v: &str) -> Vec<String> {
+pub(crate) fn parts(v: &str) -> Vec<String> {
     let mut out = vec![String::new()];
     let mut esc = false;
     for c in v.chars() {
@@ -362,11 +453,15 @@ pub const MAX_PEOPLE: usize = 10_000;
 /// plain text: photos and sounds are not read.
 #[must_use]
 pub fn read_vcards(text: &str) -> Vec<Person> {
-    let text = if text.len() > MAX_VCARD { &text[..text.floor_char_boundary(MAX_VCARD)] } else { text };
+    read_cards(text, |p| p.checked().ok())
+}
+
+/// The lines of a vCard file, unfolded: a line starting with a space or a tab
+/// continues the one before, and so does any line after a quoted-printable one
+/// ending in `=` (vCard 2.1's soft line break, as Outlook writes long notes and
+/// addresses).
+pub(crate) fn unfold(text: &str) -> Vec<String> {
     let text = text.trim_start_matches('\u{feff}');
-    // Unfold: a line starting with a space or a tab continues the one before,
-    // and so does any line after a quoted-printable one ending in `=` (vCard
-    // 2.1's soft line break, as Outlook writes long notes and addresses).
     let mut lines: Vec<String> = Vec::new();
     let mut soft = false;
     for raw in text.split('\n') {
@@ -386,6 +481,13 @@ pub fn read_vcards(text: &str) -> Vec<Person> {
         lines.push(raw.to_owned());
         soft = is_quoted_printable(raw) && raw.ends_with('=');
     }
+    lines
+}
+
+/// Reads the people of a vCard file, each kept as `keep` returns it.
+pub(crate) fn read_cards(text: &str, keep: impl Fn(Person) -> Option<Person>) -> Vec<Person> {
+    let text = if text.len() > MAX_VCARD { &text[..text.floor_char_boundary(MAX_VCARD)] } else { text };
+    let lines = unfold(text);
     let mut out = Vec::new();
     let mut cur: Option<Person> = None;
     let mut given = String::new();
@@ -415,7 +517,7 @@ pub fn read_vcards(text: &str) -> Vec<Person> {
                     if p.name.is_empty() {
                         p.name.clone_from(&given);
                     }
-                    if let Ok(p) = p.checked() {
+                    if let Some(p) = keep(p) {
                         out.push(p);
                     }
                     if out.len() >= MAX_PEOPLE {
@@ -510,7 +612,7 @@ fn is_quoted_printable(line: &str) -> bool {
 }
 
 /// Folds a vCard line at 75 octets, on character boundaries.
-fn fold(line: &str, out: &mut String) {
+pub(crate) fn fold(line: &str, out: &mut String) {
     let mut width = 0;
     for c in line.chars() {
         if width + c.len_utf8() > 75 {

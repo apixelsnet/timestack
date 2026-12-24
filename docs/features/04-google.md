@@ -53,3 +53,10 @@ Code: `GAttendee`, `guests_body`, `send_updates`, `free_busy` in `crates/timesta
 
 Verified: `guests_answers_invitations_and_free_busy`.
 Not verified: a real Google account.
+
+## Result (2026-12-24) — contacts
+Code: `crates/timestack-calendar/src/contacts/google.rs`; `Provider::with_contacts` in `oauth.rs`.
+- Google Contacts through the People API, once turned on for the account, with `auth/contacts` asked for only then. `connections.list` with a sync token (it lasts 7 days, then everyone is read again); changes with `updateContact` and the version just read. See docs/features/38-contacts.md. The API must be enabled in the Google Cloud project (docs/MAINTAINER-GUIDE.md, part 4); until it is, turning contacts on says that they are not available.
+
+Verified: `google_reads_pages_then_changes_and_writes`.
+Not verified: a real Google account.

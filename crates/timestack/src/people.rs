@@ -29,7 +29,19 @@ pub fn save(app: &AppHandle, mut p: Person) -> Result<Person, String> {
         timestack_mail::pgp::public_key(&p.key).map_err(|e| e.to_string())?;
     }
     let p = p.checked().map_err(|e| e.to_string())?;
-    with_store(app, |s| s.put_person(&p))
+    let p = with_store(app, |s| crate::contact_sync::save(s, p))?;
+    if let Some(l) = &p.link {
+        crate::contact_sync::changed(app, &l.account, false);
+    }
+    Ok(p)
+}
+
+/// Deletes a person, also in the address book of the account they are kept in.
+pub fn delete(app: &AppHandle, id: &Id) -> Result<(), String> {
+    if let Some(account) = with_store(app, |s| crate::contact_sync::delete(s, id))? {
+        crate::contact_sync::changed(app, &account, true);
+    }
+    Ok(())
 }
 
 /// Reads a vCard file's people: someone with an address already in the
@@ -49,27 +61,7 @@ pub fn import(app: &AppHandle, text: &str) -> Result<(usize, usize), String> {
         }
         if let Some(old) = people.iter_mut().find(|o| p.emails.iter().any(|e| o.has_address(e))) {
             let mut merged = old.clone();
-            for e in p.emails {
-                if !merged.has_address(&e) {
-                    merged.emails.push(e);
-                }
-            }
-            for t in p.phones {
-                if !merged.phones.contains(&t) {
-                    merged.phones.push(t);
-                }
-            }
-            let fill = |a: &mut String, b: String| {
-                if a.is_empty() {
-                    *a = b;
-                }
-            };
-            fill(&mut merged.company, p.company);
-            fill(&mut merged.title, p.title);
-            fill(&mut merged.address, p.address);
-            fill(&mut merged.notes, p.notes);
-            fill(&mut merged.key, p.key);
-            merged.birthday = merged.birthday.or(p.birthday);
+            merged.fill_in(&p);
             let Ok(merged) = merged.checked() else { continue };
             *old = with_store(app, |s| s.put_person(&merged))?;
             updated += 1;
@@ -78,6 +70,9 @@ pub fn import(app: &AppHandle, text: &str) -> Result<(usize, usize), String> {
             people.push(with_store(app, |s| s.put_person(&p))?);
             added += 1;
         }
+    }
+    if updated > 0 {
+        crate::contact_sync::changed_all(app);
     }
     Ok((added, updated))
 }
@@ -116,7 +111,8 @@ pub fn suggest(app: &AppHandle, query: &str, limit: usize) -> Result<Vec<Suggest
     let mut out: Vec<Suggestion> = Vec::new();
     for p in people.iter().filter(|p| p.matches(&q)) {
         for e in &p.emails {
-            if out.len() < limit && !mine(e) {
+            // Someone kept in two accounts is offered once.
+            if out.len() < limit && !mine(e) && !out.iter().any(|s| &s.address == e) {
                 out.push(Suggestion { name: p.name.clone(), address: e.clone(), person: Some(p.id.clone()) });
             }
         }

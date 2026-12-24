@@ -30,6 +30,9 @@ pub struct Provider {
     pub scopes: Vec<&'static str>,
     /// The scope that lets TimeStack change tasks (Google Tasks, Microsoft To Do).
     pub tasks_scope: &'static str,
+    /// The scope that lets TimeStack read and change contacts. It is asked for
+    /// only when an account's contacts are synced ([`Provider::with_contacts`]).
+    pub contacts_scope: &'static str,
 }
 
 impl Provider {
@@ -52,7 +55,15 @@ impl Provider {
                 "https://www.googleapis.com/auth/tasks",
             ],
             tasks_scope: "https://www.googleapis.com/auth/tasks",
+            contacts_scope: "https://www.googleapis.com/auth/contacts",
         }
+    }
+
+    /// The same, asking for contacts too.
+    #[must_use]
+    pub fn with_contacts(mut self) -> Self {
+        self.scopes.push(self.contacts_scope);
+        self
     }
 
     /// Microsoft (work, school and personal accounts), when a client ID is given.
@@ -76,6 +87,7 @@ impl Provider {
                 "Tasks.ReadWrite",
             ],
             tasks_scope: "Tasks.ReadWrite",
+            contacts_scope: "Contacts.ReadWrite",
         }
     }
 }
@@ -114,6 +126,13 @@ impl Tokens {
     #[must_use]
     pub fn can_change_tasks(&self, p: &Provider) -> Option<bool> {
         self.scope.as_deref().map(|s| grants(s, p.tasks_scope))
+    }
+
+    /// Whether these tokens let TimeStack read and change contacts; `None`
+    /// when the provider did not say which scopes it granted.
+    #[must_use]
+    pub fn can_change_contacts(&self, p: &Provider) -> Option<bool> {
+        self.scope.as_deref().map(|s| grants(s, p.contacts_scope))
     }
 
     /// The email address in the ID token, if any.
@@ -381,6 +400,8 @@ mod tests {
         assert!(q.contains(&("code_challenge_method".into(), "S256".into())), "S256");
         assert!(q.contains(&("redirect_uri".into(), "http://127.0.0.1:5000/".into())), "loopback");
         assert!(q.iter().any(|(k, v)| k == "scope" && v.contains("calendar")), "calendar scope");
+        assert!(!g.scopes.contains(&g.contacts_scope), "contacts are not asked for");
+        assert!(g.clone().with_contacts().scopes.contains(&g.contacts_scope), "until they are synced");
     }
 
     #[test]

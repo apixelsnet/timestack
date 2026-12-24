@@ -6,6 +6,7 @@
 
 mod b64;
 pub mod caldav;
+pub mod contacts;
 pub mod feed;
 pub mod google;
 pub mod graph;

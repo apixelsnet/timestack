@@ -40,7 +40,7 @@ const H = (h: number, m = 0) => h * 60 + m;
 const all = (from: number, to: number) => ({ from, to });
 const weekdays = [null, all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), all(540, 1080), null];
 
-interface Db { focusRun?: FocusRun | null; removed?: RemovedMail[]; /** Folders of your own; seeded when missing. */ folders?: OwnFolder[]; taskSync?: string[]; /** Accounts signed in before tasks could be changed: only reading them. */ taskRead?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
+interface Db { focusRun?: FocusRun | null; removed?: RemovedMail[]; /** Folders of your own; seeded when missing. */ folders?: OwnFolder[]; taskSync?: string[]; /** Accounts signed in before tasks could be changed: only reading them. */ taskRead?: string[]; /** Accounts whose contacts sync, and those whose sign-in does not allow it. */ contactSync?: string[]; contactRefused?: string[]; people: Person[]; followUps: FollowUp[]; keys: (OwnKey & { secret: string })[]; autocrypt: Record<string, string>; settings: Partial<Settings>; spaces: Space[]; calendars: Calendar[]; items: Item[]; habits: Habit[]; countdowns: Countdown[]; focus: FocusSession[]; doneLog: DoneTask[]; accounts: Account[]; mail: SampleMail[]; outbox: { id: string; at: number; draft: string; msg: SampleMail }[]; seq: number }
 
 function seed(): Db {
   const today = todayKey();
@@ -294,8 +294,16 @@ export function sampleBackend(): Backend {
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* private mode */ } };
   const id = () => `x${Date.now().toString(36)}${(++db.seq).toString(36)}`;
-  /** An account as the window sees it: signed in again for tasks when its tasks are kept in step but it only reads them. */
-  const view = (a: Account): Account => ((db.taskSync ?? []).includes(a.id) && (db.taskRead ?? []).includes(a.id) ? { ...a, renew: 'tasks' } : a);
+  /** An account as the window sees it: signed in again for tasks when its tasks are kept in step but it only reads them, and for contacts likewise. */
+  const view = (a: Account): Account => {
+    const contacts = (db.contactSync ?? []).includes(a.id);
+    const renew = (db.taskSync ?? []).includes(a.id) && (db.taskRead ?? []).includes(a.id) ? 'tasks' : contacts && (db.contactRefused ?? []).includes(a.id) ? 'contacts' : undefined;
+    return { ...a, contacts, ...(renew ? { renew } : {}) };
+  };
+  const unlinkPeople = (aid: string) => {
+    db.contactSync = (db.contactSync ?? []).filter((x) => x !== aid);
+    for (const p of db.people) if (p.link?.account === aid) delete p.link;
+  };
   const ok = async () => { save(); };
   const readQuick = (text: string) => parseQuick(text, todayKey(), Number(db.settings.evLen ?? 30), dayFirst(db.settings.dateFmt as string | undefined, langNow()));
   function putFocus(f: FocusSession) { const i = db.focus.findIndex((x) => x.id === f.id); if (i >= 0) db.focus[i] = f; else db.focus.push(f); save(); }
@@ -452,6 +460,7 @@ export function sampleBackend(): Backend {
       db.outbox = db.outbox.filter((o) => o.msg.account !== aid);
       db.followUps = db.followUps.filter((f) => f.account !== aid);
       if (gone && count) { db.removed = [...(db.removed ?? []), { account: aid, name: gone.name, address: gone.user, emails: count, deleting: true }]; eraseRemoved(); }
+      unlinkPeople(aid);
       db.accounts = db.accounts.filter((a) => a.id !== aid);
       db.calendars = db.calendars.filter((c) => !c.id.startsWith(aid + ':'));
       db.items = db.items.filter((i) => !i.calendar.startsWith(aid + ':'));
@@ -499,6 +508,7 @@ export function sampleBackend(): Backend {
       const a = db.accounts.find((x) => x.id === aid);
       if (!a) throw new Error('The account is gone.');
       db.taskRead = (db.taskRead ?? []).filter((x) => x !== aid);
+      db.contactRefused = (db.contactRefused ?? []).filter((x) => x !== aid);
       a.error = null; save(); return null;
     },
     signIn: async (provider, space) => {
@@ -960,7 +970,11 @@ export function sampleBackend(): Backend {
     personSave: async (p) => {
       const out = checkPerson({ ...p, id: p.id || id(), updated: Date.now() });
       if (out.key && !out.key.startsWith('-----BEGIN PGP PUBLIC KEY BLOCK-----')) throw new Error('This is not an OpenPGP public key.');
-      const i = db.people.findIndex((x) => x.id === out.id); if (i >= 0) db.people[i] = out; else db.people.push(out);
+      const i = db.people.findIndex((x) => x.id === out.id);
+      // As contact_sync::save: once in an account's address book, they stay in it.
+      const link = db.people[i]?.link ?? (out.link && (db.contactSync ?? []).includes(out.link.account) ? { account: out.link.account, id: out.link.id || `c-${out.id}` } : undefined);
+      if (link) out.link = link; else delete out.link;
+      if (i >= 0) db.people[i] = out; else db.people.push(out);
       if (out.birthday && !db.calendars.some((c) => c.id === 'birthdays')) db.calendars.push({ id: 'birthdays', name: 'Birthdays', source: 'local', account: '', color: null, space: null, visible: true, readOnly: true, remote: '' });
       save(); return out;
     },
@@ -977,6 +991,21 @@ export function sampleBackend(): Backend {
       if (db.people.some((p) => p.birthday) && !db.calendars.some((c) => c.id === 'birthdays')) db.calendars.push({ id: 'birthdays', name: 'Birthdays', source: 'local', account: '', color: null, space: null, visible: true, readOnly: true, remote: '' });
       save(); return [added, updated];
     },
+    contactSyncStart: async (aid) => {
+      await wait(300);
+      const a = db.accounts.find((x) => x.id === aid);
+      if (!a) throw new Error('The account is gone.');
+      if (!(db.contactSync ??= []).includes(aid)) db.contactSync.push(aid);
+      // The account's address book: Sam, who is here too, and Lena.
+      const there: [string, string, string, string][] = [['c-sam', 'Sam Lee', 'sam@example.com', '+1 555 0199'], ['c-lena', 'Lena Novak', 'lena@example.org', '+1 555 0142']];
+      for (const [cid, name, email, phone] of there) {
+        const p = db.people.find((x) => x.link?.id === cid || (!x.link && x.emails.includes(email)));
+        if (!p) db.people.push({ id: id(), name, emails: [email], phones: [phone], company: '', title: '', birthday: null, address: '', links: [], notes: '', favorite: false, key: '', updated: Date.now(), link: { account: aid, id: cid } });
+        else { if (!p.phones.includes(phone)) p.phones.push(phone); p.link = { account: aid, id: cid }; }
+      }
+      save(); return db.people.filter((p) => p.link?.account === aid).length;
+    },
+    contactSyncStop: async (aid) => { unlinkPeople(aid); save(); },
     peopleExport: async () => {
       if (!db.people.length) throw new Error('There is no one in Contacts yet.');
       return `C:\\Users\\you\\Downloads\\TimeStack contacts ${todayKey()}.vcf`;

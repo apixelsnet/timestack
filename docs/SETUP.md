@@ -142,7 +142,7 @@ TimeStack never sees your Google or Microsoft password. The sign-in gives it a k
 
 ### Fastmail
 
-1. In Fastmail, open **Settings › Privacy & Security** and make a new app password with access to calendars (and mail, if you will add mail too).
+1. In Fastmail, open **Settings › Privacy & Security** and make a new app password with access to calendars (and contacts, to sync them, and mail, if you will add mail too).
 2. In TimeStack, choose **iCloud, Fastmail or another CalDAV server**, then pick **Fastmail** as the **Service**.
 3. Enter your Fastmail address as **User name** and the app password as **Password**, then choose **Add account**.
 

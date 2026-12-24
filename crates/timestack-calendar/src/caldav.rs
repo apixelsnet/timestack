@@ -71,9 +71,11 @@ fn allowed(host: &str, url: &url::Url) -> std::result::Result<(), &'static str> 
     Ok(())
 }
 
-fn propfind_body(props: &str) -> String {
+/// The body of a PROPFIND for `props`. Prefixes: `d` WebDAV, `c` `CalDAV`,
+/// `r` `CardDAV`, `a` Apple, `s` Calendar Server.
+pub(crate) fn propfind_body(props: &str) -> String {
     format!(
-        r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop>{props}</d:prop></d:propfind>"#
+        r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:r="urn:ietf:params:xml:ns:carddav" xmlns:a="http://apple.com/ns/ical/" xmlns:s="http://calendarserver.org/ns/"><d:prop>{props}</d:prop></d:propfind>"#
     )
 }
 
@@ -108,7 +110,7 @@ impl Client {
         allowed(&self.host, url).map_err(|e| CalendarError::Unsafe(e.into()))
     }
 
-    async fn dav(&self, method: &str, url: &url::Url, depth: &str, body: String) -> Result<Node> {
+    pub(crate) async fn dav(&self, method: &str, url: &url::Url, depth: &str, body: String) -> Result<Node> {
         self.check(url)?;
         let m = Method::from_bytes(method.as_bytes()).map_err(|e| CalendarError::Parse(e.to_string()))?;
         let resp = self
@@ -130,7 +132,7 @@ impl Client {
         xml::parse(&text).ok_or_else(|| CalendarError::Parse("not a WebDAV answer".into()))
     }
 
-    async fn href_prop(&self, url: &url::Url, prop: &str, tag: &str) -> Result<Option<url::Url>> {
+    pub(crate) async fn href_prop(&self, url: &url::Url, prop: &str, tag: &str) -> Result<Option<url::Url>> {
         let root = self.dav("PROPFIND", url, "0", propfind_body(prop)).await?;
         let href = root.find(tag).and_then(|n| n.text_of("href")).filter(|h| !h.is_empty());
         Ok(match href {
@@ -209,14 +211,33 @@ impl Client {
     /// # Errors
     /// When the server refuses (for example because the event changed there).
     pub async fn put(&self, url: &url::Url, ics: String, etag: Option<&str>) -> Result<String> {
+        self.put_as("text/calendar; charset=utf-8", url, ics, etag).await
+    }
+
+    /// Reads a file: its text and its version.
+    pub(crate) async fn get(&self, url: &url::Url) -> Result<(String, String)> {
+        self.check(url)?;
+        let resp =
+            self.http.get(url.clone()).basic_auth(&self.user, Some(self.password.as_str())).header(UA, USER_AGENT).send().await?;
+        match resp.status().as_u16() {
+            401 | 403 => return Err(CalendarError::Auth),
+            s if !(200..300).contains(&s) => return Err(CalendarError::Status(s)),
+            _ => {}
+        }
+        let etag = resp.headers().get(ETAG).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+        Ok((crate::read_text(resp, crate::MAX_CALENDAR_BYTES).await?, etag))
+    }
+
+    /// Writes a file of a kind, as [`Self::put`].
+    pub(crate) async fn put_as(&self, kind: &str, url: &url::Url, text: String, etag: Option<&str>) -> Result<String> {
         self.check(url)?;
         let mut req = self
             .http
             .put(url.clone())
             .basic_auth(&self.user, Some(self.password.as_str()))
             .header(UA, USER_AGENT)
-            .header(CONTENT_TYPE, "text/calendar; charset=utf-8")
-            .body(ics);
+            .header(CONTENT_TYPE, kind)
+            .body(text);
         req = match etag.filter(|e| !e.is_empty()) {
             Some(e) => req.header(IF_MATCH, e),
             None => req.header(IF_NONE_MATCH, "*"),

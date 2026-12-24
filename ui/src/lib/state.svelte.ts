@@ -11,7 +11,7 @@ import { focusByDay } from './progress';
 import { TREND_WEEKS } from './insights';
 import { SECTION_NAME } from './settings-index';
 import { breakDone, focusDone, loadProgress, progressNow, progressNews, showFocus, startFocus, saveHabit } from './progress-state.svelte';
-import { mailGo, loadMail, loadRemoved, loadOlder, showOutbox, openMail, newMail } from './mail-state.svelte';
+import { mailGo, loadMail, loadRemoved, loadOlder, showOutbox, openMail, newMail, loadPeople } from './mail-state.svelte';
 export * from './progress-state.svelte';
 export * from './mail-state.svelte';
 
@@ -19,7 +19,7 @@ export type CalView = 'day' | 'week' | 'month' | 'agenda';
 export interface Toast { msg: string; action?: string; fn?: () => void; n: number; ms: number; held?: boolean }
 /** One line of a right-click menu; `line` draws a rule above it. */
 export interface MenuAction { text: string; run: () => void; icon?: string; key?: string; danger?: boolean; off?: boolean; line?: boolean }
-export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' | 'shortcuts' | 'whatsnew' | 'langnotice' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | { kind: 'preview'; id: string; list: Attachment[]; index: number } | { kind: 'search'; id: string | null; name?: string; query?: string } | null;
+export type Dialog = { kind: 'habit'; habit: Habit } | { kind: 'countdown'; countdown: Countdown } | { kind: 'account'; pick?: 'google' | 'microsoft' | 'caldav' | 'ics' | 'file' | 'imap'; mailbox?: { name: string; address: string; imap: string; smtp: string } } | { kind: 'delete'; item: Item } | { kind: 'addresses' | 'contacts'; account: Account } | { kind: 'older'; period: string } | { kind: 'plan'; habit: Habit } | { kind: 'rule' | 'clock'; at: number | null } | { kind: 'copy' | 'tasks' | 'keyimport' | 'replies' | 'shortcuts' | 'whatsnew' | 'langnotice' } | { kind: 'template'; id: string | null } | { kind: 'keynew'; addresses: string[] } | { kind: 'keycopy'; key: OwnKey } | { kind: 'confirm'; title: string; about: string; text: string; button: string; working: string; run: () => Promise<void> } | { kind: 'restore'; path: string; name: string } | { kind: 'space'; id: string | null } | { kind: 'aikey'; provider: string; name: string; hint: string; again: boolean } | { kind: 'plainsig'; account: string } | { kind: 'backuppass'; again: boolean } | { kind: 'backupdir'; dir: string } | { kind: 'sound'; notice: NoticeKind; name: string; can: boolean; kept: boolean } | { kind: 'folder'; account: string; id: string | null; parent: string | null; name: string } | { kind: 'moveto'; ids: string[]; account: string; folder: string } | { kind: 'preview'; id: string; list: Attachment[]; index: number } | { kind: 'search'; id: string | null; name?: string; query?: string } | null;
 
 const UI_KEY = 'timestack-ui';
 
@@ -277,7 +277,7 @@ export async function load() {
     const cmd = backend.startCommand();
     if (cmd) runCommand(cmd);
     backend.onCommand(runCommand);
-    backend.onDataChanged(() => { void reloadData(); void loadMail(); });
+    backend.onDataChanged(() => { void reloadData(); void loadMail(); if (app.peopleRead) void loadPeople(); });
     // A sync that found nothing new: only the accounts' "Synced" times moved.
     backend.onAccountsChanged(() => { backend.accounts().then((a) => { app.accounts = a; }).catch(() => { /* the next sync tries again */ }); });
   backend.onUpdate((offer) => { app.update = offer; });
@@ -377,6 +377,11 @@ export function showInbox() {
 
 /** The provider an account's tasks are kept in step with, by name. */
 export function tasksOf(a: Account) { return a.kind === 'microsoft' ? 'Microsoft To Do' : 'Google Tasks'; }
+
+/** The address book of an account, by name. */
+export function contactsOf(a: Account) { return a.kind === 'google' ? 'Google Contacts' : a.kind === 'microsoft' ? 'Outlook' : a.name; }
+/** Whether an account has contacts that can be synced. */
+export const hasContacts = (a: Account) => a.kind === 'google' || a.kind === 'microsoft' || a.kind === 'caldav';
 
 /**
  * Signs an account in again in the browser, keeping it, its calendars and its email; task changes that

@@ -40,6 +40,7 @@
     clock: () => import('./views/settings/ClockDialog.svelte'),
     copy: () => import('./views/settings/CopyDialog.svelte'),
     tasks: () => import('./views/settings/ImportTasksDialog.svelte'),
+    contacts: () => import('./views/settings/ContactsDialog.svelte'),
     template: () => import('./views/settings/TemplateDialog.svelte'),
     plainsig: () => import('./views/settings/PlainSignatureDialog.svelte'),
     keynew: () => import('./views/settings/KeyNewDialog.svelte'),

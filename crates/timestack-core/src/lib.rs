@@ -9,6 +9,7 @@ pub mod account;
 pub mod channel;
 pub mod color;
 pub mod contact;
+pub mod contact_sync;
 pub mod day;
 pub mod followup;
 pub mod id;

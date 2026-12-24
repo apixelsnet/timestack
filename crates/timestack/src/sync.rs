@@ -66,6 +66,7 @@ pub fn start(app: AppHandle) {
 
 /// Syncs every account now.
 pub async fn sync_all(app: &AppHandle) -> Vec<String> {
+    crate::contact_sync::read_soon();
     let mut problems = sync_each(app, with_store(app, |s| s.accounts()).unwrap_or_default()).await;
     problems.extend(crate::mirror::run(app).await);
     problems
@@ -134,6 +135,11 @@ pub async fn sync_account(app: &AppHandle, account: Account) -> Result<usize, St
         && let Err(e) = crate::task_sync::pull(app, &account).await
     {
         tracing::warn!(account = %account.name, "tasks not synced: {e}");
+    }
+    if result.is_ok()
+        && let Err(e) = crate::contact_sync::sync(app, &account).await
+    {
+        tracing::warn!(account = %account.name, "contacts not synced: {e}");
     }
     // Drafts written while the server could not be reached go up now.
     if result.is_ok() && account.mail {

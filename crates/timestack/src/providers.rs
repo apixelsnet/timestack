@@ -70,6 +70,11 @@ pub fn tasks_base(source: timestack_calendar::tasks::Source) -> String {
     }
 }
 
+/// The Google People API's base.
+pub fn google_contacts_base() -> String {
+    mock().map_or_else(|| timestack_calendar::contacts::GOOGLE_BASE.to_owned(), |m| format!("{m}people/"))
+}
+
 /// The mail API's base for an account kind.
 pub fn mail_base(kind: AccountKind) -> String {
     match (kind, mock()) {
@@ -103,8 +108,10 @@ struct Authorized {
     email: String,
 }
 
-async fn authorize(app: &AppHandle, kind: AccountKind, hint: Option<&str>) -> Result<Authorized, String> {
+/// Signs in through the browser; `contacts` asks for contacts too.
+async fn authorize(app: &AppHandle, kind: AccountKind, hint: Option<&str>, contacts: bool) -> Result<Authorized, String> {
     let p = provider(kind).ok_or_else(|| "Sign-in for this provider is not set up in this build of TimeStack.".to_owned())?;
+    let p = if contacts { p.with_contacts() } else { p };
     let mut lb = oauth::Loopback::bind().await.map_err(|e| e.to_string())?;
     lb.words = oauth::PageWords {
         lang: crate::lang::current().to_owned(),
@@ -148,7 +155,7 @@ async fn authorize(app: &AppHandle, kind: AccountKind, hint: Option<&str>) -> Re
 }
 
 /// Keeps a sign-in of an account: its refresh token in the secret store, its
-/// access token for the next hour, and what it allows for tasks.
+/// access token for the next hour, and what it allows.
 fn keep(app: &AppHandle, account: &Id, signed: &Authorized) -> Result<(), String> {
     {
         let state = app.state::<AppState>();
@@ -162,18 +169,23 @@ fn keep(app: &AppHandle, account: &Id, signed: &Authorized) -> Result<(), String
     Ok(())
 }
 
-/// Records what a token allows for tasks, when the provider said.
+/// Records what a token allows for tasks and contacts, when the provider said.
 fn note_grant(app: &AppHandle, account: &Id, p: &oauth::Provider, tokens: &oauth::Tokens) {
     if let Some(write) = tokens.can_change_tasks(p)
         && let Err(e) = crate::task_sync::granted(app, account, write)
     {
         tracing::warn!("task access: {e}");
     }
+    if let Some(yes) = tokens.can_change_contacts(p)
+        && let Err(e) = crate::contact_sync::granted(app, account, yes)
+    {
+        tracing::warn!("contact access: {e}");
+    }
 }
 
 /// Signs in through the browser and adds the account.
 pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>) -> Result<Account, String> {
-    let signed = authorize(app, kind, None).await?;
+    let signed = authorize(app, kind, None, false).await?;
     let account = Account {
         id: Id::generate().map_err(|e| e.to_string())?,
         kind,
@@ -196,15 +208,17 @@ pub async fn sign_in(app: &AppHandle, kind: AccountKind, space: Option<SpaceId>)
 
 /// Signs an account in again through the browser, as the same person: its
 /// access is renewed with every permission this version asks for, and the
-/// account, its calendars and its email stay as they are.
+/// account, its calendars and its email stay as they are. `contacts` asks for
+/// contacts too, as for an account whose contacts sync.
 ///
 /// # Errors
 /// When the sign-in fails or is made as someone else.
-pub async fn sign_in_again(app: &AppHandle, id: &Id) -> Result<Account, String> {
+pub async fn sign_in_again(app: &AppHandle, id: &Id, contacts: bool) -> Result<Account, String> {
     let account =
         with_store(app, |s| s.accounts())?.into_iter().find(|a| &a.id == id).ok_or_else(|| "The account is gone.".to_owned())?;
     let hint = Some(account.user.as_str()).filter(|u| !u.is_empty());
-    let signed = authorize(app, account.kind, hint).await?;
+    let contacts = contacts || with_store(app, |s| crate::contact_sync::is_on(s, id))?;
+    let signed = authorize(app, account.kind, hint, contacts).await?;
     if !account.user.is_empty() && !signed.email.is_empty() && !signed.email.eq_ignore_ascii_case(&account.user) {
         return Err(format!(
             "You signed in as {}. Sign in as {} to renew this account, or add {} as another account.",

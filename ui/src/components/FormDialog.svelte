@@ -3,6 +3,7 @@
   // The keyboard stays inside, and goes back to where it was. Feature doc: docs/features/11-design.md
   import type { Snippet } from 'svelte';
   import { keepFocus } from '../lib/focus';
+  import { tr } from '../lib/i18n.svelte';
   import { scrim, dialog } from '../lib/motion';
 
   interface Props {
@@ -31,7 +32,7 @@
         {#if err}<p class="callout err-text" role="alert">{err}</p>{/if}
       </div>
       <div class="modal-f">
-        <button type="button" class="btn" disabled={busy} onclick={onclose}>Cancel</button>
+        <button type="button" class="btn" disabled={busy} onclick={onclose}>{tr('Cancel')}</button>
         <button type="submit" class="btn" class:primary={!danger} class:danger disabled={busy || !ready}>{busy ? working : submit}</button>
       </div>
     </form>
