@@ -57,11 +57,11 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
   </tr>
   <tr>
     <td><img src="docs/screenshots/mail.png" alt="Mail in the dark theme: all inboxes sorted into People, Plans, Updates, Newsletters and Receipts, with an email open beside the list"></td>
-    <td><img src="docs/screenshots/insights.png" alt="Insights: hours per space planned against done, focus time, meetings, tasks, habits and a weekly review"></td>
+    <td><img src="docs/screenshots/insights.png" alt="Insights: hours per space planned against done, focus time, meetings, tasks, habits, a weekly review and trends over 8 weeks"></td>
   </tr>
   <tr>
     <td><strong>Mail.</strong> All your inboxes in one place, sorted into stacks; shown here in the dark theme.</td>
-    <td><strong>Insights.</strong> The week's balance across your spaces, with a weekly review.</td>
+    <td><strong>Insights.</strong> The week's balance across your spaces, with a weekly review and trends over up to 12 weeks.</td>
   </tr>
 </table>
 
