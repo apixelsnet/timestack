@@ -12,6 +12,7 @@ mod app;
 mod backup;
 mod cli;
 mod commands;
+mod contact_sync;
 mod db;
 mod erase;
 mod focus;

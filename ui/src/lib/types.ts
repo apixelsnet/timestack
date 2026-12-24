@@ -121,7 +121,9 @@ export interface KeyInfo { fingerprint: string; users: string[]; addresses: stri
 /** Where a recipient's key comes from. */
 export type KeySource = 'contact' | 'own' | 'autocrypt' | 'none';
 /** A person in Contacts (docs/features/38-contacts.md). `birthday`: YYYY-MM-DD, or --MM-DD without a year. */
-export interface Person { id: string; name: string; emails: string[]; phones: string[]; company: string; title: string; birthday: string | null; address: string; links: string[]; notes: string; favorite: boolean; key: string; updated: number }
+export interface Person { id: string; name: string; emails: string[]; phones: string[]; company: string; title: string; birthday: string | null; address: string; links: string[]; notes: string; favorite: boolean; key: string; updated: number;
+  /** The account whose address book they are in; `id` is theirs there, empty until they are added. */
+  link?: { account: string; id: string } }
 /** Someone to write to, from Contacts or from mail. */
 export interface PersonSuggestion { name: string; address: string; person: string | null }
 /** An email waiting for a reply (docs/features/39-follow-ups.md). */
@@ -199,8 +201,11 @@ export interface Account {
   aliases?: string[];
   /** Synced only when asked, not every few minutes. */
   manual?: boolean;
-  /** Must be signed in again (from the app; of this PC): `tasks` when its sign-in only reads tasks that are kept in step. */
-  renew?: 'tasks';
+  /** Its contacts are synced (from the app). */
+  contacts?: boolean;
+  /** Must be signed in again (from the app; of this PC): `tasks` when its sign-in only reads tasks that are kept in step,
+   *  `contacts` when its contacts are synced and its sign-in does not allow them. */
+  renew?: 'tasks' | 'contacts';
 }
 
 export interface Calendar {

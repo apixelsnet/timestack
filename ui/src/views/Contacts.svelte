@@ -3,9 +3,9 @@
   import Tip from '../components/Tip.svelte';
   import { tr, langNow, trn } from '../lib/i18n.svelte';
   import PersonMail from '../components/PersonMail.svelte';
-  import { app, loadPeople, newMail, fail, toast, openItem, ensureRange } from '../lib/state.svelte';
+  import { app, contactsOf, hasContacts, loadPeople, newMail, fail, toast, openItem, ensureRange } from '../lib/state.svelte';
   import { backend } from '../lib/backend';
-  import type { KeyInfo, Person } from '../lib/types';
+  import type { Account, KeyInfo, Person } from '../lib/types';
   import { rise } from '../lib/motion';
   import { addKey } from '../lib/time';
 
@@ -24,6 +24,12 @@
   const initials = (n: string) => n.split(/[\s,@.]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const blank = (): Person => ({ id: '', name: '', emails: [''], phones: [''], company: '', title: '', birthday: null, address: '', links: [''], notes: '', favorite: false, key: '', updated: 0 });
 
+  // Accounts whose contacts sync. Someone is in one of their address books, or on this PC only.
+  const books = $derived(app.accounts.filter((a) => a.contacts));
+  const offered = $derived(app.accounts.filter((a) => hasContacts(a) && !a.contacts));
+  const bookName = (a: Account) => (a.kind !== 'caldav' && app.accounts.some((x) => x !== a && x.kind === a.kind) ? `${contactsOf(a)} (${a.user})` : contactsOf(a));
+  const bookOf = (p: Person) => books.find((a) => a.id === p.link?.account);
+
   $effect(() => {
     if (!app.peopleRead) void loadPeople();
   });
@@ -33,10 +39,12 @@
     if (o?.startsWith('new:')) {
       const [name, address] = o.slice(4).split('\n');
       app.personOpen = null;
-      startEdit({ ...blank(), name, emails: [address] });
+      startNew({ name, emails: [address] });
     }
   });
 
+  /** Someone new goes to the first account whose contacts sync, unless Kept in says otherwise. */
+  function startNew(p: Partial<Person> = {}) { startEdit({ ...blank(), link: books[0] && { account: books[0].id, id: '' }, ...p }); }
   function startEdit(p: Person) {
     edit = { ...p, emails: p.emails.length ? [...p.emails] : [''], phones: p.phones.length ? [...p.phones] : [''], links: p.links.length ? [...p.links] : [''] };
     err = '';
@@ -68,7 +76,8 @@
       await backend.personDelete(p.id);
       await loadPeople();
       app.personOpen = null;
-      toast(tr('Deleted {name}.', { name: p.name }), { action: tr('Undo'), fn: () => { void backend.personSave(p).then(loadPeople).then(() => { app.personOpen = p.id; }); } });
+      const book = bookOf(p);
+      toast(book ? tr('Deleted {name}, here and in {service}.', { name: p.name, service: bookName(book) }) : tr('Deleted {name}.', { name: p.name }), { action: tr('Undo'), fn: () => { void backend.personSave(p).then(loadPeople).then(() => { app.personOpen = p.id; }); } });
     } catch (e) { fail(e); }
   }
   async function star(p: Person) {
@@ -134,7 +143,7 @@
 <div class="cside">
   <div class="mlist-h">
     <div class="ttl"><h2>{tr('Contacts')}</h2><span class="grow"></span>
-      <button class="btn sm" onclick={() => startEdit(blank())}><Icon name="add" size={13} />{tr('New')}</button>
+      <button class="btn sm" onclick={() => startNew()}><Icon name="add" size={13} />{tr('New')}</button>
     </div>
     <label class="search"><Icon name="search" size={14} /><span class="sr">{tr('Search contacts')}</span><input bind:value={q} placeholder={tr('Search')} autocomplete="off" /></label>
     <div class="ctools">
@@ -164,6 +173,14 @@
       <h3>{edit.id ? tr('Edit {name}', { name: edit.name }) : tr('New person')}</h3>
       <div class="form">
         <label for="pName">{tr('Name')}</label><input id="pName" class="sinput" bind:this={nameInput} bind:value={edit.name} />
+        {#if books.length}
+          {@const there = bookOf(edit)}
+          <label for="pBook">{tr('Kept in')}</label>
+          {#if edit.id && there && app.people.find((p) => p.id === edit?.id)?.link}<input id="pBook" class="sinput" readonly value={bookName(there)} />{:else}
+            <select id="pBook" class="ssel" value={there?.id ?? ''} onchange={(e) => { if (edit) edit.link = e.currentTarget.value ? { account: e.currentTarget.value, id: '' } : undefined; }}>
+              {#each books as a (a.id)}<option value={a.id}>{bookName(a)}</option>{/each}<option value="">{tr('This PC only')}</option>
+            </select>{/if}
+        {/if}
         <label for="pEmail0">{tr('Email')}</label>
         <div class="multi">{#each edit.emails as _, i (i)}<div class="line"><input id={`pEmail${i}`} class="sinput" type="email" aria-label={tr('Email {n}', { n: i + 1 })} bind:value={edit.emails[i]} />{#if edit.emails.length > 1}<button type="button" class="btn ghost sm" aria-label={tr('Remove email {n}', { n: i + 1 })} onclick={() => { if (edit) edit.emails = edit.emails.filter((__, j) => j !== i); }}>✕</button>{/if}</div>{/each}<button type="button" class="btn ghost sm" onclick={() => edit?.emails.push('')}>{tr('Add an email')}</button></div>
         <label for="pPhone0">{tr('Phone')}</label>
@@ -200,6 +217,7 @@
         {#if p.address}<div class="row"><span>{tr('Address')}</span><span style="white-space:pre-wrap">{p.address}</span></div>{/if}
         {#each p.links as l (l)}<div class="row"><span>{tr('Web')}</span><span><button class="linkish" onclick={() => backend.openUrl(l).catch(fail)}>{l.replace(/^https:\/\//, '')}</button></span></div>{/each}
         {#if p.notes}<div class="row"><span>{tr('Notes')}</span><span style="white-space:pre-wrap">{p.notes}</span></div>{/if}
+        {#if books.length}{@const book = bookOf(p)}<div class="row"><span>{tr('Kept in')}</span><span>{book ? bookName(book) : tr('This PC only')}</span></div>{/if}
         <div class="row"><span>{tr('Encryption')}</span><span>{p.key ? tr('Email to them can be encrypted.') : tr('No key: email to them cannot be encrypted.')}</span></div>
       </div>
       {#if p.emails.length}{#key p.id}<PersonMail addresses={p.emails} />{/key}{/if}
@@ -211,7 +229,8 @@
       </div>
     </div>
   {:else}
-    <div class="pempty"><Icon name="people" size={28} /><p>{app.people.length ? tr('Choose someone to see their details.') : tr('Contacts keeps the people you write to: their addresses, numbers, birthdays and encryption keys. It stays on this PC.')}</p>
+    <div class="pempty"><Icon name="people" size={28} /><p>{app.people.length ? tr('Choose someone to see their details.') : tr('Contacts keeps the people you write to: their addresses, numbers, birthdays and encryption keys.') + (books.length ? '' : ' ' + tr('It stays on this PC.'))}</p>
+      {#each offered as a (a.id)}<button type="button" class="linkish" onclick={() => { app.dialog = { kind: 'contacts', account: a }; }}>{tr('Sync contacts with {service}', { service: bookName(a) })}</button>{/each}
       {#if upcoming}<small>{tr('Birthdays show on the Birthdays calendar. Next: {name}, {when}.', { name: upcoming.p.name, when: upcoming.k === app.today ? tr('today') : upcoming.k === addKey(app.today, 1) ? tr('tomorrow') : bdayText(`--${upcoming.k.slice(5)}`) })}</small>{/if}
     </div>
   {/if}

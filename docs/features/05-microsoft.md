@@ -49,3 +49,10 @@ Code: `MsAttendee`, `is_organizer`, `guests_body`, `schedule` in `crates/timesta
 
 Verified: `guests_answers_and_free_busy`.
 Not verified: real work, school and Outlook.com accounts.
+
+## Result (2026-12-24) — contacts
+Code: `crates/timestack-calendar/src/contacts/graph.rs`; `Provider::with_contacts` in `oauth.rs`.
+- The Contacts folder of the account, once turned on, with `Contacts.ReadWrite` asked for only then. `contactFolders/<id>/contacts/delta` with IDs that stay (`IdType="ImmutableId"`); each changed person is then read whole. Contacts in other folders are not read. See docs/features/38-contacts.md.
+
+Verified: `outlook_follows_a_folder_and_writes`.
+Not verified: real work, school and Outlook.com accounts.

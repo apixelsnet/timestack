@@ -80,3 +80,10 @@ Code: `Client::schedules` in `crates/timestack-calendar/src/caldav.rs`; ATTENDEE
 
 Verified: `finds_whether_the_server_sends_invitations`, `guests_round_trip_with_their_answers`.
 Not verified: a real Fastmail or Nextcloud account.
+
+## Result (2026-12-24) — contacts (CardDAV)
+Code: `crates/timestack-calendar/src/contacts/dav.rs`; `Client::get`, `put_as` in `caldav.rs`.
+- The address books of the same server or of its sibling (`contacts.icloud.com`, `carddav.` beside `caldav.`), once turned on for the account, with the same user name and password and the same rules for where the password may go. Only address books that can be written to are read, so Nextcloud's list of everyone on the server is left out. New people go to the first one. See docs/features/38-contacts.md. An app password limited to calendars does not open them.
+
+Verified: `a_carddav_server_reads_what_changed_and_writes`, `address_books_are_looked_for_where_providers_keep_them`.
+Not verified: a real iCloud, Fastmail or Nextcloud account.

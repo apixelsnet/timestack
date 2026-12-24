@@ -24,16 +24,34 @@ pub struct AccountView {
     #[serde(flatten)]
     account: Account,
     syncing: bool,
+    /// Its contacts are synced (docs/features/38-contacts.md).
+    contacts: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     renew: Option<Renew>,
 }
 
-/// What an account must be signed in again for (docs/features/21-tasks.md).
+/// What an account must be signed in again for (docs/features/21-tasks.md,
+/// docs/features/38-contacts.md).
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Renew {
     /// Its sign-in allows only reading tasks, which are kept in step.
     Tasks,
+    /// Its contacts are synced, and its sign-in does not allow them.
+    Contacts,
+}
+
+impl Renew {
+    /// What `account` must be signed in again for, if anything.
+    fn of(s: &Store, account: &Account) -> Option<Self> {
+        if crate::task_sync::needs_sign_in(s, account).unwrap_or(false) {
+            Some(Self::Tasks)
+        } else if crate::contact_sync::needs_sign_in(s, account).unwrap_or(false) {
+            Some(Self::Contacts)
+        } else {
+            None
+        }
+    }
 }
 
 impl AccountView {
@@ -41,7 +59,8 @@ impl AccountView {
         list.into_iter()
             .map(|account| Self {
                 syncing: sync::is_syncing(account.id.as_str()),
-                renew: crate::task_sync::needs_sign_in(s, &account).unwrap_or(false).then_some(Renew::Tasks),
+                contacts: crate::contact_sync::is_on(s, &account.id).unwrap_or(false),
+                renew: Renew::of(s, &account),
                 account,
             })
             .collect()
@@ -139,7 +158,8 @@ pub async fn remove_account(app: tauri::AppHandle, id: Id) -> Res<()> {
         if let Some(a) = s.accounts().map_err(msg)?.into_iter().find(|a| a.id == id) {
             state.secrets.delete(&a.secret_key()).map_err(msg)?;
         }
-        s.delete_account(&id).map_err(msg)
+        s.delete_account(&id).map_err(msg)?;
+        crate::contact_sync::removed(&mut s, &id).map_err(msg)
     })
     .await?;
     // Its email goes in the background.
@@ -171,6 +191,7 @@ pub async fn sync_now(app: tauri::AppHandle) -> Res<Vec<String>> {
 pub async fn sync_one(app: tauri::AppHandle, id: Id) -> Res<Option<String>> {
     let account = sync::with_store(&app, |s| s.accounts())?.into_iter().find(|a| a.id == id);
     let Some(account) = account else { return Err("The account is gone.".to_owned()) };
+    crate::contact_sync::read_soon();
     let problem = sync::sync_account(&app, account).await.err();
     let _ = crate::mirror::run(&app).await;
     Ok(problem)
@@ -215,19 +236,21 @@ pub async fn sign_in(app: tauri::AppHandle, provider: String, space: Option<Spac
 /// left out on the provider's page.
 #[tauri::command]
 pub async fn sign_in_again(app: tauri::AppHandle, id: Id) -> Res<Option<String>> {
-    let account = crate::providers::sign_in_again(&app, &id).await?;
-    let still = sync::with_store(&app, |s| crate::task_sync::needs_sign_in(s, &account))?;
+    let account = crate::providers::sign_in_again(&app, &id, false).await?;
+    let still = sync::with_store(&app, |s| Ok(Renew::of(s, &account)))?;
     let _ = app.emit("data-changed", ());
+    crate::contact_sync::read_soon();
     let again = account.clone();
     tauri::async_runtime::spawn(async move {
         let _ = sync::sync_account(&app, again).await;
         let _ = app.emit("data-changed", ());
     });
-    Ok(still.then(|| {
-        format!(
-            "{} still does not let TimeStack change tasks. Sign in again and allow TimeStack to change your tasks.",
-            account.name
-        )
+    Ok(still.map(|what| {
+        let what = match what {
+            Renew::Tasks => "change tasks. Sign in again and allow TimeStack to change your tasks.",
+            Renew::Contacts => "use your contacts. Sign in again and allow TimeStack to see and change your contacts.",
+        };
+        format!("{} still does not let TimeStack {what}", account.name)
     }))
 }
 

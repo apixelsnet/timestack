@@ -141,6 +141,8 @@ export function tauriBackend(): Backend {
     personSave: (person) => invoke('person_save', { person }),
     personDelete: (id) => invoke('person_delete', { id }),
     peopleImport: (text) => invoke('people_import', { text }),
+    contactSyncStart: (id) => invoke('contact_sync_start', { id }),
+    contactSyncStop: (id) => invoke('contact_sync_stop', { id }),
     peopleExport: () => invoke('people_export'),
     peopleSuggest: (query) => invoke('people_suggest', { query }),
     followUps: () => invoke('follow_ups'),

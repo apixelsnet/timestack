@@ -8,7 +8,7 @@
 - A read-only Birthdays calendar made from the birthdays in Contacts.
 
 ## Notes
-- Contacts stay on this PC: they are not synced with Google or Microsoft, and they go into backups.
+- Contacts stay on this PC, and go into backups, unless you sync them with an account (Result 2026-12-24): off until you turn it on for that account.
 - Birthdays are not sent to AI, not written to .ics exports and not copied to other calendars.
 
 ## Done when
@@ -53,3 +53,18 @@ Code: `read_vcards`, `quoted_printable`, `windows_1252` and `preferred` in `crat
 
 Verified: Rust tests `vcards_from_outlook_are_read` and `vcards_from_apple_contacts_are_read`, on cards written as Outlook 2021 and macOS 15 Contacts write them (photo, labels, Outlook's design line), and on vCard 4 as Google Contacts writes it.
 Not verified: files exported from a real Outlook or iPhone on this PC (none here); importing them in the exe.
+
+## Result (2026-12-24) — contacts in step with Google, Outlook and CardDAV
+Code: `crates/timestack-core/src/contact_sync.rs` (`Field`, `Seen`, `edit_card`), `Person.link`, `cleaned`, `fill_in` in `contact.rs`; `crates/timestack-calendar/src/contacts/` (`Book`: `google.rs`, `graph.rs`, `dav.rs`); `crates/timestack/src/contact_sync.rs`, `people.rs`, `providers.rs` (`sign_in_again`), commands `contact_sync_start`, `contact_sync_stop`; `ui/src/views/settings/ContactsDialog.svelte`, `Contacts.svelte`, `Settings.svelte`.
+- **Sync contacts** in the menu of a Google, Microsoft or CalDAV account (Settings › Accounts), and in Contacts while nobody is chosen, explains what happens and turns it on. **Stop syncing contacts** ends it; everyone stays here and there, as when the account is removed.
+- **The permission is asked for only then.** A Google or Microsoft account signs in again in the browser with `auth/contacts` or `Contacts.ReadWrite` added; other sign-ins ask for what they did before. Without the permission, contacts are not turned on. When it is withdrawn later, the account says **Sign in again**, and changes wait on this PC. CalDAV uses the password it has.
+- **The first time**, someone on both sides with the same email address becomes one person with the details of both; where both have something, this PC's stays and goes there. Others already here stay on this PC only. **Kept in** (in the form of a person) puts a new or a local person into an account; new people go to the first account that syncs. Once in an account, a person stays in it. People from a .vcf file stay on this PC.
+- **After that**, a change here goes there after a second, and the account is read with its sync, at most every 10 minutes, or at once with **Sync now**. Both sides are compared by field with what each had when they were last in step, so a new number there and a new company here both stay. If one field changed on both sides, this PC's wins. Nothing keeps a list of changes to send: who differs from what was seen is sent, also after a time without a connection.
+- **A change is made on the person as the account has them**: labels, photos, more addresses and everything TimeStack does not know stay. A vCard is edited by line. Outlook keeps 3 addresses, 5 numbers and one web page; what does not fit stays here.
+- **Deleting** goes both ways. Someone deleted here is deleted there after 10 seconds, so **Undo** comes first; later, Undo adds them again. Someone deleted there is deleted here, except a person with an encryption key or with changes the account never got: they stay on this PC. An empty list deletes nobody, and someone written within the last hour is not missed, since Google lists changes only after minutes.
+- Encryption keys and favorites are never sent, and a key in an account's address book is not taken: whoever can write there could swap it. Groups are not read.
+- **Requests:** Google 1 and Outlook 1 when nothing changed; CardDAV 3, 1 more where the server is found through `/.well-known/carddav`, and 1 more for each address book whose server does not say whether it changed. Apple's `contacts.icloud.com` and `carddav.` beside `caldav.` are looked at first. A change is a read and a write of that person.
+- Seen: a sync that changed people did not show in an open Contacts page; it does now. **Cancel** in the forms was not translated.
+
+Verified: the whole sync against a CardDAV server that keeps its files (`contact_sync/tests.rs`: joining, changes on both sides, adding, deleting with Undo, deleted there, stopping); the three clients against scripted servers (`contacts/tests.rs`: pages, an expired place to go on from, someone gone, a link to another server refused); editing Google, Outlook and vCard records in place; `ui/e2e/contact-sync.spec.ts`; screenshots in light and dark.
+Not verified: a real Google, Microsoft, iCloud, Fastmail or Nextcloud account; the consent pages with the added permission.

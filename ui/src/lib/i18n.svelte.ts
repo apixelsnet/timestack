@@ -4,7 +4,7 @@
 // ui/scripts/i18n-check.mjs, which fails on a text missing from a catalog.
 // Feature doc: docs/features/13-accessibility-and-language.md
 
-import { msg, useSource, type Catalog } from './lang';
+import { msg, useSource, type Catalog, type Plural } from './lang';
 export { tr, trn, msg, around, langNow, type Plural } from './lang';
 
 /** A language of the window: its id (BCP 47), its own name, its English name, and its direction. */
@@ -25,7 +25,22 @@ export const LANGUAGES: Language[] = [
   { id: 'ar', name: 'العربية', english: 'Arabic', rtl: true, preview: true },
 ];
 
-const catalogs = import.meta.glob<Catalog>('../locales/*.json', { import: 'default' });
+// vite.config.ts loads en-US.json as the list of its texts, and each other catalog as its translations in that order.
+const texts = () => import('../locales/en-US.json').then((m) => m.default as unknown as string[]);
+const catalogs = import.meta.glob<(string | Plural | null)[]>(['../locales/*.json', '!../locales/en-US.json'], { import: 'default' });
+
+/** The catalog of a language: each English text with its translation. */
+async function catalogOf(id: string): Promise<Catalog> {
+  const load = catalogs[`../locales/${id}.json`];
+  if (!load) return {};
+  const [english, theirs] = await Promise.all([texts(), load()]);
+  const out: Catalog = {};
+  english.forEach((t, i) => {
+    const translated = theirs[i];
+    if (translated != null) out[t] = translated;
+  });
+  return out;
+}
 
 class I18n {
   /** The language showing. */
@@ -66,9 +81,7 @@ export const languageOf = (id: string) => LANGUAGES.find((l) => l.id === id) ?? 
 /** Shows the window in a language: loads its catalog, then sets `lang` and `dir` on the page. */
 export async function setLanguage(setting: string) {
   const id = resolveLanguage(setting);
-  const load = catalogs[`../locales/${id}.json`];
-  const catalog: Catalog = id === 'en-US' || !load ? {} : await load().catch(() => ({}));
-  i18n.catalog = catalog;
+  i18n.catalog = await catalogOf(id).catch(() => ({}));
   i18n.lang = id;
   if (typeof document !== 'undefined') {
     document.documentElement.lang = id;

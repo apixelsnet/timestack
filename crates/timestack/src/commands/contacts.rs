@@ -21,7 +21,24 @@ pub async fn person_save(app: tauri::AppHandle, person: timestack_core::Person) 
 /// Deletes a person.
 #[tauri::command]
 pub async fn person_delete(app: tauri::AppHandle, id: Id) -> Res<()> {
-    with_state(app, move |state| store(state)?.delete_person(&id).map_err(msg)).await
+    off_ui(app, move |app| crate::people::delete(app, &id)).await
+}
+
+/// Syncs an account's contacts from now on, signing it in again first when its
+/// sign-in does not allow them; returns how many people are in step.
+#[tauri::command]
+pub async fn contact_sync_start(app: tauri::AppHandle, id: Id) -> Res<usize> {
+    let started = crate::contact_sync::start(&app, &id).await;
+    let _ = app.emit("data-changed", ());
+    started
+}
+
+/// Stops syncing an account's contacts; everyone stays here and there.
+#[tauri::command]
+pub async fn contact_sync_stop(app: tauri::AppHandle, id: Id) -> Res<()> {
+    crate::contact_sync::stop(&app, &id).await?;
+    let _ = app.emit("data-changed", ());
+    Ok(())
 }
 
 /// Reads a vCard file's text; returns how many were added and updated.

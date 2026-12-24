@@ -14,6 +14,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Breaks.** When the focus timer ends, take a break of 5, 10 or 15 minutes with one click; its end offers the next focus.
 - **On the taskbar icon:** the number of unread emails, and the progress of the focus timer. Both can be turned off in Settings › General.
 - **Trends** in Insights: time in events, focus, meetings, tasks done and habits over the last 4, 8 or 12 weeks, as charts or a table, with the average and how the later weeks compare.
+- **Sync contacts** with Google Contacts, Outlook, or iCloud, Fastmail, Nextcloud and other CardDAV servers. Turn it on in the menu of an account in Settings › Accounts. Changes go both ways; encryption keys and favorites stay on your PC. **Kept in** shows where a person is, and puts a new one into an account or on this PC only. TimeStack asks Google or Microsoft for your contacts only when you turn this on.
 - **Right-click** an event, a task, an empty time, a day or an email for its actions, among them **Duplicate** and **Move to tomorrow**.
 - **Ctrl+Z** takes back your last change, also after its message is gone.
 - **More languages (preview).** Settings › Language and time › **Language** now also offers Italian, Dutch, Korean and Chinese (Simplified), translated with the help of AI like the others, in the window, the tray, notifications and the sign-in page. With **Windows language**, Traditional Chinese (Taiwan, Hong Kong, Macao) is not shown the Simplified text: TimeStack takes the next language chosen in Windows, or English.

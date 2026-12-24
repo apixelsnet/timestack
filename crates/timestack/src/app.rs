@@ -308,6 +308,8 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::person_save,
             commands::person_delete,
             commands::people_import,
+            commands::contact_sync_start,
+            commands::contact_sync_stop,
             commands::people_export,
             commands::people_suggest,
             commands::follow_ups,

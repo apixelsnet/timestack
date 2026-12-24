@@ -184,6 +184,10 @@ export interface Backend {
   personDelete(id: string): Promise<void>;
   /** Reads a vCard file's text: [added, updated]. */
   peopleImport(text: string): Promise<[number, number]>;
+  /** Syncs an account's contacts from now on, signing it in again first when needed; returns how many people are in step. */
+  contactSyncStart(id: string): Promise<number>;
+  /** Stops it; everyone stays here and there. */
+  contactSyncStop(id: string): Promise<void>;
   /** Writes Contacts to a vCard file in Downloads; returns its path. */
   peopleExport(): Promise<string>;
   /** People for an address being typed: Contacts, then people from mail. */
