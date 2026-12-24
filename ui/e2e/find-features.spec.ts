@@ -90,6 +90,18 @@ test('What’s new lists highlights that are in the changelog, each with Show me
   await expect(app.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
 });
 
+test('Show me leads to the page of the highlight', async ({ app }) => {
+  await app.evaluate(() => { (globalThis as unknown as { __timestack: { version: string } }).__timestack.version = '1.2.0'; });
+  for (const [title, heading] of [['Tasks have a page', 'Tasks'], ['Contacts in step with your accounts', 'Accounts'], ['Trends in Insights', 'Insights']]) {
+    await settings(app, 'About');
+    await app.getByRole('button', { name: 'What’s new' }).click();
+    await app.getByRole('tab', { name: title }).click();
+    await app.getByRole('button', { name: `Show me: ${title}` }).click();
+    await expect(app.getByRole('dialog')).toHaveCount(0);
+    await expect(app.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
+  }
+});
+
 test('an email in Updates says why, and Move to People moves it and the sender’s next ones, with Undo', async ({ app }) => {
   await nav(app, 'Mail');
   await app.locator('.mlist .msg', { hasText: 'New pull request #12' }).click();

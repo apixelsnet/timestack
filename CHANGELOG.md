@@ -6,15 +6,15 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 
 ### Added
 - **Match Windows** in Settings › Appearance › **Accent color** uses the accent color of Windows and follows it when you change it there.
-- **Tasks**, a page of its own: every open task by when it is due (Overdue, Today, Tomorrow, Next 7 days, Later), a box to add one in plain words, and the tasks done in the last 30 days.
+- **Tasks have a page.** Every open task by when it is due (Overdue, Today, Tomorrow, Next 7 days, Later), a box to add one in plain words, and the tasks done in the last 30 days.
 - **Calendar keys:** D, W, M and A change the view, T goes to today, ← and → move through time.
 - **Drag over empty time** in Calendar to add an event of that length, and drag a task or an all-day item onto a time or another day.
 - **A reminder for one event.** **Reminder** in the event window: as in Settings, never, or from 5 minutes to 1 week before. An all-day event can remind at 9:00 on its day or days before.
 - **This and later.** Change or delete one time of a repeating event, that one and the later ones, or all. How it repeats can be changed too.
 - **Breaks.** When the focus timer ends, take a break of 5, 10 or 15 minutes with one click; its end offers the next focus.
 - **On the taskbar icon:** the number of unread emails, and the progress of the focus timer. Both can be turned off in Settings › General.
-- **Trends** in Insights: time in events, focus, meetings, tasks done and habits over the last 4, 8 or 12 weeks, as charts or a table, with the average and how the later weeks compare.
-- **Sync contacts** with Google Contacts, Outlook, or iCloud, Fastmail, Nextcloud and other CardDAV servers. Turn it on in the menu of an account in Settings › Accounts. Changes go both ways; encryption keys and favorites stay on your PC. **Kept in** shows where a person is, and puts a new one into an account or on this PC only. TimeStack asks Google or Microsoft for your contacts only when you turn this on.
+- **Trends in Insights.** Time in events, focus, meetings, tasks done and habits over the last 4, 8 or 12 weeks, as charts or a table, with the average and how the later weeks compare.
+- **Contacts in step with your accounts.** **Sync contacts** with Google Contacts, Outlook, or iCloud, Fastmail, Nextcloud and other CardDAV servers. Turn it on in the menu of an account in Settings › Accounts. Changes go both ways; encryption keys and favorites stay on your PC. **Kept in** shows where a person is, and puts a new one into an account or on this PC only. TimeStack asks Google or Microsoft for your contacts only when you turn this on.
 - **Right-click** an event, a task, an empty time, a day or an email for its actions, among them **Duplicate** and **Move to tomorrow**.
 - **Ctrl+Z** takes back your last change, also after its message is gone.
 - **More languages (preview).** Settings › Language and time › **Language** now also offers Italian, Dutch, Korean and Chinese (Simplified), translated with the help of AI like the others, in the window, the tray, notifications and the sign-in page. With **Windows language**, Traditional Chinese (Taiwan, Hong Kong, Macao) is not shown the Simplified text: TimeStack takes the next language chosen in Windows, or English.
