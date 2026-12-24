@@ -45,6 +45,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Downloads you can check.** Each release on GitHub has `SHA256SUMS.txt` with the SHA-256 of its files, and a build attestation that `gh attestation verify` checks. See SECURITY.md › Checking a download.
 
 ### Changed
+- **Motion:** the mark of a choice slides over from the one before, a task you check off is struck through and then moves below the open ones, and a day opens out of its cell in Month. Nothing moves with **Reduce motion**.
 - An event of several days is one bar over its days in Month.
 - The buttons over an email stay on one row. The less used ones (Pin, Mute, Print, Make a task, Add to Contacts, Block sender) are behind **⋯**.
 - A message with a button stays longer, shows the time left, and waits while you point at it.

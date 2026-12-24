@@ -98,6 +98,74 @@ export function toastOut(_node: Element): TransitionConfig {
   return { duration: MS.normal, easing: accelerate, css: (t, u) => `opacity:${t};transform:translate(-50%, ${u * 8}px)` };
 }
 
+const ARRIVE = 'cubic-bezier(.2,0,0,1)';
+/** Groups in which one is chosen, and the pseudo-element that marks it with how far it stands in from the sides. */
+const GROUPS: [string, '::before' | '::after', number][] = [['.seg', '::before', 0], ['.rail', '::before', 0], ['.snav', '::before', 0], ['.spaces', '::after', 10]];
+
+/** The mark of the chosen one comes over from the one that was chosen before. */
+function slide(from: HTMLElement, to: HTMLElement, mark: string, inset: number) {
+  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+  if (!a.width || !b.width) return;
+  const x = a.left + a.width / 2 - b.left - b.width / 2, y = a.top + a.height / 2 - b.top - b.height / 2;
+  to.animate([{ transform: `translate(${x}px, ${y}px) scaleX(${(a.width - 2 * inset) / (b.width - 2 * inset)})`, opacity: 1 }, { transform: 'none', opacity: 1 }],
+    { duration: MS.slow, easing: ARRIVE, pseudoElement: mark });
+}
+
+/** Draws the line through a text, row by row; then the style of a done task has it. */
+function strike(text: HTMLElement) {
+  const range = document.createRange(), box = text.getBoundingClientRect(), rtl = getComputedStyle(text).direction === 'rtl';
+  range.selectNodeContents(text);
+  const rows = [...range.getClientRects()].filter((r, i, all) => r.width > 1 && (!i || Math.abs(r.top - all[i - 1].top) > 4));
+  text.style.textDecorationColor = 'transparent';
+  rows.forEach((r, i) => {
+    const line = document.createElement('i');
+    line.className = 'strike';
+    line.style.cssText = `left:${r.left - box.left}px;top:${r.top - box.top + r.height * 0.55}px;width:${r.width}px;transform-origin:${rtl ? 'right' : 'left'}`;
+    text.append(line);
+    const drawn = line.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: MS.slow, delay: i * 60, easing: ARRIVE, fill: 'backwards' });
+    const end = () => { line.remove(); if (!text.querySelector('.strike')) text.style.textDecorationColor = ''; };
+    drawn.finished.then(end, end);
+  });
+}
+
+/**
+ * Watches what is chosen or checked off anywhere in the window: the mark of a choice slides over, and the
+ * line through a task (its text has `data-strike`) is drawn.
+ */
+export function marks(root: HTMLElement) {
+  const on = (v: string | null) => v === 'true' || v === 'page';
+  const watch = new MutationObserver((all) => {
+    if (still()) return;
+    const changed = all.flatMap((r) => {
+      const node = r.target as HTMLElement, now = on(node.getAttribute(r.attributeName ?? ''));
+      return now === on(r.oldValue) ? [] : [{ node, now }];
+    });
+    for (const { node } of changed.filter((c) => c.now)) {
+      const group = GROUPS.find(([g]) => node.closest(g));
+      const from = group && changed.find((c) => !c.now && c.node.closest(group[0]) === node.closest(group[0]))?.node;
+      if (group && from) slide(from, node, group[1], group[2]);
+      const text = node.closest('.task, li')?.querySelector<HTMLElement>('[data-strike]');
+      if (text) strike(text);
+    }
+  });
+  watch.observe(root, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['aria-pressed', 'aria-current'] });
+  return () => watch.disconnect();
+}
+
+/** How long a task that was checked off keeps its place, for its line to be seen. */
+export const SETTLE = 700;
+
+/** A page that opens out of a point of the window (`scale` below 1), or closes in on one (above 1). Only the part in `view` shows meanwhile: what is scrolled out of sight stays there. */
+export function zoom(node: HTMLElement, at: { x: number; y: number }, scale: number, view: DOMRect) {
+  if (still()) return;
+  const box = node.getBoundingClientRect();
+  node.style.clipPath = `inset(${Math.max(0, view.top - box.top)}px 0 ${Math.max(0, box.bottom - view.bottom)}px)`;
+  node.style.transformOrigin = `${at.x - box.left}px ${at.y - box.top}px`;
+  const run = node.animate([{ opacity: 0, transform: `scale(${scale})` }, { opacity: 1, transform: 'none' }], { duration: MS.slow, easing: 'cubic-bezier(0,0,0,1)' });
+  const end = () => { node.style.transformOrigin = node.style.clipPath = ''; };
+  run.finished.then(end, end);
+}
+
 /** Rows that change place in a keyed list slide to their new place. */
 export function flip(node: Element, rects: { from: DOMRect; to: DOMRect }, params: { duration?: number } = {}): AnimationConfig {
   if (still()) return { duration: 0 };

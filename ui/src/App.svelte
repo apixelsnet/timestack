@@ -31,7 +31,7 @@
   import { tr, msg, i18n } from './lib/i18n.svelte';
   import OlderMail from './components/OlderMail.svelte';
   import HabitPlan from './components/HabitPlan.svelte';
-  import { toastIn, toastOut } from './lib/motion';
+  import { marks, toastIn, toastOut } from './lib/motion';
   // Large, and not always opened: its code loads when it is.
   const settingsPage = () => import('./views/Settings.svelte');
   const FORMS: Record<string, () => Promise<{ default: Component }>> = {
@@ -196,7 +196,7 @@
     <div class="sk-main"><b class="sk-hero"></b><span><i></i><i></i><i></i></span><span><i></i><i></i></span></div>
   </div>
 {:else}
-  <div class="app" id="appRoot">
+  <div class="app" id="appRoot" {@attach marks}>
     <div class="titlebar">
       <div class="spaces" role="group" aria-label={tr('Space')}>
         <button class="spc" aria-pressed={app.space === 'all'} title={tr('Shortcut: {key}', { key: '0' })} onclick={() => setSpace('all')}><span class="all"><Icon name="layers" size={14} /></span>{tr('All')}</button>

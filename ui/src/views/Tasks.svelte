@@ -10,7 +10,7 @@
   import { editItem, itemMenu } from '../lib/item-menu';
   import { groupTasks, heldBy, WHENS, type When } from '../lib/tasks';
   import { describeRule } from '../lib/recur';
-  import { check, fade, flip, rise } from '../lib/motion';
+  import { check, fade, flip, rise, still, SETTLE } from '../lib/motion';
   import type { Item } from '../lib/types';
 
   const DAYS = 30;
@@ -44,6 +44,22 @@
   });
   const doneHere = $derived((done ?? []).filter(visible).sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title)));
 
+  // A task that was just checked off keeps its place for a moment, struck through.
+  let ticked = $state<{ it: Item; w: When; at: number }[]>([]);
+  function checkOff(it: Item, w: When, at: number) {
+    if (it.done) return;
+    if (!still()) {
+      ticked = [...ticked, { it: { ...it, done: true }, w, at }];
+      setTimeout(() => { ticked = ticked.filter((x) => x.it.id !== it.id); }, SETTLE);
+    }
+    void toggleDone(it, true);
+  }
+  function shown(w: When): Item[] {
+    const mine = ticked.filter((x) => x.w === w), out = groups[w].map((x) => mine.find((m) => m.it.id === x.id)?.it ?? x);
+    for (const m of mine) if (!out.some((x) => x.id === m.it.id)) out.splice(m.at, 0, m.it);
+    return out;
+  }
+
   /** The rest of the line: its space, day, time, length, how it repeats and where it came from. */
   function about(it: Item, day: boolean): string {
     const parts = [spaceName(spaceOf(it))];
@@ -56,9 +72,9 @@
   }
 </script>
 
-{#snippet row(it: Item, day: boolean, late: boolean)}
-  <button type="button" class="box" aria-pressed={it.done} aria-label={it.done ? tr('Mark not done: {title}', { title: it.title }) : tr('Mark done: {title}', { title: it.title })} onclick={() => toggleDone(it, true)}>{#if it.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button>
-  <button type="button" class="what" disabled={!canEdit(it)} onclick={() => editItem(it)}><b>{it.title}</b><span>{about(it, day)}</span></button>
+{#snippet row(it: Item, day: boolean, late: boolean, onbox: () => void)}
+  <button type="button" class="box" aria-pressed={it.done} aria-label={it.done ? tr('Mark not done: {title}', { title: it.title }) : tr('Mark done: {title}', { title: it.title })} onclick={onbox}>{#if it.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</button>
+  <button type="button" class="what" disabled={!canEdit(it)} onclick={() => editItem(it)}><b data-strike>{it.title}</b><span>{about(it, day)}</span></button>
   {#if late && canEdit(it)}<button type="button" class="btn ghost sm" disabled={moving} aria-label={tr('Move to today: {title}', { title: it.title })} onclick={() => bringBack([it])}>{tr('Move to today')}</button>{/if}
 {/snippet}
 
@@ -73,11 +89,12 @@
     </form>
 
     {#each WHENS as w (w)}
-      {#if groups[w].length}
+      {@const rows = shown(w)}
+      {#if rows.length}
         <section class="card" class:over={w === 'overdue'} aria-label={name(w)}>
           <h3>{name(w)}<small>{groups[w].length.toLocaleString(i18n.lang)}</small><span class="grow"></span>{#if w === 'overdue' && late.length > 1}<button type="button" class="btn ghost sm" disabled={moving} onclick={() => bringBack(late)}>{tr('Move all to today')}</button>{/if}</h3>
-          <ul>{#each groups[w] as it (it.id)}
-            <li class="sp-{spaceOf(it)}" animate:flip in:rise={{ y: 6 }} out:fade={{ out: true }} oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))}>{@render row(it, w !== 'today' && w !== 'tomorrow', w === 'overdue')}</li>
+          <ul>{#each rows as it, i (it.id)}
+            <li class="sp-{spaceOf(it)}" class:done={it.done} animate:flip in:rise={{ y: 6 }} out:fade={{ out: true }} oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))}>{@render row(it, w !== 'today' && w !== 'tomorrow', w === 'overdue', () => checkOff(it, w, i))}</li>
           {/each}</ul>
         </section>
       {/if}
@@ -89,7 +106,7 @@
       <section class="card" aria-label={tr('Done')}>
         <h3>{tr('Done')}<small>{doneHere.length.toLocaleString(i18n.lang)}</small></h3>
         <ul>{#each doneHere as it (it.id)}
-          <li class="done sp-{spaceOf(it)}" animate:flip out:fade={{ out: true }} oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))}>{@render row(it, true, false)}</li>
+          <li class="done sp-{spaceOf(it)}" animate:flip out:fade={{ out: true }} oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))}>{@render row(it, true, false, () => void toggleDone(it, true))}</li>
         {:else}<li class="empty">{trn(DAYS, 'No task done in the last {n} day.', 'No task done in the last {n} days.')}</li>{/each}</ul>
       </section>
     {/if}
