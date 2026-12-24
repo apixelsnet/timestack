@@ -1,7 +1,7 @@
 // The window's only way to the data. In the app it is Rust (tauri.ts); in a
 // browser (`npm run dev`, tests) it is the sample backend (sample.ts).
 // Feature doc: docs/features/03-window-shell.md
-import type { FreeBusy, FolderCount, OwnFolder, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusRun, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
+import type { TaskbarBadge, FreeBusy, FolderCount, OwnFolder, OlderCost, OlderStatus, RemovedMail, FollowUp, KeyInfo, KeySource, OwnKey, Person, PersonSuggestion, AiDoKinds, AiDraft, AiFound, BackupStatus, TbProfile, UpdateOffer, UpdateStatus, Account, Bootstrap, Calendar, Countdown, DoneTask, DraftIn, OutboxItem, FocusRun, FocusSession, Habit, Item, MailBody, MailFilter, MailQuery, Marked, Message, Moved, QuickAdd, Settings, Space, LockStatus, SettingsImported, StartupStatus, NoticeKind, OwnSounds, Scope } from '../types';
 import { tauriBackend } from './tauri';
 import { sampleBackend } from './sample';
 
@@ -43,6 +43,10 @@ export interface Backend {
   saveFocusRun(run: FocusRun | null): Promise<void>;
   /** The focus timer reached its end and was recorded. */
   onFocusDone(handler: (session: FocusSession) => void): void;
+  /** A break was started from a notification, and a break ended. */
+  onFocusRun(on: { started: (run: FocusRun) => void; breakDone: () => void }): void;
+  /** The unread count on the taskbar icon, or none. */
+  taskbarBadge(badge: TaskbarBadge | null): Promise<void>;
   doneTasks(): Promise<DoneTask[]>;
   openLink(url: string): Promise<void>;
   openUrl(url: string): Promise<void>;

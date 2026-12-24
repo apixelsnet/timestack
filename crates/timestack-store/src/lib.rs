@@ -28,10 +28,11 @@ use timestack_core::followup::FollowUp;
 use timestack_core::id::RandomError;
 use timestack_core::item::local_calendar;
 use timestack_core::mail::OwnKey;
-use timestack_core::recur::Rule;
+use timestack_core::recur::{self, Rule};
 use timestack_core::space::default_spaces;
 use timestack_core::{
-    Account, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Icon, Id, Item, Source, Space, SpaceId, now_ms,
+    Account, Calendar, CalendarId, Countdown, DoneTask, FocusSession, Habit, Icon, Id, Item, Scope, Source, Space, SpaceId,
+    now_ms,
 };
 
 /// What can go wrong with the database.
@@ -776,26 +777,8 @@ impl Store {
         if let Some(series) = item.series.take()
             && let Some(master) = self.item(&series)?
         {
-            let day = item.id.as_str().rsplit_once('@').and_then(|(_, d)| d.parse::<Date>().ok());
-            let done = std::mem::replace(&mut item.done, master.done);
-            item.done_on = master.done_on;
-            if let Some(day) = day
-                && done != (master.done || item.done_on.contains(&day))
-            {
-                item.done = false;
-                item.done_on.retain(|d| *d != day);
-                if done {
-                    item.done_on.push(day);
-                    item.done_on.sort_unstable();
-                }
-            }
-            item.id = series;
-            item.date = master.date;
-            item.end_date = master.end_date;
-            item.skip = master.skip;
-            if item.repeat.is_none() {
-                item.repeat = master.repeat;
-            }
+            let day = recur::day_of(&item.id).unwrap_or(item.date);
+            item = recur::change_all(&master, day, &item);
         }
         item.updated = now_ms();
         let data = serde_json::to_string(&item)?;
@@ -807,6 +790,65 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(item)
+    }
+
+    /// Saves a change to one time of an item that repeats here, for the
+    /// times in `scope`. A change to a part of them makes a new item, with
+    /// the ID `id`. Returns the changed item.
+    ///
+    /// # Errors
+    /// When `change` is no time of a repeating item, or SQLite fails.
+    pub fn change_times(&mut self, change: &Item, scope: Scope, id: Id) -> Result<Item> {
+        let (master, day) = self.time_of(&change.id)?;
+        let (kept, changed) = recur::split(&master, day, change, scope, id);
+        // The new one first: a failure in between shows a time twice, and loses none.
+        let saved = self.put_item(&changed)?;
+        if let Some(kept) = kept {
+            self.put_item(&kept)?;
+        }
+        Ok(saved)
+    }
+
+    /// Deletes the times in `scope` of an item that repeats here; `id` is
+    /// that of one of its times (`<series>@<day>`).
+    ///
+    /// # Errors
+    /// When `id` is no time of a repeating item, or SQLite fails.
+    pub fn delete_times(&mut self, id: &Id, scope: Scope) -> Result<()> {
+        let (master, day) = self.time_of(id)?;
+        match recur::without(&master, day, scope) {
+            Some(kept) => self.put_item(&kept).map(|_| ()),
+            None => self.delete_item(&master.id),
+        }
+    }
+
+    /// Gives each stored time of an event that repeats at its server the
+    /// reminder of `item`, one of them: the server does not keep it.
+    ///
+    /// # Errors
+    /// When SQLite fails or a record cannot be read.
+    pub fn remind_series(&mut self, item: &Item) -> Result<()> {
+        let Some(series) = item.remote.as_ref().map(|r| r.series.clone()).filter(|s| !s.is_empty()) else { return Ok(()) };
+        let times: Vec<Item> = {
+            let mut stmt = self.conn.prepare_cached("SELECT data FROM items WHERE deleted=0 AND calendar=?1")?;
+            let rows = stmt.query_map([item.calendar.as_str()], |r| r.get::<_, String>(0))?;
+            read_all(rows)?
+        };
+        for mut time in times {
+            if time.remind != item.remind && time.remote.as_ref().is_some_and(|r| r.series == series) {
+                time.remind = item.remind;
+                self.put_item_quiet(&time)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The repeating item and the day of one of its times.
+    fn time_of(&self, id: &Id) -> Result<(Item, Date)> {
+        let missing = || StoreError::NotFound(format!("item {id}"));
+        let day = recur::day_of(id).ok_or_else(missing)?;
+        let series = id.as_str().rsplit_once('@').map(|(s, _)| Id::from_string(s)).ok_or_else(missing)?;
+        Ok((self.item(&series)?.ok_or_else(missing)?, day))
     }
 
     /// Replaces every item of a calendar that a provider owns with `items`:
@@ -841,9 +883,10 @@ impl Store {
             let mut it = it.clone();
             it.calendar = calendar.clone();
             if let Some((updated, stored)) = held.remove(it.id.as_str()) {
-                // Travel time and the days done are kept on this PC only: a provider's copy has none.
+                // Travel time, its own reminder and the days done are kept on this PC only: a provider's copy has none.
                 if let Ok(old) = serde_json::from_str::<Item>(&stored) {
                     it.travel = it.travel.or(old.travel);
+                    it.remind = it.remind.or(old.remind);
                     if it.repeat.is_some() {
                         it.done_on = old.done_on;
                     }

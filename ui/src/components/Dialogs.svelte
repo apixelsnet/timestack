@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, saveHabit, saveCountdown, fail, toast, deleteItem, reloadData } from '../lib/state.svelte';
+  import { app, saveHabit, saveCountdown, fail, toast, deleteItem, repeatsHere, reloadData } from '../lib/state.svelte';
   import { keepFocus } from '../lib/focus';
   import { scrim, dialog } from '../lib/motion';
   import { backend } from '../lib/backend';
@@ -181,7 +181,7 @@
       </div></div>
     {:else if del}
       <div class="modal-h"><div><h3 id="dlgT">{tr('Delete a repeating event')}</h3><p>{tr('“{title}” repeats.', { title: del.title })}</p></div></div>
-      <div class="modal-b"><p style="margin:0">{tr('Delete only this time, or every time?')}</p></div>
+      <div class="modal-b"><p style="margin:0">{repeatsHere(del) ? tr('Delete only this time, this and the later ones, or every time?') : tr('Delete only this time, or every time?')}</p></div>
     {:else if addrAcc}
       <div class="modal-h"><div><h3 id="dlgT">{tr('Addresses of {name}', { name: addrAcc.name })}</h3><p>{tr('Mail to all of them arrives in this mailbox; New mail and replies can send from any of them.')}</p></div></div>
       <div class="modal-b"><div class="form">
@@ -247,7 +247,7 @@
       <span class="grow err-text" role="alert">{err}</span>
       {#if habit || cd}<button class="btn" onclick={close}>{tr('Cancel')}</button><button class="btn primary" onclick={save}>{(habit && exists(habit.id)) || (cd && exists(cd.id)) ? tr('Save changes') : habit ? tr('Create habit') : tr('Create countdown')}</button>
       {:else if addrAcc}<button class="btn" onclick={close}>{tr('Cancel')}</button><button class="btn primary" disabled={busy} onclick={saveAddresses}>{tr('Save changes')}</button>
-      {:else if del}<button class="btn" onclick={close}>{tr('Cancel')}</button><button class="btn" onclick={() => { close(); void deleteItem(del, false); }}>{tr('This time')}</button><button class="btn primary" onclick={() => { close(); void deleteItem(del, true); }}>{tr('Every time')}</button>
+      {:else if del}<button class="btn" onclick={close}>{tr('Cancel')}</button><button class="btn" onclick={() => { close(); void deleteItem(del, 'one'); }}>{tr('This time')}</button>{#if repeatsHere(del)}<button class="btn" onclick={() => { close(); void deleteItem(del, 'following'); }}>{tr('This and later')}</button>{/if}<button class="btn primary" onclick={() => { close(); void deleteItem(del, 'all'); }}>{tr('Every time')}</button>
       {:else if pick === 'caldav' || pick === 'ics'}<button class="btn" onclick={close}>{tr('Cancel')}</button><button class="btn primary" disabled={busy} onclick={addCal}>{busy ? tr('Connecting…') : pick === 'ics' ? tr('Subscribe') : tr('Add account')}</button>
       {:else if pick === 'imap'}<button class="btn" onclick={close}>{tr('Cancel')}</button><button class="btn primary" disabled={busy} onclick={addMail}>{busy ? tr('Connecting…') : tr('Add mailbox')}</button>
       {:else if (pick === 'google' || pick === 'microsoft') && app.providers[pick]}<button class="btn" onclick={close}>{tr('Cancel')}</button><button class="btn primary" disabled={busy} onclick={signIn}>{busy ? tr('Waiting for the browser…') : tr('Sign in with {service}', { service: pick === 'google' ? 'Google' : 'Microsoft' })}</button>

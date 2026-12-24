@@ -9,6 +9,10 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Tasks**, a page of its own: every open task by when it is due (Overdue, Today, Tomorrow, Next 7 days, Later), a box to add one in plain words, and the tasks done in the last 30 days.
 - **Calendar keys:** D, W, M and A change the view, T goes to today, ← and → move through time.
 - **Drag over empty time** in Calendar to add an event of that length, and drag a task or an all-day item onto a time or another day.
+- **A reminder for one event.** **Reminder** in the event window: as in Settings, never, or from 5 minutes to 1 week before. An all-day event can remind at 9:00 on its day or days before.
+- **This and later.** Change or delete one time of a repeating event, that one and the later ones, or all. How it repeats can be changed too.
+- **Breaks.** When the focus timer ends, take a break of 5, 10 or 15 minutes with one click; its end offers the next focus.
+- **On the taskbar icon:** the number of unread emails, and the progress of the focus timer. Both can be turned off in Settings › General.
 - **Right-click** an event, a task, an empty time, a day or an email for its actions, among them **Duplicate** and **Move to tomorrow**.
 - **Ctrl+Z** takes back your last change, also after its message is gone.
 - **More languages (preview).** Settings › Language and time › **Language** now also offers Italian, Dutch, Korean and Chinese (Simplified), translated with the help of AI like the others, in the window, the tray, notifications and the sign-in page. With **Windows language**, Traditional Chinese (Taiwan, Hong Kong, Macao) is not shown the Simplified text: TimeStack takes the next language chosen in Windows, or English.
@@ -50,6 +54,8 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - A new Outlook mailbox first syncs the last 90 days, as other mailboxes do. Older email comes when you ask for it.
 
 ### Fixed
+- **Repeating events:** dragging one time changed them all, and a new date for one was not kept. A drag now moves that one, with Undo.
+- **Travel time** is kept when an event is saved to a Google or Outlook calendar.
 - **Repeating tasks:** checking off one day marked every day done. Each day is now done on its own.
 - **Overdue tasks** no longer vanish from Today: they stand above today's tasks, with **Move to today** and **Move all to today**, both with Undo.
 - **The focus timer** keeps running when the window is closed to the tray, is recorded when it ends, and tells you with a notification. Quitting TimeStack pauses it.

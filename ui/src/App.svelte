@@ -19,6 +19,7 @@
   import LockScreen from './components/LockScreen.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import { typing } from './lib/focus';
+  import { drawBadge } from './lib/badge';
   import { app, holdToast, answerToast, undoLast, load, emails, olderNow, showOlder, openQuick, saveUi, settingsChanged, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
@@ -67,6 +68,9 @@
   // untrack, all that loadMail reads (the folder, the search text, each sync's account status) would count.
   const mailboxes = $derived(spaceMailIds().join());
   $effect(() => { void app.space; void mailboxes; untrack(() => { void loadMail(); }); });
+  // The unread count on the taskbar icon: the one Mail has in the rail (docs/features/28-taskbar-and-widgets.md).
+  const badge = $derived(app.loaded && app.settings.taskbarBadge ? app.mail.counts.inbox ?? 0 : 0);
+  $effect(() => { void backend.taskbarBadge(drawBadge(badge)).catch(() => { /* only a number on an icon */ }); });
   // The app opens the data on a thread of its own; a long upgrade (the first start after an
   // update, on a large mailbox) shows its progress here (crates/timestack/src/startup.rs).
   let preparing = $state<StartupStatus | null>(null);
@@ -205,9 +209,9 @@
         <Icon name="search" size={14} /><span>{tr('Search or run a command')}</span><span class="kbds">{#each app.settings.keys.palette.split('+') as k, i}{#if i}+{/if}<span class="kbd">{k}</span>{/each}</span>
       </button>
       <span class="grow"></span>
-      {#if app.focus.on && companionKind() && app.settings.companionBar}<span class="barpal"><Companion kind={companionKind() ?? 'cat'} pose="focus" scale={1} stage={companionStage()} color={companionColor()} /></span>{/if}
+      {#if app.focus.on && companionKind() && app.settings.companionBar}<span class="barpal"><Companion kind={companionKind() ?? 'cat'} pose={app.focus.rest ? 'rest' : 'focus'} scale={1} stage={companionStage()} color={companionColor()} /></span>{/if}
       {#if app.focus.on}
-        <button class="focuspill" type="button" title={tr('Focus timer')} onclick={() => (app.nav = 'today')}><Icon name="focus" size={13} /><span>{app.focus.paused ? tr('Paused') : tr('Focus')} {fmtClock(app.focus.left)}</span></button>
+        <button class="focuspill" type="button" title={tr('Focus timer')} onclick={() => (app.nav = 'today')}><Icon name={app.focus.rest ? 'sun' : 'focus'} size={13} /><span>{app.focus.paused ? tr('Paused') : app.focus.rest ? tr('Break') : tr('Focus')} {fmtClock(app.focus.left)}</span></button>
       {/if}
       {#if olderNow()}<button class="syncst" type="button" title={tr('Show the download in Settings › Storage')} onclick={showOlder}><Icon name="download" size={14} /><span>{olderNow()}</span></button>{/if}
       {#if app.sample}<span class="syncst" title={tr('Running in a browser with sample data')}><span class="dot" style="--c:var(--warn)"></span><span>{tr('Sample data')}</span></span>{/if}

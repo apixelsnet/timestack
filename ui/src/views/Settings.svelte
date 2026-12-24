@@ -396,6 +396,8 @@
     </div>
     <div class="sgroup"><h3>{tr('Taskbar and Widgets')}</h3>
       <div class="srow"><div class="tx"><b>{tr('Jump list')}</b><span>{tr('Right-click the TimeStack icon on the taskbar for New event, New email, Today and Start focus.')}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.jumplist} onchange={changed} aria-label={tr('Jump list')} /></div></div>
+      <div class="srow"><div class="tx"><b>{tr('Unread email on the icon')}</b><span>{tr('The number Mail shows, on the TimeStack icon while its window is open.')}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.taskbarBadge} onchange={changed} aria-label={tr('Unread email on the icon')} /></div></div>
+      <div class="srow"><div class="tx"><b>{tr('Focus timer on the icon')}</b><span>{tr('The icon fills up as the focus timer or a break runs.')}</span></div><div class="ctl"><input type="checkbox" class="switch" role="switch" bind:checked={app.settings.taskbarFocus} onchange={changed} aria-label={tr('Focus timer on the icon')} /></div></div>
       {#if app.widgets}<div class="srow"><div class="tx"><b>{tr('Widgets card')}</b><span>{tr('Open Widgets (Win+W), choose Add widgets, then TimeStack: Today. It shows what is next today, with Today and New event buttons.')}</span></div></div>
       {:else if !app.store}<div class="notyet"><Icon name="info" size={14} /><span>{tr('A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.')}</span></div>{/if}
     </div>

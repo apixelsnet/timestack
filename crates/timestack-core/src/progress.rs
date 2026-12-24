@@ -57,9 +57,30 @@ pub struct FocusRun {
     /// The space it counts toward, when one is known.
     #[serde(default)]
     pub space: Option<SpaceId>,
+    /// A break after one. It is not recorded.
+    #[serde(default)]
+    pub rest: bool,
+}
+
+/// How long a break to take after focusing for `minutes`: 5 minutes after
+/// 25, 10 after 50, 15 after 90.
+#[must_use]
+pub const fn break_after(minutes: u16) -> u16 {
+    match minutes {
+        ..40 => 5,
+        40..75 => 10,
+        75.. => 15,
+    }
 }
 
 impl FocusRun {
+    /// How much of it is over at `now` (Unix ms), in percent.
+    #[must_use]
+    pub fn percent(&self, now: i64) -> u8 {
+        let over = u64::from(self.total.saturating_sub(self.left(now))) * 100;
+        u8::try_from(over / u64::from(self.total.max(1))).unwrap_or(100)
+    }
+
     /// The seconds left at `now` (Unix ms).
     #[must_use]
     pub fn left(&self, now: i64) -> u32 {
@@ -93,6 +114,29 @@ impl FocusRun {
             space: self.space.clone(),
             finished: true,
         }
+    }
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+
+    #[test]
+    fn a_run_tells_how_much_is_over_and_the_break_after_it() {
+        let run = FocusRun {
+            id: Id::from_string("r"),
+            date: jiff::civil::date(2026, 11, 24),
+            start: None,
+            total: 1500,
+            ends_at: 1_500_000,
+            paused_left: None,
+            label: String::new(),
+            space: None,
+            rest: false,
+        };
+        assert_eq!([0, 750_000, 1_500_000, 9_000_000].map(|now| run.percent(now)), [0, 50, 100, 100]);
+        assert_eq!(run.paused(375_000).percent(1_400_000), 25, "it stands still");
+        assert_eq!([25, 50, 90].map(break_after), [5, 10, 15]);
     }
 }
 

@@ -36,7 +36,7 @@ export function pageName(id: string): string {
 
 export const SET_INDEX: [string, string][] = [
   ['Start with Windows, startup, autostart', 'general'], ['When Windows starts, tray', 'general'], ['When you close the window, tray', 'general'], ['Keep the window ready', 'general'],
-  ['Open on, start screen', 'general'], ['Show tips, hints, help', 'general'], ['Keyboard shortcuts, cheat sheet, ?', 'general'], ['Run setup again, first start, welcome', 'general'], ['Quick add space', 'general'], ['Jump list, taskbar', 'general'], ['Widgets card', 'general'],
+  ['Open on, start screen', 'general'], ['Show tips, hints, help', 'general'], ['Keyboard shortcuts, cheat sheet, ?', 'general'], ['Run setup again, first start, welcome', 'general'], ['Quick add space', 'general'], ['Jump list, taskbar', 'general'], ['Unread email on the icon, badge, taskbar', 'general'], ['Focus timer on the icon, taskbar progress', 'general'], ['Widgets card', 'general'],
   ['Theme, light or dark mode', 'appearance'], ['Black background, OLED', 'appearance'],['Accent color', 'appearance'], ['Density, compact', 'appearance'],
   ['Text size, zoom', 'access'], ['Reduce motion, animations', 'access'], ['Stronger borders, contrast', 'access'], ['Underline links', 'access'],
   ['Time format, 12-hour or 24-hour', 'lang'], ['Date format', 'lang'], ['Language', 'lang'],

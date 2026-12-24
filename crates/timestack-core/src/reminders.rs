@@ -6,10 +6,19 @@
 
 use jiff::civil::Date;
 
-use crate::{Habit, Item, ItemKind};
+use crate::{Habit, Item, ItemKind, Remind};
 
 /// How far back a missed reminder is still shown, in minutes (after sleep).
 pub const CATCH_UP: i32 = 10;
+
+/// The longest time before its start that an item can remind, in days.
+pub const AHEAD_DAYS: u16 = 7;
+
+/// When an item without a time reminds on its day, in minutes from midnight.
+pub const UNTIMED_AT: u16 = 9 * 60;
+
+/// Minutes in a day.
+const DAY: i32 = 24 * 60;
 
 /// The key that marks one time of an item as reminded.
 #[must_use]
@@ -35,67 +44,64 @@ pub fn join_link(text: &str) -> Option<String> {
     crate::meeting::find(text)
 }
 
-/// An item to remind about now, and minutes until it starts (negative: it
-/// started that long ago).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// How far away an item is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Away {
+    /// Minutes until the start, or until it is time to leave when the item
+    /// has travel time (negative: that long ago). Without a time, until
+    /// [`UNTIMED_AT`] on its day.
+    pub minutes: i32,
+    /// Days until its day; 0 today.
+    pub days: i32,
+}
+
+/// How far away `item` is at `now` (minutes from midnight) of `today`.
+#[must_use]
+pub fn away(item: &Item, today: Date, now: u16) -> Away {
+    let days = (item.date - today).get_days();
+    // With travel time, the reminder is about leaving: it counts down to the start less the travel.
+    let at = item.start.map_or(i32::from(UNTIMED_AT), |s| i32::from(s) - i32::from(item.travel_minutes()));
+    Away { minutes: days * DAY + at - i32::from(now), days }
+}
+
+/// An item to remind about now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Due {
     /// Index into the items given.
     pub index: usize,
-    /// Minutes until the start, or until it is time to leave when the item
-    /// has travel time.
-    pub minutes: i32,
-    /// Travel minutes before the start; 0 when none.
-    pub travel: u16,
+    /// How far away it is.
+    pub away: Away,
 }
 
-/// Items of `today` to remind about at `now` (minutes from midnight): timed
-/// events and focus blocks, and tasks with a time, that start within `lead`
-/// minutes or started up to [`CATCH_UP`] minutes ago, not yet reminded
-/// (`done(key)`), not finished, and not held (`held(item)`).
-pub fn due(
-    items: &[Item],
-    today: Date,
-    now: u16,
-    lead: u16,
-    done: impl Fn(&str) -> bool,
-    held: impl Fn(&Item) -> bool,
-) -> Vec<Due> {
+/// Items to remind about at `now` (minutes from midnight) of `today`: each
+/// at its own time ([`Item::remind`]), or, when it has none, timed ones
+/// `lead` minutes before (`None`: not at all). Also those that started up to
+/// [`CATCH_UP`] minutes ago, and those without a time until the end of their
+/// day. Not those reminded about (`done(item)`) or finished.
+pub fn due(items: &[Item], today: Date, now: u16, lead: Option<u16>, done: impl Fn(&Item) -> bool) -> Vec<Due> {
+    let lead_of = |it: &Item| match it.remind {
+        Some(Remind::Never) => None,
+        Some(Remind::Before(minutes)) => Some(minutes),
+        None => lead.filter(|_| it.start.is_some()),
+    };
     items
         .iter()
         .enumerate()
-        .filter(|(_, it)| it.date == today && !it.done && !(it.kind == ItemKind::Task && it.start.is_none()))
+        .filter(|(_, it)| !it.done)
         .filter_map(|(index, it)| {
-            // With travel time, the reminder is about leaving: it counts down to the start less the travel.
-            let travel = it.travel_minutes();
-            let minutes = i32::from(it.start?) - i32::from(travel) - i32::from(now);
-            let window = -CATCH_UP..=i32::from(lead);
-            (window.contains(&minutes) && !done(&key(it)) && !held(it)).then_some(Due { index, minutes, travel })
+            let away = away(it, today, now);
+            let late = if it.start.is_some() { CATCH_UP } else { DAY - i32::from(UNTIMED_AT) };
+            let window = -late..=i32::from(lead_of(it)?);
+            (window.contains(&away.minutes) && !done(it)).then_some(Due { index, away })
         })
         .collect()
 }
 
-/// "In 10 minutes", "Now", "Started 4 minutes ago".
+/// Whether to tell how far away an item is by its day ("Tomorrow"), not by
+/// the minutes left.
 #[must_use]
-pub fn when_words(minutes: i32) -> String {
-    match minutes {
-        0 => "Now".to_owned(),
-        1 => "In 1 minute".to_owned(),
-        m if m > 1 => format!("In {m} minutes"),
-        -1 => "Started 1 minute ago".to_owned(),
-        m => format!("Started {} minutes ago", -m),
-    }
-}
-
-/// "Leave in 10 minutes", "Leave now", "Time to leave: 4 minutes ago".
-#[must_use]
-pub fn leave_words(minutes: i32) -> String {
-    match minutes {
-        0 => "Leave now".to_owned(),
-        1 => "Leave in 1 minute".to_owned(),
-        m if m > 1 => format!("Leave in {m} minutes"),
-        -1 => "Time to leave: 1 minute ago".to_owned(),
-        m => format!("Time to leave: {} minutes ago", -m),
-    }
+pub fn by_day(item: &Item, away: Away) -> bool {
+    item.start.is_none() || (away.days > 0 && away.minutes > DAY / 4)
 }
 
 /// The morning digest: a title and a line, or `None` on an empty day.
@@ -199,16 +205,46 @@ mod tests {
     #[test]
     fn due_window_catch_up_and_marks() {
         let items = vec![at("a", 600), at("b", 615), at("c", 595), at("d", 580), at("e", 700)];
-        let d = due(&items, date(2026, 11, 24), 600, 15, |k| k.starts_with('c'), |_| false);
-        let names: Vec<(&str, i32)> = d.iter().map(|x| (items[x.index].title.as_str(), x.minutes)).collect();
+        let d = due(&items, date(2026, 11, 24), 600, Some(15), |it| it.title == "c");
+        let names: Vec<(&str, i32)> = d.iter().map(|x| (items[x.index].title.as_str(), x.away.minutes)).collect();
         assert_eq!(names, [("a", 0), ("b", 15)], "c already reminded, d too old, e too far");
-        let held = due(&items, date(2026, 11, 24), 600, 15, |_| false, |it| it.title == "a");
-        assert!(!held.iter().any(|x| items[x.index].title == "a"), "held items wait");
+        assert!(due(&items, date(2026, 11, 24), 600, None, |_| false).is_empty(), "reminders are off");
         let mut far = at("f", 640);
         far.travel = Some(30);
-        let d = due(&[far], date(2026, 11, 24), 600, 15, |_| false, |_| false);
-        assert_eq!(d, [Due { index: 0, minutes: 10, travel: 30 }], "a reminder to leave 30 minutes before the start");
-        assert_eq!(leave_words(10), "Leave in 10 minutes", "leave");
+        let d = due(&[far], date(2026, 11, 24), 600, Some(15), |_| false);
+        assert_eq!(d, [Due { index: 0, away: Away { minutes: 10, days: 0 } }], "to leave 30 minutes before the start");
+        let d = due(&[at("g", 5)], date(2026, 11, 23), 1435, Some(10), |_| false);
+        assert_eq!(d.len(), 1, "just after midnight");
+        assert!(!by_day(&at("g", 5), d[0].away), "in minutes, though it is tomorrow");
+    }
+
+    #[test]
+    fn items_remind_at_their_own_times() {
+        let on = |remind, start: Option<u16>| {
+            let mut it = at("x", 600);
+            (it.remind, it.start) = (remind, start);
+            it
+        };
+        let is_due = |it: &Item, day: i8, now: u16, lead| {
+            !due(std::slice::from_ref(it), date(2026, 11, day), now, lead, |_| false).is_empty()
+        };
+        let never = on(Some(Remind::Never), Some(600));
+        assert!(!is_due(&never, 24, 595, Some(15)));
+        let hour = on(Some(Remind::Before(60)), Some(600));
+        assert!(is_due(&hour, 24, 540, Some(15)) && !is_due(&hour, 24, 539, Some(15)));
+        assert!(is_due(&hour, 24, 540, None), "also when Settings say never");
+        let day_before = on(Some(Remind::Before(24 * 60)), Some(600));
+        assert!(is_due(&day_before, 23, 600, None) && !is_due(&day_before, 23, 599, None));
+        assert!(by_day(&day_before, away(&day_before, date(2026, 11, 23), 600)), "Tomorrow");
+
+        let all_day = on(None, None);
+        assert!(!is_due(&all_day, 24, 540, Some(15)), "nothing to count down to");
+        let nine = on(Some(Remind::Before(0)), None);
+        assert!(!is_due(&nine, 24, 539, None) && is_due(&nine, 24, 540, None));
+        assert!(is_due(&nine, 24, 1200, None) && !is_due(&nine, 25, 540, None), "until its day ends");
+        let mut done = nine;
+        done.done = true;
+        assert!(!is_due(&done, 24, 540, None));
     }
 
     #[test]
@@ -266,8 +302,7 @@ mod tests {
             "teams"
         );
         assert_eq!(join_link("see https://example.com"), None, "not a call");
-        assert_eq!(when_words(10), "In 10 minutes", "future");
-        assert_eq!(when_words(-4), "Started 4 minutes ago", "past");
+
         let items = vec![at("Standup", 570), at("Lunch", 750)];
         let (t, l) = digest(&items, date(2026, 11, 24), |m| format!("{}:{:02}", m / 60, m % 60)).unwrap();
         assert_eq!(t, "Today: 2 events", "title");

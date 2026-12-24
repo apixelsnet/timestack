@@ -2,7 +2,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { Backend } from './index';
-import type { FocusSession, UpdateOffer } from '../types';
+import type { FocusRun, FocusSession, UpdateOffer } from '../types';
 
 declare global { interface Window { __TIMESTACK_CMD__?: string | null } }
 
@@ -36,6 +36,8 @@ export function tauriBackend(): Backend {
     saveFocus: (session) => invoke('save_focus', { session }),
     saveFocusRun: (run) => invoke('save_focus_run', { run }),
     onFocusDone: (handler) => { void listen<FocusSession>('focus-done', (e) => handler(e.payload)); },
+    onFocusRun: (on) => { void listen<FocusRun>('focus-run', (e) => on.started(e.payload)); void listen('break-done', () => on.breakDone()); },
+    taskbarBadge: (badge) => invoke('taskbar_badge', { badge }),
     doneTasks: () => invoke('done_tasks'),
     openLink: (url) => invoke('open_link', { url }),
     openUrl: (url) => invoke('open_url', { url }),

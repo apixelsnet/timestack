@@ -4,6 +4,7 @@ import type { Backend } from './index';
 import type { OwnFolder, NoticeKind, OlderStatus, RemovedMail, MailFilter, Marked, Moved, FollowUp, OwnKey, Person, Account, DraftIn, AiDoKinds, AiDraft, AiMark, AiPlanned, AiSource, Bootstrap, Calendar, Countdown, DoneTask, FocusRun, FocusSession, Habit, IconName, Item, ItemKind, Settings, Space, StartupStatus } from '../types';
 import { sampleMail, type SampleMail } from './sample-mail';
 import { ruleDays } from '../recur';
+import { changeAll, split, without } from './series';
 import { langNow } from '../lang';
 import { addKey, keyOf, parseKey, startOfWeek, todayKey } from '../time';
 import { dayFirst, parseQuick } from '../quick';
@@ -299,7 +300,7 @@ export function sampleBackend(): Backend {
   const readQuick = (text: string) => parseQuick(text, todayKey(), Number(db.settings.evLen ?? 30), dayFirst(db.settings.dateFmt as string | undefined, langNow()));
   function putFocus(f: FocusSession) { const i = db.focus.findIndex((x) => x.id === f.id); if (i >= 0) db.focus[i] = f; else db.focus.push(f); save(); }
   /** Ends the focus timer on time and records it, as the app does (crates/timestack/src/focus.rs). */
-  let focusTimer: ReturnType<typeof setTimeout> | undefined, focusEnded: (session: FocusSession) => void = () => {};
+  let focusTimer: ReturnType<typeof setTimeout> | undefined, focusEnded: (session: FocusSession) => void = () => {}, breakEnded = () => {};
   function watchFocus() {
     clearTimeout(focusTimer);
     const r = db.focusRun;
@@ -307,6 +308,7 @@ export function sampleBackend(): Backend {
     focusTimer = setTimeout(() => {
       const f: FocusSession = { id: r.id, date: r.date, start: r.start, minutes: Math.round(r.total / 60), label: r.label, space: r.space, finished: true };
       db.focusRun = null;
+      if (r.rest) { save(); breakEnded(); return; }
       putFocus(f);
       focusEnded(f);
     }, Math.max(0, r.endsAt - Date.now()));
@@ -339,20 +341,22 @@ export function sampleBackend(): Backend {
       if (it.meetingNew === 'meet' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'google') { it.meeting = 'https://meet.google.com/abc-defg-hij'; it.meetingNew = null; }
       if (it.meetingNew === 'teams' && !it.meeting && db.calendars.find((c) => c.id === it.calendar)?.source === 'microsoft') { it.meeting = 'https://teams.microsoft.com/l/meetup-join/sample'; it.meetingNew = null; }
       const master = it.series ? db.items.find((x) => x.id === it.series) : undefined;
-      // One time of it: only its own day is checked off or opened again, as in the Rust store.
+      // Some times of it, or, without a scope, all of it and its own day checked off, as in the Rust store.
       if (master) {
-        const day = it.id.split('@')[1], on = master.doneOn ?? [], same = it.done === (master.done || on.includes(day));
-        it.doneOn = same ? on : it.done ? [...on, day].sort() : on.filter((d) => d !== day);
-        it.done = same && master.done;
+        const day = it.id.split('@')[1];
+        if (scope && !it.remote) {
+          const { kept, changed } = split(master, day, it, scope, id());
+          if (kept) db.items = db.items.map((x) => (x.id === kept.id ? kept : x));
+          it = changed;
+        } else it = changeAll(master, day, it);
       }
-      if (master) it = { ...it, id: master.id, series: null, date: master.date, endDate: master.endDate, skip: master.skip, repeat: it.repeat ?? master.repeat };
       // Every time of a series at Google or Microsoft: the change goes to each, moved by the same days.
       const series = it.remote?.recurring ? it.remote.series : '';
       if (scope === 'all' && series) {
         const before = db.items.find((x) => x.id === it.id);
         const days = before ? Math.round((parseKey(it.date).getTime() - parseKey(before.date).getTime()) / 86_400_000) : 0;
         db.items = db.items.map((x) => x.calendar === it.calendar && x.remote?.series === series
-          ? { ...x, title: it.title, location: it.location, notes: it.notes, meeting: it.meeting, start: it.start, end: it.end, date: addKey(x.date, days), updated: Date.now() } : x);
+          ? { ...x, remind: it.remind, title: it.title, location: it.location, notes: it.notes, meeting: it.meeting, start: it.start, end: it.end, date: addKey(x.date, days), updated: Date.now() } : x);
         save(); return it;
       }
       const i = db.items.findIndex((x) => x.id === it.id); if (i >= 0) db.items[i] = it; else db.items.push(it); save(); return it;
@@ -365,7 +369,7 @@ export function sampleBackend(): Backend {
       }
       if (!db.items.some((x) => x.id === iid) && iid.includes('@')) {
         const [sid, day] = iid.split('@'); const m = db.items.find((x) => x.id === sid);
-        if (m) { m.skip = [...m.skip, day]; save(); return; }
+        if (m) { const kept = without(m, day, scope ?? 'one'); db.items = db.items.flatMap((x) => (x.id !== sid ? [x] : kept ? [kept] : [])); save(); return; }
       }
       db.items = db.items.filter((x) => x.id !== iid); save();
     },
@@ -393,6 +397,8 @@ export function sampleBackend(): Backend {
     saveFocus: async (f) => { putFocus(f); },
     saveFocusRun: async (run) => { db.focusRun = run; await ok(); watchFocus(); },
     onFocusDone: (handler) => { focusEnded = handler; },
+    onFocusRun: (on) => { breakEnded = on.breakDone; },
+    taskbarBadge: async (badge) => { (globalThis as { __timestackBadge?: number }).__timestackBadge = badge?.count ?? 0; },
     doneTasks: async () => [...db.doneLog, ...db.items.filter((i) => i.kind === 'task').flatMap((i) => [...(i.done ? [i.date] : []), ...(i.doneOn ?? [])].map((date) => ({ date, space: i.space, calendar: i.calendar })))].sort((a, b) => a.date.localeCompare(b.date)),
     openLink: async (url) => { window.open(url, '_blank', 'noopener'); },
     openUrl: async (url) => { window.open(url, '_blank', 'noopener'); },
@@ -1097,7 +1103,7 @@ function readVcards(text: string): Person[] {
 /** Starts the sample over (Settings › About › Reset in the browser). */
 const LOCK = 'timestack-sample-locked';
 /** Settings that belong to one PC (as in crates/timestack-core/src/settings_file.rs). */
-const DEVICE_KEYS = ['autostart', 'startMode', 'onClose', 'keepReady', 'backupDir', 'backupAuto', 'backupEvery', 'backupKeep', 'mirrors', 'updates', 'beta', 'jumplist', 'mcpOn', 'sigs', 'sigProfiles', 'sigUse', 'welcomed', 'appLock', 'lockAfter'];
+const DEVICE_KEYS = ['autostart', 'startMode', 'onClose', 'keepReady', 'backupDir', 'backupAuto', 'backupEvery', 'backupKeep', 'mirrors', 'updates', 'beta', 'jumplist', 'taskbarFocus', 'taskbarBadge', 'mcpOn', 'sigs', 'sigProfiles', 'sigUse', 'welcomed', 'appLock', 'lockAfter'];
 const lockedHandlers: (() => void)[] = [];
 
 /** As `parse_addresses` in timestack-core: any separator, lowercase, each once, without the mailbox's own. */

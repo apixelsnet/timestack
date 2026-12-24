@@ -26,3 +26,13 @@ Code: `FocusRun` in `crates/timestack-core/src/progress.rs`; `crates/timestack/s
 
 Verified: Rust test of `FocusRun`; `ui/e2e/everyday-fixes.spec.ts` (a reload while running and while paused, one record at the end), `ui/e2e/today.spec.ts`.
 Not verified: in the exe, the notification and the pause at quit.
+
+## Result (2026-12-24) — breaks
+Code: `FocusRun::rest`, `break_after` in `crates/timestack-core/src/progress.rs`; `start_break`, `end`, `on_taskbar` in `crates/timestack/src/focus.rs`; `startBreak`, `breakDone` in `ui/src/lib/progress-state.svelte.ts`.
+- A focus that ends offers a break in its message, its notification and on the card: 5 minutes after 25, 10 after 50, 15 after 90. A break runs like the timer, shows as **Break**, and is not recorded.
+- When it ends, the message or notification offers **Start focus**, in the window with the same task.
+- Quitting TimeStack ends a break.
+- The timer and a break fill the taskbar icon (28-taskbar-and-widgets.md).
+
+Verified: Rust test `a_run_tells_how_much_is_over_and_the_break_after_it`; `ui/e2e/series-and-reminders.spec.ts`.
+Not verified: the buttons of the notifications.

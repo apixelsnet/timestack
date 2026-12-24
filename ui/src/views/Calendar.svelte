@@ -18,6 +18,7 @@
   import { describeRule } from '../lib/recur';
   import { printDoc, daysPage, type PrintDay } from '../lib/print';
   import { rise, MS } from '../lib/motion';
+  import { leadText, ownRemind } from '../lib/notify';
   import { typing } from '../lib/focus';
   import { joinLink, joinLabel } from '../lib/mailtools';
   import { openPerson, personOf } from '../lib/state.svelte';
@@ -521,6 +522,7 @@
           {#if it.organizer}<div class="row"><span>{tr('Invited by')}</span><span>{personOf(it.organizer)?.name || it.organizer}</span></div>{/if}
           {#if it.guests?.length}<div class="row"><span>{tr('Guests')}</span><ul class="dguests">{#each it.guests as g (g.address)}<li><button type="button" class="linkish" title={g.address} onclick={() => void openPerson(g.name, g.address)}>{g.name || personOf(g.address)?.name || g.address}</button> <small>{tr(ANSWERS[g.answer])}</small></li>{/each}</ul></div>{/if}
           {#if it.travel && it.start !== null}<div class="row"><span>{tr('Travel')}</span><span>{tr('{n} minutes · leave at {time}', { n: it.travel, time: t(Math.max(0, it.start - it.travel)) })}</span></div>{/if}
+          {#if ownRemind(it, it.start !== null)}<div class="row"><span>{tr('Reminder')}</span><span>{it.remind && it.remind !== 'never' ? leadText(it.remind.before, it.start !== null, t(540)) : tr('Never')}</span></div>{/if}
           {#if it.meetingNew && !it.meeting}<div class="row"><span>{tr('Meeting')}</span><span>{tr('{service} makes the link when the event reaches its calendar.', { service: it.meetingNew === 'meet' ? 'Google Meet' : 'Teams' })}</span></div>{/if}
           {#if it.notes}<div class="row"><span>{tr('Notes')}</span><span class="notes">{plain(it.notes)}</span></div>{/if}
         </div>

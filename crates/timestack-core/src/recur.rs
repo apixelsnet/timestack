@@ -8,6 +8,8 @@
 
 use jiff::civil::{Date, Weekday};
 
+use crate::{Id, Item, Scope};
+
 /// How often a rule repeats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Freq {
@@ -242,6 +244,126 @@ impl Rule {
     }
 }
 
+fn plus(day: Date, days: i32) -> Date {
+    day.saturating_add(jiff::Span::new().days(days))
+}
+
+/// The day of one time of a repeating item, from its ID (`<series>@<day>`).
+#[must_use]
+pub fn day_of(id: &Id) -> Option<Date> {
+    id.as_str().rsplit_once('@').and_then(|(_, day)| day.parse().ok())
+}
+
+/// Checks off the time on `day` of a repeating item, or opens it again,
+/// leaving its other times as they are.
+pub fn mark(series: &mut Item, day: Date, done: bool) {
+    if done == (series.done || series.done_on.contains(&day)) {
+        return;
+    }
+    series.done = false;
+    series.done_on.retain(|d| *d != day);
+    if done {
+        series.done_on.push(day);
+        series.done_on.sort_unstable();
+    }
+}
+
+/// `master` with a change to its time on `day` made to every time. A move to
+/// another day moves them all by as many days. A time that was left out is
+/// there again, which is how leaving it out is undone.
+#[must_use]
+pub fn change_all(master: &Item, day: Date, change: &Item) -> Item {
+    let moved = (change.date - day).get_days();
+    let mut it = change.clone();
+    it.id = master.id.clone();
+    it.series = None;
+    it.date = plus(master.date, moved);
+    it.end_date = change.end_date.map(|end| plus(it.date, (end - change.date).get_days()));
+    it.skip = master.skip.iter().filter(|d| **d != day).map(|d| plus(*d, moved)).collect();
+    it.done_on = master.done_on.iter().map(|d| plus(*d, moved)).collect();
+    it.done = master.done;
+    if it.repeat.is_none() {
+        it.repeat.clone_from(&master.repeat);
+    }
+    mark(&mut it, change.date, change.done);
+    it
+}
+
+/// The parts of a rule but those that end it.
+fn endless(rule: &str) -> String {
+    let ends = |p: &&str| !p.get(..6).is_some_and(|k| k.eq_ignore_ascii_case("COUNT=") || k.eq_ignore_ascii_case("UNTIL="));
+    rule.trim().trim_start_matches("RRULE:").split(';').filter(|p| !p.is_empty()).filter(ends).collect::<Vec<_>>().join(";")
+}
+
+/// How many times `master` has before `day`, those left out included.
+fn times_before(master: &Item, day: Date) -> u32 {
+    let Some(rule) = master.repeat.as_deref().and_then(|r| Rule::parse(r).ok()) else { return 0 };
+    let n = rule.days(master.date, master.date, plus(day, -1), &[], usize::MAX).len();
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// `master` without its time on `day` ([`Scope::One`]) or without that one
+/// and the later ones ([`Scope::Following`]). `None` when no time is left,
+/// and for [`Scope::All`].
+#[must_use]
+pub fn without(master: &Item, day: Date, scope: Scope) -> Option<Item> {
+    let mut kept = master.clone();
+    match scope {
+        Scope::One => {
+            if !kept.skip.contains(&day) {
+                kept.skip.push(day);
+            }
+            kept.done_on.retain(|d| *d != day);
+        }
+        Scope::Following => {
+            if times_before(master, day) == 0 {
+                return None;
+            }
+            let last = plus(day, -1);
+            kept.repeat = master.repeat.as_deref().map(|r| format!("{};UNTIL={}", endless(r), last.strftime("%Y%m%d")));
+            kept.skip.retain(|d| *d < day);
+            kept.done_on.retain(|d| *d < day);
+        }
+        Scope::All => return None,
+    }
+    Some(kept)
+}
+
+/// A change to the time of `master` on `day`, for that time alone or for it
+/// and the later ones: the item that repeats without them (when any time is
+/// left), and the item the change makes, with the ID `id`. For every time,
+/// or when no earlier time is left, that is the repeating item itself.
+#[must_use]
+pub fn split(master: &Item, day: Date, change: &Item, scope: Scope, id: Id) -> (Option<Item>, Item) {
+    let kept = without(master, day, scope);
+    if kept.is_none() {
+        return (None, change_all(master, day, change));
+    }
+    if scope == Scope::One {
+        let mut one = change.clone();
+        (one.id, one.series, one.repeat, one.remote, one.task_link) = (id, None, None, None, None);
+        one.skip.clear();
+        one.done_on.clear();
+        return (kept, one);
+    }
+    let mut rest = master.clone();
+    rest.id = id;
+    rest.date = day;
+    rest.skip.retain(|d| *d >= day);
+    rest.done_on.retain(|d| *d >= day);
+    // "Ten times" is ten in all, also over the two parts.
+    if let Some(count) = master.repeat.as_deref().and_then(|r| Rule::parse(r).ok()).and_then(|r| r.count) {
+        let left = count.saturating_sub(times_before(master, day)).max(1);
+        rest.repeat = master.repeat.as_deref().map(|r| format!("{};COUNT={left}", endless(r)));
+    }
+    let mut change = change.clone();
+    (change.remote, change.task_link) = (None, None);
+    if change.repeat == master.repeat {
+        change.repeat = None;
+    }
+    (kept, change_all(&rest, day, &change))
+}
+
 /// Plain words for a rule, such as "Every week on Monday" or "Every 2 days".
 #[must_use]
 pub fn describe(text: &str) -> String {
@@ -277,6 +399,80 @@ mod tests {
         let r = Rule::parse("FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4").unwrap();
         let d = r.days(date(2026, 11, 23), date(2026, 11, 1), date(2027, 1, 1), &[], 100);
         assert_eq!(d, vec![date(2026, 11, 23), date(2026, 11, 25), date(2026, 11, 30), date(2026, 12, 2)], "four times");
+    }
+
+    fn water() -> Item {
+        let mut it = Item::new(Id::from_string("w"), "Water", crate::CalendarId::local(), date(2026, 11, 2));
+        it.repeat = Some("FREQ=WEEKLY;BYDAY=MO;COUNT=10".into());
+        it.done_on = vec![date(2026, 11, 9), date(2026, 11, 30)];
+        it.skip = vec![date(2026, 11, 16), date(2026, 12, 7)];
+        it
+    }
+
+    /// The time of `water` on a day, as the store gives it out.
+    fn time(day: Date) -> Item {
+        let mut it = water();
+        it.id = Id::from_string(format!("w@{day}"));
+        it.series = Some(Id::from_string("w"));
+        (it.date, it.done) = (day, it.done_on.contains(&day));
+        it.done_on.clear();
+        it
+    }
+
+    fn days(it: &Item) -> Vec<Date> {
+        let rule = Rule::parse(it.repeat.as_deref().unwrap()).unwrap();
+        rule.days(it.date, it.date, date(2027, 12, 31), &it.skip, 100)
+    }
+
+    #[test]
+    fn a_change_to_one_time_leaves_the_others() {
+        let day = date(2026, 11, 23);
+        let mut change = time(day);
+        (change.title, change.date) = ("Water twice".into(), date(2026, 11, 24));
+        let (kept, one) = split(&water(), day, &change, Scope::One, Id::from_string("new"));
+        let kept = kept.unwrap();
+        assert!(!days(&kept).contains(&day), "the day is free");
+        assert_eq!((days(&kept).len(), kept.title.as_str()), (7, "Water"), "ten, less three left out");
+        assert_eq!((one.id.as_str(), one.date, &one.repeat, one.skip.len()), ("new", date(2026, 11, 24), &None, 0));
+        assert_eq!(day_of(&time(day).id), Some(day));
+    }
+
+    #[test]
+    fn a_change_to_this_and_following_splits_the_series() {
+        let day = date(2026, 11, 23);
+        let mut change = time(day);
+        (change.title, change.date) = ("Water all".into(), date(2026, 11, 24));
+        change.repeat = Some("FREQ=WEEKLY;BYDAY=TU".into());
+        let (kept, rest) = split(&water(), day, &change, Scope::Following, Id::from_string("new"));
+        let kept = kept.unwrap();
+        assert_eq!(days(&kept), [date(2026, 11, 2), date(2026, 11, 9)], "ends the day before");
+        assert_eq!(kept.done_on, [date(2026, 11, 9)]);
+        assert_eq!((rest.id.as_str(), rest.date), ("new", date(2026, 11, 24)));
+        assert_eq!(rest.done_on, [date(2026, 12, 1)], "a day done moves with the change");
+        assert!(!days(&rest).contains(&date(2026, 12, 8)), "and so does one left out");
+
+        let (_, same_days) = split(&water(), day, &time(day), Scope::Following, Id::from_string("new"));
+        assert_eq!(same_days.repeat.as_deref(), Some("FREQ=WEEKLY;BYDAY=MO;COUNT=7"), "ten in all");
+        // From its first time on, it is the whole item.
+        let (kept, all) = split(&water(), date(2026, 11, 2), &time(date(2026, 11, 2)), Scope::Following, Id::from_string("new"));
+        assert!(kept.is_none());
+        assert_eq!(all, water(), "nothing changed");
+    }
+
+    #[test]
+    fn a_time_left_out_comes_back_when_it_is_saved() {
+        let day = date(2026, 11, 23);
+        let kept = without(&water(), day, Scope::One).unwrap();
+        assert_eq!(change_all(&kept, day, &time(day)), water());
+    }
+
+    #[test]
+    fn times_are_deleted_alone_or_with_the_later_ones() {
+        let day = date(2026, 11, 23);
+        assert_eq!(days(&without(&water(), day, Scope::One).unwrap()).len(), 7);
+        assert_eq!(days(&without(&water(), day, Scope::Following).unwrap()).len(), 2);
+        assert!(without(&water(), date(2026, 11, 2), Scope::Following).is_none(), "no time left");
+        assert!(without(&water(), day, Scope::All).is_none());
     }
 
     #[test]

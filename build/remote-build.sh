@@ -19,7 +19,7 @@ echo "==> sync source to $host"
 # The container runs as root, so files it made (node_modules, dist) are removed through it.
 tar --exclude=./target --exclude=./dist --exclude=./.git --exclude=./.claude --exclude=./.playwright-mcp \
     --exclude=./CLAUDE.md --exclude=./AGENTS.md --exclude=./build/local.env \
-    --exclude=./ui/node_modules --exclude=./ui/dist --exclude=./crates/timestack/gen -czf - . \
+    --exclude=./ui/node_modules --exclude=./ui/dist --exclude=./ui/test-results --exclude=./crates/timestack/gen -czf - . \
   | ssh "$host" "if [ -d $remote/src ]; then docker run --rm -v \$HOME/$remote:/w timestack-build rm -rf /w/src; fi && mkdir -p $remote/src $remote/target && tar -xzf - -C $remote/src"
 
 echo "==> build image"

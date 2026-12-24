@@ -72,6 +72,9 @@
   "{n} days": {
     "other": "{n}일"
   },
+  "{n} days before": {
+    "other": "{n}일 전"
+  },
   "{n} days in a row": {
     "other": "{n}일 연속"
   },
@@ -107,6 +110,9 @@
   },
   "{n} hours": {
     "other": "{n}시간"
+  },
+  "{n} hours before": {
+    "other": "{n}시간 전"
   },
   "{n} in all": "모두 {n}개",
   "{n} left today": "오늘 {n} 남음",
@@ -192,6 +198,9 @@
   "{n} weeks": {
     "other": "{n}주"
   },
+  "{n} weeks before": {
+    "other": "{n}주 전"
+  },
   "{n}-day focus streak": {
     "other": "{n}일 연속 집중"
   },
@@ -201,6 +210,7 @@
   "{n}-day streak": {
     "other": "{n}일 연속"
   },
+  "{n}-minute break": "{n}분 휴식",
   "{n}-week habit streak": {
     "other": "{n}주 연속 습관"
   },
@@ -239,6 +249,7 @@
   "{subject} · to {to}": "{subject} · 받는 사람 {to}",
   "{title}, {from} to {to}": "{title}, {from}~{to}",
   "{title}: done for this week.": "{title}: 이번 주 완료.",
+  "{when}, at {time}": "{when} {time}",
   "@mentions in a new email.": "새 메일의 @멘션.",
   "• List": "• 목록",
   "↑ ↓ and Enter": "↑ ↓ 및 Enter",
@@ -438,6 +449,7 @@
   "Archive (E)": "보관(E)",
   "Archived {emails}.": "{emails}을(를) 보관했습니다.",
   "Archived.": "보관했습니다.",
+  "As in Settings ({when})": "설정에 따름({when})",
   "As it arrives": "도착할 때",
   "As ollama list shows it, such as qwen3:4b.": "ollama list에 표시되는 대로(예: qwen3:4b).",
   "Ask": "질문",
@@ -496,6 +508,9 @@
   "Blocked {sender}. Their email goes to Spam.": "{sender}을(를) 차단했습니다. 이 보낸 사람의 메일은 스팸으로 이동합니다.",
   "Bold": "굵게",
   "Booking": "예약",
+  "Break": "휴식",
+  "Break over": "휴식 끝",
+  "Break over. Ready to focus again?": "휴식이 끝났습니다. 다시 집중할까요?",
   "Brief": "브리핑",
   "Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.": "다른 앱에서 캘린더와 메일을 가져옵니다. 가져온 메일은 선택한 메일함의 보관 폴더로 가며 이 PC에 남습니다.",
   "Bring your things from another PC": "다른 PC에서 가져오기",
@@ -539,6 +554,7 @@
   "Change them under Keyboard.": "키보드에서 변경하세요.",
   "Change without downloading": "다운로드하지 않고 변경",
   "Change: {sound}": "변경: {sound}",
+  "Changed “{title}” from {date} on.": "{date}부터 “{title}”을(를) 변경했습니다.",
   "Changed by AI. Ctrl+Z puts it back.": "AI가 변경했습니다. Ctrl+Z를 누르면 되돌립니다.",
   "Changed every “{title}”.": "모든 “{title}”을(를) 변경했습니다.",
   "Changes are saved as you make them.": "변경 내용은 바로 저장됩니다.",
@@ -675,8 +691,10 @@
   "Delete folder": "폴더 삭제",
   "Delete key": "키 삭제",
   "Delete only this time, or every time?": "이번만 삭제할까요, 아니면 모두 삭제할까요?",
+  "Delete only this time, this and the later ones, or every time?": "이번만, 이번과 이후, 또는 매번 삭제할까요?",
   "Delete this key?": "이 키를 삭제할까요?",
   "Deleted “{name}”.": "“{name}”을(를) 삭제했습니다.",
+  "Deleted “{title}” from {date} on.": "{date}부터 “{title}”을(를) 삭제했습니다.",
   "Deleted “{title}”.": "“{title}”을(를) 삭제했습니다.",
   "Deleted {emails}.": "{emails}을(를) 삭제했습니다.",
   "Deleted {name}.": "{name}을(를) 삭제했습니다.",
@@ -792,6 +810,7 @@
   "Encryption key": "암호화 키",
   "Encrypts the real subject and shows “...” in its place. Thunderbird and Proton Mail show the real one after decryption.": "실제 제목을 암호화하고 그 자리에 “...”을(를) 표시합니다. Thunderbird와 Proton Mail은 복호화 후 실제 제목을 표시합니다.",
   "End": "종료",
+  "End the break": "휴식 끝내기",
   "Ended at {time}": "{time}에 종료됨",
   "English (United States) is the original. The other languages are previews.": "영어(미국)가 원본입니다. 다른 언어는 미리 보기입니다.",
   "Enter": "Enter",
@@ -884,6 +903,7 @@
   "focus time": "집중 시간",
   "Focus time": "집중 시간",
   "Focus timer": "집중 타이머",
+  "Focus timer on the icon": "아이콘에 집중 타이머",
   "Fold the folder pane": "폴더 창 접기",
   "Fold the folder pane to icons": "폴더 창을 아이콘으로 접기",
   "Fold this email": "이 메일 접기",
@@ -1013,6 +1033,12 @@
   "Importing…": "가져오는 중…",
   "In {account}": "{account}",
   "In {folder}, in {account}": "{account}의 {folder}",
+  "In {n} days": {
+    "other": "{n}일 후"
+  },
+  "In {n} hours": {
+    "other": "{n}시간 후"
+  },
   "In {n} minutes": {
     "other": "{n}분 후"
   },
@@ -1082,6 +1108,9 @@
   "Leave empty for no signature.": "서명을 사용하지 않으려면 비워 두세요.",
   "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.": "키에 암호가 없으면 비워 두세요. TimeStack은 키를 여는 데 한 번만 사용하며 키는 암호화하여 보관합니다.",
   "Leave empty to keep the subject of the email.": "메일 제목을 유지하려면 비워 두세요.",
+  "Leave in {n} hours": {
+    "other": "{n}시간 후 출발"
+  },
   "Leave in {n} minutes": {
     "other": "{n}분 후 출발"
   },
@@ -1395,6 +1424,7 @@
   "On Insights, a colored tile for every 25 minutes of focus, every task done and every habit logged.": "인사이트에서 25분 집중, 완료한 작업, 기록한 습관마다 색 타일이 하나씩 생깁니다.",
   "On now, to {to}.": "지금 켜짐, {to}까지.",
   "On now, until you turn it off.": "지금 켜짐, 끌 때까지.",
+  "On the day, at {time}": "당일 {time}",
   "On Today": "오늘에서",
   "On Today and beside the focus timer": "오늘과 집중 타이머 옆에서",
   "On Today only, or also beside the focus timer at the top of the window while it runs.": "오늘에서만, 또는 집중 타이머가 실행되는 동안 창 위쪽 타이머 옆에도 표시합니다.",
@@ -1539,6 +1569,7 @@
   "Reading view": "읽기 보기",
   "Reading your email…": "메일을 읽는 중…",
   "reads anything with AI": "무엇이든 AI로 읽기",
+  "Ready to focus again?": "다시 집중할까요?",
   "Receipts": "영수증",
   "Recent": "최근",
   "Recent email": "최근 메일",
@@ -1554,6 +1585,7 @@
   "Release": "정식 버전",
   "Remind me if no reply": "회신이 없으면 알림",
   "Remind me if no reply: {time}": "회신이 없으면 알림: {time}",
+  "Reminder": "알림",
   "Reminders and startup": "미리 알림 및 시작",
   "Reminders arrive from the moment you sign in.": "로그인하는 순간부터 미리 알림이 도착합니다.",
   "Reminds you on {when} if no reply comes.": "회신이 없으면 {when}에 알려 드립니다.",
@@ -1850,6 +1882,7 @@
   "Stars help other people find TimeStack.": "별표는 다른 사람이 TimeStack을 찾는 데 도움이 됩니다.",
   "Start": "시작",
   "Start a {n}-minute focus": "{n}분 집중 시작",
+  "Start focus": "집중 시작",
   "Start quietly in the tray": "트레이에서 조용히 시작",
   "Start using TimeStack": "TimeStack 사용 시작",
   "Start with Windows": "Windows와 함께 시작",
@@ -1948,6 +1981,7 @@
   "The file is not on this PC. The Windows default plays.": "파일이 이 PC에 없습니다. Windows 기본 소리가 재생됩니다.",
   "The first time each kind of request runs, see exactly what leaves your PC. Off sends every AI request directly.": "각 종류의 요청을 처음 실행할 때 PC 밖으로 나가는 내용을 정확히 확인합니다. 끄면 모든 AI 요청을 바로 보냅니다.",
   "The full path of a folder, such as D:\\Backups, or E:\\TimeStack on a USB drive. To copy one, open the folder in File Explorer, click the address bar and copy the text. A folder that OneDrive or Dropbox syncs keeps a copy online too.": "폴더의 전체 경로(예: D:\\Backups 또는 USB 드라이브의 E:\\TimeStack). 경로를 복사하려면 파일 탐색기에서 폴더를 열고 주소 표시줄을 클릭한 다음 텍스트를 복사하세요. OneDrive나 Dropbox가 동기화하는 폴더는 온라인에도 사본을 보관합니다.",
+  "The icon fills up as the focus timer or a break runs.": "집중 타이머나 휴식이 진행되는 동안 아이콘이 채워집니다.",
   "The key could not be copied.": "키를 복사할 수 없습니다.",
   "The key could not be created.": "키를 만들 수 없습니다.",
   "The key could not be imported.": "키를 가져올 수 없습니다.",
@@ -1967,6 +2001,7 @@
   "The model’s name as LM Studio shows it. Leave it empty to use the model loaded in LM Studio.": "LM Studio에 표시되는 모델 이름입니다. LM Studio에 로드된 모델을 사용하려면 비워 두세요.",
   "The name the mail server asks for when you sign in. For most services it is the email address, so leave this empty. With iCloud Mail on your own domain, type your @icloud.com address here.": "로그인할 때 메일 서버가 요구하는 이름입니다. 대부분의 서비스에서는 메일 주소이므로 비워 두세요. 자체 도메인으로 iCloud 메일을 쓰는 경우 여기에 @icloud.com 주소를 입력하세요.",
   "The name you sign in to the service with, usually your email address.": "서비스에 로그인할 때 쓰는 이름으로, 보통 메일 주소입니다.",
+  "The number Mail shows, on the TimeStack icon while its window is open.": "창이 열려 있는 동안 메일에 표시되는 숫자를 TimeStack 아이콘에 표시합니다.",
   "The older email of {name} is here, but the server did not send {emails}.": "{name}의 이전 메일이 도착했지만 서버가 {emails}을(를) 보내지 않았습니다.",
   "The older email of {name} is here.": "{name}의 이전 메일이 도착했습니다.",
   "The password could not be saved.": "암호를 저장할 수 없습니다.",
@@ -2007,6 +2042,7 @@
   "Thinking…": "생각하는 중…",
   "third": "셋째",
   "This account was removed. {emails} left to delete. You can keep using TimeStack.": "이 계정을 제거했습니다. 삭제할 {emails}이(가) 남았습니다. TimeStack은 계속 사용할 수 있습니다.",
+  "This and later": "이번과 이후",
   "This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.": "이 캘린더는 초대를 보낼 수 없습니다. Google, Outlook 또는 Fastmail 캘린더를 사용하세요.",
   "This calendar does not show when guests are free.": "이 캘린더는 참석자의 빈 시간을 표시하지 않습니다.",
   "This email could not be opened": "이 메일을 열 수 없습니다",
@@ -2015,7 +2051,6 @@
   "This event repeats in {calendar}.": "이 일정은 {calendar}에서 반복됩니다.",
   "This event repeats in its calendar.": "이 일정은 해당 캘린더에서 반복됩니다.",
   "This event repeats on {name}; change it there.": "이 일정은 {name}에서 반복됩니다. 그곳에서 변경하세요.",
-  "This event repeats: changes apply to every time.": "이 일정은 반복됩니다: 변경 내용이 모든 일정에 적용됩니다.",
   "This file cannot be shown here. Open it in its app.": "이 파일은 여기에 표시할 수 없습니다. 해당 앱에서 여세요.",
   "This invitation changed": "이 초대가 변경되었습니다",
   "This is not the same.": "같지 않습니다.",
@@ -2122,6 +2157,7 @@
   "Unread and total": "읽지 않음 및 전체",
   "Unread and total emails, as in 14 / 41.": "읽지 않은 메일과 전체 메일 수(예: 14 / 41).",
   "Unread counts can go up. Older email brings no notifications or automatic replies. Your mail rules can sort or mute it, but do not archive, delete, star or mark it read. Trash, Spam and Drafts are left out. You can stop at any time in Settings › Storage; what is already downloaded stays.": "읽지 않은 메일 수가 늘어날 수 있습니다. 이전 메일은 알림이나 자동 회신을 보내지 않습니다. 메일 규칙으로 정렬하거나 음소거할 수는 있지만 보관, 삭제, 별표 표시, 읽음 표시는 하지 않습니다. 휴지통, 스팸, 임시 보관함은 제외됩니다. 설정 › 저장소에서 언제든 멈출 수 있으며, 이미 다운로드한 메일은 남습니다.",
+  "Unread email on the icon": "아이콘에 읽지 않은 메일",
   "Unread emails only.": "읽지 않은 메일만.",
   "Unsubscribe": "구독 취소",
   "until": "까지",

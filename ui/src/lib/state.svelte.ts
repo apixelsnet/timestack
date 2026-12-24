@@ -9,7 +9,7 @@ import { applyLook } from './look';
 import { langNow, msg, setLanguage, tr, trn, useWindowsLanguages } from './i18n.svelte';
 import { focusByDay } from './progress';
 import { SECTION_NAME } from './settings-index';
-import { focusDone, loadProgress, progressNow, progressNews, showFocus, startFocus, saveHabit } from './progress-state.svelte';
+import { breakDone, focusDone, loadProgress, progressNow, progressNews, showFocus, startFocus, saveHabit } from './progress-state.svelte';
 import { mailGo, loadMail, loadRemoved, loadOlder, showOutbox, openMail, newMail } from './mail-state.svelte';
 export * from './progress-state.svelte';
 export * from './mail-state.svelte';
@@ -84,7 +84,8 @@ class AppState {
   /** The last AI Check connection: for which provider, address and model, and what it said (docs/features/31-ai.md). */
   aiConn = $state<{ sig: string; ok: boolean; said: string; at: number } | null>(null);
   aiPreview = $state<{ kind: string; text: string; resolve: (ok: boolean, always?: boolean) => void } | null>(null);
-  focus = $state({ on: false, paused: false, total: 1500, left: 1500, label: '' });
+  /** The timer. `rest`: it is a break. `offer`: the minutes of break to offer, after a focus that just ended. */
+  focus = $state({ on: false, paused: false, total: 1500, left: 1500, label: '', rest: false, offer: 0 });
   /** Every focus session; minutes per day are worked out from them (docs/features/37-progress.md). */
   focusSessions = $state<FocusSession[]>([]);
   focusLog = $derived(focusByDay(this.focusSessions));
@@ -239,6 +240,7 @@ export function fail(e: unknown) { toast(typeof e === 'string' ? e : e instanceo
 export async function load() {
   // A focus timer that ends while the data loads is shown once it has.
   const ended: FocusSession[] = [];
+  backend.onFocusRun({ started: showFocus, breakDone: () => { if (app.loaded) breakDone(); } });
   backend.onFocusDone((f) => { if (app.loaded) focusDone(f); else ended.push(f); });
   try {
     const b = await backend.bootstrap();
@@ -348,7 +350,7 @@ export function runCommand(cmd: string) {
     void newItem({ date: app.today, start, end: Math.min(start + app.settings.evLen, 1440) }).then((it) => { app.editor = it; });
   } else if (cmd === 'new-mail') { app.nav = 'mail'; newMail(); }
   else if (cmd === 'update') { void backend.updateStatus().then((s) => { if (s.offer) app.update = s.offer; else { app.nav = 'settings'; app.section = 'about'; } }); }
-  else if (cmd === 'focus') { app.nav = 'today'; if (!app.focus.on) startFocus(app.settings.focusMin, ''); }
+  else if (cmd === 'focus') { app.nav = 'today'; if (!app.focus.on || app.focus.rest) startFocus(app.settings.focusMin, ''); }
   else if (cmd === 'followups') { app.nav = 'mail'; mailGo('followups'); }
   else if (cmd === 'contacts') app.nav = 'contacts';
   else if (cmd === 'inbox') showInbox();
@@ -473,6 +475,10 @@ export async function newItem(x: Partial<Item>): Promise<Item> {
 }
 /** One time of an event that repeats at Google or Microsoft: it can be changed alone or with every time. */
 export const timeOfSeries = (it: Item) => !!it.remote?.recurring && ['google', 'microsoft'].includes(calById(it.calendar)?.source ?? '');
+/** One time of an item that repeats in TimeStack: it can be changed alone, with the later ones, or with every time. */
+export const repeatsHere = (it: Item) => !!it.series && !it.remote;
+/** For a change that is about one time only, such as moving it. */
+export const onlyThis = (it: Item): Scope | undefined => (repeatsHere(it) ? 'one' : undefined);
 /** Whether it can be changed here: not in a subscribed calendar, nor a series only its own calendar can change. */
 export const canEdit = (it: Item) => { const c = calById(it.calendar); return !!c && !c.readOnly && (!it.remote?.recurring || timeOfSeries(it)); };
 /** Saves items as they were. What their calendar says of them now stays, so it takes the change. */
@@ -491,13 +497,18 @@ async function putBack(items: Item[]) {
  */
 export async function saveItem(it: Item, message?: string, scope?: Scope, moved?: Item) {
   const was = $state.snapshot(moved ?? app.items.find((x) => x.id === it.id)) as Item | undefined;
+  if (moved) scope ??= onlyThis(it);
+  const alone = scope === 'one' && repeatsHere(it);
   try {
     const saved = await backend.saveItem($state.snapshot(it) as Item, scope);
     await refresh();
+    // One time that is changed alone becomes an item of its own.
+    if (alone && app.cal.sel === it.id) app.cal.sel = saved.id;
     lastUndo = null;
     if (message !== undefined) {
-      // Times of a series are not put back one by one.
-      const undo = scope || it.series || it.repeat || was?.repeat || it.remote?.recurring ? null
+      // Times of a series are not put back one by one, but for one changed alone.
+      const undo = alone && was ? () => { void backend.deleteItem(saved.id).then(() => backend.saveItem(was)).then(refresh).catch(fail); }
+        : scope || it.series || it.repeat || was?.repeat || it.remote?.recurring ? null
         : () => { void (was ? putBack([was]) : backend.deleteItem(saved.id).then(refresh).catch(fail)); };
       if (moved && undo) toast(message, { action: msg('Undo'), fn: undo, stays: true });
       else { if (message) toast(message, { action: msg('Show'), fn: () => openItem(saved.id) }); lastUndo = undo && { fn: undo, stays: true }; }
@@ -510,14 +521,16 @@ export function askDelete(it: Item) {
   if (it.series || it.remote?.recurring) app.dialog = { kind: 'delete', item: it };
   else void deleteItem(it);
 }
-export async function deleteItem(it: Item, all = false) {
-  // One time of an event that repeats at Google or Microsoft, or every time.
-  const remote = !!it.remote?.recurring;
+export async function deleteItem(it: Item, scope: Scope = 'one') {
+  // One time of an event that repeats at Google or Microsoft, or every time; here also the later ones.
+  const remote = !!it.remote?.recurring, here = repeatsHere(it), all = scope === 'all', was = $state.snapshot(it) as Item;
   try {
-    await backend.deleteItem(all && it.series ? it.series : it.id, remote ? (all ? 'all' : 'one') : undefined);
+    await backend.deleteItem(all && it.series && !here ? it.series : it.id, remote || here ? scope : undefined);
     if (app.cal.sel === it.id) app.cal.sel = null;
     await refresh();
-    if (it.series || remote) { lastUndo = null; toast(all ? tr('Deleted every “{title}”.', { title: it.title }) : tr('Removed “{title}” on {date}.', { title: it.title, date: fmtDayKey(it.date) })); }
+    const day = { title: it.title, date: fmtDayKey(it.date) };
+    if (here && scope === 'one') toast(tr('Removed “{title}” on {date}.', day), { action: msg('Undo'), fn: () => { void backend.saveItem(was).then(refresh).catch(fail); }, stays: true });
+    else if (it.series || remote) { lastUndo = null; toast(all ? tr('Deleted every “{title}”.', { title: it.title }) : scope === 'following' ? tr('Deleted “{title}” from {date} on.', day) : tr('Removed “{title}” on {date}.', day)); }
     else toast(tr('Deleted “{title}”.', { title: it.title }), { action: msg('Undo'), fn: () => { void saveItem(it); }, stays: true });
   } catch (e) { fail(e); }
 }
@@ -545,7 +558,7 @@ export async function moveToToday(tasks: Item[]) {
   try {
     for (const x of tasks) {
       const gone = x.start !== null && x.start <= app.now;
-      await backend.saveItem($state.snapshot({ ...x, date: app.today, endDate: null, start: gone ? null : x.start, end: gone ? null : x.end }));
+      await backend.saveItem($state.snapshot({ ...x, date: app.today, endDate: null, start: gone ? null : x.start, end: gone ? null : x.end }), onlyThis(x));
     }
     toast(tasks.length === 1 ? tr('Moved “{title}” to today.', { title: tasks[0].title }) : trn(tasks.length, 'Moved {n} task to today.', 'Moved {n} tasks to today.'),
       { action: msg('Undo'), fn: () => { void putBack(tasks); }, stays: true });
@@ -593,7 +606,7 @@ export function busySpans(items: Item[]): { from: number; to: number }[] {
 /** Plans a task without a time into a free gap. */
 export async function planTask(task: Item, from: number) {
   const len = task.estimate ?? app.settings.evLen;
-  await saveItem({ ...task, date: app.today, start: from, end: Math.min(from + len, 1440) }, tr('Planned “{title}”.', { title: task.title }));
+  await saveItem({ ...task, date: app.today, start: from, end: Math.min(from + len, 1440) }, tr('Planned “{title}”.', { title: task.title }), onlyThis(task));
 }
 
 // ------------------------------------------------------------ AI (docs/features/31-ai.md)

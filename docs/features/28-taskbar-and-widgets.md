@@ -27,3 +27,13 @@ Not verified: the card on the Widgets board, the buttons, the activation by the 
 
 ## Result (2026-12-11) — only on Windows 11
 The Store package also installs on Windows 10 (docs/features/44-microsoft-store.md), which has no Widgets board. Settings › General shows **Widgets card** only when `app.widgets` is true: the Store copy on build 22000 or later (`timestack_win::windows_build`). Not verified on Windows 10.
+
+## Result (2026-12-24) — unread email and the focus timer on the icon
+Code: `taskbar_badge` in `crates/timestack/src/commands/mod.rs`, `ui/src/lib/badge.ts`, `on_taskbar` in `crates/timestack/src/focus.rs`; settings `taskbarBadge` and `taskbarFocus`, which belong to the PC as `jumplist` does.
+- The taskbar icon shows the unread count that Mail has in the rail, in its color, up to 99 and then "99+". Windows takes a picture for this, so the page draws one of 32 by 32 pixels. macOS and Linux get the number.
+- The icon fills up as the focus timer or a break runs, and is yellow while it is paused. The tray agent sets it every 20 seconds, so it goes on while the window is minimized.
+- Both show only while the window exists: closed to the tray, there is no icon on the taskbar.
+- Settings › General › Taskbar and Widgets: **Unread email on the icon**, **Focus timer on the icon**. Both are on at first.
+
+Verified: `ui/e2e/series-and-reminders.spec.ts` (the count, and that it goes when turned off); the picture was looked at, enlarged and at 16 pixels.
+Not verified: on the taskbar.

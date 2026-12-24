@@ -72,6 +72,9 @@
   "{n} days": {
     "other": "{n} 日"
   },
+  "{n} days before": {
+    "other": "{n} 日前"
+  },
   "{n} days in a row": {
     "other": "{n} 日連続"
   },
@@ -107,6 +110,9 @@
   },
   "{n} hours": {
     "other": "{n} 時間"
+  },
+  "{n} hours before": {
+    "other": "{n} 時間前"
   },
   "{n} in all": "全 {n} 件",
   "{n} left today": "今日の残り {n}",
@@ -192,6 +198,9 @@
   "{n} weeks": {
     "other": "{n} 週"
   },
+  "{n} weeks before": {
+    "other": "{n} 週間前"
+  },
   "{n}-day focus streak": {
     "other": "{n} 日連続の集中"
   },
@@ -201,6 +210,7 @@
   "{n}-day streak": {
     "other": "{n} 日連続"
   },
+  "{n}-minute break": "{n} 分休憩",
   "{n}-week habit streak": {
     "other": "{n} 週連続の習慣"
   },
@@ -239,6 +249,7 @@
   "{subject} · to {to}": "{subject} · 宛先 {to}",
   "{title}, {from} to {to}": "{title}、{from}～{to}",
   "{title}: done for this week.": "{title}: 今週の分は完了です。",
+  "{when}, at {time}": "{when} {time}",
   "@mentions in a new email.": "新しいメールでの @メンション。",
   "• List": "• リスト",
   "↑ ↓ and Enter": "↑ ↓ と Enter",
@@ -438,6 +449,7 @@
   "Archive (E)": "アーカイブ (E)",
   "Archived {emails}.": "{emails} をアーカイブしました。",
   "Archived.": "アーカイブしました。",
+  "As in Settings ({when})": "設定のとおり ({when})",
   "As it arrives": "届いたらすぐ",
   "As ollama list shows it, such as qwen3:4b.": "ollama list の表示どおり (例: qwen3:4b)。",
   "Ask": "質問",
@@ -496,6 +508,9 @@
   "Blocked {sender}. Their email goes to Spam.": "{sender} をブロックしました。この差出人のメールは迷惑メールに移動します。",
   "Bold": "太字",
   "Booking": "予約",
+  "Break": "休憩",
+  "Break over": "休憩終了",
+  "Break over. Ready to focus again?": "休憩が終わりました。もう一度集中しますか?",
   "Brief": "要約",
   "Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.": "ほかのアプリからカレンダーとメールを取り込みます。インポートしたメールは選んだメールボックスのアーカイブに入り、この PC に保存されます。",
   "Bring your things from another PC": "別の PC からデータを移す",
@@ -539,6 +554,7 @@
   "Change them under Keyboard.": "「キーボード」で変更できます。",
   "Change without downloading": "ダウンロードせずに変更",
   "Change: {sound}": "変更: {sound}",
+  "Changed “{title}” from {date} on.": "{date} 以降の「{title}」を変更しました。",
   "Changed by AI. Ctrl+Z puts it back.": "AI が変更しました。Ctrl+Z で元に戻せます。",
   "Changed every “{title}”.": "すべての「{title}」を変更しました。",
   "Changes are saved as you make them.": "変更は入力したそばから保存されます。",
@@ -675,8 +691,10 @@
   "Delete folder": "フォルダーを削除",
   "Delete key": "鍵を削除",
   "Delete only this time, or every time?": "今回だけ削除しますか、それともすべて削除しますか?",
+  "Delete only this time, this and the later ones, or every time?": "今回だけ、今回以降、またはすべての回を削除しますか?",
   "Delete this key?": "この鍵を削除しますか?",
   "Deleted “{name}”.": "「{name}」を削除しました。",
+  "Deleted “{title}” from {date} on.": "{date} 以降の「{title}」を削除しました。",
   "Deleted “{title}”.": "「{title}」を削除しました。",
   "Deleted {emails}.": "{emails} を削除しました。",
   "Deleted {name}.": "{name} を削除しました。",
@@ -792,6 +810,7 @@
   "Encryption key": "暗号化キー",
   "Encrypts the real subject and shows “...” in its place. Thunderbird and Proton Mail show the real one after decryption.": "本当の件名を暗号化し、代わりに「...」を表示します。Thunderbird と Proton Mail は復号後に本当の件名を表示します。",
   "End": "終了",
+  "End the break": "休憩を終える",
   "Ended at {time}": "{time} に終了",
   "English (United States) is the original. The other languages are previews.": "英語 (米国) が原文です。ほかの言語はプレビュー版です。",
   "Enter": "Enter",
@@ -884,6 +903,7 @@
   "focus time": "集中時間",
   "Focus time": "集中時間",
   "Focus timer": "集中タイマー",
+  "Focus timer on the icon": "アイコンに集中タイマー",
   "Fold the folder pane": "フォルダー ウィンドウを折りたたむ",
   "Fold the folder pane to icons": "フォルダー ウィンドウをアイコン表示に折りたたむ",
   "Fold this email": "このメールを折りたたむ",
@@ -1013,6 +1033,12 @@
   "Importing…": "インポートしています…",
   "In {account}": "{account} 内",
   "In {folder}, in {account}": "{account} の {folder} 内",
+  "In {n} days": {
+    "other": "{n} 日後"
+  },
+  "In {n} hours": {
+    "other": "{n} 時間後"
+  },
   "In {n} minutes": {
     "other": "{n} 分後"
   },
@@ -1082,6 +1108,9 @@
   "Leave empty for no signature.": "署名を使わない場合は空欄にします。",
   "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.": "キーにない場合は空欄にします。TimeStack はロック解除に 1 回だけ使い、キーは暗号化したまま保存します。",
   "Leave empty to keep the subject of the email.": "空欄にするとメールの件名をそのまま使います。",
+  "Leave in {n} hours": {
+    "other": "{n} 時間後に出発"
+  },
   "Leave in {n} minutes": {
     "other": "{n} 分後に出発"
   },
@@ -1395,6 +1424,7 @@
   "On Insights, a colored tile for every 25 minutes of focus, every task done and every habit logged.": "「インサイト」で、集中 25 分ごと、完了したタスクごと、記録した習慣ごとに色付きのタイルを表示します。",
   "On now, to {to}.": "今からオン ({to} まで)。",
   "On now, until you turn it off.": "今からオン (オフにするまで)。",
+  "On the day, at {time}": "当日 {time}",
   "On Today": "「今日」",
   "On Today and beside the focus timer": "「今日」と集中タイマーの横",
   "On Today only, or also beside the focus timer at the top of the window while it runs.": "「今日」だけか、集中タイマーの実行中にウィンドウ上部のタイマーの横にも表示します。",
@@ -1539,6 +1569,7 @@
   "Reading view": "閲覧ウィンドウ",
   "Reading your email…": "メールを読み込み中…",
   "reads anything with AI": "で何でも AI が読み取ります",
+  "Ready to focus again?": "もう一度集中しますか?",
   "Receipts": "領収書",
   "Recent": "最近",
   "Recent email": "最近のメール",
@@ -1554,6 +1585,7 @@
   "Release": "リリース",
   "Remind me if no reply": "返信がなければ通知",
   "Remind me if no reply: {time}": "返信がなければ通知: {time}",
+  "Reminder": "リマインダー",
   "Reminders and startup": "リマインダーと起動",
   "Reminders arrive from the moment you sign in.": "サインインした時点からリマインダーが届きます。",
   "Reminds you on {when} if no reply comes.": "返信がなければ {when} に通知します。",
@@ -1850,6 +1882,7 @@
   "Stars help other people find TimeStack.": "スターは、ほかの人が TimeStack を見つける助けになります。",
   "Start": "開始",
   "Start a {n}-minute focus": "{n} 分の集中を開始",
+  "Start focus": "集中を開始",
   "Start quietly in the tray": "トレイで静かに起動する",
   "Start using TimeStack": "TimeStack を使い始める",
   "Start with Windows": "Windows と同時に起動",
@@ -1948,6 +1981,7 @@
   "The file is not on this PC. The Windows default plays.": "ファイルがこの PC にありません。Windows の既定のサウンドが鳴ります。",
   "The first time each kind of request runs, see exactly what leaves your PC. Off sends every AI request directly.": "リクエストの種類ごとに初回だけ、PC から送信される内容を正確に確認できます。オフにすると、AI のリクエストはすべてそのまま送信されます。",
   "The full path of a folder, such as D:\\Backups, or E:\\TimeStack on a USB drive. To copy one, open the folder in File Explorer, click the address bar and copy the text. A folder that OneDrive or Dropbox syncs keeps a copy online too.": "フォルダーの完全なパス (例: D:\\Backups、USB ドライブの E:\\TimeStack)。コピーするには、エクスプローラーでフォルダーを開き、アドレス バーをクリックしてテキストをコピーします。OneDrive や Dropbox が同期するフォルダーには、オンラインにもコピーがあります。",
+  "The icon fills up as the focus timer or a break runs.": "集中タイマーまたは休憩の経過に合わせてアイコンが満たされます。",
   "The key could not be copied.": "鍵をコピーできませんでした。",
   "The key could not be created.": "キーを作成できませんでした。",
   "The key could not be imported.": "キーをインポートできませんでした。",
@@ -1967,6 +2001,7 @@
   "The model’s name as LM Studio shows it. Leave it empty to use the model loaded in LM Studio.": "LM Studio に表示されるモデル名。LM Studio で読み込んだモデルを使うには空欄にします。",
   "The name the mail server asks for when you sign in. For most services it is the email address, so leave this empty. With iCloud Mail on your own domain, type your @icloud.com address here.": "サインイン時にメール サーバーが求める名前。ほとんどのサービスではメール アドレスなので、空欄のままにしてください。独自ドメインの iCloud メールでは、ここに @icloud.com のアドレスを入力します。",
   "The name you sign in to the service with, usually your email address.": "サービスにサインインするときの名前。通常はメール アドレスです。",
+  "The number Mail shows, on the TimeStack icon while its window is open.": "メールに表示される数を、ウィンドウが開いている間 TimeStack のアイコンに表示します。",
   "The older email of {name} is here, but the server did not send {emails}.": "{name} の過去のメールが届きましたが、サーバーは{emails}を送信しませんでした。",
   "The older email of {name} is here.": "{name} の過去のメールが届きました。",
   "The password could not be saved.": "パスワードを保存できませんでした。",
@@ -2007,6 +2042,7 @@
   "Thinking…": "考え中…",
   "third": "第 3",
   "This account was removed. {emails} left to delete. You can keep using TimeStack.": "このアカウントは削除されました。削除が残っているのは {emails} です。TimeStack はそのまま使えます。",
+  "This and later": "これ以降",
   "This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.": "このカレンダーは招待状を送信できません。Google、Outlook、Fastmail のカレンダーを使ってください。",
   "This calendar does not show when guests are free.": "このカレンダーではゲストの空き時間は表示されません。",
   "This email could not be opened": "このメールを開けませんでした",
@@ -2015,7 +2051,6 @@
   "This event repeats in {calendar}.": "この予定は {calendar} で繰り返します。",
   "This event repeats in its calendar.": "この予定は元のカレンダーで繰り返します。",
   "This event repeats on {name}; change it there.": "この予定は {name} で繰り返されています。そちらで変更してください。",
-  "This event repeats: changes apply to every time.": "この予定は繰り返します。変更はすべての回に適用されます。",
   "This file cannot be shown here. Open it in its app.": "このファイルはここでは表示できません。対応するアプリで開いてください。",
   "This invitation changed": "この招待は変更されました",
   "This is not the same.": "一致しません。",
@@ -2122,6 +2157,7 @@
   "Unread and total": "未読と合計",
   "Unread and total emails, as in 14 / 41.": "未読と合計のメール (例: 14 / 41)。",
   "Unread counts can go up. Older email brings no notifications or automatic replies. Your mail rules can sort or mute it, but do not archive, delete, star or mark it read. Trash, Spam and Drafts are left out. You can stop at any time in Settings › Storage; what is already downloaded stays.": "未読数が増えることがあります。古いメールでは通知も自動返信も行われません。メールルールで振り分けやミュートはできますが、アーカイブ、削除、スター、既読化は行いません。ごみ箱、迷惑メール、下書きは対象外です。[設定] › [ストレージ] でいつでも停止でき、ダウンロード済みのものは残ります。",
+  "Unread email on the icon": "アイコンに未読メール数",
   "Unread emails only.": "未読メールのみ。",
   "Unsubscribe": "配信停止",
   "until": "まで",
