@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { ahead, needIn, toAsk, type Ask } from '../lib/habits';
   import Icon from '../components/Icon.svelte';
   import Tip from '../components/Tip.svelte';
@@ -14,7 +15,7 @@
   import { dateText, timeText, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
   import type { Account, AiPlanned, Countdown, Habit, Item, Message } from '../lib/types';
   import { backend } from '../lib/backend';
-  import { flip, rise, fade, check } from '../lib/motion';
+  import { flip, rise, fade, check, still, SETTLE } from '../lib/motion';
   import { joinLink, joinLabel } from '../lib/mailtools';
 
   // ---------------- countdowns (docs/features/07-today.md)
@@ -74,6 +75,24 @@
   const timed = $derived(list.filter((it) => it.start !== null && it.end !== null).sort((a, b) => (a.start ?? 0) - (b.start ?? 0) || (a.end ?? 0) - (b.end ?? 0)));
   const allDay = $derived(list.filter((it) => it.start === null && it.kind !== 'task'));
   const tasks = $derived(list.filter((it) => it.kind === 'task'));
+  // Done tasks are below the open ones. One that was just checked off is struck through in its place first.
+  let fresh = $state<string[]>([]);
+  const low = (x: Item) => x.done && !fresh.includes(x.id);
+  const settledTasks = $derived([...tasks.filter((x) => !low(x)), ...tasks.filter(low)]);
+  function checkOff(x: Item) {
+    if (!x.done && !still()) {
+      fresh = [...fresh, x.id];
+      setTimeout(() => void settle(x.id), SETTLE);
+    }
+    void toggleDone(x);
+  }
+  async function settle(id: string) {
+    const at = document.activeElement;
+    fresh = fresh.filter((f) => f !== id);
+    await tick();
+    // A row that moves in the page loses the focus.
+    if (at instanceof HTMLElement && at.isConnected && document.activeElement === document.body) at.focus({ preventScroll: true });
+  }
   const done = $derived(timed.filter((it) => it.kind !== 'task' && (it.end ?? 0) <= app.now).length + tasks.filter((x) => x.done).length);
   const total = $derived(timed.filter((it) => it.kind !== 'task').length + tasks.length);
   const gaps = $derived(freeToday(timed));
@@ -366,8 +385,8 @@
           {#if overdue.length > FEW}<button class="btn ghost sm more" aria-expanded={allOverdue} onclick={() => (allOverdue = !allOverdue)}>{allOverdue ? tr('Show fewer') : tr('Show all {n}', { n: overdue.length })}</button>{/if}
         </div>
       {/if}
-      {#each tasks as x (x.id)}
-        <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} oncontextmenu={(e) => openMenu(e, x.title, itemMenu(x))} onclick={() => toggleDone(x)}><span class="box">{#if x.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</span><span class="tt">{x.title}</span><small>{x.start !== null ? t(x.start) : x.fromEmail ? tr('from email') : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
+      {#each settledTasks as x (x.id)}
+        <button class="task sp-{spaceOf(x)} {x.done ? 'done' : ''}" aria-pressed={x.done} animate:flip oncontextmenu={(e) => openMenu(e, x.title, itemMenu(x))} onclick={() => checkOff(x)}><span class="box">{#if x.done}<span class="mark" in:check><Icon name="check" size={12} /></span>{/if}</span><span class="tt"><span data-strike>{x.title}</span></span><small>{x.start !== null ? t(x.start) : x.fromEmail ? tr('from email') : x.estimate ? fmtDur(x.estimate) : ''}</small></button>
       {:else}<p class="empty" style="padding:12px">{tr('Nothing due in this space today. Press {key} and type “task …”.', { key: app.settings.keys.quick })}</p>{/each}
       {#if plan}
         <div class="aiplan" role="region" aria-label={tr('Suggested plan')} in:rise={{ y: -6 }}>

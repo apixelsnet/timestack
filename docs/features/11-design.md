@@ -437,6 +437,16 @@ Code: `ui/src/components/ContextMenu.svelte`, `ui/src/components/RowMenu.svelte`
 
 Verified: `ui/e2e/everyday-use.spec.ts`; screenshots in light and dark.
 
+## Result (2026-12-24) — marks that slide, a line that is drawn, a day that opens
+Code: `marks`, `zoom`, `SETTLE` in `ui/src/lib/motion.ts`; `.seg`, `.strike` in `ui/src/styles/app.css`; `Today.svelte`, `Tasks.svelte`, `Calendar.svelte`.
+- The mark of a choice slides over from the one before (250 ms): the surface in a `.seg`, the pill of the rail and of Settings, the bar under a space. `marks` watches `aria-pressed` and `aria-current` on the whole window, so a new `.seg` needs nothing of its own. The surface of a `.seg` is a `::before` under the words.
+- A task that is checked off gets its line drawn row by row and keeps its place for 700 ms; then it slides below the open tasks on Today, or leaves its group on Tasks. The text to strike has `data-strike`. The focus stays on it.
+- A day chosen in Month opens out of its cell, and Month closes in on the day when you go back from Day or Week. What is scrolled out of sight stays clipped.
+- Only `transform` and `opacity` animate; none of it with Reduce motion.
+
+Verified: `ui/e2e/motion.spec.ts` (what starts to move, from where, and nothing with Reduce motion); pictures of each stopped in mid-motion.
+Not verified: by eye in the exe, at 144 Hz.
+
 ## Result (2026-12-24) — the Tasks page
 Code: `ui/src/views/Tasks.svelte`; `tasks` in `ui/src/lib/icons.ts`.
 - One column, 860 px at most: a card for each group with its name in 14 px semibold and the count in 12 px muted (both in the danger color for Overdue), lines of 14 px over 12 px muted, and a 20 px box in the color of the space inside a target of 32 × 36 px.

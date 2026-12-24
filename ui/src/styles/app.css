@@ -69,9 +69,11 @@ button{cursor:pointer}
 .btn.icon{padding:6px 8px}
 .btn.tint{background:color-mix(in srgb, var(--c,var(--muted)) 12%, var(--surface)); border-color:color-mix(in srgb, var(--c,var(--muted)) 28%, transparent); color:color-mix(in srgb, var(--c,var(--muted)) 70%, var(--fg))}
 .btn.tint:hover{background:color-mix(in srgb, var(--c,var(--muted)) 20%, var(--surface))}
-.seg{display:inline-flex; background:var(--sunken); border-radius:4px; padding:3px; gap:2px}
-.seg button{border:0; background:transparent; padding:5px 11px; font-size:13px; font-weight:600; color:var(--muted); border-radius:4px}
-.seg button[aria-pressed="true"]{background:var(--surface); color:var(--fg); box-shadow:var(--shadow-sm)}
+/* The chosen one's surface is a pseudo-element under the words of the whole group, so it can slide over (`marks` in ui/src/lib/motion.ts). */
+.seg{display:inline-flex; background:var(--sunken); border-radius:4px; padding:3px; gap:2px; isolation:isolate}
+.seg button{position:relative; border:0; background:transparent; padding:5px 11px; font-size:13px; font-weight:600; color:var(--muted); border-radius:4px}
+.seg button[aria-pressed="true"]{color:var(--fg)}
+.seg button[aria-pressed="true"]::before{content:""; position:absolute; inset:0; z-index:-1; border-radius:4px; background:var(--surface); box-shadow:var(--shadow-sm)}
 .chip{border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:3px 10px; font-size:12px; font-weight:600; color:var(--faint); display:inline-flex; gap:6px; align-items:center}
 .chip[aria-pressed="true"]{border-color:var(--line-strong); color:var(--fg); background:var(--sunken)}
 .pill{display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:color-mix(in srgb, var(--c,var(--faint)) 13%, var(--surface)); color:color-mix(in srgb, var(--c,var(--faint)) 72%, var(--fg)); white-space:nowrap}
@@ -172,6 +174,8 @@ button{cursor:pointer}
 .task .tt{flex:1; font-weight:600; font-size:14px}
 .task.done .tt{color:var(--faint); text-decoration:line-through}
 .task small{font-size:12px; color:var(--faint)}
+[data-strike]{position:relative}
+.strike{position:absolute; height:1px; background:currentColor; pointer-events:none}
 /* Tasks of earlier days, above today's (docs/features/21-tasks.md). */
 .late{margin-bottom:8px; padding-bottom:8px; border-bottom:1px solid var(--line)}
 .lateh{display:flex; align-items:center; gap:6px; min-height:28px; padding:0 4px; font-size:12px; color:var(--danger)}
@@ -1016,7 +1020,7 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
 .menu.up{transform-origin:bottom left}
 .mlist,.mpage{position:relative}
 .tl{position:relative}
-.pclip{overflow-x:clip; width:fit-content; min-width:100%}
+.pclip{overflow:clip; width:fit-content; min-width:100%}
 .ring .arc{transition:stroke-dashoffset .6s var(--ease-move)}
 .mark{display:grid; place-items:center}
 .now::after{content:""; position:absolute; inset-inline-start:-5px; top:-4px; width:10px; height:10px; border-radius:50%; background:var(--danger); opacity:0}

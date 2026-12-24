@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import type { Attachment } from 'svelte/attachments';
   import Icon from '../components/Icon.svelte';
   import Tip from '../components/Tip.svelte';
   import { i18n, tr, trn, msg } from '../lib/i18n.svelte';
@@ -17,7 +18,7 @@
   import type { CalView } from '../lib/state.svelte';
   import { describeRule } from '../lib/recur';
   import { printDoc, daysPage, type PrintDay } from '../lib/print';
-  import { rise, MS } from '../lib/motion';
+  import { rise, zoom, MS } from '../lib/motion';
   import { leadText, ownRemind } from '../lib/notify';
   import { typing } from '../lib/focus';
   import { joinLink, joinLabel } from '../lib/mailtools';
@@ -49,7 +50,20 @@
   // Moving through time slides the new period in from the side it comes from; changing the view fades it in.
   let dir = $state(0);
   const period = $derived(app.cal.view === 'week' || app.cal.view === 'day' ? `${app.cal.view}|${days[0]}` : app.cal.view === 'month' ? `month|${cursor.getFullYear()}-${cursor.getMonth()}` : `agenda|${app.cal.cursor}`);
-  function setView(v: CalView) { dir = 0; app.cal.view = v; saveUi(); void ensureRange(); }
+  // A day opened in Month grows out of its cell, and Month closes in on the day again.
+  let from: { x: number; y: number } | 'day' | null = null;
+  const middle = (x: Element) => { const r = x.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const arrive: Attachment<HTMLElement> = (page) => {
+    const f = from;
+    from = null;
+    // The hours scroll into sight first.
+    if (f) void tick().then(tick).then(() => {
+      if (!body || !page.isConnected) return;
+      const at = f === 'day' ? page.querySelector(`.mc[data-day="${app.cal.cursor}"]`) : null, view = body.getBoundingClientRect();
+      if (f !== 'day') zoom(page, f, 0.4, view); else if (at) zoom(page, middle(at), 1.3, view);
+    });
+  };
+  function setView(v: CalView) { from = v === 'month' && app.cal.view !== 'month' && app.cal.view !== 'agenda' ? 'day' : null; dir = 0; app.cal.view = v; saveUi(); void ensureRange(); }
   function go(delta: number) {
     dir = delta;
     const v = app.cal.view, c = cursor;
@@ -57,7 +71,7 @@
     void ensureRange();
   }
   function goToday() { dir = app.today > app.cal.cursor ? 1 : app.today < app.cal.cursor ? -1 : 0; app.cal.cursor = app.today; void ensureRange(); void reveal(app.now, app.now, true); }
-  function openDay(k: string) { dir = 0; app.cal.cursor = k; app.cal.view = 'day'; saveUi(); void ensureRange(); }
+  function openDay(k: string, cell?: Element | null) { from = cell ? middle(cell) : null; dir = 0; app.cal.cursor = k; app.cal.view = 'day'; saveUi(); void ensureRange(); }
 
   // A stack that opens fans its items out; one that closes settles back. Only right after the click.
   let fanned = $state<string | null>(null);
@@ -414,7 +428,7 @@
   </div>
   <div class="calrow" class:one={app.cal.view === 'day'}>
   <div class="calbody" bind:this={body} style="--top:{topH}px">
-    <div class="pclip">{#key period}<div class="period {dir > 0 ? 'from-next' : dir < 0 ? 'from-prev' : 'from-none'}">
+    <div class="pclip">{#key period}<div class="period {dir > 0 ? 'from-next' : dir < 0 ? 'from-prev' : 'from-none'}" {@attach arrive}>
     {#if app.cal.view === 'week' || app.cal.view === 'day'}
       <div class="wk wk-top" style="--n:{days.length}" bind:offsetHeight={topH}>
         <div class="wk-h"></div>
@@ -474,7 +488,7 @@
         {#each weeks as w, wi (wi)}
         {#each w.cells as c, i (c.k)}
           {@const k = c.k}{@const d = parseKey(k)}
-          <div class="mc {d.getMonth() !== cursor.getMonth() ? 'out' : ''} {k === app.today ? 'today' : ''}" style="grid-area:{wi + 2}/{i + 1}" role="button" tabindex="0" aria-label={trn(c.n, '{date}, {n} item', '{date}, {n} items', { date: fmtDay(d) })} oncontextmenu={(e) => dayMenu(e, k)} onclick={(e) => { if (!(e.target as HTMLElement).closest('.ev')) openDay(k); }} onkeydown={(e) => { if (e.key === 'Enter') openDay(k); }}>
+          <div class="mc {d.getMonth() !== cursor.getMonth() ? 'out' : ''} {k === app.today ? 'today' : ''}" style="grid-area:{wi + 2}/{i + 1}" data-day={k} role="button" tabindex="0" aria-label={trn(c.n, '{date}, {n} item', '{date}, {n} items', { date: fmtDay(d) })} oncontextmenu={(e) => dayMenu(e, k)} onclick={(e) => { if (!(e.target as HTMLElement).closest('.ev')) openDay(k, e.currentTarget); }} onkeydown={(e) => { if (e.key === 'Enter') openDay(k, e.currentTarget); }}>
             <span class="n">{d.getDate()}</span>
             {#if c.rows}<span class="barroom" style="--rows:{c.rows}"></span>{/if}
             {#each c.fits as it (it.id)}<button class="ev pill-ev sp-{spaceOf(it)} {it.kind === 'task' ? 'task' : ''} {it.done ? 'done' : ''} {isPast(it) ? 'past' : ''}" oncontextmenu={(e) => openMenu(e, it.title, itemMenu(it))} onclick={() => { app.cal.sel = it.id; }}><span class="t"><Icon name={it.done ? 'check' : it.kind === 'task' ? 'task' : it.icon} size={12} /><span>{it.title}</span></span></button>{/each}
