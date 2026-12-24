@@ -1,6 +1,7 @@
 <script lang="ts">
   import RowMenu from '../components/RowMenu.svelte';
   import { typing } from '../lib/focus';
+  import { fitRow } from '../lib/fit';
   import Icon from '../components/Icon.svelte';
   import { app, spaceMailIds, spaceName, savedSearchOf, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, openMenu, type MenuAction, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
@@ -714,7 +715,7 @@
       <div class="empty" style="margin:auto"><Icon name="inbox" size={28} /><p>{tr('Pick an email to read it here.')}</p></div>
     {:else}
       {@const m = sel}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
-      <div class="mread-bar" class:wide={!!m.unsubscribe || app.settings.aiOn}>
+      <div class="mread-bar" {@attach fitRow(4)}>
         <button class="btn ghost sm back-btn" title={tr('Back to the list')} aria-label={tr('Back to the list')} onclick={() => { app.mail.sel = null; app.mail.open = null; app.mail.body = null; }}><Icon name="back" size={15} /></button>
         <button class="btn ghost sm" title={tr('Archive (E)')} aria-label={tr('Archive')} onclick={() => mailDo([m.id], 'archive', tr('Archived.'))}><Icon name="archive" size={15} /><span class="lbl">{tr('Archive')}</span></button>
         <button class="btn ghost sm" title={tr('Delete (#)')} aria-label={tr('Delete')} onclick={() => mailDo([m.id], 'trash', tr('Moved to Trash.'))}><Icon name="trash" size={15} /><span class="lbl">{tr('Delete')}</span></button>

@@ -222,14 +222,16 @@ for (const lang of ['en-US', 'fr', 'ar']) {
     await app.locator('.msg', { hasText: 'This week in Rust' }).click();
     const bar = app.locator('.mread-bar');
     await expect(bar.locator('svg[data-icon="spark"]')).toBeVisible();
-    for (const width of [1920, 1440, 1280, 1100, 900, 760]) {
+    // Another font can have much wider letters.
+    for (const [width, letters] of [1920, 1440, 1280, 1100, 900, 760].flatMap((w) => [[w, '1.5px'], [w, '']] as const)) {
       await app.setViewportSize({ width, height: 900 });
+      await app.evaluate((x) => { document.body.style.letterSpacing = x; }, letters);
       await expect(bar).toBeVisible();
       // The buttons that stick out of the bar, or stand lower than the first.
       await expect.poll(() => bar.evaluate((e) => {
         const box = e.getBoundingClientRect(), all = [...e.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => ({ r: b.getBoundingClientRect(), t: b.getAttribute('aria-label') ?? b.textContent }));
         return all.filter(({ r }) => r.left < box.left || r.right > box.right + 0.5 || Math.abs(r.top + r.height / 2 - all[0].r.top - all[0].r.height / 2) > 4).map(({ t }) => t);
-      }), { message: `${width} px` }).toEqual([]);
+      }), { message: `${width} px, ${letters || 'no'} spacing` }).toEqual([]);
     }
     await bar.locator('.rowmenu > button').click();
     await expect(bar.locator('.menu svg[data-icon="forward"]')).toBeVisible();

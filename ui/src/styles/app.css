@@ -390,17 +390,16 @@ button{cursor:pointer}
 .msg .snip{display:block; font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .msg .tags{display:flex; gap:5px; margin-top:4px; flex-wrap:wrap}
 .mread{flex:1; min-width:0; display:flex; flex-direction:column; background:var(--raised)}
-.mread-bar{display:flex; gap:4px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--surface); container-type:inline-size}
-/* One row: the words of the first buttons give way to their icons (their names stay for screen readers and in the tip). */
-@container (max-width:700px){ .mread-bar .lbl{display:none} }
-@container (max-width:900px){ .mread-bar.wide .lbl{display:none} }
-@container (max-width:680px){ .mread-bar.wide .lbl2{display:none} }
-/* Reply all and Forward are in the menu too. */
-@container (max-width:480px){ .mread-bar .twin{display:none} }
-/* In a longer language Unsubscribe is cut short before the row breaks. */
+.mread-bar{display:flex; gap:4px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--surface)}
+/* One row, in any font, language and text size: fitRow in ui/src/lib/fit.ts sets data-fit. The words of the first
+   buttons give way to their icons (their names stay for screen readers and in the tip), then those of the others,
+   then Unsubscribe is cut short, and Reply all and Forward are only in the menu. */
+.mread-bar:is([data-fit="1"],[data-fit="2"],[data-fit="3"],[data-fit="4"]) .lbl,
+.mread-bar:is([data-fit="2"],[data-fit="3"],[data-fit="4"]) .lbl2,
+.mread-bar[data-fit="4"] .twin{display:none}
 .mread-bar>*{flex:none}
 .mread-bar>.grow{flex:1}
-.mread-bar>.give{flex:0 1 auto; min-width:56px}
+.mread-bar:is([data-fit="3"],[data-fit="4"])>.give{flex:0 1 auto; min-width:56px}
 .give span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .mread-scroll{flex:1; overflow:auto; padding:18px 22px 22px; display:flex; flex-direction:column; gap:12px; min-height:0}
 .mread h2{margin:0; font-family:var(--font-display); font-size:20px; letter-spacing:-.5px; line-height:1.2; font-weight:600; text-wrap:balance}
