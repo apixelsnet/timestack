@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy: TimeStack</title>
+<meta name="description" content="What TimeStack, a calendar and email app for Windows, reads, keeps and sends, how it handles Google data, and how to delete it.">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="wrap top">
+  <a class="brand" href="../"><img src="../img/icon.png" alt="" width="32" height="32">TimeStack</a>
+  <nav aria-label="Main">
+    <a href="../#features">Features</a>
+    <a href="../#google">Google access</a>
+    <a href="./" aria-current="page">Privacy policy</a>
+    <a href="https://github.com/apixelsnet/timestack">GitHub</a>
+  </nav>
+</header>
+<main id="main" class="wrap"><article class="doc">
+  <h1>Privacy policy</h1>
+  <p class="date">In effect from December 24, 2026</p>
+
+  <div class="short">
+    <p>TimeStack is a calendar and email app that runs on your PC. There is no TimeStack account and no TimeStack server. What it reads from your accounts is kept on your PC. TimeStack’s developer never receives it.</p>
+    <p>The app connects to the accounts you add, to GitHub to look for updates, and to an AI provider only if you set one up.</p>
+  </div>
+
+  <p>This policy covers the TimeStack app, from the Microsoft Store and from GitHub, and this website. “TimeStack’s developer” is the publisher of TimeStack in the Microsoft Store and of <a href="https://github.com/apixelsnet/timestack">its source code</a> on GitHub, where anyone can check what the app does. The full technical list of connections and files is in <a href="https://github.com/apixelsnet/timestack/blob/main/PRIVACY.md">PRIVACY.md</a>.</p>
+
+  <h2 id="google">Google user data</h2>
+  <p>This part applies if you choose <strong>Sign in with Google</strong>.</p>
+
+  <h3>What TimeStack accesses</h3>
+  <ul>
+    <li><strong>Your email address</strong>, to name the account.</li>
+    <li><strong>Google Calendar:</strong> your list of calendars and their events. From version 1.2, also the free and busy times of guests you invite, without the titles of their events.</li>
+    <li><strong>Gmail:</strong> your messages, attachments, drafts and labels, and your automatic reply.</li>
+    <li><strong>Google Tasks:</strong> your tasks, when you choose <strong>Import tasks</strong>.</li>
+    <li><strong>Google Contacts,</strong> from version 1.2: names, addresses, numbers, companies, birthdays, web pages and notes. TimeStack asks for this only if you turn on <strong>Sync contacts</strong>.</li>
+  </ul>
+
+  <h3>How it is used</h3>
+  <p>Only for what you see and do in the app: showing and searching your calendars, email, tasks and contacts, reminding you of events, notifying you of new email, and making the changes you ask for, such as moving an event, archiving an email, sending a message or turning on an automatic reply.</p>
+
+  <h3>Where it is stored and how it is protected</h3>
+  <ul>
+    <li>Google data goes directly from Google to your PC, over an encrypted connection (HTTPS).</li>
+    <li>It is kept in a database on your PC that is encrypted on disk. The key is in Windows Credential Manager. The portable version from GitHub keeps its database unencrypted, so that it can be carried between PCs.</li>
+    <li>The key Google gives TimeStack for your account is kept in Windows Credential Manager. TimeStack never sees your Google password.</li>
+    <li>Attachments you open are saved in TimeStack’s data folder on your PC.</li>
+    <li>Backups are encrypted with a password you choose and go to a folder you choose.</li>
+  </ul>
+
+  <h3>Who it is shared with</h3>
+  <p>TimeStack’s developer does not receive, sell or share your Google data, and nobody working on TimeStack can read it. The app sends it to others only when you ask it to, for a feature you use:</p>
+  <ul>
+    <li><strong>People you write to or invite</strong> get the email or the invitation.</li>
+    <li><strong>Another account of yours</strong> gets copies of events if you turn on <strong>Copies in other calendars</strong>.</li>
+    <li><strong>An AI provider</strong> gets the text a feature needs, if you turned on AI features and added your own key. See <a href="#ai">AI features</a>.</li>
+    <li><strong>An AI app on your own PC</strong> can read your events and tasks from TimeStack if you turn on <strong>Local MCP server</strong> in <strong>Settings › AI</strong>. It is off at first, never gives out email and cannot change anything.</li>
+  </ul>
+  <p>It is never used for advertising, for credit decisions or to build profiles of people.</p>
+
+  <h3>How long it is kept, and how to delete it</h3>
+  <ul>
+    <li>TimeStack first reads the last 90 days of email. It keeps the text of emails for the period you set in <strong>Settings › Storage</strong>, and after that only a line in the list, such as the sender and the subject.</li>
+    <li><strong>To delete an account’s data:</strong> remove the account in <strong>Settings › Accounts</strong>. This deletes its sign-in and, in the background, its email from the database. Its events are marked as deleted and no longer shown, but their records stay in the database until you delete all data. Contacts and backups stay too.</li>
+    <li><strong>To delete all data:</strong> remove your accounts, then uninstall TimeStack. Windows deletes the data of the Microsoft Store version with the app. For the GitHub version, tick <strong>Also delete my TimeStack data</strong>. Backups and files you exported are yours to delete.</li>
+    <li><strong>To end TimeStack’s access at Google,</strong> remove TimeStack in <a href="https://myaccount.google.com/connections">your Google Account</a>.</li>
+  </ul>
+  <p>None of this deletes anything from your Google account.</p>
+
+  <h3>Limited Use</h3>
+  <p>TimeStack’s use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+  <p>TimeStack does not use Google Workspace APIs, or data received through them, to develop, improve or train AI or machine learning models.</p>
+
+  <h2 id="accounts">Other accounts</h2>
+  <p>Microsoft, iCloud, Fastmail, Nextcloud, other CalDAV servers, IMAP mailboxes, calendar links and Todoist work the same way: the app connects directly to the service, uses what it reads only for the features you see, and keeps it on your PC. Passwords and sign-ins are kept in Windows Credential Manager. The token for a Todoist import is used once and not kept.</p>
+
+  <h2 id="ai">AI features</h2>
+  <p>AI features are off until you turn them on and add a key for a provider you choose: Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, or a model on your own PC or server.</p>
+  <ul>
+    <li>The app then sends the provider what a feature needs, such as the email thread to summarize, when you press its button. If you also turn on <strong>Suggest as I write</strong>, it sends text while you write or read email.</li>
+    <li>You choose which spaces AI may use, and <strong>Show what will be sent</strong> shows you the text the first time each kind of request runs.</li>
+    <li>It goes directly from your PC to the provider, under your own account with them. TimeStack’s developer does not receive it.</li>
+    <li>The provider’s own terms decide what it keeps. Some providers, on some plans, often free ones, may use what they receive to improve their models. To avoid that, choose a plan that rules it out, or a model on your own PC.</li>
+  </ul>
+
+  <h2 id="other">Other connections</h2>
+  <ul>
+    <li><strong>Updates:</strong> the GitHub version looks for a new version on github.com once a day, unless you turn this off. The Microsoft Store updates its own version.</li>
+    <li><strong>Images in email</strong> are blocked at first. If you show them, they load from the sender’s servers, which can tell that you opened the email and from which network address.</li>
+    <li><strong>Unsubscribe</strong> contacts the address the sender gave, when you choose it.</li>
+    <li><strong>Links</strong> you open, such as a meeting link, open in your browser.</li>
+  </ul>
+  <p>TimeStack collects no usage statistics or crash reports and shows no ads.</p>
+
+  <h2 id="website">This website</h2>
+  <p>This website sets no cookies and uses no analytics. It is hosted by GitHub Pages. GitHub may log the network address of visitors for security, as described in <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">its privacy statement</a>.</p>
+
+  <h2 id="changes">Changes to this policy</h2>
+  <p>When the app starts to handle data in a new way, this page changes first and gets a new date. <a href="https://github.com/apixelsnet/timestack/commits/main/site/privacy/index.html">Every earlier version</a> is public. If TimeStack wants to use Google data for a new purpose, it asks for your consent in the app.</p>
+
+  <h2 id="contact">Questions</h2>
+  <p>Ask in <a href="https://github.com/apixelsnet/timestack/issues">an issue on GitHub</a>. Issues are public, so leave out personal details. For something private, use <a href="https://github.com/apixelsnet/timestack/security/advisories/new">a private report</a>, which only TimeStack’s maintainers can read. Both need a GitHub account. You can also write to the support address shown on Google’s sign-in page for TimeStack.</p>
+</article></main>
+<footer class="foot"><div class="wrap">
+  <nav aria-label="More">
+    <a href="../">TimeStack</a>
+    <a href="https://github.com/apixelsnet/timestack/blob/main/docs/SETUP.md">Setup guide</a>
+    <a href="https://github.com/apixelsnet/timestack/blob/main/SECURITY.md">Security</a>
+    <a href="https://github.com/apixelsnet/timestack/issues">Report a problem</a>
+    <a href="https://github.com/apixelsnet/timestack">Source code</a>
+  </nav>
+  <p>TimeStack is an independent project. It is not affiliated with, endorsed by or sponsored by Google, Microsoft, Apple or any other provider it connects to. Their names belong to their owners.</p>
+</div></footer>
+</body>
+</html>

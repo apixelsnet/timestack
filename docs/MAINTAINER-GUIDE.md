@@ -177,7 +177,18 @@ Remove-Item timestack-update.key, timestack-update.pub
 You do not need to set a redirect address. Google lets desktop apps return to the PC's own address (`http://127.0.0.1`), which is what TimeStack uses.
 
 > [!IMPORTANT]
-> **Testing mode limits.** While the app is in **Testing**, only the test users from step 6 can sign in, and Google asks them to sign in again every 7 days. To let anyone sign in, choose **Publish app** under **Audience**. Because TimeStack reads Gmail, Google then reviews the app, including a yearly security assessment by an approved company, which takes weeks and can cost money. For yourself, family and friends, Testing mode is enough.
+> **Testing mode limits.** While the app is in **Testing**, only the test users from step 6 can sign in, and Google asks them to sign in again every 7 days. For yourself, family and friends, that is enough. To let anyone sign in, go on below.
+
+### Let anyone sign in
+
+1. **Put the website on your domain.** Google wants a homepage and a privacy policy on a domain you own. They are in `site/`, and the **Website** workflow publishes them with GitHub Pages.
+   - In the repository, open **Settings › Pages**, set **Custom domain** to a name of your domain such as `timestack.example.com`, and choose **Save**. Do this before the next step, so that nobody else can claim the name.
+   - Where you manage the domain, add a `CNAME` record for that name with the value `apixelsnet.github.io`.
+   - Back in **Settings › Pages**, tick **Enforce HTTPS** when it can be ticked. That can take up to 24 hours.
+2. **Show Google that the domain is yours.** Add it in [Search Console](https://search.google.com/search-console) with a Google account that is an owner or editor of the Google Cloud project.
+3. **Fill in the consent screen.** In **Google Auth Platform › Branding**, enter the homepage, the privacy policy (the homepage's address with `privacy/` at the end) and the domain under **Authorized domains**, and choose **Save**. **Publish app** cannot be chosen before this. The support email is shown to everyone who signs in.
+4. **Publish.** In **Google Auth Platform › Audience**, choose **Publish app**. Anyone can sign in now, after a warning that the app is not verified, up to **100 new users in all**. Only verification lifts that limit.
+5. **Ask for verification** in the **Verification Center**. Because TimeStack reads Gmail, Google asks for a reason for each permission and a video that shows the sign-in and what each permission is used for. The permissions listed in step 5 of the first part must be those the released version asks for. Google says that this can take several weeks. A yearly security assessment is for apps that can reach the data from a server; TimeStack has none, and Google decides.
 
 ---
 

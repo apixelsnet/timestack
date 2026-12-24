@@ -6,6 +6,8 @@ The window keeps a little of its own in WebView2's storage on this PC: the page 
 
 When you remove an account, TimeStack deletes its sign-in from Credential Manager. In the background, it deletes the account's email from its database on this PC, with drafts kept only here and emails waiting to be sent, and writes zeros over it. Nothing is deleted from the account itself. Earlier versions kept this email. Settings › Storage shows what is left, and deletes it after you confirm. Records of the account and its calendars, and its events, stay in the database, marked as deleted. Contacts, also those that came from the account, OpenPGP keys, backups, and copies of the data folder (the other one of `TimeStack` and `TimeStack Preview`, and those named `.previous`) are not changed. The database file keeps its size and uses the space again.
 
+TimeStack's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. Data received through Google Workspace APIs is not used to develop, improve or train AI or machine learning models.
+
 TimeStack connects only to the servers of accounts you add:
 
 - **CalDAV accounts** (iCloud, Fastmail, Nextcloud, others): the server address you entered, with your user name and app password, every 2 minutes and when you change an event there.
