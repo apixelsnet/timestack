@@ -70,7 +70,8 @@ test('a copy from GitHub points to the Microsoft Store, says it is a purchase, a
     await app.setViewportSize({ width, height });
     expect(await app.locator('.sbody').evaluate((el) => el.scrollWidth <= el.clientWidth), `fits at ${width} px`).toBe(true);
     await store.getByRole('button').scrollIntoViewIfNeeded();
-    await expect(store.getByRole('button')).toBeInViewport({ ratio: 1 });
+    // Not 1: a page scrolls by whole pixels, and with some fonts the button stands on half of one.
+    await expect(store.getByRole('button')).toBeInViewport({ ratio: 0.95 });
   }
 });
 
