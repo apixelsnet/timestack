@@ -3,7 +3,7 @@
 // (docs/features/08, 11, 12, 14 and 20).
 import type { Page } from '@playwright/test';
 import type { Item } from '../src/lib/types';
-import { test, expect, nav, settled } from './fixtures';
+import { test, expect, nav, settings, settled } from './fixtures';
 import { weekBars } from '../src/lib/day';
 
 const toast = (app: Page) => app.locator('.toast:not([inert])');
@@ -211,16 +211,33 @@ test('a message with a button waits while the pointer is on it', async ({ app })
   await expect(app.locator('.msg', { hasText: 'Lunch on Friday?' })).toHaveCount(1);
 });
 
-test('the toolbar of an email stays on one row, also in a narrow window and with AI on', async ({ app }) => {
-  await nav(app, 'Mail');
-  await app.locator('.msg', { hasText: 'This week in Rust' }).click();
-  const height = () => app.locator('.mread-bar').evaluate((e) => e.getBoundingClientRect().height);
-  expect(await height()).toBeLessThan(56);
-  await app.evaluate(() => { (globalThis as unknown as { __timestack: { settings: { aiOn: boolean } } }).__timestack.settings.aiOn = true; });
-  await expect(app.locator('.mread-bar').getByRole('button', { name: 'Summarize' })).toBeVisible();
-  for (const width of [1440, 1280]) {
-    await app.setViewportSize({ width, height: 900 });
-    await expect.poll(height, { message: `${width} px` }).toBeLessThan(56);
-  }
-  await expect(app.locator('.mread-bar').getByRole('button', { name: 'Archive' })).toBeVisible();
-});
+for (const lang of ['en-US', 'fr', 'ar']) {
+  test(`the toolbar of an email is one row with every button in it, in a narrow window and with AI on (${lang})`, async ({ app }) => {
+    if (lang !== 'en-US') {
+      await settings(app, 'Language and time');
+      await app.locator('.sbody').getByRole('combobox', { name: 'Language', exact: true }).selectOption(lang);
+      await expect(app.locator('html')).toHaveAttribute('lang', lang);
+    }
+    await app.evaluate(() => { const s = (globalThis as unknown as { __timestack: { nav: string; settings: { aiOn: boolean } } }).__timestack; s.nav = 'mail'; s.settings.aiOn = true; });
+    await app.locator('.msg', { hasText: 'This week in Rust' }).click();
+    const bar = app.locator('.mread-bar');
+    await expect(bar.locator('svg[data-icon="spark"]')).toBeVisible();
+    for (const width of [1920, 1440, 1280, 1100, 900, 760]) {
+      await app.setViewportSize({ width, height: 900 });
+      await expect(bar).toBeVisible();
+      // The buttons that stick out of the bar, or stand lower than the first.
+      await expect.poll(() => bar.evaluate((e) => {
+        const box = e.getBoundingClientRect(), all = [...e.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => ({ r: b.getBoundingClientRect(), t: b.getAttribute('aria-label') ?? b.textContent }));
+        return all.filter(({ r }) => r.left < box.left || r.right > box.right + 0.5 || Math.abs(r.top + r.height / 2 - all[0].r.top - all[0].r.height / 2) > 4).map(({ t }) => t);
+      }), { message: `${width} px` }).toEqual([]);
+    }
+    await bar.locator('.rowmenu > button').click();
+    await expect(bar.locator('.menu svg[data-icon="forward"]')).toBeVisible();
+    // The smallest window shows the email in place of the list, with a way back.
+    await app.keyboard.press('Escape');
+    await expect(app.locator('.mlistcol')).toBeHidden();
+    await bar.locator('.back-btn').click();
+    await expect(app.locator('.msg', { hasText: 'This week in Rust' })).toBeVisible();
+    await expect(app.locator('.mread')).toBeHidden();
+  });
+}

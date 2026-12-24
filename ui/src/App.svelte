@@ -17,6 +17,7 @@
   import Welcome from './components/Welcome.svelte';
   import LockScreen from './components/LockScreen.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
+  import { typing } from './lib/focus';
   import { app, holdToast, answerToast, undoLast, load, emails, olderNow, showOlder, openQuick, saveUi, settingsChanged, loadMail, spaceMailIds, companionKind, companionStage, companionColor } from './lib/state.svelte';
   import Companion from './components/Companion.svelte';
   import { backend } from './lib/backend';
@@ -122,7 +123,6 @@
   });
 
   function setSpace(id: string) { app.space = id; saveUi(); }
-  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
 
   function onKey(e: KeyboardEvent) {
     if (!app.loaded || (window as unknown as { __recording?: boolean }).__recording) return;
@@ -221,7 +221,7 @@
     <main class="stage">
       {#if app.nav === 'today'}<section class="view" aria-label={tr('Today')}><Today /></section>{/if}
       {#if app.nav === 'calendar'}<section class="view" aria-label={tr('Calendar')}><CalendarView /></section>{/if}
-      {#if app.nav === 'mail'}<section class="view v-mail" aria-label={tr('Mail')}><Mail /></section>{/if}
+      {#if app.nav === 'mail'}<section class="view v-mail" class:reading={!!app.mail.sel} aria-label={tr('Mail')}><Mail /></section>{/if}
       {#if app.nav === 'contacts'}<section class="view" aria-label={tr('Contacts')}><Contacts /></section>{/if}
       {#if app.nav === 'insights'}<section class="view" aria-label={tr('Insights')}><Insights /></section>{/if}
       {#if app.nav === 'settings'}<section class="view" aria-label={tr('Settings')}><Lazy load={settingsPage} /></section>{/if}

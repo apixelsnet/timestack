@@ -18,6 +18,7 @@
   import { describeRule } from '../lib/recur';
   import { printDoc, daysPage, type PrintDay } from '../lib/print';
   import { rise, MS } from '../lib/motion';
+  import { typing } from '../lib/focus';
   import { joinLink, joinLabel } from '../lib/mailtools';
   import { openPerson, personOf } from '../lib/state.svelte';
 
@@ -282,7 +283,7 @@
   }
 
   // D, W, M and A change the view; T goes to today; the arrows go back and on (docs/features/12-command-palette.md).
-  const typing = (x: EventTarget | null) => x instanceof HTMLElement && (x.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(x.tagName));
+
   function keys(e: KeyboardEvent) {
     printKey(e);
     if (app.nav !== 'calendar' || app.palette || app.compose || app.dialog || app.editor || app.menu || typing(e.target) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !app.settings.welcomed) return;

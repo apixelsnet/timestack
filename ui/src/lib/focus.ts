@@ -1,6 +1,9 @@
 // The keyboard in a window (docs/features/11-design.md).
 import type { Attachment } from 'svelte/attachments';
 
+/** Whether keys go to a box to write in. Not one that is closing: it has the focus until it is gone. */
+export const typing = (x: EventTarget | null) => x instanceof HTMLElement && !x.closest('[inert]') && (x.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(x.tagName));
+
 /** Tab stays inside, the first field has the focus, and it goes back to what opened the window. */
 export const keepFocus: Attachment<HTMLElement> = (node) => {
   const from = document.activeElement as HTMLElement | null;

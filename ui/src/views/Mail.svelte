@@ -1,5 +1,6 @@
 <script lang="ts">
   import RowMenu from '../components/RowMenu.svelte';
+  import { typing } from '../lib/focus';
   import Icon from '../components/Icon.svelte';
   import { app, spaceMailIds, spaceName, savedSearchOf, loadMail, loadMoreMail, openMail, openDraft, markAllRead, mailShown, mailListed, emails, reloadData, mailDo, newMail, replyTo, mailAccounts, fail, toast, showOutbox, editOutbox, sendOutboxNow, saveItem, newItem, refresh, openItem, openMenu, type MenuAction, aiRun, aiAuto, openSource, loadPeople, openPerson, personOf, writeFollowUp, loadFollowUps, imagesShown, hasRemote, settingsChanged } from '../lib/state.svelte';
   import { untrack } from 'svelte';
@@ -426,7 +427,7 @@
     qOpen = false;
   }
 
-  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+
 
   /** Why is this here? › Move to People: this email now, and the sender's next ones by a rule (docs/features/16-mail-organizing.md). */
   async function toPeople(m: Message) {
@@ -490,7 +491,11 @@
   }
   const canBlock = (m: Message) => !!m.from.address && !mine(m) && m.folder !== 'spam';
   function moreOf(m: Message): MenuAction[] {
-    const more = lessUsed(m);
+    const more: MenuAction[] = [
+      { text: tr('Reply all'), icon: 'replyall', key: 'A', run: () => replyTo(m, 'replyall') },
+      { text: tr('Forward'), icon: 'forward', key: 'F', run: () => replyTo(m, 'forward') },
+      ...lessUsed(m),
+    ];
     if (app.settings.aiOn && m.protection !== 'encrypted') more.push({ text: tr('Find dates'), icon: 'spark', off: aiBusy, run: () => void aiDates(m) });
     more.push({ text: tr('Print'), icon: 'print', key: 'Ctrl+P', off: !app.mail.body, run: () => printMail(m) });
     if (m.folder !== 'sent' && m.folder !== 'drafts' && m.from.address) more.push({ text: personOf(m.from.address) ? tr('Open in Contacts') : tr('Add to Contacts'), icon: 'person', run: () => void openPerson(m.from.name, m.from.address) });
@@ -710,6 +715,7 @@
     {:else}
       {@const m = sel}{@const out = m.folder === 'sent' || m.folder === 'drafts'}
       <div class="mread-bar" class:wide={!!m.unsubscribe || app.settings.aiOn}>
+        <button class="btn ghost sm back-btn" title={tr('Back to the list')} aria-label={tr('Back to the list')} onclick={() => { app.mail.sel = null; app.mail.open = null; app.mail.body = null; }}><Icon name="back" size={15} /></button>
         <button class="btn ghost sm" title={tr('Archive (E)')} aria-label={tr('Archive')} onclick={() => mailDo([m.id], 'archive', tr('Archived.'))}><Icon name="archive" size={15} /><span class="lbl">{tr('Archive')}</span></button>
         <button class="btn ghost sm" title={tr('Delete (#)')} aria-label={tr('Delete')} onclick={() => mailDo([m.id], 'trash', tr('Moved to Trash.'))}><Icon name="trash" size={15} /><span class="lbl">{tr('Delete')}</span></button>
         <button class="btn ghost sm" title={tr('Move to (V)')} aria-label={tr('Move to')} onclick={() => moveTo([m.id])}><Icon name="folder" size={15} /><span class="lbl">{tr('Move to')}</span></button>
@@ -717,11 +723,11 @@
           {#if snoozeOpen}<div class="menu" role="menu" style="position:absolute;top:34px;left:0" in:pop out:fade={{ out: true }}>{#each SNOOZE as [label, when] (label)}{@const d = when()}<button role="menuitem" onclick={() => snooze(m, d)}>{tr(label)}<span>{d.toLocaleString(langNow(), { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></button>{/each}</div>{/if}</span>
         <button class="btn ghost sm" title={tr('Star (S)')} aria-label={m.starred ? tr('Starred') : tr('Star')} aria-pressed={m.starred} onclick={() => mailDo([m.id], m.starred ? 'unstar' : 'star')}><Icon name="starO" size={15} /><span class="lbl">{m.starred ? tr('Starred') : tr('Star')}</span></button>
         <span class="grow"></span>
-        {#if m.unsubscribe}<button class="btn ghost sm" onclick={() => unsubscribe(m)}>{tr('Unsubscribe')}</button>{/if}
-        {#if app.settings.aiOn && m.protection !== 'encrypted'}<button class="btn ghost sm" disabled={aiBusy} aria-label={tr('Summarize')} title={tr('Summarize')} onclick={() => aiSummary(m)}><Icon name="spark" size={14} /><span class="lbl2">{tr('Summarize')}</span></button><button class="btn ghost sm" disabled={aiBusy} onclick={() => aiReply(m)}>{tr('Draft reply')}</button>{/if}
+        {#if m.unsubscribe}<button class="btn ghost sm give" title={tr('Unsubscribe')} onclick={() => unsubscribe(m)}><span>{tr('Unsubscribe')}</span></button>{/if}
+        {#if app.settings.aiOn && m.protection !== 'encrypted'}<button class="btn ghost sm" disabled={aiBusy} aria-label={tr('Summarize')} title={tr('Summarize')} onclick={() => aiSummary(m)}><Icon name="spark" size={14} /><span class="lbl2">{tr('Summarize')}</span></button><button class="btn ghost sm" disabled={aiBusy} aria-label={tr('Draft reply')} title={tr('Draft reply')} onclick={() => aiReply(m)}><Icon name="draft" size={14} /><span class="lbl2">{tr('Draft reply')}</span></button>{/if}
         <button class="btn sm" title={tr('Reply (R)')} aria-label={tr('Reply')} onclick={() => replyTo(m, 'reply')}><Icon name="reply" size={14} /><span class="lbl2">{tr('Reply')}</span></button>
-        <button class="btn ghost sm" title={tr('Reply all (A)')} aria-label={tr('Reply all')} onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
-        <button class="btn ghost sm" title={tr('Forward (F)')} aria-label={tr('Forward')} onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
+        <button class="btn ghost sm twin" title={tr('Reply all (A)')} aria-label={tr('Reply all')} onclick={() => replyTo(m, 'replyall')}><Icon name="replyall" size={14} /></button>
+        <button class="btn ghost sm twin" title={tr('Forward (F)')} aria-label={tr('Forward')} onclick={() => replyTo(m, 'forward')}><Icon name="forward" size={14} /></button>
         <RowMenu about={m.subject || tr('(no subject)')} actions={moreOf(m)} />
       </div>
       {#key m.id}<div class="mread-scroll enter">

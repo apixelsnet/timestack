@@ -390,11 +390,18 @@ button{cursor:pointer}
 .msg .snip{display:block; font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .msg .tags{display:flex; gap:5px; margin-top:4px; flex-wrap:wrap}
 .mread{flex:1; min-width:0; display:flex; flex-direction:column; background:var(--raised)}
-.mread-bar{display:flex; flex-wrap:wrap; gap:4px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--surface); container-type:inline-size}
+.mread-bar{display:flex; gap:4px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--surface); container-type:inline-size}
 /* One row: the words of the first buttons give way to their icons (their names stay for screen readers and in the tip). */
 @container (max-width:700px){ .mread-bar .lbl{display:none} }
 @container (max-width:900px){ .mread-bar.wide .lbl{display:none} }
-@container (max-width:640px){ .mread-bar.wide .lbl2{display:none} }
+@container (max-width:680px){ .mread-bar.wide .lbl2{display:none} }
+/* Reply all and Forward are in the menu too. */
+@container (max-width:480px){ .mread-bar .twin{display:none} }
+/* In a longer language Unsubscribe is cut short before the row breaks. */
+.mread-bar>*{flex:none}
+.mread-bar>.grow{flex:1}
+.mread-bar>.give{flex:0 1 auto; min-width:56px}
+.give span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .mread-scroll{flex:1; overflow:auto; padding:18px 22px 22px; display:flex; flex-direction:column; gap:12px; min-height:0}
 .mread h2{margin:0; font-family:var(--font-display); font-size:20px; letter-spacing:-.5px; line-height:1.2; font-weight:600; text-wrap:balance}
 .banner{border-radius:8px; padding:12px 14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; border:1px solid color-mix(in srgb, var(--c,var(--muted)) 30%, transparent); background:color-mix(in srgb, var(--c,var(--muted)) 9%, var(--surface))}
@@ -476,7 +483,7 @@ button{cursor:pointer}
 .menu button{border:0; background:transparent; text-align:start; padding:7px 10px; border-radius:8px; font-size:13px; display:flex; justify-content:space-between; gap:12px}
 .menu button:hover{background:var(--sunken)}
 .menu button span{color:var(--faint)}
-.back-btn{display:none}
+.btn.back-btn{display:none}
 /* the folder pane folded to icons (Ctrl+Shift+B, and in a narrow window) */
 .mnav.folded{width:52px; padding:10px 6px; gap:2px; align-items:center}
 .mnav.folded .fold{width:40px; min-height:34px; justify-content:center; padding:0}
@@ -485,7 +492,7 @@ button{cursor:pointer}
 .mnav.folded hr{width:24px; border:0; border-top:1px solid var(--line); margin:4px 0}
 @media (max-width:1180px){ .mnav:not(.folded){display:none} .mnav.open{display:flex; position:absolute; z-index:6; inset:0 auto 0 0; box-shadow:var(--shadow)} .mlistcol{width:320px} }
 @media (min-width:1181px){ .folders-btn{display:none} }
-@media (max-width:820px){ .mlistcol{width:100%; border-inline-end:0} .mread{display:none} .v-mail.reading .mlistcol{display:none} .v-mail.reading .mread{display:flex} .back-btn{display:inline-flex} .mread-scroll{padding:14px} }
+@media (max-width:820px){ .mlistcol{width:100%; border-inline-end:0} .mread{display:none} .v-mail.reading .mlistcol{display:none} .v-mail.reading .mread{display:flex} .btn.back-btn{display:inline-flex} .mread-scroll{padding:14px} }
 
 /* ---------- compose, palette, modal, toast ---------- */
 .compose{position:absolute; inset-inline-end:18px; bottom:18px; width:min(580px, calc(100% - 36px)); max-height:calc(100% - 36px); z-index:20; background:var(--surface); border:1px solid var(--line-strong); border-radius:8px; box-shadow:var(--shadow); display:flex; flex-direction:column; overflow:hidden}

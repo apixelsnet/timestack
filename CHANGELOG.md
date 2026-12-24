@@ -52,6 +52,7 @@ Changes that matter to people using TimeStack. Versions follow [Semantic Version
 - **Overdue tasks** no longer vanish from Today: they stand above today's tasks, with **Move to today** and **Move all to today**, both with Undo.
 - **The focus timer** keeps running when the window is closed to the tray, is recorded when it ends, and tells you with a notification. Quitting TimeStack pauses it.
 - **Events before 7:00** were drawn at 7:00 in Day and Week. The calendar has all 24 hours now and opens at 7:00, or at an earlier event. The days and all-day items stay in sight while you scroll.
+- In a window narrower than 820 pixels an email did not show when you chose it. It now takes the place of the list, with a button back.
 - Enter in the title of an event you were editing saved it and opened the editor again.
 - **Event details** in Calendar no longer cover the bar with New event and Search, and stand beside the days when there is room.
 - **Stacks** in Calendar cut their last line in half. They show whole lines, with "+2 more" when there is no room.
