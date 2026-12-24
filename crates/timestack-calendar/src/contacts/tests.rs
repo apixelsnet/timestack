@@ -205,7 +205,9 @@ async fn a_carddav_server_reads_what_changed_and_writes() {
         }
     });
     let base = url::Url::parse(&base).unwrap();
-    let book = Book::dav(&base, "ana", "secret").await.unwrap();
+    // The server takes any password.
+    let password = timestack_core::Id::generate().unwrap().to_string();
+    let book = Book::dav(&base, "ana", &password).await.unwrap();
     let was = known(&[("/ab/ana/main/b.vcf", "2"), ("/ab/ana/main/old.vcf", "1"), ("/ab/ana/shared/x.vcf", "1")]);
     let all = book.read(None, &was).await.unwrap();
     assert_eq!(

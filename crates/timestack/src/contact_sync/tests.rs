@@ -109,7 +109,9 @@ impl World {
         store.put_person(&Person { link: old, ..person("kim", "Kim", "kim@example.com") }).unwrap();
         store.put_person(&person("zoe", "Zoe", "zoe@example.com")).unwrap();
         store.set_meta(&key(&account()), Some("{}")).unwrap();
-        let book = tauri::async_runtime::block_on(Book::dav(&base, "ana", "secret")).unwrap();
+        // The server takes any password.
+        let password = Id::generate().unwrap().to_string();
+        let book = tauri::async_runtime::block_on(Book::dav(&base, "ana", &password)).unwrap();
         Self { store: Mutex::new(store), book, files }
     }
 
