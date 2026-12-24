@@ -311,7 +311,7 @@ test('an address on your own domain signs in with another name', async ({ app })
   await app.getByRole('button', { name: /Any other mailbox/ }).click();
   await app.locator('#m-svc').selectOption('icloud');
   await expect(app.locator('.modal')).toContainText('type your @icloud.com address as the sign-in name');
-  await expect(app.locator('.modal-h p')).toHaveText('The password is kept safe on this PC.');
+  await expect(app.locator('.modal-h p')).toHaveText('The password is kept safe on this PC. Privacy policy');
   await app.locator('#m-addr').fill('me@own-domain.example');
   await app.locator('#m-login').fill('me@icloud.com');
   await app.locator('#m-pw').fill('app-password');

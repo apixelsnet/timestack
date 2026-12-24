@@ -486,8 +486,10 @@ pub async fn delete_countdown(app: tauri::AppHandle, id: Id) -> Res<()> {
 }
 
 /// Pages TimeStack links to; anything else is refused.
-const LINKS: [&str; 4] = [
+const LINKS: [&str; 5] = [
     "https://github.com/apixelsnet/timestack",
+    // The website, with the privacy policy (docs/features/46-website.md).
+    "https://timestack.apixels.net",
     "https://buymeacoffee.com/pixelsthecoder",
     // TimeStack in the Microsoft Store (About in a copy from GitHub).
     "ms-windows-store://pdp/?ProductId=9N7JBBP5X65G",
@@ -495,9 +497,14 @@ const LINKS: [&str; 4] = [
     "ms-windows-store://downloadsandupdates",
 ];
 
+/// Whether a link is one of TimeStack's own pages, or under one.
+fn is_ours(url: &str) -> bool {
+    LINKS.iter().any(|base| url == *base || url.starts_with(&format!("{base}/")))
+}
+
 #[tauri::command]
 pub fn open_link(url: String) -> Res<()> {
-    if !LINKS.iter().any(|base| url == *base || url.starts_with(&format!("{base}/"))) {
+    if !is_ours(&url) {
         return Err("TimeStack opens only its own pages.".to_owned());
     }
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(msg)
@@ -506,4 +513,28 @@ pub fn open_link(url: String) -> Res<()> {
 #[tauri::command]
 pub fn open_data_folder(state: tauri::State<'_, AppState>) -> Res<()> {
     tauri_plugin_opener::open_path(state.data_dir.display().to_string(), None::<&str>).map_err(msg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_open_only_the_projects_own_pages() {
+        for ours in [
+            "https://timestack.apixels.net/privacy/",
+            "https://github.com/apixelsnet/timestack",
+            "https://github.com/apixelsnet/timestack/blob/main/LICENSE",
+        ] {
+            assert!(is_ours(ours), "{ours}");
+        }
+        for other in [
+            "https://timestack.apixels.net.example.com/privacy/",
+            "https://timestack.apixels.net@example.com/",
+            "http://timestack.apixels.net/privacy/",
+            "https://github.com/apixelsnet/timestack-other",
+        ] {
+            assert!(!is_ours(other), "{other}");
+        }
+    }
 }
