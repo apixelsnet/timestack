@@ -165,6 +165,60 @@ fn one_time_of_a_repeating_task_is_done_alone() {
 }
 
 #[test]
+fn times_of_a_repeating_item_change_and_go_in_parts() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut gym = item("Gym", date(2026, 11, 23), Some(1080));
+    gym.repeat = Some("FREQ=DAILY".into());
+    s.put_item(&gym).unwrap();
+    let week = |s: &Store| -> Vec<(i8, String)> {
+        s.items_between(date(2026, 11, 23), date(2026, 11, 28)).unwrap().iter().map(|i| (i.date.day(), i.title.clone())).collect()
+    };
+    let on = |s: &Store, d: Date| s.items_between(d, d).unwrap().remove(0);
+    let mut one = on(&s, date(2026, 11, 24));
+    one.title = "Yoga".into();
+    s.change_times(&one, Scope::One, Id::from_string("one")).unwrap();
+    let mut rest = on(&s, date(2026, 11, 26));
+    rest.title = "Swim".into();
+    let swim = s.change_times(&rest, Scope::Following, Id::from_string("rest")).unwrap();
+    assert_eq!(swim.id.as_str(), "rest");
+    let named = |names: &[(i8, &str)]| names.iter().map(|(d, n)| (*d, (*n).to_owned())).collect::<Vec<_>>();
+    assert_eq!(week(&s), named(&[(23, "Gym"), (24, "Yoga"), (25, "Gym"), (26, "Swim"), (27, "Swim"), (28, "Swim")]));
+    s.delete_times(&Id::from_string("rest@2026-11-28"), Scope::Following).unwrap();
+    s.delete_times(&Id::from_string("rest@2026-11-26"), Scope::One).unwrap();
+    assert_eq!(week(&s), named(&[(23, "Gym"), (24, "Yoga"), (25, "Gym"), (27, "Swim")]));
+    let first = on(&s, date(2026, 11, 23));
+    s.delete_times(&first.id, Scope::Following).unwrap();
+    assert_eq!(week(&s), named(&[(24, "Yoga"), (27, "Swim")]), "from the first time on, all of it");
+    assert!(s.delete_times(&Id::from_string("none"), Scope::One).is_err());
+}
+
+#[test]
+fn a_reminder_is_set_on_every_time_of_a_servers_series_and_outlives_a_sync() {
+    use timestack_core::{Remind, Remote};
+    let mut s = Store::open_in_memory().unwrap();
+    let cal = CalendarId::new("A1:main");
+    let time = |id: &str, day: i8, series: &str| {
+        let mut it = item(id, date(2026, 11, day), Some(570));
+        (it.id, it.calendar) = (Id::from_string(id), cal.clone());
+        it.remote =
+            Some(Remote { uid: id.into(), href: String::new(), etag: String::new(), recurring: true, series: series.into() });
+        it
+    };
+    let synced = [time("mon", 23, "standup"), time("tue", 24, "standup"), time("other", 24, "review")];
+    s.replace_calendar_items(&cal, &synced).unwrap();
+    let mut changed = synced[0].clone();
+    changed.remind = Some(Remind::Before(60));
+    s.remind_series(&changed).unwrap();
+    let reminders = |s: &Store| ["mon", "tue", "other"].map(|id| s.item(&Id::from_string(id)).unwrap().unwrap().remind);
+    let hour = Some(Remind::Before(60));
+    assert_eq!(reminders(&s), [hour, hour, None]);
+    let mut again = synced;
+    again[1].title = "Moved".into();
+    s.replace_calendar_items(&cal, &again).unwrap();
+    assert_eq!(reminders(&s), [hour, hour, None], "the server's copy has none");
+}
+
+#[test]
 fn provider_calendars_are_replaced_quietly_and_accounts_cascade() {
     let mut s = Store::open_in_memory().unwrap();
     let acct = Account {

@@ -5,14 +5,15 @@
 //!
 //! Feature doc: docs/features/26-reminders.md
 
-use std::collections::{HashMap, HashSet};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use jiff::civil::Date;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
-use timestack_core::reminders::{self, Due};
+use timestack_core::reminders::{self, Away};
 use timestack_core::settings::AgentSettings;
 use timestack_core::sounds::Event;
 use timestack_core::{Habit, Id, Item, ItemKind, now_ms};
@@ -55,13 +56,18 @@ pub fn start(app: AppHandle) {
 }
 
 /// Shows the reminder of one item.
-/// `minutes` count to the start, or to the time to leave when the item has travel time.
-fn remind(app: &AppHandle, item: &Item, minutes: i32) {
+fn remind(app: &AppHandle, item: &Item, away: Away) {
     let key = reminders::key(item);
-    let when = item.start.zip(item.end).map(|(s, e)| format!("{}–{}", hhmm(s), hhmm(e))).unwrap_or_default();
-    let place = if item.location.is_empty() { String::new() } else { format!(" · {}", item.location) };
-    let words = if item.travel_minutes() > 0 { leave_words(minutes) } else { when_words(minutes) };
-    let line = format!("{words} · {when}{place}");
+    let words = if reminders::by_day(item, away) {
+        day_words(away.days)
+    } else if item.travel_minutes() > 0 {
+        leave_words(away.minutes)
+    } else {
+        when_words(away.minutes)
+    };
+    let when = item.start.zip(item.end).map(|(s, e)| format!("{}–{}", hhmm(s), hhmm(e)));
+    let place = Some(item.location.clone()).filter(|l| !l.is_empty());
+    let line = [Some(words), when, place].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let snooze = format!("timestack://snooze/{key}");
     let join = item.join_link();
     let (join_label, snooze_label) = (lang::t("Join"), lang::t("Snooze 10 minutes"));
@@ -156,11 +162,18 @@ fn tick(app: &AppHandle) {
     let now = jiff::ZonedDateTime::now();
     let today = now.date();
     let minute = u16::try_from(i32::from(now.hour()) * 60 + i32::from(now.minute())).unwrap_or(0);
-    let Ok((items, fired)) = with_store(app, |st| {
-        let items = st.items_between(today, today)?;
-        let fired: HashSet<String> =
-            st.meta(&format!("reminded:{today}"))?.map(|v| v.split('\n').map(str::to_owned).collect()).unwrap_or_default();
-        Ok((items, fired))
+    let last = today.saturating_add(jiff::Span::new().days(i64::from(reminders::AHEAD_DAYS)));
+    // What was reminded about is kept under the day it is on, which can be a later one.
+    let Ok((items, ahead, mut fired)) = with_store(app, |st| {
+        let ahead = st.items_between(today, last)?;
+        let mut fired: BTreeMap<Date, HashSet<String>> = BTreeMap::new();
+        for day in std::iter::once(today).chain(ahead.iter().map(|i| i.date).filter(|d| *d > today)) {
+            if let Entry::Vacant(slot) = fired.entry(day) {
+                let kept = st.meta(&reminded_key(day))?;
+                slot.insert(kept.map(|v| v.split('\n').map(str::to_owned).collect()).unwrap_or_default());
+            }
+        }
+        Ok((st.items_between(today, today)?, ahead, fired))
     }) else {
         return;
     };
@@ -168,31 +181,28 @@ fn tick(app: &AppHandle) {
     crate::widget::update(&items, today, minute);
     let quiet = s.quiet && reminders::in_quiet(minute, s.quiet_from, s.quiet_to);
     crate::people::check(app, quiet);
-    let mut newly: Vec<String> = Vec::new();
-    if s.remind {
-        let due: Vec<Due> = reminders::due(&items, today, minute, s.lead, |k| fired.contains(k), |_| false);
-        for d in due {
-            let it = &items[d.index];
-            let is_call = it.join_link().is_some();
-            // In quiet hours only a call that is starting comes through.
-            if quiet && !(is_call && d.minutes <= 1) {
-                continue;
-            }
-            remind(app, it, d.minutes);
-            newly.push(reminders::key(it));
+    let mut newly: Vec<(Date, String)> = Vec::new();
+    let was = |day: Date, key: &str| fired.get(&day).is_some_and(|keys| keys.contains(key));
+    for d in reminders::due(&ahead, today, minute, s.remind.then_some(s.lead), |it| was(it.date, &reminders::key(it))) {
+        let it = &ahead[d.index];
+        let is_call = it.join_link().is_some();
+        // In quiet hours only a call that is starting comes through.
+        if quiet && !(is_call && d.away.minutes <= 1) {
+            continue;
         }
+        remind(app, it, d.away);
+        newly.push((it.date, reminders::key(it)));
     }
     if s.remind && !quiet {
         let habits = with_store(app, |st| st.habits()).unwrap_or_default();
-        for c in reminders::check_ins(&items, &habits, today, minute, |k| fired.contains(k)) {
+        for c in reminders::check_ins(&items, &habits, today, minute, |k| was(today, k)) {
             ask_check_in(app, &items[c.item], &habits[c.habit]);
-            newly.push(reminders::check_in_key(&items[c.item]));
+            newly.push((today, reminders::check_in_key(&items[c.item])));
         }
     }
     for key in snoozed_due() {
-        if let Some(it) = items.iter().find(|i| reminders::key(i) == key) {
-            let minutes = i32::from(it.start.unwrap_or(minute)) - i32::from(it.travel_minutes()) - i32::from(minute);
-            remind(app, it, minutes);
+        if let Some(it) = ahead.iter().find(|i| reminders::key(i) == key) {
+            remind(app, it, reminders::away(it, today, minute));
         }
     }
     let digest_key = format!("digest:{today}");
@@ -208,10 +218,23 @@ fn tick(app: &AppHandle) {
     }
     if !newly.is_empty() {
         tracing::info!(count = newly.len(), "reminders shown");
-        let mut all: Vec<String> = fired.into_iter().collect();
-        all.extend(newly);
-        let _ = with_store(app, |st| st.set_meta(&format!("reminded:{today}"), Some(&all.join("\n"))));
+        let days: HashSet<Date> = newly.iter().map(|(day, _)| *day).collect();
+        for (day, key) in newly {
+            fired.entry(day).or_default().insert(key);
+        }
+        let _ = with_store(app, |st| {
+            for (day, keys) in fired.iter().filter(|(day, _)| days.contains(day)) {
+                let all: Vec<&str> = keys.iter().map(String::as_str).collect();
+                st.set_meta(&reminded_key(*day), Some(&all.join("\n")))?;
+            }
+            Ok(())
+        });
     }
+}
+
+/// Where the items of a day that were reminded about are kept.
+fn reminded_key(day: Date) -> String {
+    format!("reminded:{day}")
 }
 
 /// Shows the next three items of the day at the top of the tray menu.
@@ -246,8 +269,25 @@ fn update_tray(app: &AppHandle, items: &[Item], minute: u16) {
     }
 }
 
-/// "In 10 minutes", "Now", "Started 4 minutes ago", in the language shown.
+/// "Today", "Tomorrow", "In 3 days", in the language shown.
+fn day_words(days: i32) -> String {
+    match days {
+        ..=0 => lang::t("Today"),
+        1 => lang::t("Tomorrow"),
+        n => lang::tn(i64::from(n), "In {n} day", "In {n} days", &[]),
+    }
+}
+
+/// The whole hours of a longer time, to say those: from an hour and a half.
+const fn hours(minutes: i32) -> Option<i32> {
+    if minutes == 60 || minutes > 90 { Some((minutes + 30) / 60) } else { None }
+}
+
+/// "In 10 minutes", "In 2 hours", "Now", "Started 4 minutes ago", in the language shown.
 fn when_words(minutes: i32) -> String {
+    if let Some(h) = hours(minutes) {
+        return lang::tn(i64::from(h), "In {n} hour", "In {n} hours", &[]);
+    }
     match minutes {
         0 => lang::t("Now"),
         m if m > 0 => lang::tn(i64::from(m), "In {n} minute", "In {n} minutes", &[]),
@@ -257,6 +297,9 @@ fn when_words(minutes: i32) -> String {
 
 /// "Leave in 10 minutes", "Leave now", "Time to leave: 4 minutes ago", in the language shown.
 fn leave_words(minutes: i32) -> String {
+    if let Some(h) = hours(minutes) {
+        return lang::tn(i64::from(h), "Leave in {n} hour", "Leave in {n} hours", &[]);
+    }
     match minutes {
         0 => lang::t("Leave now"),
         m if m > 0 => lang::tn(i64::from(m), "Leave in {n} minute", "Leave in {n} minutes", &[]),

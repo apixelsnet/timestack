@@ -2,8 +2,8 @@
 // The settings stay as before (remind + lead, digest + digestAt), so the agent reads them unchanged.
 // Shared by Settings › Notifications and the first-start setup.
 // Feature doc: docs/features/26-reminders.md
-import type { NoticeKind, Settings } from './types';
-import { msg } from './lang';
+import type { Item, NoticeKind, Settings } from './types';
+import { msg, tr, trn } from './lang';
 
 /** Reminder lead times in minutes; -1 is Never. */
 export const LEADS: [number, string][] = [[-1, msg('Never')], [0, msg('At the start')], [5, msg('5 minutes before')], [10, msg('10 minutes before')], [15, msg('15 minutes before')], [30, msg('30 minutes before')]];
@@ -15,6 +15,27 @@ export function setRemind(s: Settings, v: number) {
   s.remind = v >= 0;
   if (v >= 0) s.lead = v;
 }
+
+const HOUR = 60, DAY = 24 * HOUR, WEEK = 7 * DAY;
+/** The times an item of its own can remind, in minutes before: with a time of day, and without. */
+export const OWN_LEADS = [0, 5, 10, 15, 30, HOUR, 2 * HOUR, DAY, 2 * DAY, WEEK];
+export const DAY_LEADS = [0, DAY, 2 * DAY, WEEK];
+/** "1 hour before", and for an item without a time "1 day before, at 9:00". */
+export function leadText(min: number, timed: boolean, nine: string): string {
+  if (!min) return timed ? tr('At the start') : tr('On the day, at {time}', { time: nine });
+  const before = min < HOUR ? trn(min, '{n} minute before', '{n} minutes before')
+    : min < DAY ? trn(Math.round(min / HOUR), '{n} hour before', '{n} hours before')
+    : min < WEEK ? trn(Math.round(min / DAY), '{n} day before', '{n} days before')
+    : trn(Math.round(min / WEEK), '{n} week before', '{n} weeks before');
+  return timed ? before : tr('{when}, at {time}', { when: before, time: nine });
+}
+/** The value of an item's reminder in its dropdown: '' as in Settings, 'never', or the minutes. */
+export function ownRemind(it: Pick<Item, 'remind'>, timed: boolean): string {
+  if (!it.remind) return '';
+  if (it.remind === 'never') return timed ? 'never' : '';
+  return timed || DAY_LEADS.includes(it.remind.before) ? String(it.remind.before) : '';
+}
+export const toRemind = (v: string): Item['remind'] => (v === '' ? null : v === 'never' ? 'never' : { before: Number(v) });
 
 export const digestValue = (s: Settings) => (s.digest ? s.digestAt : 'off');
 export function setDigest(s: Settings, v: string) {

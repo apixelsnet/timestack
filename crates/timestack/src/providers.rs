@@ -493,6 +493,10 @@ pub async fn push(
     let Some(mut fresh) = saved.map(|it| without_me(it, account)) else { return Ok(None) };
     fresh.space.clone_from(&item.space);
     fresh.repeat.clone_from(&item.repeat);
+    // What only this PC keeps: the provider's answer has none of it.
+    fresh.travel = item.travel;
+    fresh.remind = item.remind;
+    fresh.habit.clone_from(&item.habit);
     fresh.done = item.done;
     fresh.done_on.clone_from(&item.done_on);
     with_store(app, |s| {

@@ -85,6 +85,10 @@
     "one": "{n} day",
     "other": "{n} days"
   },
+  "{n} days before": {
+    "one": "{n} day before",
+    "other": "{n} days before"
+  },
   "{n} days in a row": {
     "one": "{n} day in a row",
     "other": "{n} days in a row"
@@ -131,6 +135,10 @@
   "{n} hours": {
     "one": "{n} hour",
     "other": "{n} hours"
+  },
+  "{n} hours before": {
+    "one": "{n} hour before",
+    "other": "{n} hours before"
   },
   "{n} in all": "{n} in all",
   "{n} left today": "{n} left today",
@@ -241,6 +249,10 @@
     "one": "{n} week",
     "other": "{n} weeks"
   },
+  "{n} weeks before": {
+    "one": "{n} week before",
+    "other": "{n} weeks before"
+  },
   "{n}-day focus streak": {
     "one": "{n}-day focus streak",
     "other": "{n}-day focus streak"
@@ -253,6 +265,7 @@
     "one": "{n}-day streak",
     "other": "{n}-day streak"
   },
+  "{n}-minute break": "{n}-minute break",
   "{n}-week habit streak": {
     "one": "{n}-week habit streak",
     "other": "{n}-week habit streak"
@@ -295,6 +308,7 @@
   "{subject} · to {to}": "{subject} · to {to}",
   "{title}, {from} to {to}": "{title}, {from} to {to}",
   "{title}: done for this week.": "{title}: done for this week.",
+  "{when}, at {time}": "{when}, at {time}",
   "@mentions in a new email.": "@mentions in a new email.",
   "• List": "• List",
   "↑ ↓ and Enter": "↑ ↓ and Enter",
@@ -495,6 +509,7 @@
   "Archive (E)": "Archive (E)",
   "Archived {emails}.": "Archived {emails}.",
   "Archived.": "Archived.",
+  "As in Settings ({when})": "As in Settings ({when})",
   "As it arrives": "As it arrives",
   "As ollama list shows it, such as qwen3:4b.": "As ollama list shows it, such as qwen3:4b.",
   "Ask": "Ask",
@@ -553,6 +568,9 @@
   "Blocked {sender}. Their email goes to Spam.": "Blocked {sender}. Their email goes to Spam.",
   "Bold": "Bold",
   "Booking": "Booking",
+  "Break": "Break",
+  "Break over": "Break over",
+  "Break over. Ready to focus again?": "Break over. Ready to focus again?",
   "Brief": "Brief",
   "Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.": "Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.",
   "Bring your things from another PC": "Bring your things from another PC",
@@ -596,6 +614,7 @@
   "Change them under Keyboard.": "Change them under Keyboard.",
   "Change without downloading": "Change without downloading",
   "Change: {sound}": "Change: {sound}",
+  "Changed “{title}” from {date} on.": "Changed “{title}” from {date} on.",
   "Changed by AI. Ctrl+Z puts it back.": "Changed by AI. Ctrl+Z puts it back.",
   "Changed every “{title}”.": "Changed every “{title}”.",
   "Changes are saved as you make them.": "Changes are saved as you make them.",
@@ -733,8 +752,10 @@
   "Delete folder": "Delete folder",
   "Delete key": "Delete key",
   "Delete only this time, or every time?": "Delete only this time, or every time?",
+  "Delete only this time, this and the later ones, or every time?": "Delete only this time, this and the later ones, or every time?",
   "Delete this key?": "Delete this key?",
   "Deleted “{name}”.": "Deleted “{name}”.",
+  "Deleted “{title}” from {date} on.": "Deleted “{title}” from {date} on.",
   "Deleted “{title}”.": "Deleted “{title}”.",
   "Deleted {emails}.": "Deleted {emails}.",
   "Deleted {name}.": "Deleted {name}.",
@@ -850,6 +871,7 @@
   "Encryption key": "Encryption key",
   "Encrypts the real subject and shows “...” in its place. Thunderbird and Proton Mail show the real one after decryption.": "Encrypts the real subject and shows “...” in its place. Thunderbird and Proton Mail show the real one after decryption.",
   "End": "End",
+  "End the break": "End the break",
   "Ended at {time}": "Ended at {time}",
   "English (United States) is the original. The other languages are previews.": "English (United States) is the original. The other languages are previews.",
   "Enter": "Enter",
@@ -946,6 +968,7 @@
   "focus time": "focus time",
   "Focus time": "Focus time",
   "Focus timer": "Focus timer",
+  "Focus timer on the icon": "Focus timer on the icon",
   "Fold the folder pane": "Fold the folder pane",
   "Fold the folder pane to icons": "Fold the folder pane to icons",
   "Fold this email": "Fold this email",
@@ -1077,6 +1100,14 @@
   "Importing…": "Importing…",
   "In {account}": "In {account}",
   "In {folder}, in {account}": "In {folder}, in {account}",
+  "In {n} days": {
+    "one": "In {n} day",
+    "other": "In {n} days"
+  },
+  "In {n} hours": {
+    "one": "In {n} hour",
+    "other": "In {n} hours"
+  },
   "In {n} minutes": {
     "one": "In {n} minute",
     "other": "In {n} minutes"
@@ -1147,6 +1178,10 @@
   "Leave empty for no signature.": "Leave empty for no signature.",
   "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.": "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.",
   "Leave empty to keep the subject of the email.": "Leave empty to keep the subject of the email.",
+  "Leave in {n} hours": {
+    "one": "Leave in {n} hour",
+    "other": "Leave in {n} hours"
+  },
   "Leave in {n} minutes": {
     "one": "Leave in {n} minute",
     "other": "Leave in {n} minutes"
@@ -1466,6 +1501,7 @@
   "On Insights, a colored tile for every 25 minutes of focus, every task done and every habit logged.": "On Insights, a colored tile for every 25 minutes of focus, every task done and every habit logged.",
   "On now, to {to}.": "On now, to {to}.",
   "On now, until you turn it off.": "On now, until you turn it off.",
+  "On the day, at {time}": "On the day, at {time}",
   "On Today": "On Today",
   "On Today and beside the focus timer": "On Today and beside the focus timer",
   "On Today only, or also beside the focus timer at the top of the window while it runs.": "On Today only, or also beside the focus timer at the top of the window while it runs.",
@@ -1612,6 +1648,7 @@
   "Reading view": "Reading view",
   "Reading your email…": "Reading your email…",
   "reads anything with AI": "reads anything with AI",
+  "Ready to focus again?": "Ready to focus again?",
   "Receipts": "Receipts",
   "Recent": "Recent",
   "Recent email": "Recent email",
@@ -1627,6 +1664,7 @@
   "Release": "Release",
   "Remind me if no reply": "Remind me if no reply",
   "Remind me if no reply: {time}": "Remind me if no reply: {time}",
+  "Reminder": "Reminder",
   "Reminders and startup": "Reminders and startup",
   "Reminders arrive from the moment you sign in.": "Reminders arrive from the moment you sign in.",
   "Reminds you on {when} if no reply comes.": "Reminds you on {when} if no reply comes.",
@@ -1926,6 +1964,7 @@
   "Stars help other people find TimeStack.": "Stars help other people find TimeStack.",
   "Start": "Start",
   "Start a {n}-minute focus": "Start a {n}-minute focus",
+  "Start focus": "Start focus",
   "Start quietly in the tray": "Start quietly in the tray",
   "Start using TimeStack": "Start using TimeStack",
   "Start with Windows": "Start with Windows",
@@ -2025,6 +2064,7 @@
   "The file is not on this PC. The Windows default plays.": "The file is not on this PC. The Windows default plays.",
   "The first time each kind of request runs, see exactly what leaves your PC. Off sends every AI request directly.": "The first time each kind of request runs, see exactly what leaves your PC. Off sends every AI request directly.",
   "The full path of a folder, such as D:\\Backups, or E:\\TimeStack on a USB drive. To copy one, open the folder in File Explorer, click the address bar and copy the text. A folder that OneDrive or Dropbox syncs keeps a copy online too.": "The full path of a folder, such as D:\\Backups, or E:\\TimeStack on a USB drive. To copy one, open the folder in File Explorer, click the address bar and copy the text. A folder that OneDrive or Dropbox syncs keeps a copy online too.",
+  "The icon fills up as the focus timer or a break runs.": "The icon fills up as the focus timer or a break runs.",
   "The key could not be copied.": "The key could not be copied.",
   "The key could not be created.": "The key could not be created.",
   "The key could not be imported.": "The key could not be imported.",
@@ -2044,6 +2084,7 @@
   "The model’s name as LM Studio shows it. Leave it empty to use the model loaded in LM Studio.": "The model’s name as LM Studio shows it. Leave it empty to use the model loaded in LM Studio.",
   "The name the mail server asks for when you sign in. For most services it is the email address, so leave this empty. With iCloud Mail on your own domain, type your @icloud.com address here.": "The name the mail server asks for when you sign in. For most services it is the email address, so leave this empty. With iCloud Mail on your own domain, type your @icloud.com address here.",
   "The name you sign in to the service with, usually your email address.": "The name you sign in to the service with, usually your email address.",
+  "The number Mail shows, on the TimeStack icon while its window is open.": "The number Mail shows, on the TimeStack icon while its window is open.",
   "The older email of {name} is here, but the server did not send {emails}.": "The older email of {name} is here, but the server did not send {emails}.",
   "The older email of {name} is here.": "The older email of {name} is here.",
   "The password could not be saved.": "The password could not be saved.",
@@ -2084,6 +2125,7 @@
   "Thinking…": "Thinking…",
   "third": "third",
   "This account was removed. {emails} left to delete. You can keep using TimeStack.": "This account was removed. {emails} left to delete. You can keep using TimeStack.",
+  "This and later": "This and later",
   "This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.": "This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.",
   "This calendar does not show when guests are free.": "This calendar does not show when guests are free.",
   "This email could not be opened": "This email could not be opened",
@@ -2092,7 +2134,6 @@
   "This event repeats in {calendar}.": "This event repeats in {calendar}.",
   "This event repeats in its calendar.": "This event repeats in its calendar.",
   "This event repeats on {name}; change it there.": "This event repeats on {name}; change it there.",
-  "This event repeats: changes apply to every time.": "This event repeats: changes apply to every time.",
   "This file cannot be shown here. Open it in its app.": "This file cannot be shown here. Open it in its app.",
   "This invitation changed": "This invitation changed",
   "This is not the same.": "This is not the same.",
@@ -2200,6 +2241,7 @@
   "Unread and total": "Unread and total",
   "Unread and total emails, as in 14 / 41.": "Unread and total emails, as in 14 / 41.",
   "Unread counts can go up. Older email brings no notifications or automatic replies. Your mail rules can sort or mute it, but do not archive, delete, star or mark it read. Trash, Spam and Drafts are left out. You can stop at any time in Settings › Storage; what is already downloaded stays.": "Unread counts can go up. Older email brings no notifications or automatic replies. Your mail rules can sort or mute it, but do not archive, delete, star or mark it read. Trash, Spam and Drafts are left out. You can stop at any time in Settings › Storage; what is already downloaded stays.",
+  "Unread email on the icon": "Unread email on the icon",
   "Unread emails only.": "Unread emails only.",
   "Unsubscribe": "Unsubscribe",
   "until": "until",

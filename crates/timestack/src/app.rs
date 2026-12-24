@@ -219,6 +219,7 @@ fn start(args: &[String], dir: PathBuf) -> Result<()> {
             commands::delete_habit,
             commands::save_focus,
             commands::save_focus_run,
+            commands::taskbar_badge,
             commands::done_tasks,
             commands::save_countdown,
             commands::delete_countdown,
@@ -631,6 +632,8 @@ pub fn handle_uri(app: &AppHandle, uri: &str) {
         crate::reminders::snooze(key, 10);
     } else if let Some(rest) = rest.strip_prefix("habit/") {
         crate::reminders::log_habit(app, rest);
+    } else if let Some(minutes) = rest.strip_prefix("break/") {
+        crate::focus::start_break(app, minutes.parse().unwrap_or(5));
     } else if let Some(id) = rest.strip_prefix("open/") {
         let command = format!("open:{id}");
         show_window(app, Some(command.as_str()));

@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 use crate::Space;
 
 /// Settings that belong to one PC: never exported, never replaced by an import.
-pub const DEVICE_KEYS: [&str; 19] = [
+pub const DEVICE_KEYS: [&str; 21] = [
     "autostart",
     "startMode",
     "onClose",
@@ -30,6 +30,8 @@ pub const DEVICE_KEYS: [&str; 19] = [
     "updates",
     "beta",
     "jumplist",
+    "taskbarFocus",
+    "taskbarBadge",
     "mcpOn",
     "sigs",
     "sigProfiles",

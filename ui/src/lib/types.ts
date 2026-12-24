@@ -54,6 +54,8 @@ export interface Item {
   meetingNew?: 'meet' | 'teams' | null;
   /** Minutes to get there, kept free before the start. */
   travel?: number | null;
+  /** When it reminds; none for the time in Settings. Kept on this PC. */
+  remind?: Remind | null;
   /** The people invited, with their answers (docs/features/45-guests.md). */
   guests?: Guest[];
   /** Who invited you, when the event is someone else's; empty when it is yours. */
@@ -71,7 +73,12 @@ export interface FreeBusy { people: { address: string; busy: [number, number][] 
 
 export interface Remote { uid: string; href: string; etag: string; recurring: boolean; series?: string }
 /** Which times of an event that repeats at Google or Microsoft a change is for. */
-export type Scope = 'one' | 'all';
+/** Which times of a repeating item a change or a deletion is for; the later ones only when it repeats in TimeStack. */
+export type Scope = 'one' | 'following' | 'all';
+/** When an item reminds: not at all, or so many minutes before it starts (one without a time: before 9:00 of its day). */
+export type Remind = 'never' | { before: number };
+/** A picture of the unread count for the taskbar icon. */
+export interface TaskbarBadge { size: number; rgba: number[]; count: number }
 
 export interface Contact { name: string; address: string }
 export interface Attachment { index: number; name: string; mime: string; size: number }
@@ -219,7 +226,7 @@ export interface Countdown { id: string; title: string; date: string; space: str
 /** One run of the focus timer (docs/features/37-progress.md). `start` is null for minutes carried over from the old day totals. */
 export interface FocusSession { id: string; date: string; start: number | null; minutes: number; label: string; space: string | null; finished: boolean }
 /** The focus timer that is running, or paused with `pausedLeft` seconds left (docs/features/22-focus-timer.md). `endsAt` is in Unix ms, `total` in seconds. */
-export interface FocusRun { id: string; date: string; start: number | null; total: number; endsAt: number; pausedLeft: number | null; label: string; space: string | null }
+export interface FocusRun { id: string; date: string; start: number | null; total: number; endsAt: number; pausedLeft: number | null; label: string; space: string | null; /** A break: not recorded. */ rest?: boolean }
 /** A checked-off task, as progress counts it. */
 export interface DoneTask { date: string; space: string | null; calendar: string }
 export interface QuickAdd { title: string; date: string; start: number | null; minutes: number; space: string | null; task: boolean; /** An RRULE value. */ repeat: string | null }
@@ -346,6 +353,7 @@ export interface Settings {
   jumplist: boolean;
   widgets: boolean;
   taskbarFocus: boolean;
+  taskbarBadge: boolean;
   textSize: number;
   reduceMotion: boolean;
   strongBorders: boolean;
@@ -440,7 +448,7 @@ export function defaultSettings(): Settings {
     quietTo: 7, sound: true, sounds: {}, soundNames: {}, mailEvery: 5, mailNotify: {}, blockImages: true, imagesFrom: [], folderCounts: 'both', mentionSeen: false, mailPaneNarrow: false, showTips: true, tipsSeen: [], whatsNewSeen: '', savedSearches: [], mailFavorites: [], mailPane: {}, mailView: 'stacked', undoSecs: 10, markRead: 'When opened',
     busyOthers: true, aiOn: false, aiProvider: 'anthropic', aiModel: { anthropic: 'claude-opus-5-5' },
     aiUrl: {}, aiSpaces: {}, aiPreview: true, aiSuggest: false, aiOpening: true, aiSeen: [], mcpOn: false, updates: 'ask', beta: false, keys: { ...KEY_DEFAULTS }, jumplist: true,
-    widgets: true, taskbarFocus: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
+    widgets: true, taskbarFocus: true, taskbarBadge: true, textSize: 100, reduceMotion: false, strongBorders: false, underlineLinks: false,
     offlineMail: '90', attDl: 'opened', backupAuto: true, backupEvery: 'daily', backupKeep: '30', focusMin: 25,
     mailRules: [], ooo: { on: false, from: '', to: '', msg: 'I am away and will reply when I am back.', mbs: {} }, sigs: {}, senderNames: {}, mirrors: [], backupDir: '', welcomed: false, appLock: false, lockAfter: 15,
     progress: true, records: true, restDays: 2, dayClose: '18:00', mosaic: true, celebrate: true, milestonesSeen: null, companion: 'off', companionBar: true,

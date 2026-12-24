@@ -248,6 +248,9 @@ pub struct Item {
     /// Minutes to get there, kept free before the start; `None` for none.
     #[serde(default)]
     pub travel: Option<u16>,
+    /// When it reminds; `None` for the time in Settings. Kept on this PC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remind: Option<Remind>,
     /// The habit it is a session of.
     #[serde(default)]
     pub habit: Option<Id>,
@@ -366,14 +369,26 @@ pub struct Remote {
     pub series: String,
 }
 
-/// Which times of an event that repeats at Google or Microsoft a change or
-/// a deletion is for.
+/// When an item reminds, when that is not what Settings say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Remind {
+    /// Not at all.
+    Never,
+    /// This many minutes before it starts, or before it is time to leave.
+    /// An item without a time counts from 9:00 on its day.
+    Before(u16),
+}
+
+/// Which times of a repeating item a change or a deletion is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Scope {
     /// Only the time it was made on.
     #[default]
     One,
+    /// That time and the later ones. Only for items that repeat in TimeStack.
+    Following,
     /// Every time.
     All,
 }
@@ -432,6 +447,7 @@ impl Item {
             meeting: String::new(),
             meeting_new: None,
             travel: None,
+            remind: None,
             habit: None,
             task_link: None,
             guests: Vec::new(),

@@ -85,6 +85,10 @@
     "one": "{n} dag",
     "other": "{n} dagen"
   },
+  "{n} days before": {
+    "one": "{n} dag van tevoren",
+    "other": "{n} dagen van tevoren"
+  },
   "{n} days in a row": {
     "one": "{n} dag op rij",
     "other": "{n} dagen op rij"
@@ -131,6 +135,10 @@
   "{n} hours": {
     "one": "{n} uur",
     "other": "{n} uur"
+  },
+  "{n} hours before": {
+    "one": "{n} uur van tevoren",
+    "other": "{n} uur van tevoren"
   },
   "{n} in all": "{n} in totaal",
   "{n} left today": "Vandaag nog {n}",
@@ -241,6 +249,10 @@
     "one": "{n} week",
     "other": "{n} weken"
   },
+  "{n} weeks before": {
+    "one": "{n} week van tevoren",
+    "other": "{n} weken van tevoren"
+  },
   "{n}-day focus streak": {
     "one": "Focusreeks van {n} dag",
     "other": "Focusreeks van {n} dagen"
@@ -253,6 +265,7 @@
     "one": "Reeks van {n} dag",
     "other": "Reeks van {n} dagen"
   },
+  "{n}-minute break": "Pauze van {n} minuten",
   "{n}-week habit streak": {
     "one": "Gewoontereeks van {n} week",
     "other": "Gewoontereeks van {n} weken"
@@ -295,6 +308,7 @@
   "{subject} · to {to}": "{subject} · aan {to}",
   "{title}, {from} to {to}": "{title}, {from} tot {to}",
   "{title}: done for this week.": "{title}: klaar voor deze week.",
+  "{when}, at {time}": "{when}, om {time}",
   "@mentions in a new email.": "@vermeldingen in een nieuwe e-mail.",
   "• List": "• Lijst",
   "↑ ↓ and Enter": "↑ ↓ en Enter",
@@ -495,6 +509,7 @@
   "Archive (E)": "Archiveren (E)",
   "Archived {emails}.": "{emails} gearchiveerd.",
   "Archived.": "Gearchiveerd.",
+  "As in Settings ({when})": "Zoals in Instellingen ({when})",
   "As it arrives": "Zodra het binnenkomt",
   "As ollama list shows it, such as qwen3:4b.": "Zoals ollama list het toont, bijvoorbeeld qwen3:4b.",
   "Ask": "Vragen",
@@ -553,6 +568,9 @@
   "Blocked {sender}. Their email goes to Spam.": "{sender} geblokkeerd. E-mail van deze afzender gaat naar Ongewenste e-mail.",
   "Bold": "Vet",
   "Booking": "Boeking",
+  "Break": "Pauze",
+  "Break over": "Pauze voorbij",
+  "Break over. Ready to focus again?": "Pauze voorbij. Klaar om je weer te focussen?",
   "Brief": "Briefing",
   "Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.": "Haal agenda's en e-mail uit andere apps. Geïmporteerde e-mail gaat naar het Archief van het postvak dat je kiest en blijft op deze pc.",
   "Bring your things from another PC": "Je spullen van een andere pc meenemen",
@@ -596,6 +614,7 @@
   "Change them under Keyboard.": "Wijzig ze onder Toetsenbord.",
   "Change without downloading": "Wijzigen zonder te downloaden",
   "Change: {sound}": "Wijzigen: {sound}",
+  "Changed “{title}” from {date} on.": "‘{title}’ gewijzigd vanaf {date}.",
   "Changed by AI. Ctrl+Z puts it back.": "Gewijzigd door AI. Ctrl+Z zet het terug.",
   "Changed every “{title}”.": "Elke “{title}” gewijzigd.",
   "Changes are saved as you make them.": "Wijzigingen worden direct opgeslagen.",
@@ -733,8 +752,10 @@
   "Delete folder": "Map verwijderen",
   "Delete key": "Sleutel verwijderen",
   "Delete only this time, or every time?": "Alleen deze keer verwijderen, of elke keer?",
+  "Delete only this time, this and the later ones, or every time?": "Alleen deze keer, deze en de latere keren, of elke keer verwijderen?",
   "Delete this key?": "Deze sleutel verwijderen?",
   "Deleted “{name}”.": "“{name}” verwijderd.",
+  "Deleted “{title}” from {date} on.": "‘{title}’ verwijderd vanaf {date}.",
   "Deleted “{title}”.": "“{title}” verwijderd.",
   "Deleted {emails}.": "{emails} verwijderd.",
   "Deleted {name}.": "{name} verwijderd.",
@@ -850,6 +871,7 @@
   "Encryption key": "Versleutelingssleutel",
   "Encrypts the real subject and shows “...” in its place. Thunderbird and Proton Mail show the real one after decryption.": "Versleutelt het echte onderwerp en toont “...” in plaats daarvan. Thunderbird en Proton Mail tonen het echte onderwerp na ontsleuteling.",
   "End": "Einde",
+  "End the break": "Pauze beëindigen",
   "Ended at {time}": "Afgelopen om {time}",
   "English (United States) is the original. The other languages are previews.": "Engels (Verenigde Staten) is het origineel. De andere talen zijn previews.",
   "Enter": "Enter",
@@ -946,6 +968,7 @@
   "focus time": "focustijd",
   "Focus time": "Focustijd",
   "Focus timer": "Focustimer",
+  "Focus timer on the icon": "Focustimer op het pictogram",
   "Fold the folder pane": "Het mappenvenster samenvouwen",
   "Fold the folder pane to icons": "Het mappenvenster samenvouwen tot pictogrammen",
   "Fold this email": "Deze e-mail samenvouwen",
@@ -1077,6 +1100,14 @@
   "Importing…": "Importeren…",
   "In {account}": "In {account}",
   "In {folder}, in {account}": "In {folder}, in {account}",
+  "In {n} days": {
+    "one": "Over {n} dag",
+    "other": "Over {n} dagen"
+  },
+  "In {n} hours": {
+    "one": "Over {n} uur",
+    "other": "Over {n} uur"
+  },
   "In {n} minutes": {
     "one": "Over {n} minuut",
     "other": "Over {n} minuten"
@@ -1147,6 +1178,10 @@
   "Leave empty for no signature.": "Laat leeg voor geen handtekening.",
   "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.": "Laat leeg als de sleutel er geen heeft. TimeStack gebruikt het één keer om de sleutel te ontgrendelen en bewaart de sleutel versleuteld.",
   "Leave empty to keep the subject of the email.": "Laat leeg om het onderwerp van de e-mail te behouden.",
+  "Leave in {n} hours": {
+    "one": "Vertrek over {n} uur",
+    "other": "Vertrek over {n} uur"
+  },
   "Leave in {n} minutes": {
     "one": "Vertrek over {n} minuut",
     "other": "Vertrek over {n} minuten"
@@ -1466,6 +1501,7 @@
   "On Insights, a colored tile for every 25 minutes of focus, every task done and every habit logged.": "Op Inzichten een gekleurde tegel voor elke 25 minuten focus, elke voltooide taak en elke vastgelegde gewoonte.",
   "On now, to {to}.": "Nu aan, tot {to}.",
   "On now, until you turn it off.": "Nu aan, tot je het uitzet.",
+  "On the day, at {time}": "Op de dag zelf, om {time}",
   "On Today": "Op Vandaag",
   "On Today and beside the focus timer": "Op Vandaag en naast de focustimer",
   "On Today only, or also beside the focus timer at the top of the window while it runs.": "Alleen op Vandaag, of ook naast de focustimer boven in het venster terwijl die loopt.",
@@ -1612,6 +1648,7 @@
   "Reading view": "Leesweergave",
   "Reading your email…": "Je e-mail lezen…",
   "reads anything with AI": "leest alles met AI",
+  "Ready to focus again?": "Klaar om je weer te focussen?",
   "Receipts": "Bonnen",
   "Recent": "Recent",
   "Recent email": "Recente e-mail",
@@ -1627,6 +1664,7 @@
   "Release": "Definitieve versie",
   "Remind me if no reply": "Herinner me als er geen antwoord komt",
   "Remind me if no reply: {time}": "Herinner me als er geen antwoord komt: {time}",
+  "Reminder": "Herinnering",
   "Reminders and startup": "Herinneringen en opstarten",
   "Reminders arrive from the moment you sign in.": "Herinneringen komen binnen vanaf het moment dat je je aanmeldt.",
   "Reminds you on {when} if no reply comes.": "Herinnert je op {when} als er geen antwoord komt.",
@@ -1926,6 +1964,7 @@
   "Stars help other people find TimeStack.": "Sterren helpen andere mensen TimeStack te vinden.",
   "Start": "Starten",
   "Start a {n}-minute focus": "Een focus van {n} minuten starten",
+  "Start focus": "Focus starten",
   "Start quietly in the tray": "Stil starten in het systeemvak",
   "Start using TimeStack": "TimeStack gaan gebruiken",
   "Start with Windows": "Starten met Windows",
@@ -2025,6 +2064,7 @@
   "The file is not on this PC. The Windows default plays.": "Het bestand staat niet op deze pc. Het standaardgeluid van Windows wordt afgespeeld.",
   "The first time each kind of request runs, see exactly what leaves your PC. Off sends every AI request directly.": "Zie de eerste keer dat elk soort verzoek wordt uitgevoerd precies wat je pc verlaat. Uit verzendt elk AI-verzoek direct.",
   "The full path of a folder, such as D:\\Backups, or E:\\TimeStack on a USB drive. To copy one, open the folder in File Explorer, click the address bar and copy the text. A folder that OneDrive or Dropbox syncs keeps a copy online too.": "Het volledige pad van een map, zoals D:\\Backups, of E:\\TimeStack op een USB-station. Om het te kopiëren, open je de map in Verkenner, klik je op de adresbalk en kopieer je de tekst. Een map die OneDrive of Dropbox synchroniseert, bewaart ook online een kopie.",
+  "The icon fills up as the focus timer or a break runs.": "Het pictogram loopt vol terwijl de focustimer of een pauze loopt.",
   "The key could not be copied.": "De sleutel kon niet worden gekopieerd.",
   "The key could not be created.": "De sleutel kon niet worden gemaakt.",
   "The key could not be imported.": "De sleutel kon niet worden geïmporteerd.",
@@ -2044,6 +2084,7 @@
   "The model’s name as LM Studio shows it. Leave it empty to use the model loaded in LM Studio.": "De naam van het model zoals LM Studio die toont. Laat leeg om het model te gebruiken dat in LM Studio is geladen.",
   "The name the mail server asks for when you sign in. For most services it is the email address, so leave this empty. With iCloud Mail on your own domain, type your @icloud.com address here.": "De naam die de e-mailserver vraagt als je je aanmeldt. Voor de meeste diensten is dat het e-mailadres, dus laat dit leeg. Met iCloud Mail op je eigen domein typ je hier je @icloud.com-adres.",
   "The name you sign in to the service with, usually your email address.": "De naam waarmee je je aanmeldt bij de dienst, meestal je e-mailadres.",
+  "The number Mail shows, on the TimeStack icon while its window is open.": "Het aantal dat E-mail toont, op het TimeStack-pictogram zolang het venster open is.",
   "The older email of {name} is here, but the server did not send {emails}.": "De oudere e-mail van {name} is binnen, maar de server heeft {emails} niet verzonden.",
   "The older email of {name} is here.": "De oudere e-mail van {name} is binnen.",
   "The password could not be saved.": "Het wachtwoord kon niet worden opgeslagen.",
@@ -2084,6 +2125,7 @@
   "Thinking…": "Nadenken…",
   "third": "derde",
   "This account was removed. {emails} left to delete. You can keep using TimeStack.": "Dit account is verwijderd. Nog {emails} te verwijderen. Je kunt TimeStack blijven gebruiken.",
+  "This and later": "Deze en latere",
   "This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.": "Deze agenda kan geen uitnodigingen verzenden. Gebruik een agenda van Google, Outlook of Fastmail.",
   "This calendar does not show when guests are free.": "Deze agenda toont niet wanneer gasten vrij zijn.",
   "This email could not be opened": "Deze e-mail kon niet worden geopend",
@@ -2092,7 +2134,6 @@
   "This event repeats in {calendar}.": "Deze afspraak wordt herhaald in {calendar}.",
   "This event repeats in its calendar.": "Deze afspraak wordt herhaald in de eigen agenda.",
   "This event repeats on {name}; change it there.": "Deze afspraak wordt herhaald op {name}; wijzig het daar.",
-  "This event repeats: changes apply to every time.": "Deze afspraak wordt herhaald: wijzigingen gelden voor elke keer.",
   "This file cannot be shown here. Open it in its app.": "Dit bestand kan hier niet worden weergegeven. Open het in de bijbehorende app.",
   "This invitation changed": "Deze uitnodiging is gewijzigd",
   "This is not the same.": "Dit is niet hetzelfde.",
@@ -2200,6 +2241,7 @@
   "Unread and total": "Ongelezen en totaal",
   "Unread and total emails, as in 14 / 41.": "Ongelezen en totale e-mails, zoals 14 / 41.",
   "Unread counts can go up. Older email brings no notifications or automatic replies. Your mail rules can sort or mute it, but do not archive, delete, star or mark it read. Trash, Spam and Drafts are left out. You can stop at any time in Settings › Storage; what is already downloaded stays.": "Het aantal ongelezen kan stijgen. Oudere e-mail geeft geen meldingen of automatische antwoorden. Je e-mailregels kunnen hem sorteren of dempen, maar niet archiveren, verwijderen, een ster geven of als gelezen markeren. Prullenbak, Ongewenste e-mail en Concepten worden overgeslagen. Je kunt op elk moment stoppen in Instellingen › Opslag; wat al is gedownload, blijft.",
+  "Unread email on the icon": "Ongelezen e-mail op het pictogram",
   "Unread emails only.": "Alleen ongelezen e-mails.",
   "Unsubscribe": "Afmelden",
   "until": "tot",

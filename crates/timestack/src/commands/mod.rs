@@ -12,8 +12,8 @@ use timestack_calendar::{caldav, feed, ics, map};
 use timestack_core::quickadd::{self, QuickAdd};
 use timestack_core::settings::AgentSettings;
 use timestack_core::{
-    Account, AccountKind, Calendar, CalendarId, Countdown, DoneTask, FocusRun, FocusSession, Habit, Id, Item, Scope, Space,
-    SpaceId,
+    Account, AccountKind, Calendar, CalendarId, Countdown, DoneTask, FocusRun, FocusSession, Habit, Id, Item, Remind, Scope,
+    Space, SpaceId,
 };
 use timestack_store::Store;
 
@@ -138,6 +138,7 @@ fn bootstrap_now(state: &tauri::State<'_, AppState>) -> Res<Bootstrap> {
 pub fn ready(window: tauri::WebviewWindow) {
     let _ = window.show();
     let _ = window.set_focus();
+    crate::focus::refresh();
 }
 
 /// The window shows a language: the tray menu, notifications and the sign-in
@@ -187,14 +188,23 @@ pub async fn save_item(app: tauri::AppHandle, mut item: Item, scope: Option<Scop
     // Join opens the link in the browser: only an https link is kept.
     item.meeting = timestack_core::meeting::checked(&item.meeting).unwrap_or_default();
     item.travel = item.travel.filter(|t| *t > 0).map(|t| t.min(600));
-    let scope = scope.unwrap_or_default();
-    let before = sync::with_store(&app, |s| s.item(&item.id))?;
+    if let Some(Remind::Before(minutes)) = &mut item.remind {
+        *minutes = (*minutes).min(REMIND_MAX);
+    }
+    let before = sync::with_store(&app, |s| s.item(item.series.as_ref().unwrap_or(&item.id)))?;
     guests_allowed(&app, &item, before.as_ref())?;
+    // Some times of an item that repeats here. Without a scope it is checked off, or changed as a whole.
+    if let (Some(scope), true, None) = (scope, item.series.is_some(), &item.remote) {
+        let id = Id::generate().map_err(msg)?;
+        return sync::with_store(&app, |s| s.change_times(&item, scope, id));
+    }
+    let scope = scope.unwrap_or_default();
     // Every time of a series changes at the server first: this time comes back with the next sync.
     if scope == Scope::All && item.remote.as_ref().is_some_and(|r| r.recurring) {
         sync::push_scoped(&app, &item, scope, before.as_ref())
             .await
             .map_err(|e| format!("The server did not take the change: {e}"))?;
+        sync::with_store(&app, |s| s.remind_series(&item))?;
         return Ok(item);
     }
     let saved = sync::with_store(&app, |s| s.put_item(&item))?;
@@ -203,6 +213,9 @@ pub async fn save_item(app: tauri::AppHandle, mut item: Item, scope: Option<Scop
         .map_err(|e| format!("Saved on this PC, but the server did not take the change: {e}"))?;
     Ok(pushed.unwrap_or(saved))
 }
+
+/// The longest time before its start that an item can remind, in minutes.
+const REMIND_MAX: u16 = timestack_core::reminders::AHEAD_DAYS * 24 * 60;
 
 /// Guests can be changed only on your own events, on a calendar whose server
 /// sends the invitations (docs/features/45-guests.md). Guests an event
@@ -289,6 +302,9 @@ pub async fn delete_item(app: tauri::AppHandle, id: Id, scope: Option<Scope>) ->
         return Err("Birthdays come from Contacts; change the person's birthday there.".to_owned());
     }
     let item = sync::with_store(&app, |s| s.item(&id))?;
+    if let (Some(scope), None) = (scope, &item) {
+        return sync::with_store(&app, |s| s.delete_times(&id, scope));
+    }
     if scope == Some(Scope::All)
         && let Some(it) = item.as_ref().filter(|i| i.remote.as_ref().is_some_and(|r| r.recurring))
     {
@@ -372,6 +388,9 @@ pub async fn save_settings(app: tauri::AppHandle, settings: serde_json::Value) -
     let handle = app.clone();
     on_ui(&app, move || {
         app::sync_autostart(&handle, after.autostart);
+        if before.taskbar_focus != after.taskbar_focus {
+            crate::focus::refresh();
+        }
         if before.jumplist != after.jumplist {
             app::sync_jumplist(after.jumplist);
         }
@@ -417,6 +436,37 @@ pub async fn save_focus(app: tauri::AppHandle, session: FocusSession) -> Res<()>
 #[tauri::command]
 pub async fn save_focus_run(app: tauri::AppHandle, run: Option<FocusRun>) -> Res<()> {
     with_state(app, move |state| crate::focus::set(&mut *store(state)?, run.as_ref()).map_err(msg)).await
+}
+
+/// A small picture of the unread count for the taskbar icon, drawn by the page.
+#[derive(Debug, serde::Deserialize)]
+pub struct Badge {
+    /// Its width and height, in pixels.
+    size: u32,
+    /// Its pixels: red, green, blue and opacity, row by row.
+    rgba: Vec<u8>,
+    /// The number, for systems that draw it themselves.
+    count: i64,
+}
+
+/// Shows the unread count on the window's taskbar icon, or takes it off
+/// (docs/features/28-taskbar-and-widgets.md).
+#[tauri::command]
+pub fn taskbar_badge(app: tauri::AppHandle, badge: Option<Badge>) -> Res<()> {
+    let Some(window) = app.get_webview_window(app::MAIN) else { return Ok(()) };
+    if badge.as_ref().is_some_and(|b| b.size > 64 || b.rgba.len() != b.size as usize * b.size as usize * 4) {
+        return Err("The badge is not a picture of its size.".to_owned());
+    }
+    tracing::debug!(count = badge.as_ref().map(|b| b.count), "taskbar badge");
+    #[cfg(windows)]
+    {
+        let icon = badge.map(|b| tauri::image::Image::new_owned(b.rgba, b.size, b.size));
+        window.set_overlay_icon(icon).map_err(msg)
+    }
+    #[cfg(not(windows))]
+    {
+        window.set_badge_count(badge.map(|b| b.count)).map_err(msg)
+    }
 }
 
 /// Every checked-off task, for records, milestones and the mosaic.

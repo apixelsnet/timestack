@@ -95,3 +95,14 @@ Code: `undoLast`, `saveItem`, `quickAdd`, `toggleDone` in `ui/src/lib/state.svel
 
 Verified: `ui/e2e/everyday-use.spec.ts`.
 Not verified: in the exe.
+
+## Result (2026-12-24) — this event, this and later, all events
+Code: `split`, `without`, `change_all` in `crates/timestack-core/src/recur.rs`; `change_times`, `delete_times` in `crates/timestack-store/src/lib.rs`; `Scope`; `repeatsHere`, `saveItem`, `deleteItem` in `ui/src/lib/state.svelte.ts`; the editor and the delete dialog; `ui/src/lib/backend/series.ts` (the sample's copy of the rules).
+- Seen: a change to one time of an item that repeats in TimeStack changed every time, and a new date for it was dropped. Moving open tasks to tomorrow said so for a repeating task and did nothing.
+- The editor asks **This event**, **This and later** or **All events** (Google and Outlook calendars: the first and the last), and **Delete** asks **This time**, **This and later** or **Every time**.
+- One time that is changed alone becomes an item of its own, and its day is left out of the item that repeats. **This and later** ends the item the day before and makes a new one from there; days done and days left out go with it, and "10 times" stays 10 in all. From the first time on, it is the item itself.
+- **Repeat** can now be changed for this and later, or all.
+- A drag, a resize and **Move to tomorrow** are for one time only. They and a change or deletion of one time have Undo; the other two do not.
+
+Verified: Rust tests in `recur.rs` and `times_of_a_repeating_item_change_and_go_in_parts`; `ui/e2e/series-and-reminders.spec.ts`.
+Not verified: in the exe.

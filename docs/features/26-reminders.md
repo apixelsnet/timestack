@@ -65,3 +65,15 @@ Not verified: in the exe on this PC.
 
 ## Result (2026-12-08) — in the language of the window
 Reminders, check-ins, the digest, update, follow-up and new email notices and the tray menu follow the language the window shows (docs/features/13-accessibility-and-language.md, `crates/timestack/src/lang.rs`). The words of the digest and of grouped email come as data from `timestack-core` (`day_digest`, `Notice::Many { total, from }`); its English wording stays for its tests.
+
+## Result (2026-12-24) — a reminder of its own
+Code: `Remind` and `Item::remind` in `crates/timestack-core/src/item.rs`; `due`, `away`, `by_day` in `crates/timestack-core/src/reminders.rs`; `tick` in `crates/timestack/src/reminders.rs`; `remind_series` in the store; `leadText`, `ownRemind` in `ui/src/lib/notify.ts`; the event editor.
+- An event or task has **Reminder**: as in Settings, never, at the start, or 5 minutes to 1 week before. It wins over **Event reminders** in Settings, also when that is Never. Do not disturb hours still hold it.
+- One without a time can remind at 9:00 on its day, or 1 day, 2 days or 1 week before. It is shown until its day ends.
+- The notification says "In 2 hours", "Tomorrow" or "In 3 days" for longer times.
+- Reminders look 7 days ahead now, so one for an event just after midnight comes the evening before. What was shown is kept under the day of the event (`reminded:<day>`).
+- It is kept on this PC, as travel time is: Google, Outlook and CalDAV do not get it. For all events of a series there, it is set on each time TimeStack has; times that sync later use Settings.
+- Seen: saving an event to Google or Outlook dropped its travel time. It stays now.
+
+Verified: Rust test `items_remind_at_their_own_times`; `ui/e2e/series-and-reminders.spec.ts` (the editor and the details).
+Not verified: seeing these notifications.

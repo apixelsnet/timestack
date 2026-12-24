@@ -8,7 +8,7 @@
   import {
     app, spaceOf, spaceName, inSpace, calById, freeToday, planTask, toggleDone, openItem, startFocus, pauseFocus, addFocus, endFocus, overdueTasks, moveToToday, settingsChanged,
     habitWeek, habitStreaks, logHabit, skipAsk, habitIn, daysTo, focusMinutesThisWeek, focusStreak, weekStartKey, newItem, loadMail, openMail, replyTo, aiRun, fail,
-    celebrating, saveUi, refresh, openMenu, toast, toastMore, signInAgain, tasksOf, cheer, saveItem, companionKind, companionPose, companionStage, companionColor,
+    celebrating, saveUi, refresh, openMenu, toast, toastMore, signInAgain, tasksOf, cheer, onlyThis, startBreak, saveItem, companionKind, companionPose, companionStage, companionColor,
   } from '../lib/state.svelte';
   import { itemMenu } from '../lib/item-menu';
   import { dateText, timeText, fmtDur, fmtT, fmtClock, fmtDayKey, parseKey, addKey } from '../lib/time';
@@ -153,7 +153,7 @@
     moving = true;
     const n = openTasks.length;
     try {
-      for (const x of openTasks) await backend.saveItem($state.snapshot({ ...x, date: tomorrow }));
+      for (const x of openTasks) await backend.saveItem($state.snapshot({ ...x, date: tomorrow }), onlyThis(x));
       await refresh();
       toast(trn(n, 'Moved {n} task to tomorrow.', 'Moved {n} tasks to tomorrow.'));
     } catch (e) { fail(e); } finally { moving = false; }
@@ -196,7 +196,7 @@
     let n = 0;
     for (const p of list) {
       const task = app.items.find((i) => i.id === p.id);
-      if (task && (await saveItem({ ...task, date: app.today, start: p.start, end: p.end }))) n++;
+      if (task && (await saveItem({ ...task, date: app.today, start: p.start, end: p.end }, undefined, onlyThis(task)))) n++;
     }
     toast(trn(n, 'Planned {n} task into today.', 'Planned {n} tasks into today.'));
   }
@@ -280,12 +280,12 @@
 
     <div class="card focuscard">
       {#if app.focus.on}
-        <h3><Icon name="focus" size={15} />{tr('Focus')}{app.focus.label ? ' · ' + app.focus.label : ''}</h3>
+        <h3><Icon name={app.focus.rest ? 'sun' : 'focus'} size={15} />{app.focus.rest ? tr('Break') : tr('Focus')}{app.focus.label ? ' · ' + app.focus.label : ''}</h3>
         <div class="fbig"><b>{fmtClock(app.focus.left)}</b><div class="fbar"><i style="transform:scaleX({1 - app.focus.left / app.focus.total})"></i></div></div>
         <div class="facts">
           <button class="btn" onclick={pauseFocus}>{app.focus.paused ? tr('Resume') : tr('Pause')}</button>
           <button class="btn" onclick={() => addFocus(5)}>{tr('+5 minutes')}</button>
-          <button class="btn ghost" onclick={endFocus}>{tr('Stop')}</button>
+          <button class="btn ghost" onclick={endFocus}>{app.focus.rest ? tr('End the break') : tr('Stop')}</button>
         </div>
       {:else}
         <h3><Icon name="focus" size={15} />{tr('Focus timer')}<span class="grow"></span>{#if app.focusLog[app.today]}<small class="cmuted">{tr('{length} today', { length: fmtDur(app.focusLog[app.today]) })}</small>{/if}</h3>
@@ -294,6 +294,7 @@
           <div class="seg" role="group" aria-label={tr('Length')}>{#each [25, 50, 90] as m (m)}<button type="button" aria-pressed={app.settings.focusMin === m} onclick={() => { app.settings.focusMin = m; settingsChanged(); }}>{tr('{n} min', { n: m })}</button>{/each}</div>
           <button class="btn primary" onclick={() => startFocus(app.settings.focusMin, focusOn)}>{tr('Start')}</button>
         </div>
+        {#if app.focus.offer}{@const n = app.focus.offer}<div class="facts"><button class="btn" onclick={() => startBreak(n)}><Icon name="sun" size={14} />{tr('{n}-minute break', { n })}</button></div>{/if}
         <p class="fnote">{tr('Keeps time for one thing; the minutes count toward your week.')}</p>
       {/if}
     </div>

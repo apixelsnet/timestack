@@ -85,6 +85,10 @@
     "one": "{n} giorno",
     "other": "{n} giorni"
   },
+  "{n} days before": {
+    "one": "{n} giorno prima",
+    "other": "{n} giorni prima"
+  },
   "{n} days in a row": {
     "one": "{n} giorno di fila",
     "other": "{n} giorni di fila"
@@ -131,6 +135,10 @@
   "{n} hours": {
     "one": "{n} ora",
     "other": "{n} ore"
+  },
+  "{n} hours before": {
+    "one": "{n} ora prima",
+    "other": "{n} ore prima"
   },
   "{n} in all": "{n} in tutto",
   "{n} left today": "{n} rimasti oggi",
@@ -241,6 +249,10 @@
     "one": "{n} settimana",
     "other": "{n} settimane"
   },
+  "{n} weeks before": {
+    "one": "{n} settimana prima",
+    "other": "{n} settimane prima"
+  },
   "{n}-day focus streak": {
     "one": "Serie di concentrazione di {n} giorno",
     "other": "Serie di concentrazione di {n} giorni"
@@ -253,6 +265,7 @@
     "one": "Serie di {n} giorno",
     "other": "Serie di {n} giorni"
   },
+  "{n}-minute break": "Pausa di {n} minuti",
   "{n}-week habit streak": {
     "one": "Serie di abitudini di {n} settimana",
     "other": "Serie di abitudini di {n} settimane"
@@ -295,6 +308,7 @@
   "{subject} · to {to}": "{subject} · a {to}",
   "{title}, {from} to {to}": "{title}, dalle {from} alle {to}",
   "{title}: done for this week.": "{title}: completato per questa settimana.",
+  "{when}, at {time}": "{when}, alle {time}",
   "@mentions in a new email.": "@menzioni in una nuova email.",
   "• List": "• Elenco",
   "↑ ↓ and Enter": "↑ ↓ e Invio",
@@ -495,6 +509,7 @@
   "Archive (E)": "Archivia (E)",
   "Archived {emails}.": "{emails} archiviate.",
   "Archived.": "Archiviata.",
+  "As in Settings ({when})": "Come nelle impostazioni ({when})",
   "As it arrives": "All'arrivo",
   "As ollama list shows it, such as qwen3:4b.": "Come lo mostra ollama list, ad esempio qwen3:4b.",
   "Ask": "Chiedi",
@@ -553,6 +568,9 @@
   "Blocked {sender}. Their email goes to Spam.": "{sender} bloccato. Le sue email vanno in Posta indesiderata.",
   "Bold": "Grassetto",
   "Booking": "Prenotazione",
+  "Break": "Pausa",
+  "Break over": "Pausa finita",
+  "Break over. Ready to focus again?": "Pausa finita. Riprendere la concentrazione?",
   "Brief": "Sintesi",
   "Bring in calendars and mail from other apps. Imported email goes to the Archive of the mailbox you choose and stays on this PC.": "Importa calendari e posta da altre app. La posta importata va nell'Archivio della casella che scegli e resta su questo PC.",
   "Bring your things from another PC": "Porta le tue cose da un altro PC",
@@ -596,6 +614,7 @@
   "Change them under Keyboard.": "Modificale in Tastiera.",
   "Change without downloading": "Modifica senza scaricare",
   "Change: {sound}": "Modifica: {sound}",
+  "Changed “{title}” from {date} on.": "“{title}” modificato dal {date} in poi.",
   "Changed by AI. Ctrl+Z puts it back.": "Modificato dall'AI. Ctrl+Z lo ripristina.",
   "Changed every “{title}”.": "Ogni “{title}” è stato modificato.",
   "Changes are saved as you make them.": "Le modifiche vengono salvate mentre le fai.",
@@ -733,8 +752,10 @@
   "Delete folder": "Elimina cartella",
   "Delete key": "Elimina chiave",
   "Delete only this time, or every time?": "Eliminare solo questa volta o tutte le volte?",
+  "Delete only this time, this and the later ones, or every time?": "Eliminare solo questa volta, questa e le successive o tutte?",
   "Delete this key?": "Eliminare questa chiave?",
   "Deleted “{name}”.": "“{name}” eliminato.",
+  "Deleted “{title}” from {date} on.": "“{title}” eliminato dal {date} in poi.",
   "Deleted “{title}”.": "“{title}” eliminato.",
   "Deleted {emails}.": "{emails} eliminate.",
   "Deleted {name}.": "{name} eliminato.",
@@ -850,6 +871,7 @@
   "Encryption key": "Chiave di crittografia",
   "Encrypts the real subject and shows “...” in its place. Thunderbird and Proton Mail show the real one after decryption.": "Crittografa l'oggetto reale e mostra “...” al suo posto. Thunderbird e Proton Mail mostrano quello reale dopo la decrittografia.",
   "End": "Fine",
+  "End the break": "Termina la pausa",
   "Ended at {time}": "Terminato alle {time}",
   "English (United States) is the original. The other languages are previews.": "L'inglese (Stati Uniti) è l'originale. Le altre lingue sono anteprime.",
   "Enter": "Invio",
@@ -946,6 +968,7 @@
   "focus time": "tempo di concentrazione",
   "Focus time": "Tempo di concentrazione",
   "Focus timer": "Timer di concentrazione",
+  "Focus timer on the icon": "Timer di concentrazione sull’icona",
   "Fold the folder pane": "Riduci il riquadro delle cartelle",
   "Fold the folder pane to icons": "Riduci il riquadro delle cartelle a icone",
   "Fold this email": "Comprimi questa email",
@@ -1077,6 +1100,14 @@
   "Importing…": "Importazione…",
   "In {account}": "In {account}",
   "In {folder}, in {account}": "In {folder}, in {account}",
+  "In {n} days": {
+    "one": "Tra {n} giorno",
+    "other": "Tra {n} giorni"
+  },
+  "In {n} hours": {
+    "one": "Tra {n} ora",
+    "other": "Tra {n} ore"
+  },
   "In {n} minutes": {
     "one": "Tra {n} minuto",
     "other": "Tra {n} minuti"
@@ -1147,6 +1178,10 @@
   "Leave empty for no signature.": "Lascia vuoto per nessuna firma.",
   "Leave empty if the key has none. TimeStack uses it once to unlock the key, and keeps the key encrypted.": "Lascia vuoto se la chiave non ne ha una. TimeStack la usa una volta per sbloccare la chiave e conserva la chiave crittografata.",
   "Leave empty to keep the subject of the email.": "Lascia vuoto per mantenere l'oggetto dell'email.",
+  "Leave in {n} hours": {
+    "one": "Parti tra {n} ora",
+    "other": "Parti tra {n} ore"
+  },
   "Leave in {n} minutes": {
     "one": "Parti tra {n} minuto",
     "other": "Parti tra {n} minuti"
@@ -1466,6 +1501,7 @@
   "On Insights, a colored tile for every 25 minutes of focus, every task done and every habit logged.": "In Statistiche, una tessera colorata per ogni 25 minuti di concentrazione, ogni attività completata e ogni abitudine registrata.",
   "On now, to {to}.": "Attivo ora, fino al {to}.",
   "On now, until you turn it off.": "Attivo ora, finché non lo disattivi.",
+  "On the day, at {time}": "Il giorno stesso, alle {time}",
   "On Today": "In Oggi",
   "On Today and beside the focus timer": "In Oggi e accanto al timer di concentrazione",
   "On Today only, or also beside the focus timer at the top of the window while it runs.": "Solo in Oggi, oppure anche accanto al timer di concentrazione in cima alla finestra mentre è attivo.",
@@ -1612,6 +1648,7 @@
   "Reading view": "Visualizzazione lettura",
   "Reading your email…": "Lettura della tua email…",
   "reads anything with AI": "legge qualsiasi cosa con l'AI",
+  "Ready to focus again?": "Riprendere la concentrazione?",
   "Receipts": "Ricevute",
   "Recent": "Recenti",
   "Recent email": "Email recenti",
@@ -1627,6 +1664,7 @@
   "Release": "Versione definitiva",
   "Remind me if no reply": "Ricordamelo se non c'è risposta",
   "Remind me if no reply: {time}": "Ricordamelo se non c'è risposta: {time}",
+  "Reminder": "Promemoria",
   "Reminders and startup": "Promemoria e avvio",
   "Reminders arrive from the moment you sign in.": "I promemoria arrivano dal momento in cui accedi.",
   "Reminds you on {when} if no reply comes.": "Te lo ricorda il {when} se non arriva una risposta.",
@@ -1926,6 +1964,7 @@
   "Stars help other people find TimeStack.": "Le stelle aiutano altre persone a trovare TimeStack.",
   "Start": "Inizia",
   "Start a {n}-minute focus": "Avvia una concentrazione di {n} minuti",
+  "Start focus": "Avvia concentrazione",
   "Start quietly in the tray": "Avvia in silenzio nell'area di notifica",
   "Start using TimeStack": "Inizia a usare TimeStack",
   "Start with Windows": "Avvia con Windows",
@@ -2025,6 +2064,7 @@
   "The file is not on this PC. The Windows default plays.": "Il file non è su questo PC. Viene riprodotto il suono predefinito di Windows.",
   "The first time each kind of request runs, see exactly what leaves your PC. Off sends every AI request directly.": "La prima volta che viene eseguito ogni tipo di richiesta, vedi esattamente cosa lascia il PC. Disattivato invia ogni richiesta AI direttamente.",
   "The full path of a folder, such as D:\\Backups, or E:\\TimeStack on a USB drive. To copy one, open the folder in File Explorer, click the address bar and copy the text. A folder that OneDrive or Dropbox syncs keeps a copy online too.": "Il percorso completo di una cartella, ad esempio D:\\Backups, o E:\\TimeStack su un'unità USB. Per copiarlo, apri la cartella in Esplora file, fai clic sulla barra degli indirizzi e copia il testo. Una cartella sincronizzata da OneDrive o Dropbox ne conserva anche una copia online.",
+  "The icon fills up as the focus timer or a break runs.": "L’icona si riempie mentre scorre il timer di concentrazione o una pausa.",
   "The key could not be copied.": "Impossibile copiare la chiave.",
   "The key could not be created.": "Impossibile creare la chiave.",
   "The key could not be imported.": "Impossibile importare la chiave.",
@@ -2044,6 +2084,7 @@
   "The model’s name as LM Studio shows it. Leave it empty to use the model loaded in LM Studio.": "Il nome del modello come lo mostra LM Studio. Lascia vuoto per usare il modello caricato in LM Studio.",
   "The name the mail server asks for when you sign in. For most services it is the email address, so leave this empty. With iCloud Mail on your own domain, type your @icloud.com address here.": "Il nome che il server di posta chiede all'accesso. Per la maggior parte dei servizi è l'indirizzo email, quindi lascia vuoto. Con iCloud Mail sul tuo dominio, scrivi qui il tuo indirizzo @icloud.com.",
   "The name you sign in to the service with, usually your email address.": "Il nome con cui accedi al servizio, di solito il tuo indirizzo email.",
+  "The number Mail shows, on the TimeStack icon while its window is open.": "Il numero mostrato da Posta, sull’icona di TimeStack mentre la finestra è aperta.",
   "The older email of {name} is here, but the server did not send {emails}.": "Le email meno recenti di {name} sono qui, ma il server non ha inviato {emails}.",
   "The older email of {name} is here.": "Le email meno recenti di {name} sono qui.",
   "The password could not be saved.": "Impossibile salvare la password.",
@@ -2084,6 +2125,7 @@
   "Thinking…": "Elaborazione…",
   "third": "terzo",
   "This account was removed. {emails} left to delete. You can keep using TimeStack.": "Questo account è stato rimosso. Restano da eliminare {emails}. Puoi continuare a usare TimeStack.",
+  "This and later": "Questo e i successivi",
   "This calendar cannot send invitations. Use a Google, Outlook or Fastmail calendar.": "Questo calendario non può inviare inviti. Usa un calendario Google, Outlook o Fastmail.",
   "This calendar does not show when guests are free.": "Questo calendario non mostra quando gli invitati sono liberi.",
   "This email could not be opened": "Impossibile aprire questa email",
@@ -2092,7 +2134,6 @@
   "This event repeats in {calendar}.": "Questo evento si ripete in {calendar}.",
   "This event repeats in its calendar.": "Questo evento si ripete nel suo calendario.",
   "This event repeats on {name}; change it there.": "Questo evento si ripete in {name}; modificalo lì.",
-  "This event repeats: changes apply to every time.": "Questo evento si ripete: le modifiche si applicano a tutte le occorrenze.",
   "This file cannot be shown here. Open it in its app.": "Questo file non può essere mostrato qui. Aprilo nella sua app.",
   "This invitation changed": "Questo invito è cambiato",
   "This is not the same.": "Non è uguale.",
@@ -2200,6 +2241,7 @@
   "Unread and total": "Non lette e totale",
   "Unread and total emails, as in 14 / 41.": "Email non lette e totali, come 14 / 41.",
   "Unread counts can go up. Older email brings no notifications or automatic replies. Your mail rules can sort or mute it, but do not archive, delete, star or mark it read. Trash, Spam and Drafts are left out. You can stop at any time in Settings › Storage; what is already downloaded stays.": "Il numero di non lette può aumentare. Le email meno recenti non portano notifiche né risposte automatiche. Le regole di posta possono ordinarle o silenziarle, ma non archiviarle, eliminarle, contrassegnarle come speciali o lette. Cestino, Posta indesiderata e Bozze sono esclusi. Puoi interrompere in qualsiasi momento in Impostazioni › Archiviazione; ciò che è già scaricato resta.",
+  "Unread email on the icon": "Email non lette sull’icona",
   "Unread emails only.": "Solo email non lette.",
   "Unsubscribe": "Annulla iscrizione",
   "until": "fino a",

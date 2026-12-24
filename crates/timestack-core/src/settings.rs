@@ -90,6 +90,8 @@ pub struct AgentSettings {
     pub global_key: String,
     /// Tasks on the taskbar icon's jump list.
     pub jumplist: bool,
+    /// The focus timer's progress on the taskbar icon.
+    pub taskbar_focus: bool,
     /// Ask for Windows Hello before the window shows anything.
     pub app_lock: bool,
     /// Lock after this many minutes without input; 0 locks only when the
@@ -116,6 +118,7 @@ impl Default for AgentSettings {
             sound: true,
             global_key: "Ctrl+Alt+Space".to_owned(),
             jumplist: true,
+            taskbar_focus: true,
             app_lock: false,
             lock_after: 15,
         }
@@ -153,6 +156,7 @@ impl AgentSettings {
         out.quiet = flag("quiet", out.quiet);
         out.sound = flag("sound", out.sound);
         out.jumplist = flag("jumplist", out.jumplist);
+        out.taskbar_focus = flag("taskbarFocus", out.taskbar_focus);
         out.app_lock = flag("appLock", out.app_lock);
         if let Some(v) = get("lockAfter").and_then(|v| v.as_u64()).and_then(|v| u16::try_from(v).ok()) {
             out.lock_after = v;
