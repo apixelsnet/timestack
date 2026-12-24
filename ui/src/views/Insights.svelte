@@ -9,6 +9,7 @@
   import { tr, trn } from '../lib/i18n.svelte';
   import { weekInsights } from '../lib/insights';
   import type { Item } from '../lib/types';
+  import Trends from '../components/Trends.svelte';
   import { records, milestones, tilesByDay, daySpace, GROUP_NAME, type Group, type Milestone, type Tile } from '../lib/progress';
 
   // The week shown changes once its items are read: those near today are, an older week is asked for,
@@ -136,6 +137,8 @@
       {#if aiReview && aiReview.ws === ws}<p class="aireview" role="status">{aiReview.text}</p><small class="aifoot">{tr('Written by AI from this week’s figures.')}</small>{/if}
       <ul class="rv">{#each review as r (r)}<li>{r}</li>{/each}</ul>
     </div>
+
+    <Trends shown={ws} onpick={(k) => (offset = Math.round((parseKey(k).getTime() - parseKey(thisWeek).getTime()) / 604_800_000))} />
 
     {#if showMosaic}
       <div class="card wide mosaic"><h3><Icon name="layers" size={15} />{tr('Mosaic')}</h3>

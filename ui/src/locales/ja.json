@@ -10,6 +10,12 @@
   "(No subject)": "（件名なし）",
   "(signs in as {login})": "({login} としてサインイン)",
   "{account} is up to date.": "{account} は最新です。",
+  "{amount} less a week in the last {n} weeks": {
+    "other": "直近 {n} 週は週あたり {amount} 減"
+  },
+  "{amount} more a week in the last {n} weeks": {
+    "other": "直近 {n} 週は週あたり {amount} 増"
+  },
   "{bad} of {n} accounts have a problem.": {
     "other": "{n} 件のアカウントのうち {bad} 件に問題があります。"
   },
@@ -300,11 +306,15 @@
   "A task due on Friday": "金曜日が期限のタスク",
   "A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.": "集中 25 分ごと、完了したタスクごと、記録した習慣ごとに、スペースの色のタイルが 1 枚。",
   "A web address for a calendar, ending in .ics or starting with webcal://. Websites offer it under names such as Subscribe, iCal or Add to calendar; Google Calendar calls it Secret address in iCal format.": ".ics で終わるか webcal:// で始まるカレンダーの Web アドレス。サイトでは「購読」「iCal」「カレンダーに追加」などの名前で提供されています。Google カレンダーでは「iCal 形式の非公開アドレス」と呼ばれます。",
+  "a week on average": "週平均",
   "A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.": "Widgets カード (Win+W) は Microsoft Store 版の TimeStack に付属します。このコピーは GitHub 版のため、代わりにトレイ アイコンで次の予定を確認できます。",
   "About": "バージョン情報",
   "about {size}": "約 {size}",
   "about {size} on this PC, going by the size of the email already here. The search index takes more.": "既存のメールのサイズから見て、この PC で約 {size}。検索インデックスはさらに容量を使います。",
   "About 1 GB was downloaded today. It goes on tomorrow.": "今日は約 1 GB をダウンロードしました。続きは明日です。",
+  "About the same in the last {n} weeks": {
+    "other": "直近 {n} 週はほぼ同じ"
+  },
   "about the same. Your provider can charge for it on a limited connection.": "ほぼ同じ量。従量制の接続では料金がかかる場合があります。",
   "Accent {color}": "アクセント {color}",
   "Accent color": "アクセント カラー",
@@ -470,6 +480,7 @@
   "Automatic sync is off for {account}. Use Sync now to sync it.": "{account} の自動同期をオフにしました。同期するには「今すぐ同期」を使います。",
   "Automatic sync is on for {account}.": "{account} の自動同期をオンにしました。",
   "Automatic updates": "自動更新",
+  "Average": "平均",
   "Away for {trip} ({from} to {to})?": "{trip} で不在ですか ({from} ～ {to})?",
   "Away from": "不在の開始日",
   "Away until": "不在の終了日",
@@ -980,6 +991,7 @@
   "habits logged": {
     "other": "記録した習慣"
   },
+  "Habits logged": "記録した習慣",
   "Half a year of days, each in the color of the space that had the most tiles": "半年分の日々。各日はタイルが最も多かったスペースの色",
   "Handles your AI requests. Ollama and LM Studio run on this PC.": "AI のリクエストを処理します。Ollama と LM Studio はこの PC で動きます。",
   "Happening now": "進行中",
@@ -1783,6 +1795,8 @@
   "Show all": "すべて表示",
   "Show all {n}": "すべて表示 ({n})",
   "Show all spaces": "すべてのスペースを表示",
+  "Show as a table": "表で表示",
+  "Show as charts": "グラフで表示",
   "Show done tasks": "完了したタスクを表示",
   "Show fewer": "表示を減らす",
   "Show folder names": "フォルダー名を表示",
@@ -1965,6 +1979,7 @@
   "The address people send email to, such as name@example.com.": "相手がメールを送るアドレス (例: name@example.com)。",
   "The address the provider gives for its OpenAI-compatible API. It usually ends in /v1.": "プロバイダーが OpenAI 互換 API 用に示すアドレス。通常は /v1 で終わります。",
   "the API key": "API キー",
+  "The average leaves out this week, which is not over. Choose a week to see it above.": "平均には、まだ終わっていない今週は含まれません。週を選ぶと上に表示されます。",
   "The backup could not be restored.": "バックアップを復元できませんでした。",
   "The base address of the OpenAI-compatible API.": "OpenAI 互換 API のベース アドレス。",
   "The calendar’s server": "カレンダーのサーバー",
@@ -2068,6 +2083,7 @@
   "Time": "時刻",
   "Time between events": "予定の間の時間",
   "Time format": "時刻の形式",
+  "Time in events": "予定の時間",
   "Time to leave: {n} minutes ago": {
     "other": "出発時刻: {n} 分前"
   },
@@ -2124,6 +2140,7 @@
   "Trash": "ごみ箱",
   "Travel": "移動",
   "Travel time": "移動時間",
+  "Trends": "傾向",
   "Trusted senders": "信頼する差出人",
   "Try it": "試す",
   "Try:": "例:",
@@ -2209,6 +2226,7 @@
   "Week view": "週表示",
   "Weekly habits": "毎週の習慣",
   "Weekly review": "週の振り返り",
+  "Weeks to show": "表示する週数",
   "Welcome to TimeStack": "TimeStack へようこそ",
   "What “{kind}” sends": "「{kind}」が送信する内容",
   "What is in the backup replaces what has the same name here.": "バックアップ内の項目が、ここにある同じ名前の項目を置き換えます。",

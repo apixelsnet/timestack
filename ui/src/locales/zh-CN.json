@@ -10,6 +10,12 @@
   "(No subject)": "（无主题）",
   "(signs in as {login})": "（以 {login} 登录）",
   "{account} is up to date.": "{account} 已是最新。",
+  "{amount} less a week in the last {n} weeks": {
+    "other": "最近 {n} 周每周减少 {amount}"
+  },
+  "{amount} more a week in the last {n} weeks": {
+    "other": "最近 {n} 周每周增加 {amount}"
+  },
   "{bad} of {n} accounts have a problem.": {
     "other": "{n} 个帐户中有 {bad} 个出现问题。"
   },
@@ -300,11 +306,15 @@
   "A task due on Friday": "周五到期的任务",
   "A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.": "每 25 分钟专注、每完成一项任务、每记录一次习惯，都会得到一块所属空间颜色的方块。",
   "A web address for a calendar, ending in .ics or starting with webcal://. Websites offer it under names such as Subscribe, iCal or Add to calendar; Google Calendar calls it Secret address in iCal format.": "日历的网址，以 .ics 结尾或以 webcal:// 开头。网站上可能叫“订阅”、iCal 或“添加到日历”；Google 日历称之为“iCal 格式的秘密地址”。",
+  "a week on average": "每周平均",
   "A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.": "从 Microsoft Store 安装的 TimeStack 附带小组件卡片 (Win+W)。此版本来自 GitHub；改为由托盘图标显示接下来的事项。",
   "About": "关于",
   "about {size}": "约 {size}",
   "about {size} on this PC, going by the size of the email already here. The search index takes more.": "根据此电脑上已有邮件的大小，此电脑上约需 {size}。搜索索引会占用更多空间。",
   "About 1 GB was downloaded today. It goes on tomorrow.": "今天已下载约 1 GB。明天继续。",
+  "About the same in the last {n} weeks": {
+    "other": "最近 {n} 周基本不变"
+  },
   "about the same. Your provider can charge for it on a limited connection.": "大致相同。在按流量计费的连接上，你的服务提供商可能会收费。",
   "Accent {color}": "强调色 {color}",
   "Accent color": "强调色",
@@ -470,6 +480,7 @@
   "Automatic sync is off for {account}. Use Sync now to sync it.": "{account} 的自动同步已关闭。请使用“立即同步”进行同步。",
   "Automatic sync is on for {account}.": "{account} 的自动同步已开启。",
   "Automatic updates": "自动更新",
+  "Average": "平均",
   "Away for {trip} ({from} to {to})?": "{from} 至 {to} 期间外出（{trip}）？",
   "Away from": "外出开始",
   "Away until": "外出结束",
@@ -980,6 +991,7 @@
   "habits logged": {
     "other": "个习惯已记录"
   },
+  "Habits logged": "已记录的习惯",
   "Half a year of days, each in the color of the space that had the most tiles": "半年中的每一天，以拥有最多方块的空间颜色显示",
   "Handles your AI requests. Ollama and LM Studio run on this PC.": "处理你的 AI 请求。Ollama 和 LM Studio 在此电脑上运行。",
   "Happening now": "正在进行",
@@ -1783,6 +1795,8 @@
   "Show all": "全部显示",
   "Show all {n}": "全部显示（{n}）",
   "Show all spaces": "显示所有空间",
+  "Show as a table": "以表格显示",
+  "Show as charts": "以图表显示",
   "Show done tasks": "显示已完成的任务",
   "Show fewer": "收起",
   "Show folder names": "显示文件夹名称",
@@ -1965,6 +1979,7 @@
   "The address people send email to, such as name@example.com.": "别人给你发邮件的地址，例如 name@example.com。",
   "The address the provider gives for its OpenAI-compatible API. It usually ends in /v1.": "提供商为其 OpenAI 兼容 API 提供的地址。通常以 /v1 结尾。",
   "the API key": "API 密钥",
+  "The average leaves out this week, which is not over. Choose a week to see it above.": "平均值不包括尚未结束的本周。选择某一周即可在上方查看。",
   "The backup could not be restored.": "无法还原备份。",
   "The base address of the OpenAI-compatible API.": "OpenAI 兼容 API 的基址。",
   "The calendar’s server": "日历的服务器",
@@ -2068,6 +2083,7 @@
   "Time": "时间",
   "Time between events": "活动之间的间隔",
   "Time format": "时间格式",
+  "Time in events": "日程用时",
   "Time to leave: {n} minutes ago": {
     "other": "该出发了：{n} 分钟前"
   },
@@ -2124,6 +2140,7 @@
   "Trash": "已删除邮件",
   "Travel": "出行",
   "Travel time": "路上时间",
+  "Trends": "趋势",
   "Trusted senders": "受信任的发件人",
   "Try it": "试试看",
   "Try:": "试试：",
@@ -2209,6 +2226,7 @@
   "Week view": "周视图",
   "Weekly habits": "每周习惯",
   "Weekly review": "每周回顾",
+  "Weeks to show": "显示的周数",
   "Welcome to TimeStack": "欢迎使用 TimeStack",
   "What “{kind}” sends": "“{kind}”会发送什么",
   "What is in the backup replaces what has the same name here.": "备份中的内容会替换这里同名的内容。",

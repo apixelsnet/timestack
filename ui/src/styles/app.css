@@ -1052,7 +1052,7 @@ label.chk{display:inline-flex; align-items:center; gap:4px; font-size:13px}
   .fbar i{transition:transform 1s linear}
   /* bars grow when a card arrives */
   .pa .bars i,.bars i{transform-origin:left center; animation:grow-x .5s var(--ease-in) backwards}
-  .cols .c i{transform-origin:center bottom; animation:grow-y .5s var(--ease-in) backwards}
+  .cols .c i,.trend .col .up{transform-origin:center bottom; animation:grow-y .5s var(--ease-in) backwards}
   .cols .c:nth-child(2) i{animation-delay:30ms} .cols .c:nth-child(3) i{animation-delay:60ms} .cols .c:nth-child(4) i{animation-delay:90ms}
   .cols .c:nth-child(5) i{animation-delay:120ms} .cols .c:nth-child(6) i{animation-delay:150ms} .cols .c:nth-child(7) i{animation-delay:180ms}
   /* the selected space's bar grows from its middle */
@@ -1191,7 +1191,7 @@ html[dir="rtl"] .mnav.folded .railbtn svg{transform:rotate(90deg)}
 @media (forced-colors: active){
   :is(.nav[aria-current="page"],.snav button[aria-current="true"],.fold[aria-pressed="true"])::before,.spc[aria-pressed="true"]::after,
   .nav.add .plus,.dh.today .d b,.mc.today .n,.now,.now::before,.switch:checked,.cal input:checked+.box,.hbox[aria-pressed="true"],.nav .badge,
-  .fbar i,.pa .bars i,.bars i,.cols .c i,.load i::after{forced-color-adjust:none; background:Highlight; color:HighlightText; border-color:Highlight}
+  .fbar i,.pa .bars i,.bars i,.cols .c i,.trend .col i,.load i::after{forced-color-adjust:none; background:Highlight; color:HighlightText; border-color:Highlight}
   .switch:checked::after{forced-color-adjust:none; background:HighlightText}
   :is(.seg button,.chip,.lens)[aria-pressed="true"]{forced-color-adjust:none; background:Highlight; color:HighlightText}
   .msg[aria-current="true"],.ci[aria-selected="true"]{outline:2px solid Highlight; outline-offset:-2px}

@@ -10,6 +10,14 @@
   "(No subject)": "(Sin asunto)",
   "(signs in as {login})": "(inicia sesión como {login})",
   "{account} is up to date.": "{account} está al día.",
+  "{amount} less a week in the last {n} weeks": {
+    "one": "{amount} menos por semana en la última {n} semana",
+    "other": "{amount} menos por semana en las últimas {n} semanas"
+  },
+  "{amount} more a week in the last {n} weeks": {
+    "one": "{amount} más por semana en la última {n} semana",
+    "other": "{amount} más por semana en las últimas {n} semanas"
+  },
   "{bad} of {n} accounts have a problem.": {
     "one": "{bad} de {n} cuenta tiene un problema.",
     "other": "{bad} de {n} cuentas tienen un problema."
@@ -360,11 +368,16 @@
   "A task due on Friday": "Una tarea para el viernes",
   "A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.": "Una ficha por cada 25 minutos de concentración, cada tarea hecha y cada hábito registrado, del color de su espacio.",
   "A web address for a calendar, ending in .ics or starting with webcal://. Websites offer it under names such as Subscribe, iCal or Add to calendar; Google Calendar calls it Secret address in iCal format.": "Una dirección web de calendario que termina en .ics o empieza por webcal://. Los sitios la ofrecen con nombres como Suscribirse, iCal o Añadir al calendario; Google Calendar la llama «Dirección secreta en formato iCal».",
+  "a week on average": "por semana de media",
   "A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.": "TimeStack de Microsoft Store incluye una tarjeta de Widgets (Win+W). Esta copia viene de GitHub; en su lugar, el icono de la bandeja muestra lo siguiente.",
   "About": "Acerca de",
   "about {size}": "unos {size}",
   "about {size} on this PC, going by the size of the email already here. The search index takes more.": "unos {size} en este PC, según el tamaño del correo que ya hay. El índice de búsqueda ocupa más.",
   "About 1 GB was downloaded today. It goes on tomorrow.": "Hoy se descargó alrededor de 1 GB. Sigue mañana.",
+  "About the same in the last {n} weeks": {
+    "one": "Más o menos igual en la última {n} semana",
+    "other": "Más o menos igual en las últimas {n} semanas"
+  },
   "about the same. Your provider can charge for it on a limited connection.": "más o menos lo mismo. Tu proveedor puede cobrarlo en una conexión limitada.",
   "Accent {color}": "Acento {color}",
   "Accent color": "Color de acento",
@@ -531,6 +544,7 @@
   "Automatic sync is off for {account}. Use Sync now to sync it.": "La sincronización automática está desactivada para {account}. Usa «Sincronizar ahora» para sincronizarla.",
   "Automatic sync is on for {account}.": "La sincronización automática está activada para {account}.",
   "Automatic updates": "Actualizaciones automáticas",
+  "Average": "Media",
   "Away for {trip} ({from} to {to})?": "¿Fuera por {trip} ({from} a {to})?",
   "Away from": "Fuera desde",
   "Away until": "Fuera hasta",
@@ -1048,6 +1062,7 @@
     "one": "hábito registrado",
     "other": "hábitos registrados"
   },
+  "Habits logged": "Hábitos registrados",
   "Half a year of days, each in the color of the space that had the most tiles": "Medio año de días, cada uno del color del espacio que tuvo más fichas",
   "Handles your AI requests. Ollama and LM Studio run on this PC.": "Gestiona tus solicitudes de IA. Ollama y LM Studio se ejecutan en este PC.",
   "Happening now": "Ahora mismo",
@@ -1864,6 +1879,8 @@
   "Show all": "Mostrar todo",
   "Show all {n}": "Mostrar todo ({n})",
   "Show all spaces": "Mostrar todos los espacios",
+  "Show as a table": "Mostrar como tabla",
+  "Show as charts": "Mostrar como gráficos",
   "Show done tasks": "Mostrar tareas hechas",
   "Show fewer": "Mostrar menos",
   "Show folder names": "Mostrar nombres de carpetas",
@@ -2049,6 +2066,7 @@
   "The address people send email to, such as name@example.com.": "La dirección a la que la gente te envía correo, como name@example.com.",
   "The address the provider gives for its OpenAI-compatible API. It usually ends in /v1.": "La dirección que el proveedor indica para su API compatible con OpenAI. Suele terminar en /v1.",
   "the API key": "la clave de API",
+  "The average leaves out this week, which is not over. Choose a week to see it above.": "La media no incluye esta semana, que no ha terminado. Elige una semana para verla arriba.",
   "The backup could not be restored.": "No se pudo restaurar la copia de seguridad.",
   "The base address of the OpenAI-compatible API.": "La dirección base de la API compatible con OpenAI.",
   "The calendar’s server": "El servidor del calendario",
@@ -2152,6 +2170,7 @@
   "Time": "Hora",
   "Time between events": "Tiempo entre eventos",
   "Time format": "Formato de hora",
+  "Time in events": "Tiempo en eventos",
   "Time to leave: {n} minutes ago": {
     "one": "Hora de salir: hace {n} minuto",
     "other": "Hora de salir: hace {n} minutos"
@@ -2209,6 +2228,7 @@
   "Trash": "Papelera",
   "Travel": "Viaje",
   "Travel time": "Tiempo de viaje",
+  "Trends": "Tendencias",
   "Trusted senders": "Remitentes de confianza",
   "Try it": "Probarlo",
   "Try:": "Prueba:",
@@ -2294,6 +2314,7 @@
   "Week view": "Vista semanal",
   "Weekly habits": "Hábitos semanales",
   "Weekly review": "Resumen semanal",
+  "Weeks to show": "Semanas que se muestran",
   "Welcome to TimeStack": "Te damos la bienvenida a TimeStack",
   "What “{kind}” sends": "Qué envía «{kind}»",
   "What is in the backup replaces what has the same name here.": "Lo que hay en la copia de seguridad sustituye aquí a lo que tiene el mismo nombre.",

@@ -10,6 +10,12 @@
   "(No subject)": "(제목 없음)",
   "(signs in as {login})": "({login}(으)로 로그인)",
   "{account} is up to date.": "{account}이(가) 최신 상태입니다.",
+  "{amount} less a week in the last {n} weeks": {
+    "other": "최근 {n}주 동안 주당 {amount} 감소"
+  },
+  "{amount} more a week in the last {n} weeks": {
+    "other": "최근 {n}주 동안 주당 {amount} 증가"
+  },
   "{bad} of {n} accounts have a problem.": {
     "other": "계정 {n}개 중 {bad}개에 문제가 있습니다."
   },
@@ -300,11 +306,15 @@
   "A task due on Friday": "금요일이 기한인 작업",
   "A tile for every 25 minutes of focus, every task done and every habit logged, in its space’s color.": "25분 집중, 완료한 작업, 기록한 습관마다 해당 공간 색의 타일이 하나씩 생깁니다.",
   "A web address for a calendar, ending in .ics or starting with webcal://. Websites offer it under names such as Subscribe, iCal or Add to calendar; Google Calendar calls it Secret address in iCal format.": "캘린더의 웹 주소로, .ics로 끝나거나 webcal://로 시작합니다. 웹 사이트에서는 구독, iCal, 캘린더에 추가 같은 이름으로 제공하며, Google 캘린더에서는 iCal 형식의 비밀 주소라고 합니다.",
+  "a week on average": "주 평균",
   "A Widgets card (Win+W) comes with TimeStack from the Microsoft Store. This copy is from GitHub; the tray icon shows what is next instead.": "Microsoft Store의 TimeStack에는 위젯 카드(Win+W)가 포함됩니다. 이 사본은 GitHub에서 받은 것이므로 대신 트레이 아이콘에 다음 일정이 표시됩니다.",
   "About": "정보",
   "about {size}": "약 {size}",
   "about {size} on this PC, going by the size of the email already here. The search index takes more.": "이미 있는 메일 크기로 보아 이 PC에서 약 {size}. 검색 색인은 더 많은 공간을 차지합니다.",
   "About 1 GB was downloaded today. It goes on tomorrow.": "오늘 약 1GB를 다운로드했습니다. 내일 계속됩니다.",
+  "About the same in the last {n} weeks": {
+    "other": "최근 {n}주 동안 거의 같음"
+  },
   "about the same. Your provider can charge for it on a limited connection.": "비슷합니다. 데이터 제한이 있는 연결에서는 통신사가 요금을 부과할 수 있습니다.",
   "Accent {color}": "강조색 {color}",
   "Accent color": "강조색",
@@ -470,6 +480,7 @@
   "Automatic sync is off for {account}. Use Sync now to sync it.": "{account}의 자동 동기화가 꺼져 있습니다. 지금 동기화를 사용하세요.",
   "Automatic sync is on for {account}.": "{account}의 자동 동기화가 켜졌습니다.",
   "Automatic updates": "자동 업데이트",
+  "Average": "평균",
   "Away for {trip} ({from} to {to})?": "{trip}({from}~{to}) 동안 부재 중인가요?",
   "Away from": "부재 시작",
   "Away until": "부재 종료",
@@ -980,6 +991,7 @@
   "habits logged": {
     "other": "개 습관 기록"
   },
+  "Habits logged": "기록한 습관",
   "Half a year of days, each in the color of the space that had the most tiles": "반년 동안의 날, 각 날은 타일이 가장 많은 공간의 색으로 표시됩니다",
   "Handles your AI requests. Ollama and LM Studio run on this PC.": "AI 요청을 처리합니다. Ollama와 LM Studio는 이 PC에서 실행됩니다.",
   "Happening now": "진행 중",
@@ -1783,6 +1795,8 @@
   "Show all": "모두 표시",
   "Show all {n}": "모두 표시({n})",
   "Show all spaces": "모든 공간 표시",
+  "Show as a table": "표로 보기",
+  "Show as charts": "차트로 보기",
   "Show done tasks": "완료한 작업 표시",
   "Show fewer": "간단히 표시",
   "Show folder names": "폴더 이름 표시",
@@ -1965,6 +1979,7 @@
   "The address people send email to, such as name@example.com.": "다른 사람이 메일을 보내는 주소(예: name@example.com).",
   "The address the provider gives for its OpenAI-compatible API. It usually ends in /v1.": "공급자가 OpenAI 호환 API용으로 제공하는 주소입니다. 보통 /v1로 끝납니다.",
   "the API key": "API 키",
+  "The average leaves out this week, which is not over. Choose a week to see it above.": "아직 끝나지 않은 이번 주는 평균에서 제외됩니다. 주를 선택하면 위에 표시됩니다.",
   "The backup could not be restored.": "백업을 복원할 수 없습니다.",
   "The base address of the OpenAI-compatible API.": "OpenAI 호환 API의 기본 주소입니다.",
   "The calendar’s server": "캘린더 서버",
@@ -2068,6 +2083,7 @@
   "Time": "시간",
   "Time between events": "일정 사이 시간",
   "Time format": "시간 형식",
+  "Time in events": "일정 시간",
   "Time to leave: {n} minutes ago": {
     "other": "출발 시간: {n}분 전"
   },
@@ -2124,6 +2140,7 @@
   "Trash": "휴지통",
   "Travel": "이동",
   "Travel time": "이동 시간",
+  "Trends": "추세",
   "Trusted senders": "신뢰하는 보낸 사람",
   "Try it": "해 보기",
   "Try:": "해 보세요:",
@@ -2209,6 +2226,7 @@
   "Week view": "주 보기",
   "Weekly habits": "주간 습관",
   "Weekly review": "주간 검토",
+  "Weeks to show": "표시할 주 수",
   "Welcome to TimeStack": "TimeStack에 오신 것을 환영합니다",
   "What “{kind}” sends": "“{kind}”이(가) 보내는 내용",
   "What is in the backup replaces what has the same name here.": "백업에 있는 항목이 여기의 같은 이름 항목을 대체합니다.",

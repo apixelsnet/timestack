@@ -97,7 +97,7 @@ TimeStack is a small native program written in Rust. It sits in the tray, starts
 | **Accounts** | Google, Microsoft 365 and Outlook.com, iCloud, Fastmail, Nextcloud and other CalDAV servers, calendar links (.ics, webcal) and .ics files. *(Settings › Accounts)* |
 | **Reminders** | Windows notifications with Join and Snooze, at the time you set for all events or for one, up to a week before, catch-up after sleep, Do not disturb hours and a morning digest. New email is combined into fewer notifications, and each kind can have its own sound. *(Settings › Notifications)* |
 | **Focus, habits and countdowns** | A focus timer that keeps running with the window closed and offers a break when it ends, habits with streaks planned into your free time, countdowns to the days that matter, and world clocks for the places you work with. |
-| **Insights** | The week's hours per space, planned against done, focus time, meetings, overdue tasks and a weekly review. |
+| **Insights** | The week's hours per space, planned against done, focus time, meetings, overdue tasks and a weekly review, and the trends of the last 4, 8 or 12 weeks. |
 | **Progress** | Your records, milestones you earn, a mosaic of tiles for what got done, streaks that allow rest days, closing the day, and a pixel companion to pick (a cat, a flower, a blob or an owl); only ever against your own past, and every part can be turned off. *(Settings › Progress)* |
 | **Copies in other calendars** | Keep a space's events in a calendar your phone can see, or show them as Busy in another calendar. Export any space as .ics. |
 | **Import** | Tasks from Google Tasks and Microsoft To Do, kept in step both ways, and from Todoist; .ics, .eml and .mbox files; Thunderbird accounts and Local Folders. |
